@@ -1,0 +1,87 @@
+param([Parameter(Mandatory)][string]$ReferenceMods)
+$ErrorActionPreference='Stop'
+$project=Split-Path $PSScriptRoot -Parent
+$version=[regex]::Match((Get-Content -LiteralPath (Join-Path $project 'README.md') -TotalCount 1),'\d+\.\d+\.\d+$').Value
+$exe=Join-Path $project "out/FlorinidaFR-Setup-$version.exe"
+$runtime=(Resolve-Path -LiteralPath (Join-Path $ReferenceMods 'ViceHook.dll')).Path
+if((Get-FileHash -LiteralPath $runtime).Hash -ne '895899F745180FC138B4AB8BCC58932351713369DE11974540F043591551E9B8'){throw 'Test requires the verified offline runtime.'}
+$qa=(New-Item -Type Directory -Path (Join-Path $project ('out/setup-qa-'+[guid]::NewGuid().ToString('N')))).FullName
+$target=(New-Item -Type Directory -Path (Join-Path $qa "Tester & O'Brien")).FullName
+$mods=Join-Path $target 'mods'
+$null=New-Item -Type File -Path (Join-Path $target 'series-x.cmd')
+$second=(New-Item -Type Directory -Path (Join-Path $qa 'Second launcher')).FullName
+$null=New-Item -Type File -Path (Join-Path $second 'series-s.cmd')
+function RunSetup([string[]]$Arguments,[bool]$ShouldPass=$true){
+    $info=New-Object Diagnostics.ProcessStartInfo
+    $info.FileName=$exe
+    $info.Arguments=($Arguments | ForEach-Object {'"'+$_+'"'}) -join ' '
+    $info.WorkingDirectory=$qa
+    $info.UseShellExecute=$false
+    $info.CreateNoWindow=$true
+    $info.RedirectStandardOutput=$info.RedirectStandardError=$true
+    $proc=[Diagnostics.Process]::Start($info)
+    try {
+        $outTask=$proc.StandardOutput.ReadToEndAsync()
+        $errTask=$proc.StandardError.ReadToEndAsync()
+        if(!$proc.WaitForExit(120000)){$proc.Kill();throw 'Setup test timed out.'}
+        if(($proc.ExitCode -eq 0) -ne $ShouldPass){throw "Unexpected exit $($proc.ExitCode) for $($Arguments[0]): $($errTask.Result)"}
+        return $outTask.Result
+    }finally{$proc.Dispose()}
+}
+function Require([bool]$Pass,[string]$Reason){if(!$Pass){throw $Reason}}
+function Hash([string]$Path){(Get-FileHash -LiteralPath $Path).Hash}
+function VerifyPackage {
+    foreach($name in 'Florinida FR.dll','FlorinidaHud.renderer'){
+        Require ((Hash (Join-Path $mods $name)) -eq (Hash (Join-Path "$project/out" $name))) "Installed $name differs."
+    }
+}
+$null=RunSetup @('--install',$qa,$runtime) $false
+Require (!(Test-Path -LiteralPath (Join-Path $qa 'mods'))) 'Invalid target changed.'
+$detected=RunSetup @('--discover',$qa)
+Require (($detected -split '\r?\n') -contains $target) 'Fixture folder was not detected.'
+Require (($detected -split '\r?\n') -contains $second) 'Second launcher was not detected.'
+$null=RunSetup @('--install',$target,$exe) $false
+Require (@(Get-ChildItem -LiteralPath $mods -Force).Count -eq 0) 'Failed install left files behind.'
+$null=RunSetup @('--install',$target,$runtime)
+VerifyPackage
+Require ((Hash (Join-Path $mods 'ViceHook.dll')) -eq (Hash $runtime)) 'Missing fresh runtime.'
+foreach($name in 'Florinida FR.ini','Florinida FR-station.ini'){
+    Require ((Hash (Join-Path $mods $name)) -eq (Hash (Join-Path $project $name))) "Default $name mismatch."
+}
+$null=RunSetup @('--install',$target) $false
+'PASS: autodetection, invalid folder, checksum failure rollback and clean installation.'
+$preserved=@{}
+foreach($name in 'Florinida FR.ini','Florinida FR-station.ini','Florinida FR-records.sqlite3','OtherMod.dll'){
+    $file=Join-Path $mods $name
+    [IO.File]::WriteAllText($file,'Unique tester data: '+$name)
+    $preserved[$name]=Hash $file
+}
+$preserved['ViceHook.dll']=Hash (Join-Path $mods 'ViceHook.dll')
+$plugin=Join-Path $mods 'Florinida FR.dll'
+[IO.File]::WriteAllText($plugin,'previous build fixture')
+$oldHash=Hash $plugin
+$lock=[IO.File]::Open((Join-Path $mods 'FlorinidaHud.renderer'),'Open','Read','None')
+try{$null=RunSetup @('--update',$target) $false}finally{$lock.Dispose()}
+Require ((Hash $plugin) -eq $oldHash) 'Failed update did not roll back the plugin.'
+$null=RunSetup @('--update',$target)
+VerifyPackage
+foreach($name in $preserved.Keys){Require ((Hash (Join-Path $mods $name)) -eq $preserved[$name]) "Update changed $name."}
+'PASS: existing install updated, locked update rolled back, private data and other mods preserved.'
+$report=Join-Path $qa 'report.txt'
+[IO.File]::WriteAllLines((Join-Path $mods 'Florinida FR.log'),@('Pursuit AI / 42 mph',"private path $target"))
+$null=RunSetup @('--report',$target,$report)
+$body=[IO.File]::ReadAllText($report)
+Require ($body.Contains("$version verified") -and $body.Contains('Pursuit AI / 42 mph') -and
+    !$body.Contains($target) -and !$body.Contains('Unique tester data') -and $body.Contains('(no log yet)')) 'Diagnostic report mismatch.'
+$null=RunSetup @('--report',$target,$report) $false
+$lock=[IO.File]::Open((Join-Path $mods 'FlorinidaHud.renderer'),'Open','Read','None')
+try{$null=RunSetup @('--uninstall',$target) $false}finally{$lock.Dispose()}
+VerifyPackage
+$null=RunSetup @('--uninstall',$target)
+foreach($name in 'Florinida FR.dll','FlorinidaHud.renderer'){Require (!(Test-Path -LiteralPath (Join-Path $mods $name))) "Uninstall left $name."}
+foreach($name in $preserved.Keys){Require ((Hash (Join-Path $mods $name)) -eq $preserved[$name]) "Uninstall changed $name."}
+Require (!(Get-ChildItem -LiteralPath $mods -Force | Where-Object {$_.Name -match '\.(bak|pending|lock)$'})) 'Staging files remain.'
+$null=RunSetup @('--update',$target) $false
+$null=RunSetup @('--uninstall',$target) $false
+'PASS: local report, missing log, redaction, uninstall rollback, uninstall and repeat-operation guards.'
+"Fixtures and reviewed report: $qa"

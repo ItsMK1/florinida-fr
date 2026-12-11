@@ -1,0 +1,1037 @@
+#include "../patrol.cpp"
+#include <stdexcept>
+#include <cstdio>
+
+// Exercise the patrol commands through the same typed calls as a ViceHook fiber.
+// Use script references for one officer, a civilian and a two/four-seat test car.
+namespace {
+uint64_t current,ret[16];
+bool testingStop=false,hasCurb=true,passengerOnStop=false;
+bool pickupOfficerOutside=false,simulateHandoff=false;
+Vector3 pickupOfficerPosition{},pickupPrisonerPosition{};
+unsigned toPrisoner=0,toTransport=0;
+bool checkingID=false,insideStop=false;
+bool fieldDriving=false;
+bool injuredFieldSubject=false;
+unsigned portraitRays=0,portraitsTaken=0;bool portraitCam=false;Vector3 portraitLens{};
+bool tryingToEnter=false;
+bool driverOnStop=true,trafficCarDriveable=true;
+int trafficDoorLock=1;
+unsigned pursuitIndicatorsOff=0;
+bool parkingBrake=false,crewLoaded=true;
+unsigned parkingBrakeApplications=0;
+float trafficSpeed=0,testTopSpeed=68.f,testHeading=0;
+bool pursuitRoad=false;
+int holdOrders=0;
+int parkingOrders=0;
+std::vector<uint64_t> args;
+Ped player{10,1},civilian{20,1};
+Vehicle car{30,1},officerCar{30,1};
+bool cuffs=false,attached=false,alive=true,booked=false;
+bool intakeAccepts=true;
+bool wounded=false,deadSubject=false,acceptCuffs=true;
+bool officerDriving=false,seatTransition=false,ignoreSeatWrite=false;
+bool reactionBlocked=false;
+bool streetLoaded=true;
+int closestVehicleReads=0;
+int passengerExits=0;
+Entity fullCar{32,1};
+std::array<uint64_t,11> nearbyList{};
+int seatWrites=0,passengerHolds=0;
+int spawns=0,shown=0,reserve=0;
+bool mission=false,arrestPlaying=false,priorityTest=false;
+bool noWalkablePoint=false,noRoad=false,officerOutside=false;
+bool exteriorSurface=false,waitingForShopRoom=false;
+bool shopGeometry=false,shopCeiling=false,shopWalls=false;
+bool storeActorsVisible=true;
+Vector3 shapeFrom{},shapeTo{};
+int stopRolls=0;
+int collisionRequests=0,roomPins=0,roomUnpins=0;
+int interior=0,combatOrders=0,driveOrders=0;
+Ped down{};
+Vector3 actorSpots[2]{};
+std::vector<Ped> createdActors;
+uint64_t rejectedActorModel=0;
+Vector3 officerPosition{},padPosition{},blipPosition{};
+uint64_t spawnedModel=0;
+unsigned blipStyle=0,blipSprite=0;
+bool padOccupied=false,blipExists=false;
+bool modelLoaded=true,acceptRoof=true,unitTest=false,hasSight=true;
+Ped unitDriver{45,1};
+int unitRouteCount=0,flightOrders=0,standOrders=0;
+unsigned installedLivery=0,installedRoof=0;
+unsigned installedRim=0,locks=0,keysA=0,keysB=0;
+bool wheelTest=false;
+bool paintTest=false;
+unsigned carPaint=1;
+bool lockerTest=false;
+patrol::StoryState storyFlags{true,true,false};
+std::array<uint64_t,6> kitPresets{};
+bool acceptPreset=true,sirenMuted=true;
+int removedCars=0;
+bool appearanceReady(Vehicle target){return target==car;}
+int modelRequests=0,modelReleases=0;
+int wantedLimit=3,stars=2;
+int nativeCalls=0, clears=0;
+Ped occludedShopPed{};
+bool shopWeaponAvailable=true,testShopBag=false,acceptBagModel=true,bagAttached=false,shopOfficerInCar=false;
+int bagsRemoved=0;
+const Object bagFixture{202,1};
+Ped activePlayer=player;
+std::vector<Ped> immune;
+Ped aimed{},seated{};
+int passengers=3,occupied=-1,orders=0;
+void check(bool v,int line){ if(!v) throw std::runtime_error("custody regression at line "+std::to_string(line)); }
+#define expect(...) check((__VA_ARGS__),__LINE__)
+void begin(uint64_t id){current=id;args.clear();++nativeCalls;}
+void push(uint64_t cell){args.push_back(cell);}
+uint64_t* call(){
+    using namespace api;
+    std::fill(std::begin(ret),std::end(ret),0);
+    if(testShopBag) switch(current){
+        case patrol::ShopBag::isObjectModel:ret[0]=args[0]==patrol::ShopBag::model;return ret;
+        case patrol::ShopBag::isObject:ret[0]=args[0]==bagFixture.a;return ret;
+        case 0x3893EDB145357016ull:ret[0]=6;return ret;
+        case patrol::modelOf:if(args[0]==bagFixture.a){ret[0]=acceptBagModel?patrol::ShopBag::model:1;return ret;}break;
+        case 0x54F86920946442C7ull:expect(args[0]==bagFixture.a && args[4]==6);bagAttached=true;return ret;
+        case 0x6B68FAC1EAB5C3ADull:if(args[0]==bagFixture.a){ret[0]=bagAttached;return ret;}break;
+        case patrol::ShopBag::erase:expect(*reinterpret_cast<Object*>(args[0])==bagFixture);++bagsRemoved;bagAttached=false;return ret;
+    }
+    if(simulateHandoff && current==0x6C660BB25792A0F9 && (args[0]==unitDriver.a || args[0]==civilian.a)){
+        auto at=args[0]==unitDriver.a?pickupOfficerPosition:pickupPrisonerPosition;
+        memcpy(ret,&at,sizeof(at));return ret;
+    }
+    if(simulateHandoff && current==0x14F2E77D95F8EDBA && args[0]==unitDriver.a){
+        if(args[2]==civilian.a)++toPrisoner;else if(args[2]==car.a)++toTransport;
+        return ret;
+    }
+    if(checkingID) {
+        const Ped passenger{22,1};
+        auto origin=[&](uint64_t id) {return id==player.a?officerPosition:Vector3{id==passenger.a?1.f:-1.f,1,0,0};};
+        switch(current) {
+            case 0xD225B15A307E896E:ret[0]=args[0]!=car.a;return ret;
+            case patrol::Responders::health:ret[0]=injuredFieldSubject && args[0]==civilian.a?60:100;return ret;
+            case 0x5ACC207E04945AEF:if(args[0]==car.a)memcpy(ret,&trafficSpeed,sizeof(trafficSpeed));return ret;
+            case patrol::Responders::maxHealth:ret[0]=100;return ret;
+            case 0x6C660BB25792A0F9: {auto v=origin(args[0]);memcpy(ret,&v,sizeof(v));return ret;}
+            case 0xD3651963B68394E5: {memcpy(ret,args.data()+2,sizeof(Vector3));return ret;}
+            case patrol::RecoveryUnit::isVehicle:ret[0]=args[0]==car.a;return ret;
+            case 0x4C80A64DFE011982: ret[0]=args[0]==player.a || !insideStop;return ret;
+            case 0x8F49AC9944BF22DD: {
+                auto seat=static_cast<int>(args[2]); auto ped=!insideStop?Ped{}:seat==-1?civilian:seat==0?passenger:Ped{};
+                memcpy(ret,&ped,sizeof(ped));return ret;
+            }
+            case 0xB7CB1BED799F158E:ret[0]=!portraitCam;return ret;
+            case 0xA44F6468DBED263F:{Vector3 front{0,1,0,0};memcpy(ret,&front,sizeof(front));return ret;}
+            case 0xD81D29F467466460:memcpy(&portraitLens,&args[1],sizeof(portraitLens));ret[0]=7;return ret;
+            case 0x1B6BD1B0CCD7EE98:portraitCam=args[0]!=0;return ret;
+            case 0x3AC92C60BBEA0759:ret[0]=portraitCam;return ret;
+            case 0x13D4BE90ACAD1FDA:memcpy(ret,&portraitLens,sizeof(portraitLens));return ret;
+            case 0x3893EDB145357016: expect(args[2]==patrol::style("skel_head"));ret[0]=5;return ret;
+            case 0xCB97E35A7D305AF1: {auto p=origin(args[0]);p.z=insideStop?.95f:1.62f;memcpy(ret,&p,sizeof(p));return ret;}
+            case 0x5CE1AA79C886F927: ++portraitRays;return ret;
+            case 0x8B7745B99260A055: ret[0]=args[0]==passenger.a;return ret;
+        }
+    }
+    if(paintTest) {
+        switch(current) {
+            case patrol::getPart: expect(args[2]==patrol::primaryPaintSlot);ret[0]=carPaint;return ret;
+            case patrol::removePart: expect(args[2]==carPaint); carPaint=0; return ret;
+            case patrol::installPart:
+                expect(args.size()==4 && args[3]==0 && carPaint==0);
+                if(args[2]!=0xeeee) carPaint=unsigned(args[2]);
+                return ret;
+        }
+    }
+    if(lockerTest) {
+        switch(current) {
+            case patrol::changePed: memcpy(&activePlayer,args.data()+1,sizeof(activePlayer)); return ret;
+            case patrol::visible: if(args[0]==player.a) storyFlags.visible=args[2]!=0; return ret;
+            case patrol::setCollision: expect(args[0]==player.a); storyFlags.collision=args[2]!=0; return ret;
+            case patrol::freezePosition: expect(args[0]==player.a); storyFlags.frozen=args[2]!=0; return ret;
+            case patrol::readVisible: ret[0]=storyFlags.visible; return ret;
+            case patrol::collisionOff: ret[0]=!storyFlags.collision;return ret;
+            case patrol::frozen: ret[0]=storyFlags.frozen;return ret;
+            case 0x9A7C26AEB0891C98: memcpy(ret,&player,sizeof(player));return ret;
+            case 0x9351E011CE38F58E: memcpy(ret,&player,sizeof(player));return ret;
+            case patrol::removePed: return ret;
+        }
+    }
+    if(testingStop) {
+        Vector3 vec{};
+        switch(current) {
+            case 0x62CC82FFB7FEBD6A:
+                expect(args[0]==civilian.a && args[2]==car.a);
+                ++driveOrders; return ret;
+            case 0x8F49AC9944BF22DD:
+                if(int(args[2])==-1) {auto p=args[0]==car.a?(driverOnStop?civilian:Ped{}):player; memcpy(ret,&p,sizeof(p));}
+                else if(passengerOnStop && int(args[2])==1 && args[0]==car.a) {Ped passenger{22,1}; memcpy(ret,&passenger,sizeof(passenger));}
+                return ret;
+            case 0xD3651963B68394E5: memcpy(ret,args.data()+2,sizeof(vec));return ret;
+            case 0x4F1ED7B7E7660CD7:
+                memcpy(&vec,args.data()+2,sizeof(vec)); vec.y+=padPosition.y; memcpy(ret,&vec,sizeof(vec));return ret;
+            case patrol::TrafficStop::roadSide:
+                memcpy(reinterpret_cast<void*>(args.at(3)),args.data(),sizeof(vec));ret[0]=hasCurb;return ret;
+            case patrol::TrafficStop::driveTo:
+                expect(args[0]==civilian.a && args[2]==car.a);++parkingOrders;return ret;
+            case patrol::TrafficStop::standStill: ++holdOrders;return ret;
+            case patrol::TrafficStop::handbrake:
+                parkingBrake=args[2]!=0;if(parkingBrake)++parkingBrakeApplications;return ret;
+            case patrol::TrafficStop::enteringCar: if(tryingToEnter) memcpy(ret,&car,sizeof(car));return ret;
+            case 0x4C80A64DFE011982: ret[0]=!(fieldDriving && args[0]==player.a);return ret;
+            case 0xE5D157829F6B52FE:
+                if(args[0]==player.a) memcpy(ret,&officerCar,sizeof(officerCar));
+                else if(driverOnStop && args[0]==civilian.a) memcpy(ret,&car,sizeof(car));
+                return ret;
+            case patrol::TrafficStop::readLock:ret[0]=trafficDoorLock;return ret;
+            case patrol::TrafficStop::writeLock:trafficDoorLock=static_cast<int>(args[2]);return ret;
+            case patrol::FlightDrive::indicator:expect(!args[3]);++pursuitIndicatorsOff;return ret;
+            case 0x5ACC207E04945AEF: {
+                const float speed=args[0]==car.a?trafficSpeed:0.f;
+                memcpy(ret,&speed,sizeof(speed));return ret;
+            }
+            case patrol::blockAmbientEvents: if(args[0]==civilian.a) reactionBlocked=args[2]!=0;return ret;
+            case patrol::modelOf: ret[0]=::fleet::marked[0].model;return ret;
+            case patrol::getPart: ret[0]=1;return ret;
+        }
+    }
+    if(priorityTest && current==0x6C660BB25792A0F9 && (args[0]==20 || args[0]==21)) {
+        memcpy(ret,&actorSpots[args[0]-20],sizeof(Vector3));return ret;
+    }
+    switch(current) {
+        case 0x91D0AAF83DCF226A:if(priorityTest && args[0]==car.a)memcpy(ret,&testHeading,sizeof(testHeading));break;
+        case patrol::FlightDrive::estimatedTopSpeed:{memcpy(ret,&testTopSpeed,sizeof(testTopSpeed));break;}
+        case patrol::FlightDrive::setMaxCruise:{
+            float target=0;memcpy(&target,&args[2],sizeof(target));expect(target==testTopSpeed);break;
+        }
+        case 0x5ACC207E04945AEF:if(priorityTest && args[0]==car.a)memcpy(ret,&trafficSpeed,sizeof(trafficSpeed));break;
+        case patrol::FlightDrive::driveable:ret[0]=trafficCarDriveable;break;
+        case 0x9D5FCC36F5C8DF0E: ++collisionRequests; break;
+        case 0x4097FE9742C2CC15: ++roomPins; break;
+        case 0x7EB09FAAF802E5F4: ++roomUnpins; break;
+        case 0xBA0129776F5F60C5: ret[0]=arrestPlaying; break;
+        case 0xA89B909E4BE89767:
+            ret[0]=((officerOutside && args[0]==player.a) || (waitingForShopRoom && args[0]==civilian.a))?0:interior; break;
+        case 0xA3B96F8F322C9361: ret[0]=interior; break;
+        case 0xDE705969AFAB2E5A: ret[0]=interior; break;
+        case 0xAE81DA4D0D6EC694: ret[0]=exteriorSurface; break;
+        case 0x805BFB3500369134: ret[0]=storeActorsVisible; break;
+        case 0x5CE1AA79C886F927:
+            if(shopGeometry) {memcpy(&shapeFrom,args.data(),sizeof(shapeFrom)); memcpy(&shapeTo,args.data()+2,sizeof(shapeTo)); ret[0]=12;}
+            break;
+        case 0xAEF704E212175383: {
+            const bool up=shapeTo.z>shapeFrom.z;
+            if(!shopGeometry || (up&&!shopCeiling)) break;
+            if(shapeTo.z==shapeFrom.z) {
+                if(!shopWalls) break;
+                const float dx=shapeTo.x-shapeFrom.x,dy=shapeTo.y-shapeFrom.y;
+                const float length=std::hypot(dx,dy);
+                *reinterpret_cast<uint64_t*>(args[1])=1;
+                *reinterpret_cast<Vector3*>(args[2])={shapeFrom.x+.5f*dx,shapeFrom.y+.5f*dy,shapeFrom.z,0};
+                *reinterpret_cast<Vector3*>(args[3])={-dx/length,-dy/length,0,0};
+                ret[0]=2; break;
+            }
+            *reinterpret_cast<uint64_t*>(args[1])=1;
+            *reinterpret_cast<Vector3*>(args[2])={shapeFrom.x,shapeFrom.y,up?6.f:0.f,0};
+            *reinterpret_cast<Vector3*>(args[3])={0,0,up?-1.f:1.f,0};
+            ret[0]=2; break;
+        }
+        case 0x03AC94F6EDA40B54: ret[0]=!noRoad; break;
+        case 0x272487E09EC3EA2A: ret[0]=hasSight;break;
+        case 0xD2DC5E5303200848: ret[0]=hasSight && (!occludedShopPed.valid() || args[2]!=occludedShopPed.a);break;
+        case 0x9A6288581D5D55D0: ++unitRouteCount; break;
+        case 0xD3651963B68394E5: memcpy(ret,&args.at(2),sizeof(Vector3)); break;
+        case 0x4F1ED7B7E7660CD7: if(priorityTest || unitTest || args[0]==car.a) {
+            Vector3 sample{}; memcpy(&sample,&args.at(2),sizeof(sample));
+            auto base=args[0]==car.a?padPosition:officerPosition;
+            sample.x+=base.x; sample.y+=base.y; sample.z+=base.z;
+            memcpy(ret,&sample,sizeof(sample));
+        } break;
+        case 0x34DBCCABDC3002B3: if(noRoad) break;
+            if(unitTest || pursuitRoad) memcpy(reinterpret_cast<void*>(args.at(2)),args.data(),sizeof(Vector3));
+            else *reinterpret_cast<Vector3*>(args.at(2))={7,0,0,0}; ret[0]=1; break;
+        case 0xF5C1568E3496F097: ret[0]=priorityTest && shopWeaponAvailable; break;
+        case 0x338DA2FB7665FB50: expect(args.at(0)==civilian.a); break;
+        case 0xF8453B7B0E991B7B: ++combatOrders; break;
+        case 0x62CC82FFB7FEBD6A:
+            if(priorityTest){expect(args[0]==civilian.a && args[2]==car.a && args[5]==patrol::FlightDrive::avoidTraffic);++driveOrders;}
+            break;
+        case 0x10C943219A6BD81F:
+            expect(args.size()==12 && args[0]==civilian.a && args[2]==car.a && args[4]==officerCar.a);
+            expect(args[6]==8 && !(args[8] & (1|128|16384)));++driveOrders;break;
+        case 0x0EA29A856BABAD72:
+            expect(args.size()==12 && args[0]==civilian.a && args[2]==car.a && args[4]==player.a);
+            expect(args[6]==8 && args[8]==patrol::FlightDrive::avoidTraffic);
+            ++driveOrders; break;
+        case 0x7736AFC7CCE82124: ret[0]=(down.valid() && args[0]==down.a) || (wounded && args[0]==civilian.a); break;
+        case 0x18AFB44582A4E077: ret[0]=deadSubject && args[0]==civilian.a; break;
+        case 0x29A34B68232D56CB: case 0x15769D055C723003: throw std::runtime_error("unexpected magazine native");
+        case 0xA30CCB4C6C838EE9: case 0x770BD74372134FD0: ret[0]=1; break;
+        case 0x85DF36CC23E9EDD3: *reinterpret_cast<uint64_t*>(args.at(2))=120; ret[0]=1; break;
+        case 0xCD94608B80152C74: ret[0]=42; break;
+        case 0xEE189281A02E1E0F: expect(args.at(2)==42); reserve=int(args.at(3)); break;
+        case 0xAA86B93EC62DDFCE: ret[0]=reserve; break;
+        case 0x6637598F5199C222:
+            *reinterpret_cast<Ped*>(args.at(1))=aimed; ret[0]=aimed.valid(); break;
+        case 0x05DEF27D30079634:
+            *reinterpret_cast<uintptr_t*>(args.at(2))=reinterpret_cast<uintptr_t>(nearbyList.data()); break;
+        case 0xA03313B33C26950B: ret[0]=args.at(0)==car.a; break;
+        case patrol::blockAmbientEvents:
+            if(unitTest && args[0]==unitDriver.a)break;
+            if(priorityTest && (args.at(0)==21 || args.at(0)==22)) break;
+            expect(args.at(0)==civilian.a); reactionBlocked=args.at(2)!=0; break;
+        case 0xB92F63573DF1AF55: if(unitTest && args[0]==unitDriver.a)pickupOfficerOutside=false;break;
+        case 0x44C88ED01F49E127: ++passengerExits;break;
+        case 0x5B6F41FD2C24319E: if(unitTest && args[0]==unitDriver.a)pickupOfficerOutside=true; ++passengerExits; break;
+        case 0x69182E8B867EFC85:
+            expect(args.at(0)==civilian.a); cuffs=acceptCuffs; break;
+        case patrol::applyFactoryPreset:
+            expect(args.at(0)==car.a && args.at(2)==::fleet::marked[0].preset);
+            kitPresets={0,0,1,0,0,acceptPreset?args.at(2):0x1234u}; break;
+        case patrol::possiblePresets:
+            *reinterpret_cast<uintptr_t*>(args.at(2))=reinterpret_cast<uintptr_t>(kitPresets.data()); break;
+        case patrol::muteVehicleSirens: expect(args.at(0)==car.a); sirenMuted=args.at(2)!=0; break;
+        case patrol::unlockDoor: expect(args.at(0)==car.a && args.at(2)==1); ++locks; break;
+        case patrol::immobilizerA: expect(args.at(2)==0); ++keysA; break;
+        case patrol::immobilizerB: expect(args.at(2)==0); ++keysB; break;
+        case patrol::playerOwned: expect(args.at(2)==1); break;
+        case patrol::stolenFlag: expect(args.at(2)==0); break;
+        case patrol::itemSlot: ret[0]=wheelTest?patrol::rimSlot:patrol::primaryPaintSlot; break;
+        case patrol::paintRgb: {
+            if(args[0]>4 || !args[0]) break;
+            const auto target=patrol::paintTargets[args[0]-1];
+            for(unsigned i=0;i<3;++i) *reinterpret_cast<unsigned*>(args[i+1])=static_cast<unsigned>(target[i]);
+            ret[0]=1; break;
+        }
+        case patrol::installPart:
+            expect(args.at(0)==car.a && args.at(1)==car.b);
+            if(args.at(2)==::fleet::marked[0].livery) installedLivery=unsigned(args[2]);
+            if(args[2]==::fleet::roofBar && acceptRoof) installedRoof=unsigned(args[2]);
+            if(args[2]==0x82a28e34 || (wheelTest && args[2]==0xabb1e036)) installedRim=unsigned(args[2]);
+            break;
+        case patrol::getPart:
+            ret[0]=args.at(2)==patrol::rimSlot?installedRim:args.at(2)==patrol::liverySlot?installedLivery:installedRoof; break;
+        case 0x73B58F071DF56F62:
+            expect(*reinterpret_cast<Vehicle*>(args.at(0))==car); ++removedCars; break;
+        case 0x1D4867B52FB3052E: ret[0]=wantedLimit; break;
+        case 0x11DC91E6D75B42D3: wantedLimit=int(args[0]); break;
+        case patrol::DutyWanted::clear: expect(args.at(0)==activePlayer.a && args.at(1)==activePlayer.b); stars=0; ++clears; break;
+        case patrol::DutyWanted::level: expect(args.at(0)==activePlayer.a && args.at(1)==activePlayer.b); ret[0]=stars; break;
+        case patrol::DutyWanted::disabled:
+        case patrol::DutyWanted::ignoreActions: {
+            Ped ped{args.at(0),args.at(1)};
+            auto it=std::find(immune.begin(),immune.end(),ped);
+            if(current==patrol::DutyWanted::disabled) ret[0]=it!=immune.end();
+            else if(args.at(2)) { if(it==immune.end()) immune.push_back(ped); }
+            else if(it!=immune.end()) immune.erase(it);
+            break;
+        }
+        case 0x6471F11FF69D8A77: memcpy(ret,&activePlayer,sizeof(activePlayer)); break;
+        case 0x6C660BB25792A0F9: if(args[0]==player.a) memcpy(ret,&officerPosition,sizeof(officerPosition));
+            if(args[0]==car.a) memcpy(ret,&padPosition,sizeof(padPosition));
+            break;
+        case 0xAD4630A3414E9FF6: ret[0]=streetLoaded; break;
+        case 0x23CEEE22A1E33D17: ret[0]=!streetLoaded; break;
+        case 0xC9BAE7E4AD0BA2FC: ++closestVehicleReads; if(padOccupied) memcpy(ret,&car,sizeof(car)); break;
+        case 0x09692FFDAAB262AC:
+            blipStyle=static_cast<unsigned>(args[0]); memcpy(&blipPosition,args.data()+1,sizeof(blipPosition));
+            blipExists=true; ret[0]=12; break;
+        case 0xBF7F4C4E327D05E8: ret[0]=blipExists; break;
+        case 0xF812ADA38B08B2CD: if(blipExists && args[0]==12 && args[2]) blipSprite=unsigned(args[1]); break;
+        case 0x9DB903CF05D701C5: ++modelRequests; break;
+        case 0x622A2E49ED7C4747: ret[0]=modelLoaded && (!unitTest || args[0]!=0x48fa43a3052a9f80ull || crewLoaded); break;
+        case patrol::modelOf:
+            if(unitTest)ret[0]=args[0]==car.a?spawnedModel:args[0]==unitDriver.a?0x48fa43a3052a9f80ull:0;
+            break;
+        case 0xD742B065B5269106: ++modelReleases; break;
+        case 0xB8555AB50D3C3625: blipExists=false; break;
+        case 0x75BE663549E37178: if(noWalkablePoint) break;
+            if(priorityTest && interior) memcpy(reinterpret_cast<void*>(args[3]),args.data(),sizeof(Vector3));
+            else *reinterpret_cast<Vector3*>(args[3])={4,0,0,0};
+            ret[0]=1; break;
+        case 0x292E82253C0F6216: ret[0]=1; break;
+        case 0x37B27ED0E86B4B03: ++shown; break;
+        case 0xB24B442EEC7E6F09: ret[0]=mission; break;
+        case 0xD1F0E9882BD42914: ret[0]=args[0] && (args[0]!=20 || alive); break;
+        case 0x58807E9B3CC54789: *reinterpret_cast<Ped*>(args[5])=civilian; ret[0]=1; break;
+        case 0xD225B15A307E896E: case 0x566D8862467FF9E2: ret[0]=1; break;
+        case 0x4C80A64DFE011982: ret[0]=!(shopOfficerInCar && args[0]==player.a) &&
+            !((wounded || attached || (occupied>=-1 && seated==civilian)) && args[0]==civilian.a); break;
+        case 0x865806EF0D154CE6: ++orders; ++standOrders; break;
+        case 0x9202831602BAE8A5: ++orders; ++flightOrders; break;
+        case 0x436EF97A8B1AA64C: ret[0]=cuffs && (!priorityTest || args[0]==civilian.a); break;
+        case 0x54F86920946442C7: attached=true; break;
+        case 0x4071352C9B321629: attached=false; break;
+        case 0x6B68FAC1EAB5C3AD: ret[0]=attached; break;
+        case 0xE5D157829F6B52FE: if(!wounded || args[0]!=civilian.a) memcpy(ret,&officerCar,sizeof(officerCar)); break;
+        case 0xEA19D1F9563AA0E3: ret[0]=passengers; break;
+        case 0x4F356FBD18C5D992: expect(args.at(0)==civilian.a && args.at(2)>0); ++passengerHolds; break;
+        case 0x355B131B1FAD3E4E: ret[0]=args[0]!=fullCar.a && !seatTransition && int(args[2])!=occupied; break;
+        case 0x61E3F9C208A4F29D: ++seatWrites; if(!ignoreSeatWrite) {occupied=int(args[4]); memcpy(&seated,args.data(),sizeof(seated));} break;
+        case 0x8F49AC9944BF22DD: if(unitTest && int(args[2])==-1 && unitRouteCount) {if(!pickupOfficerOutside)memcpy(ret,&unitDriver,sizeof(unitDriver));}
+            else if(officerDriving && int(args[2])==-1) memcpy(ret,&player,sizeof(player));
+            else if(int(args[2])==occupied) memcpy(ret,&seated,sizeof(seated)); break;
+        case 0x066C9A3A33F10EBF: if(intakeAccepts) {alive=false; booked=true;} break;
+    }
+    return ret;
+}
+}
+#include "responders.inc"
+#include "medical-scene.inc"
+#include "staged-siren.inc"
+#include "world-interaction.inc"
+int main(){
+    using namespace patrol;
+    vh::runtime.wait=[](DWORD){};
+    vh::runtime.begin=begin; vh::runtime.push=push; vh::runtime.call=call;
+    vh::runtime.exists=[](uint64_t)->BOOL{return TRUE;};
+    try {
+        exerciseStagedSiren();
+        exerciseWorldInteraction();
+        paintTest=true;
+        expect(fitPrimaryPaintItem(car,2) && carPaint==2);
+        expect(!fitPrimaryPaintItem(car,0xeeee) && carPaint==2);
+        paintTest=false;
+        {
+            lockerTest=true; auto spawn=vh::runtime.spawnPed;
+            vh::runtime.spawnPed=[](uint64_t,Vector3,float,Ped* result)->BOOL{*result=civilian;return TRUE;};
+            expect(wear(player,123)==L"Police model equipped.");
+            expect(storyPed==player && activePlayer==civilian && !storyFlags.visible && !storyFlags.collision && storyFlags.frozen);
+            expect(restoreStory()==L"Story character restored.");
+            expect(activePlayer==player && !parkedStory && storyFlags.visible && storyFlags.collision && !storyFlags.frozen);
+            vh::runtime.spawnPed=spawn;lockerTest=false;
+        }
+        {
+            wchar_t dir[MAX_PATH]{},ini[MAX_PATH]{};
+            expect(GetTempPathW(MAX_PATH,dir) && GetTempFileNameW(dir,L"ffr",0,ini));
+            auto previous=path; path=ini;
+            wheelTest=true; installedRim=0xad78e3e0;
+            auto fitted=cycleWheels(car,::fleet::montagne);
+            expect(fitted.find(L"Wheels saved")!=std::wstring::npos && observedFleetRim(::fleet::montagne)==0xabb1e036);
+            expect(!observedFleetRim(::fleet::marked[0]));
+            path=previous; DeleteFileW(ini); wheelTest=false; installedRim=0;
+        }
+        {
+            checkingID=true; sync(true,nullptr,{});
+            Ped passenger{22,1}; suspect=civilian; aimed=passenger;
+            const auto nearbyID=resolveField(player,shift,{});
+            expect(nearbyID.action==Action::AskID && nearbyID.ped==passenger && !nearbyID.car.valid());
+            aimed=car;const auto mark=resolveField(player,shift,car);
+            expect(mark.action==Action::MarkTowVehicle && mark.car==car && mark.native);
+            insideStop=true;expect(!resolveField(player,shift,car).native);insideStop=false;
+            aimed=civilian;injuredFieldSubject=true;
+            expect(resolveField(player,shift,{}).action==Action::RequestEMS);
+            injuredFieldSubject=false;deadSubject=true;
+            auto priorCar=officerCar;officerCar={};
+            expect(resolveField(player,shift,{}).action==Action::Coroner);
+            officerCar=priorCar;deadSubject=false;aimed=passenger;
+            act({Action::AskID,0,shift},player);
+            auto id=takePresentedSubject();
+            expect(id && id->ped==passenger && id->male && id->token && portraitRays==0);
+            askID(player,passenger,shift);
+            auto repeat=takePresentedSubject();
+            expect(repeat && repeat->ped==id->ped && repeat->token!=id->token && portraitRays==0);
+            officerPosition={10.f,0,0,0};askID(player,passenger,shift);expect(!takePresentedSubject());
+            aimed={};suspect={};insideStop=true;trafficStop.parked=true;trafficStop.vehicle=car;officerPosition={1.4f,1.f,0,0};
+            trafficStop.driver=civilian;
+            aimed=car;auto searchCar=resolveField(player,shift,car);
+            expect(searchCar.action==Action::SearchVehicle && searchCar.car==car);
+            trafficSpeed=.5f;
+            expect(resolveField(player,shift,{}).action!=Action::SearchVehicle && !atStopWindow(passenger,player));
+            trafficSpeed=0;
+            officerPosition={20,1,0,0};expect(resolveField(player,shift,{}).action!=Action::SearchVehicle);
+            officerPosition={1.4f,1.f,0,0};aimed={};
+            auto atWindow=resolveField(player,shift,car);
+            expect(atWindow.action==Action::AskID && atWindow.ped==passenger && atWindow.car==car);
+            currentFieldHint=atWindow;online=true;sendField(atWindow);expect(pending && busy);
+            officerPosition={-1.4f,1.f,0,0};
+            expect(act(*pending,player).find(L"changed")!=std::wstring::npos);
+            pending.reset();busy=false;
+            auto driverWindow=resolveField(player,shift,car);
+            expect(driverWindow.ped==civilian && driverWindow.action==Action::AskID && driverWindow.native);
+            allowFieldInteractions(true);
+            const Request driverPress{Action::AskID,0,shift,civilian,true,car,{},true,true};
+            act(driverPress,player);auto nativeCard=takePresentedSubject();
+            expect(nativeCard && nativeCard->ped==civilian && nativeCard->fromWorld);
+            officerPosition={1.4f,1.f,0,0};act(driverPress,player);expect(!takePresentedSubject());
+            allowFieldInteractions(false);
+            auto stale=atWindow;stale.generation=shift-1;sendField(stale);expect(!pending && result().find(L"target changed")!=std::wstring::npos);
+            online=false;currentFieldHint={};officerPosition={1.4f,1.f,0,0};
+            askID(player,{},shift); id=takePresentedSubject();expect(id && id->ped==passenger);
+            configurePortrait([](uint64_t token){if(token)++portraitsTaken;return token;});
+            officerPosition={-1.4f,1.f,0,0};askID(player,{},shift);id=takePresentedSubject();
+            expect(id && id->ped==civilian && !id->male && id->portrait && portraitsTaken==1 && !portraitCam);
+            configurePortrait(nullptr);
+            officerPosition={0,1,0,0};askID(player,{},shift);expect(!takePresentedSubject());
+            checkingID=false;insideStop=false;trafficStop={};officerPosition={};sync(false,nullptr,{});
+            puts("ID requests honor aim, window side and live target; asking for ID issues no camera rays.");
+            TrafficStop stop;
+            testingStop=true; officerCar=fullCar;
+            const auto scan=describePlate(car,L"KLTEST");
+            expect(scan.make==L"Vapid" && scan.model==L"Lowline" && scan.color==L"White");
+            nearbyList={0,0,1,0,0,car.a,car.b};
+            scannerCar=fullCar; padPosition={0,15.f,0,0};
+            auto knownPlate=[](Vehicle target,std::wstring& plate){plate=L"KLTEST";return target==car;};
+            sync(true,nullptr,{});
+            fieldDriving=true;
+            const auto leading=resolveField(player,shift,{});
+            expect(leading.action==Action::TrafficStop && leading.ped==civilian && leading.car==car);
+            fieldDriving=false;
+            trafficSpeed=20.f; hasSight=true;
+            scanTraffic(player,true,shift,knownPlate);
+            expect(result()==L"Plate scanner / KLTEST");
+            expect(lidarReading() && lidarReading()->mph==45 && lidarReading()->plate==L"KLTEST");
+            trafficSpeed=0.f;
+            scanTraffic(player,true,shift,knownPlate);
+            expect(result().empty() && lidarReading()->mph==0);
+            hasSight=false;
+            scanTraffic(player,true,shift,knownPlate);
+            expect(lidarReading() && !lidarReading()->hasTarget && !lidarReading()->mph && lidarReading()->plate.empty());
+            hasSight=true; trafficSpeed=12.f;
+            scanTraffic(player,true,shift,[](Vehicle,std::wstring&){return false;});
+            expect(lidarReading()->mph==27 && lidarReading()->plate.empty());
+            trafficSpeed=std::numeric_limits<float>::quiet_NaN();
+            scanTraffic(player,true,shift,knownPlate);
+            expect(!lidarReading()->mph && lidarReading()->plate==L"KLTEST");
+            padPosition.y=36.f; scanTraffic(player,true,shift,knownPlate);
+            expect(!lidarReading()->hasTarget);
+            officerCar={}; scanTraffic(player,true,shift,knownPlate);
+            expect(!lidarReading()); officerCar=fullCar;
+            sync(false,nullptr,{});
+            scanTraffic(player,false,shift,knownPlate); expect(!scannerCar.valid() && !lidarReading());
+            puts("Front ALPR/lidar updates target speed in mph, handles stopped and unreadable vehicles, and clears lost targets.");
+            padPosition={0,-8.f,0,0}; stop.start(player,4); expect(!stop.driver.valid());
+            padPosition.y=15.f; hasCurb=false; trafficSpeed=12;
+            stop.start(player,4,[]{++stopRolls; return false;}); expect(stop.driver==civilian && !stop.hasShoulder && parkingOrders==0);
+            hasCurb=true; stop.nextShoulderCheck=0; stop.update(player,true,4);
+            expect(stop.hasShoulder && parkingOrders==1 && !stop.contact.valid());
+            expect(stop.curb.y>padPosition.y+40 && reactionBlocked);
+            stop.start(player,4,[]{++stopRolls; return true;}); expect(parkingOrders==1 && stopRolls==1);
+            stop.update(player,true,4); expect(!stop.parked);
+            padPosition.y=stop.curb.y-16.f; stop.nextCheck=0; stop.update(player,true,4);
+            expect(!stop.parked && stop.cruise<10.f && stop.cruise>4.f);
+            padPosition=stop.curb;padPosition.y-=8.f;trafficSpeed=.79f;stop.nextCheck=0;
+            auto sampleTime=GetTickCount64();
+            stop.update(player,true,4,sampleTime);
+            expect(!stop.parked && parkingBrake && !stop.contact.valid());
+            auto sample=[&](float speed){
+                trafficSpeed=speed;sampleTime+=250;stop.update(player,true,4,sampleTime);
+            };
+            for(int i=0;i<4;++i)sample(.32f);
+            expect(!stop.parked);
+            sample(.04f);sample(.03f);sample(.21f);
+            expect(!stop.parked);
+            sample(.03f);sample(.02f);padPosition.y+=.25f;sample(.01f);sample(.01f);sample(0);
+            expect(!stop.parked);
+            sample(0);
+            expect(stop.parked && stop.contact==civilian && parkingBrake);
+            const auto applied=parkingBrakeApplications;
+            officerPosition=padPosition;
+            stop.nextBrake=stop.nextCheck=0;trafficSpeed=.35f;stop.update(player,true,4,sampleTime+1);
+            expect(parkingBrakeApplications==applied+1 && stop.parked && !stop.contact.valid());
+            expect(stop.inspect(Action::DriverOut,player)==L"Stand beside the stopped vehicle.");
+            trafficSpeed=0;
+            expect(stop.inspect(Action::SearchVehicle,player)==stop.inspect(Action::SearchVehicle,player));
+            expect(stop.inspect(Action::SearchOccupants,player).find(L"Searched 1")!=std::wstring::npos);
+            expect(stop.inspect(Action::DriverOut,player).find(L"issued")!=std::wstring::npos && stop.driverOrderedOut);
+            expect(stop.inspect(Action::PassengersOut,player).find(L"No eligible")!=std::wstring::npos);
+            passengerOnStop=true;
+            expect(stop.inspect(Action::SearchOccupants,player).find(L"Searched 2")!=std::wstring::npos);
+            const auto beforeExit=passengerExits;
+            expect(stop.inspect(Action::PassengersOut,player).find(L"issued")!=std::wstring::npos && passengerExits==beforeExit+1);
+            stop.inspect(Action::PassengersOut,player); expect(passengerExits==beforeExit+1);
+            auto tickExit=[&](){stop.nextExitCheck=stop.nextCheck=0;stop.update(player,true,4);};
+            const auto oldHolds=holdOrders;
+            tryingToEnter=true;tickExit(); // Stale enter/foot flags during the exit must not cancel it.
+            expect(holdOrders==oldHolds && trafficDoorLock==1);
+            driverOnStop=false;tickExit();expect(holdOrders==oldHolds+1 && trafficDoorLock==1);
+            // A stuck seated passenger receives at most one automatic retry.
+            stop.exitRetry[1]=0;tickExit();stop.exitRetry[1]=0;tickExit();
+            expect(passengerExits==beforeExit+2 && holdOrders==oldHolds+1);
+            passengerOnStop=false;tickExit();expect(holdOrders==oldHolds+2 && trafficDoorLock==2);
+            tryingToEnter=false;tickExit();tickExit();
+            expect(passengerExits==beforeExit+2 && holdOrders==oldHolds+2);
+            stop.update(player,false,5);expect(!stop.driver.valid() && !parkingBrake && trafficDoorLock==1);
+            driverOnStop=true;
+            officerPosition={}; padPosition={0,15.f,0,0};
+            {
+                TrafficStop missed;hasCurb=false;trafficSpeed=.72f;
+                missed.start(player,4,[]{return false;});
+                auto t=GetTickCount64()+7500;
+                missed.update(player,true,4,t);
+                expect(missed.haltIssued && !missed.parked && parkingBrake);
+                missed.update(player,true,4,t+750);
+                expect(!missed.parked);
+                trafficSpeed=0;missed.update(player,true,4,t+1000);
+                // An observation gap cannot certify a continuous rest interval.
+                missed.update(player,true,4,t+2500);expect(!missed.parked);
+                for(auto dt:{2750,3000,3250})missed.update(player,true,4,t+dt);
+                expect(missed.parked && parkingBrake);
+                missed.end();expect(!parkingBrake);hasCurb=true;
+            }
+            stop.start(player,4,[]{++stopRolls;return true;});
+            expect(stopRolls==2 && stop.pursuit && trafficPursuit() && stop.driver==civilian && stop.vehicle==car);
+            const auto fleeOrders=driveOrders; const auto startFlight=trafficLocator.until-5000;
+            trafficSpeed=16; stop.update(player,true,4,startFlight+50);
+            expect(stop.pursuit && driveOrders==fleeOrders && reactionBlocked && !stop.pursuitMarker.label.empty());
+            trafficSpeed=5.5f;padPosition.y+=24.f;stop.update(player,true,4,startFlight+3999);expect(driveOrders==fleeOrders);
+            stop.update(player,true,4,startFlight+4500);expect(driveOrders==fleeOrders+1 && pursuitIndicatorsOff>=4);
+            stop.update(player,true,4,startFlight+5000);expect(!stop.pursuitMarker.id);
+            trafficSpeed=14;stop.update(player,true,4,startFlight+6500);expect(!stop.pursuitMarker.id);
+            cuffs=true; stop.nextCheck=0; stop.update(player,true,4); cuffs=false;
+            expect(!trafficPursuit() && takeTrafficOutcome()==L"Traffic pursuit ended. Driver in custody.");
+            passengerExits=0;
+            testingStop=false; trafficSpeed=0; officerCar=car; padPosition={}; nearbyList={}; driveOrders=0; passengerHolds=0;
+            puts("Traffic stop target selection, curb validation, driver ID and off-duty dismissal passed.");
+        }
+        expect(issue(player,0x5875b5dc)==L"Item issued. Reserve ammo full." && reserve==120);
+        puts("Service pistol refill and reserve readback passed without a magazine native.");
+        DutyWanted wanted;
+        int callsBeforeOffDuty=nativeCalls;
+        wanted.update(false); expect(nativeCalls==callsBeforeOffDuty && wantedLimit==3 && stars==2);
+        wanted.update(true); expect(wantedLimit==0 && stars==0 && immune==std::vector<Ped>{player});
+        wanted.update(true); expect(clears==1);
+        stars=1; wantedLimit=5;
+        wanted.update(true); expect(wantedLimit==0 && stars==0 && clears==2);
+        activePlayer={11,1}; wanted.update(true); expect(immune==std::vector<Ped>{activePlayer});
+        activePlayer={}; wanted.update(false); expect(wantedLimit==5 && immune.empty());
+        stars=3; callsBeforeOffDuty=nativeCalls; wanted.update(false); expect(nativeCalls==callsBeforeOffDuty && stars==3);
+        activePlayer=player; wantedLimit=0; immune={player}; wanted.update(true); wanted.update(false);
+        expect(wantedLimit==0 && immune==std::vector<Ped>{player});
+        immune.clear(); wantedLimit=4; wanted.update(true); wantedLimit=2; wanted.update(false);
+        expect(wantedLimit==2 && immune.empty());
+        // Drive the separately registered duty fiber through two gameplay ticks and an off-duty tick.
+        struct Done {};
+        desired.duty=true; wantedLimit=3; stars=2;
+        vh::runtime.wait=[](DWORD delay){
+            static int frame=0;
+            expect(delay==0);
+            if(++frame<=2) {
+                expect(stars==0 && wantedLimit==0 && !immune.empty());
+                stars=2; wantedLimit=4;
+                if(frame==2) desired.duty=false;
+            } else {expect(stars==2 && wantedLimit==4 && immune.empty());throw Done{};}
+        };
+        try {runDutyWanted();} catch(const Done&) {}
+        vh::runtime.wait=[](DWORD){};
+        puts("Per-frame on-duty immunity, player swaps, mission limits and untouched off-duty policing passed.");
+        aimed=civilian;
+        expect(aimTarget(player,7.f)==civilian);
+        auto declined=custody(Action::Freeze,player,Ped{22,1},true);
+        expect(!orders && declined==L"Target changed or out of reach.");
+        custody(Action::Freeze,player,civilian,true); custody(Action::Freeze,player); expect(orders==1);
+        stage=Custody::Stopped;
+        expect(contextFor(player).mask&SearchPrompt);
+        expect(custody(Action::Search,player,civilian,true).find(L"Klose")!=std::wstring::npos);
+        stage=Custody::Fled;
+        expect(custody(Action::Search,player).find(L"Stop the subject")!=std::wstring::npos);
+        custody(Action::Cuff,player); expect(stage==Custody::Arresting);
+        custody(Action::Drag,player); expect(!attached);
+        cuffAfter=0; arrestPlaying=true; monitor(player); expect(!cuffs);
+        arrestPlaying=false; monitor(player); expect(cuffs); monitor(player); expect(stage==Custody::Cuffed);
+        expect(contextFor(player).mask==(EscortPrompt|SearchPrompt));
+        expect(custody(Action::Search,player,civilian,true).find(L"Klose")!=std::wstring::npos);
+        custody(Action::Drag,player,civilian,true); expect(attached && stage==Custody::Dragging);
+        officerDriving=true; rememberDriver(player); officerDriving=false;
+        expect(lastDrivenCar==car);
+        officerCar={}; // Neither "last vehicle" nor the ambient radius search returns this SUV on foot.
+        aimed={}; officerPosition={-1,-1,0,0};
+        auto door=contextFor(player);
+        expect((door.mask&RearLeftPrompt) && !(door.mask&RearRightPrompt));
+        officerPosition.x=1; expect((contextFor(player).mask&RearRightPrompt)!=0);
+        expect(custody(Action::Seat,player,civilian,true,door.door)==L"Passenger door changed. Try again." && attached);
+        passengers=1; officerPosition.y=1; expect((contextFor(player).mask&FrontPrompt)!=0);
+        passengers=3; aimed=civilian;
+        // The game lists a borrowed SUV that's absent from driver history and the ambient search. No aiming needed.
+        lastDrivenCar={}; aimed={}; officerPosition={1,-1,0,0}; occupied=-2;
+        const auto previousQueries=closestVehicleReads;
+        expect(transportCandidates(player,officerPosition,true).empty() && closestVehicleReads==previousQueries);
+        nearbyList[2]=9000; streetLoaded=false;
+        expect(transportCandidates(player,officerPosition,true).empty() && closestVehicleReads==previousQueries);
+        streetLoaded=true; padOccupied=true;
+        expect(transportCandidates(player,officerPosition,true)==std::vector<Vehicle>{car} && closestVehicleReads==previousQueries+1);
+        padOccupied=false;
+        nearbyList={0,0,3,0,0,civilian.a,civilian.b,car.a,car.b,car.a,car.b};
+        expect(transportCandidates(player,officerPosition,true)==std::vector<Vehicle>{car});
+        vh::runtime.wait=[](DWORD){seatTransition=true;};
+        expect(custody(Action::Seat,player)==L"Passenger seat unavailable. Escort resumed." && attached && stage==Custody::Dragging);
+        vh::runtime.wait=[](DWORD){}; seatTransition=false;
+        custody(Action::Seat,player); expect(!attached && occupied==2 && stage==Custody::Seated);
+        expect(prisonerSeat==2 && passengerHolds==1 && reactionBlocked);
+        nearbyList={};
+        officerCar=car;
+        officerDriving=true;
+        auto seatWritesBefore=seatWrites;
+        monitor(player); expect(seatWrites==seatWritesBefore);
+        // Driver entry interrupts the passenger. The door animation briefly reserves the empty seat.
+        seated={}; occupied=-2; seatTransition=true;
+        monitor(player); expect(stage==Custody::Seated && seatWrites==seatWritesBefore);
+        seatTransition=false; monitor(player); monitor(player);
+        expect(seated==civilian && occupied==2 && seatWrites==seatWritesBefore+1 && passengerHolds==2);
+        // Never displace a different passenger; an unconfirmed write also returns control to the officer.
+        seated=Ped{24,1}; monitor(player); expect(stage==Custody::Cuffed && seatWrites==seatWritesBefore+1 && !reactionBlocked);
+        officerPosition={}; lastDrivenCar=car; lastFleetCar=fullCar; // Closer/equidistant full car cannot mask an open rear seat.
+        custody(Action::Seat,player); expect(prisonerSeat==1 && stage==Custody::Seated);
+        seated={}; occupied=-2; ignoreSeatWrite=true; monitor(player);
+        auto rejectedWrites=seatWrites; monitor(player); expect(seatWrites==rejectedWrites);
+        nextSeatAttempt=0; monitor(player); expect(seatWrites==rejectedWrites+1);
+        seatRetryDeadline=1; monitor(player); monitor(player);
+        expect(stage==Custody::Cuffed && seatWrites==rejectedWrites+1 && !reactionBlocked);
+        ignoreSeatWrite=false; custody(Action::Seat,player); expect(stage==Custody::Seated);
+        officerDriving=false;
+        expect(transportSeat(3,[](int i){return i==0;})==-2);
+        expect(transportSeat(1,[](int i){return i==0;})==0);
+        sync(true,nullptr,{}); act({Action::Book,0,shift},player); expect(!booked);
+        custody(Action::Release,player); expect(!reactionBlocked && passengerExits==1 && stage==Custody::None);
+        occupied=-2; seated={}; cuffs=true; suspect=civilian; officer=player; stage=Custody::Cuffed;
+        custody(Action::Seat,player); expect(stage==Custody::Seated);
+        bookingDb.open(L":memory:");
+        auto bookingID=std::stoll(bookingDb.identify(L"intake-test",false));
+        BookingForm form{bookingID,(1u<<3)|(1u<<4),1,7};
+        sites[Jail]={true,{0,0,0}};
+        act({Action::Book,0,shift},player); expect(!booked);
+        act({Action::Book,0,shift,fullCar,false,{},form},player); expect(!booked);
+        auto bookRequest=Request{Action::Book,0,shift,civilian,false,{},form};
+        intakeAccepts=false; act(bookRequest,player);
+        expect(stage==Custody::Seated && !takeBooking() && bookingDb.query("SELECT id FROM cases").size()==2);
+        intakeAccepts=true; act(bookRequest,player); expect(booked && stage==Custody::None);
+        expect(takeBooking().has_value() && !takeBooking());
+        expect(bookingDb.query("SELECT id FROM cases WHERE due-filed=420 AND evidence='Officer observation'").size()==2);
+        lastFleetCar={}; seated={};
+        // Reproduce the reported sequence: engine confirmed cuffs, then wounded state hid the cuff/standing bits.
+        alive=true; booked=false; cuffs=false; wounded=true; aimed={}; suspect=civilian; officer=player; stage=Custody::Cuffed;
+        monitor(player); expect(stage==Custody::Cuffed && (contextFor(player).mask&EscortPrompt));
+        custody(Action::Drag,player,civilian,true); expect(attached && stage==Custody::Dragging);
+        release(); expect(!attached && stage==Custody::None && wounded);
+        suspect=civilian; officer=player; stage=Custody::Cuffed; custody(Action::Drag,player);
+        deadSubject=true; monitor(player); expect(stage==Custody::None && !attached && deadSubject);
+        // Injury first: do not ask the downed civilian to stand, and require genuine cuff readback.
+        cuffs=false; aimed=civilian;
+        expect(!(contextFor(player).mask&CuffPrompt));
+        deadSubject=false; mission=false; acceptCuffs=false;
+        expect(contextFor(player).mask==CuffPrompt);
+        const int priorOrders=orders;
+        custody(Action::Cuff,player,civilian,true); monitor(player);
+        expect(stage==Custody::Arresting && orders==priorOrders && !hasCustodyRestraint(civilian));
+        deadline=0; monitor(player); expect(stage==Custody::None && wounded);
+        acceptCuffs=true; custody(Action::Cuff,player); monitor(player);
+        expect(stage==Custody::Cuffed && wounded && (contextFor(player).mask&EscortPrompt));
+        custody(Action::Drag,player,civilian,true); expect(stage==Custody::Dragging && attached);
+        release(); expect(!attached && wounded);
+        wounded=false; deadSubject=false;
+        CallScene scene;
+        alive=true; cuffs=false; mission=true;
+        vh::runtime.spawnPed=[](uint64_t,Vector3,float,Ped* out)->BOOL{++spawns;*out=civilian;return TRUE;};
+        sync(true,"KL-ATM",{},false);
+        scene.update(desired,shift,player); expect(!spawns);
+        officerPosition={101,0,0,0};
+        sync(true,"KL-ATM",{},true);
+        scene.update(desired,shift,player); expect(!spawns);
+        officerPosition.x=100;
+        scene.update(desired,shift,player); scene.update(desired,shift,player);
+        officerPosition={};
+        expect(spawns==1 && shown==1 && eligible(player,civilian,7.f));
+        expect(witnessDistance("KL-ATM").has_value() && !witnessDistance("KL-COLD"));
+        officerPosition={8,0,0,0}; blipExists=false;
+        scene.update(desired,shift,player);
+        expect(witnessDistance("KL-ATM")==8.f && blipExists && spawns==1);
+        officerPosition={};
+        sync(true,nullptr,{});
+        expect(!witnessDistance("KL-ATM"));
+        scene.update(desired,shift,player); expect(!alive && !contact.valid());
+        alive=true; expect(!eligible(player,civilian,7.f));
+        puts("Accepted nearby call shows one contact, permits targeting it, and clears only the spawned contact.");
+        puts("Custody transitions, one roll per encounter, cuff confirmation, drag, seat order and jail gating passed.");
+        init(nullptr,L".\\");
+        expect(vehicles().size()==2 && vehicles()[1].key==::fleet::montagne.model);
+        expect(uniforms().size()>=3 && uniforms().back().key==0);
+        expect(nearSite(Workshop,{-2755.483f,-6266.500f,4.684f,0}));
+        RoadsideSurvey survey;
+        sync(true,"KL-TOW",{},true);
+        padOccupied=true; mission=false; occupied=-2;
+        survey.update(desired,shift,player); survey.update(desired,shift,player);
+        expect(!roadsideVehicle()); // Officer's own car.
+        officerCar={}; occupied=0;
+        survey.update(desired,shift,player); expect(!roadsideVehicle()); // Passenger on board.
+        occupied=-2; survey.update(desired,shift,player); expect(!roadsideVehicle());
+        padPosition.x=4; survey.update(desired,shift,player); expect(!roadsideVehicle()); // Moving.
+        survey.update(desired,shift,player); expect(roadsideVehicle() && roadsideVehicle()->metres==4);
+        sync(true,nullptr,{}); survey.update(desired,shift,player);
+        expect(!roadsideVehicle() && !survey.blip.id && removedCars==0);
+        officerCar=car; padOccupied=false; padPosition={};
+        puts("Breakdown survey ignores the officer's car, occupied and moving vehicles, and removes only its map icon.");
+        Marker lockerMarker,armoryMarker;
+        const Vector3 locker{-2770.943f,-6237.186f,3.827f,0}, armory{-2762.336f,-6227.222f,3.827f,0};
+        updateStationMarker(lockerMarker,Locker,"Police Locker");
+        expect(lockerMarker.label=="Police Locker" && distance(blipPosition,locker)<0.001f && nearSite(Locker,locker));
+        updateStationMarker(armoryMarker,Armory,"Police Armory");
+        expect(armoryMarker.label=="Police Armory" && distance(blipPosition,armory)<0.001f && nearSite(Armory,armory));
+        expect(!nearSite(Locker,armory) && !nearSite(Armory,locker));
+        Marker pickupMarker;
+        updateStationMarker(pickupMarker,MotorPool,"Police Motor Pool","blip_car");
+        const Vector3 pickup{-2767.338f,-6233.175f,3.827f,0}, pad{-2749.557f,-6235.724f,3.661f,0};
+        expect(blipExists && blipStyle==0x63B83205 && blipSprite==0x682549AA && distance(blipPosition,pickup)<0.001f);
+        sync(false,nullptr,{}); updateStationMarker(pickupMarker,MotorPool,"Police Motor Pool","blip_car"); expect(blipExists);
+        sync(true,nullptr,{});
+        vh::runtime.spawn=[](uint64_t model,Vector3 point,float,Vehicle* out)->BOOL{
+            spawnedModel=model;padPosition=point;*out=car;return TRUE;
+        };
+        vh::runtime.wait=[](DWORD){};
+        auto request=Request{Action::Spawn,vehicles().at(0).key,shift};
+        officerPosition=pad;
+        act(request,player); expect(!spawnedModel);
+        officerPosition=pickup; padOccupied=true;
+        act(request,player); expect(!spawnedModel);
+        padOccupied=false; occupied=-2;
+        modelLoaded=false;
+        act(request,player); expect(!spawnedModel && modelRequests==1 && modelReleases==1);
+        modelLoaded=true;
+        expect(vehicles().front().label==L"Key Lento Police Lowline" && request.key==::fleet::marked[0].model);
+        expect((matchPaints({1,2,3,4})==std::array<unsigned,4>{1,2,3,4}));
+        expect(act(request,player,appearanceReady)==L"Vehicle and keys issued. Stock white paint unconfirmed.");
+        expect(installedRim==0x82a28e34 && locks==1 && keysA==1 && keysB==1);
+        auto issued=keyDeliveries.front().issued;
+        finishFleetKeys(issued+500); expect(locks==1);
+        finishFleetKeys(issued+1000); finishFleetKeys(issued+4000);
+        expect(locks==3 && keysA==3 && keysB==3 && keyDeliveries.empty() && !sirenMuted);
+        expect(kitPresets.back()==::fleet::marked[0].preset && !sirenMuted);
+        expect(modelRequests==2 && modelReleases==2);
+        expect(spawnedModel==request.key && distance(padPosition,pad)<0.001f && occupied==-1 && seated==player);
+        seated=civilian; act(request,player,appearanceReady); expect(seated==civilian);
+        occupied=-2; seated={}; installedRoof=0; acceptRoof=false;
+        act(request,player,appearanceReady); expect(removedCars==1 && !seated.valid());
+        act(request,player); expect(removedCars==2 && !seated.valid());
+        acceptRoof=true; acceptPreset=false; sirenMuted=true; installedRoof=::fleet::roofBar;
+        act(request,player,appearanceReady); expect(removedCars==3 && !seated.valid() && sirenMuted);
+        acceptPreset=true;
+        puts("Marked fleet confirms livery and roof and declines incomplete equipment or missing appearance.");
+        expect(nearSite(Jail,{-2785.168f,-6253.023f,3.162f,0}));
+        PriorityScene incident;
+        priorityTest=true; officerPosition={}; occupied=-2; seated={}; cuffs=false;
+        vh::runtime.spawnPed=[](uint64_t model,Vector3 spot,float,Ped* out)->BOOL {
+            if(model==rejectedActorModel) return FALSE;
+            size_t index=createdActors.size();
+            expect(index<3); *out={20+index,1}; if(index<2) actorSpots[index]=spot; createdActors.push_back(*out); return TRUE;
+        };
+        auto startIncident=[&](const char* id) {
+            sync(true,id,{},true); createdActors.clear();
+            incident.update(desired,shift,player);
+        };
+        noWalkablePoint=true; noRoad=true;
+        startIncident("KL-SHOTS");
+        expect(createdActors.empty() && !incident.started);
+        officerPosition.x=5;
+        incident.retry=0; incident.update(desired,shift,player);
+        expect(actorSpots[0].x==0 && incident.started && incident.markers[0].label=="Gunman");
+        noRoad=false; officerPosition={};
+        expect(combatOrders==1 && createdActors.size()==1 && !incidentStatus("KL-SHOTS").finished);
+        down=civilian; incident.update(desired,shift,player);
+        expect(incidentStatus("KL-SHOTS").finished);
+        suspect=civilian; stage=Custody::Cuffed; incident.update(desired,shift,player);
+        expect(incidentStatus("KL-SHOTS").detained==1); // injury hid the cuff bit
+        suspect={}; stage=Custody::None; down={};
+        sync(false,nullptr,{}); incident.update(desired,shift,player);
+        noRoad=true;
+        officerPosition={-2151.f,-5219.f,4.f,0};
+        createdActors.clear();
+        sync(true,"KL-SHOTS",{-2151.5f,-5219.f},true);
+        incident.update(desired,shift,player);
+        expect(incident.started && incident.combatIssued && std::abs(actorSpots[0].z-3.51f)<.01f);
+        sync(false,nullptr,{}); incident.update(desired,shift,player);
+        noRoad=false; officerPosition={};
+        officerPosition.x=176.f;
+        auto beforeStreaming=collisionRequests;
+        startIncident("KL-SHOTS");
+        expect(!incident.started && collisionRequests==beforeStreaming);
+        officerPosition.x=175.f; incident.update(desired,shift,player);
+        expect(createdActors.empty() && collisionRequests==beforeStreaming+1);
+        officerPosition.x=101.f; incident.update(desired,shift,player);
+        expect(createdActors.empty());
+        officerPosition.x=100.f; incident.update(desired,shift,player);
+        expect(incident.started && actorSpots[0].x==7.f && combatOrders==3 && incidentStatus("KL-SHOTS").spawnMetres==100);
+        // Finish and accept the same call between consecutive script updates.
+        // The first call's confirmed actor cannot satisfy the second dispatch.
+        const auto firstAssignment=desired.assignment;
+        sync(true,nullptr,{});
+        sync(true,"KL-SHOTS",{},true);
+        expect(desired.assignment!=firstAssignment && !incidentStatus("KL-SHOTS").started);
+        officerPosition.x=101.f;
+        incident.update(desired,shift,player);
+        expect(!incident.started && !incidentPeds[0].valid() && !incidentStatus("KL-SHOTS").started);
+        createdActors.clear();
+        rejectedActorModel=PriorityScene::models[0];
+        officerPosition.x=100; incident.update(desired,shift,player);
+        expect(!incident.started && createdActors.empty());
+        incident.retry=0; incident.update(desired,shift,player);
+        expect(incident.started && createdActors.size()==1);
+        rejectedActorModel=0;
+        noWalkablePoint=false;
+        officerPosition.x=101.f;
+        startIncident("KL-PURSUIT");
+        expect(createdActors.empty() && !incident.started);
+        officerPosition.x=100.f; incident.update(desired,shift,player);
+        expect(incident.driverWaiting && driveOrders==0 && seated==civilian && occupied==-1);
+        officerPosition={};
+        incident.update(desired,shift,player);
+        expect(!incident.driverWaiting && incident.driveIssued && driveOrders==1);
+        hasSight=false;actorSpots[0].x=200; incident.update(desired,shift,player);
+        expect(!incidentStatus("KL-PURSUIT").finished && incident.markers[0].label=="Driver last seen");
+        expect(incident.markers[0].markedAt.x!=200.f);
+        hasSight=true;actorSpots[0].x=2; incident.update(desired,shift,player);
+        expect(incident.hadVisual && incident.markers[0].label=="Fleeing driver");
+        buffaloLocator.until=GetTickCount64();
+        incident.update(desired,shift,player);
+        expect(chaseMarkerExpired(civilian) && !incident.markers[0].id);
+        const auto exitsBefore=passengerExits;
+        // Even beyond the original scene, a healthy stalled Buffalo gets a fresh road route.
+        padPosition.x=2400;actorSpots[0].x=2400;trafficSpeed=18.f;
+        incident.update(desired,shift,player);
+        expect(incident.hadVisual && incident.flight.escapeSpeed==68.f);
+        incident.flight.lastMotion=GetTickCount64()-9000;incident.update(desired,shift,player);
+        expect(driveOrders==2 && passengerExits==exitsBefore && !incident.flight.takingExit);
+        pursuitRoad=true;testTopSpeed=74.f;
+        const auto t=GetTickCount64();
+        const auto beforeRoutes=unitRouteCount;
+        incident.flight.update(civilian,car,t+5000);
+        expect(incident.flight.followingRoute && unitRouteCount==beforeRoutes+1 && incident.flight.escapeSpeed==74.f);
+        // Cornering below target preserves the task. At speed, approaching the next
+        // intersection extends the route before the driver brakes for its endpoint.
+        testHeading+=.4363323f;trafficSpeed=12;
+        incident.flight.update(civilian,car,t+9500);
+        expect(unitRouteCount==beforeRoutes+1 && incident.flight.followingRoute);
+        padPosition=incident.flight.routeGoal;trafficSpeed=65;
+        incident.flight.update(civilian,car,t+10000);
+        expect(unitRouteCount==beforeRoutes+2 && distance(padPosition,incident.flight.routeGoal)>100);
+        pursuitRoad=false;testTopSpeed=68.f;testHeading=0;
+        trafficSpeed=0;trafficCarDriveable=false;incident.flight.disabledSince=GetTickCount64()-4000;incident.update(desired,shift,player);
+        expect(incident.flight.takingExit && passengerExits==exitsBefore+1);trafficCarDriveable=true;
+        padPosition.x=0;
+        for(bool surrender:{true,false}) {
+            incident.driveIssued=true; incident.driverSurrenders=surrender; occupied=-2;
+            auto previous=surrender?standOrders:flightOrders;
+            incident.update(desired,shift,player);
+            expect(!incident.driveIssued && (surrender?standOrders:flightOrders)==previous+1);
+        }
+        hasSight=false;actorSpots[0].x=200;
+        incident.sightTime=GetTickCount64()-31000; incident.update(desired,shift,player);
+        expect(incidentStatus("KL-PURSUIT").finished);
+        sync(false,nullptr,{}); incident.update(desired,shift,player);
+        hasSight=true;
+        // A missing road node beside the measured forecourt must not leave the call empty.
+        officerPosition={-2143.64f,-5140.f,3.51f,0}; noRoad=true; createdActors.clear();
+        sync(true,"KL-PURSUIT",{-2151.5f,-5219.f},true); incident.update(desired,shift,player);
+        expect(incident.started && incident.driverWaiting && occupied==-1 && seated==civilian);
+        expect(distance(padPosition,PriorityScene::arrowForecourt)<.1f);
+        sync(false,nullptr,{}); incident.update(desired,shift,player);
+        noRoad=false;
+        officerPosition={150,0,0,0}; officerOutside=true; interior=17;
+        startIncident("KL-ALARM"); expect(createdActors.empty() && !incident.started && roomPins==1);
+        officerPosition.x=101; incident.update(desired,shift,player); expect(createdActors.empty());
+        officerPosition.x=100; noWalkablePoint=true; incident.update(desired,shift,player);
+        expect(createdActors.empty() && !incident.started);
+        Vector3 storeSpot{};
+        // The map's store volume also covers its roof. Derive floor level from the lane.
+        Vector3 roofAnchor{0,0,6.f,0};
+        expect(incident.shopStreetLevel(roofAnchor) && roofAnchor.z==0.f);
+        expect(!incident.shopFloor({0,0,6.f,0},roofAnchor,17));
+        exteriorSurface=true;
+        expect(!incident.storeFloor(roofAnchor,officerPosition,0,storeSpot,[](gps::Position,float& z){z=.25f;return true;}));
+        exteriorSurface=false;
+        expect(!incident.storeFloor({},officerPosition,0,storeSpot,[](gps::Position,float& z){z=7.f;return true;}));
+        expect(incident.storeFloor({},officerPosition,0,storeSpot,[](gps::Position,float& z){z=.25f;return true;}));
+        expect(storeSpot.z==.25f && incident.storeInterior==17);
+        noWalkablePoint=false; waitingForShopRoom=true; incident.retry=0; incident.update(desired,shift,player);
+        expect(createdActors.size()==1 && !incident.started);
+        incident.retry=0; incident.update(desired,shift,player);
+        expect(createdActors.size()==1 && !incident.started); // Preserve placed actor while streaming the room.
+        waitingForShopRoom=false; incident.retry=0; incident.update(desired,shift,player);
+        incident.update(desired,shift,player);
+        expect(incident.started && createdActors.size()==2 && incidentStatus("KL-ALARM").outstanding==2);
+        expect(incidentStatus("KL-ALARM").spawnMetres==100);
+        expect(!incident.shopContact && !incident.runnerMask && !incident.surrenderMask);
+#include "dialogue-store.inc"
+        sync(false,nullptr,{}); incident.update(desired,shift,player);
+        expect(roomUnpins==1);
+        while(!patrol::result().empty()) {}
+        interior=0; officerOutside=true; officerPosition={176,0,0,0}; noWalkablePoint=true;
+        shopGeometry=true; shopCeiling=false;
+        startIncident("KL-ALARM"); expect(!incident.started && createdActors.empty());
+        expect(patrol::result().find(L"tracking shop")!=std::wstring::npos);
+        expect(patrol::result().find(L"176 m")!=std::wstring::npos && patrol::result().empty());
+        officerPosition.x=175; incident.update(desired,shift,player);
+        expect(patrol::result().find(L"175 m streaming radius")!=std::wstring::npos);
+        officerPosition.x=100; incident.update(desired,shift,player);
+        expect(patrol::result().find(L"100 m suspect placement radius")!=std::wstring::npos);
+        expect(patrol::result().find(L"ceiling")!=std::wstring::npos);
+        incident.retry=0; incident.update(desired,shift,player); expect(patrol::result().empty());
+        shopCeiling=true; incident.retry=0; incident.update(desired,shift,player);
+        expect(!incident.started && createdActors.empty() && patrol::result().find(L"outdoor")!=std::wstring::npos);
+        // The street network may remain unavailable throughout approach. Check room
+        // geometry at the officer's height, then wait for the actor's visible flag.
+        noRoad=true; storeActorsVisible=false;
+        shopWalls=true; incident.retry=0; incident.update(desired,shift,player);
+        expect(!incident.started && createdActors.size()==1);
+        storeActorsVisible=true; incident.retry=0; incident.update(desired,shift,player);
+        expect(incident.started && createdActors.size()==2 && incident.coveredStoreFloor[0] && incident.coveredStoreFloor[1]);
+        expect(actorSpots[0].z==0 && actorSpots[1].z==0 && distance(actorSpots[0],actorSpots[1])>=2.f);
+        sync(false,nullptr,{}); incident.update(desired,shift,player); shopGeometry=false; noWalkablePoint=false; noRoad=false;
+        officerOutside=false; officerPosition={}; interior=0;
+        startIncident("KL-ALARM");
+        interior=17; incident.retry=0; incident.update(desired,shift,player);
+        expect(createdActors.size()==3 && incident.clerk.valid() && incident.started && !incidentStatus("KL-ALARM").finished);
+        for(unsigned plan:{0u,1u,2u,2u}) {
+            shopWeaponAvailable=plan!=2 || incident.armedMask==0;
+            incident.storePlan=plan;incident.runnerMask=incident.surrenderMask=incident.armedMask=0;
+            const auto before=flightOrders, beforeCombat=combatOrders, beforeSurrender=standOrders;
+            incident.update(desired,shift,player);
+            expect(flightOrders==before+1 && incident.runnerMask==(1u<<incident.runnerSlot()));
+            const bool resisted=plan==2 && shopWeaponAvailable;
+            expect(combatOrders==beforeCombat+int(resisted) && standOrders==beforeSurrender+int(!resisted));
+            incident.update(desired,shift,player);expect(flightOrders==before+1 && standOrders==beforeSurrender+int(!resisted));
+        }
+        shopWeaponAvailable=true;testShopBag=true;
+        vh::runtime.spawnObject=[](uint64_t key,Vector3,Object* out)->BOOL{expect(key==ShopBag::model);*out=bagFixture;return TRUE;};
+        ShopBag testBag;testBag.give(incidentPeds[0]);expect(testBag.object==bagFixture && bagAttached);
+        testBag.clear();expect(!testBag.object.valid() && !bagAttached && bagsRemoved==1);
+        acceptBagModel=false;testBag.give(incidentPeds[0]);expect(!testBag.object.valid() && bagsRemoved==2);
+        testShopBag=false;vh::runtime.spawnObject=nullptr;
+        down=createdActors[1]; incident.update(desired,shift,player);
+        expect(!incidentStatus("KL-ALARM").finished);
+        cuffs=true; incident.update(desired,shift,player);
+        expect(incidentStatus("KL-ALARM").finished && std::wstring(incidentStatus("KL-ALARM").detail)==L"One robber in custody. One down.");
+        sync(false,nullptr,{}); incident.update(desired,shift,player);
+        expect(!incidentPeds[0].valid() && !incidentPeds[1].valid());
+        priorityTest=false; unitTest=true; unitRouteCount=0; sync(true,nullptr,{});
+        alive=true; cuffs=true; aimed=civilian; suspect=civilian; officer=player; stage=Custody::Cuffed;
+        interior=0; occupied=-2; acceptRoof=true; officerPosition={}; padOccupied=false;
+        vh::runtime.spawnPed=[](uint64_t,Vector3,float,Ped* out)->BOOL{*out=unitDriver;return TRUE;};
+        crewLoaded=false;
+        expect(act({Action::Pickup,0,shift,civilian,false,{},form},player,appearanceReady).find(L"could not be loaded")!=std::wstring::npos);
+        expect(stage==Custody::Cuffed && !transportUnit.car.valid() && !pickupPassenger.valid());
+        crewLoaded=true;
+        auto oldClosestReads=closestVehicleReads;
+        expect(act({Action::Pickup,0,shift,civilian,false,{},form},player,appearanceReady).find(L"dispatched")!=std::wstring::npos);
+        expect(oldClosestReads==closestVehicleReads);
+        expect(pickupSubject==civilian && stage==Custody::Cuffed && unitRouteCount==1);
+        transportUnit.update(player,true,shift); expect(stage==Custody::Cuffed);
+        padPosition=transportUnit.curb;simulateHandoff=true;
+        pickupOfficerPosition=padPosition;pickupPrisonerPosition=padPosition;pickupPrisonerPosition.x+=9.f;
+        transportUnit.update(player,true,shift);transportUnit.nextWalk=0;transportUnit.update(player,true,shift);
+        expect(toPrisoner==1 && !attached && !pickupPassenger.valid());
+        pickupOfficerPosition=pickupPrisonerPosition;transportUnit.update(player,true,shift);
+        expect(toTransport==1 && attached && !pickupPassenger.valid());
+        pickupOfficerPosition=padPosition;pickupPrisonerPosition=padPosition;transportUnit.update(player,true,shift);
+        expect(stage==Custody::None && pickupPassenger==civilian && seated==civilian && occupied>=1 && pickupOfficerOutside && unitRouteCount==1);
+        transportUnit.update(player,true,shift);transportUnit.update(player,true,shift);
+        expect(!pickupOfficerOutside && unitRouteCount==2);simulateHandoff=false;
+        padPosition=transportUnit.jailRoad; transportUnit.update(player,true,shift);
+        expect(!transportUnit.car.valid() && !pickupPassenger.valid() && !alive);
+        expect(takeBooking().has_value() && bookingDb.query("SELECT id FROM cases").size()==4);
+        exerciseResponders();
+        exerciseMedicalScene();
+#include "dialogue.inc"
+        puts("Targeted search and escort, door-side revalidation, pickup dispatch, seat handoff and intake passed.");
+        puts("Priority scenes: armed combat, seated fleeing driver, escape, interior-only robbery pair and mixed outcomes passed.");
+        puts("Motor pool config, car blip, pickup radius, blocked pad, exact spawn and driver seat passed.");
+    } catch(const std::exception& e){puts(e.what());return 1;}
+}

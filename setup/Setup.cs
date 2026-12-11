@@ -1,0 +1,203 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Windows.Forms;
+
+[assembly: AssemblyTitle("Florinida FR Setup")]
+[assembly: AssemblyProduct("Florinida FR")]
+
+internal static class Setup
+{
+    internal static readonly string Version = typeof(Setup).Assembly.GetName().Version.ToString(3);
+    internal const string Plugin = "Florinida FR.dll", Renderer = "FlorinidaHud.renderer";
+    static readonly string[] InstallFiles = { Plugin, Renderer, "Florinida FR.ini", "Florinida FR-station.ini",
+        "Install-FlorinidaFR.ps1", "Install-patrol-runtime.ps1" };
+    static readonly string Preference = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Florinida FR", "larp-folder.txt");
+
+    internal static Stream Payload() { return typeof(Setup).Assembly.GetManifestResourceStream("release.zip"); }
+    internal static Image Artwork(string file)
+    {
+        using (var zip = new ZipArchive(Payload(), ZipArchiveMode.Read))
+        using (var source = zip.GetEntry("assets/branding/florinida-fr-" + file + ".png").Open())
+        using (var image = Image.FromStream(source)) return new Bitmap(image);
+    }
+    internal static bool Valid(string root)
+    {
+        return !String.IsNullOrWhiteSpace(root) && (File.Exists(Path.Combine(root, "series-x.cmd")) ||
+            File.Exists(Path.Combine(root, "series-s.cmd")));
+    }
+    internal static bool Installed(string root)
+    {
+        return Valid(root) && new[]{Plugin,Renderer}.Any(f => File.Exists(Path.Combine(root, "mods", f)));
+    }
+    internal static void Remember(string path)
+    {
+        try { Directory.CreateDirectory(Path.GetDirectoryName(Preference)); File.WriteAllText(Preference, path); }
+        catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+    internal static List<string> Discover(string near)
+    {
+        var found = new List<string>();
+        Action<string> add = p => {
+            if (Valid(p)) {
+                string normalized = new DirectoryInfo(p).FullName.TrimEnd(Path.DirectorySeparatorChar);
+                if (!found.Contains(normalized, StringComparer.OrdinalIgnoreCase)) found.Add(normalized);
+            }
+        };
+        try { if (File.Exists(Preference)) add(File.ReadAllText(Preference).Trim()); }
+        catch (IOException) { } catch (UnauthorizedAccessException) { }
+        foreach (var process in Process.GetProcessesByName("larp"))
+        using (process) {
+            try {
+                var bin = new FileInfo(process.MainModule.FileName).Directory;
+                add(bin.FullName); if (bin.Parent != null) add(bin.Parent.FullName);
+            } catch (System.ComponentModel.Win32Exception) { } catch (InvalidOperationException) { }
+        }
+        var roots = new List<string>{ near, Environment.CurrentDirectory, AppDomain.CurrentDomain.BaseDirectory,
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads") };
+        foreach (var drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed)) {
+            roots.Add(Path.Combine(drive.Name, "Games")); roots.Add(Path.Combine(drive.Name, "Solo Games"));
+        }
+        foreach (var root in roots.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase)) {
+            var dir = new DirectoryInfo(root);
+            for (int level = 0; dir != null && level < 4; ++level, dir = dir.Parent) add(dir.FullName);
+            try { foreach (var child in Directory.EnumerateDirectories(root)) add(child); }
+            catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+        return found;
+    }
+    static string Quote(string path) { return "\"" + path + "\""; }
+    internal static string Change(string operation, string folder, string runtime)
+    {
+        if (!Valid(folder)) throw new IOException("Choose the folder containing series-x.cmd or series-s.cmd.");
+        if (!new[]{"Install","Update","Uninstall"}.Contains(operation)) throw new ArgumentException("Unknown operation.");
+        string root = Path.GetFullPath(folder);
+        if (root.Length > Path.GetPathRoot(root).Length) root = root.TrimEnd('\\','/');
+        string temp = Path.Combine(Path.GetTempPath(), "FlorinidaFR-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        try {
+            using (var zip = new ZipArchive(Payload(), ZipArchiveMode.Read))
+                foreach (var name in InstallFiles)
+                    zip.GetEntry(name).ExtractToFile(Path.Combine(temp, name));
+            var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"));
+            info.UseShellExecute = false; info.CreateNoWindow = true;
+            info.RedirectStandardOutput = info.RedirectStandardError = true;
+            // Use an environment value for the chosen path so punctuation is always literal.
+            info.EnvironmentVariables["FR_SETUP_ROOT"] = root;
+            info.EnvironmentVariables["FR_SETUP_RUNTIME"] = runtime ?? "";
+            info.EnvironmentVariables["PSModulePath"] = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules");
+            info.WorkingDirectory = temp;
+            info.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command " +
+                Quote("$ErrorActionPreference='Stop'; try { & './Install-FlorinidaFR.ps1' -LarpFolder $env:FR_SETUP_ROOT " +
+                "-RuntimeFile $env:FR_SETUP_RUNTIME -Operation " + operation +
+                " } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }");
+            using (var process = Process.Start(info)) {
+                var errors = process.StandardError.ReadToEndAsync();
+                string output = process.StandardOutput.ReadToEnd(); process.WaitForExit();
+                if (process.ExitCode != 0) throw new IOException(errors.Result.Trim());
+                return output.Trim();
+            }
+        } finally {
+            // Remove only files extracted by this invocation.
+            foreach (string name in InstallFiles) File.Delete(Path.Combine(temp, name));
+            Directory.Delete(temp);
+        }
+    }
+    static string Hash(Stream stream)
+    {
+        using (var hash = SHA256.Create()) return BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "");
+    }
+    static string FileHash(string path)
+    {
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            return Hash(stream);
+    }
+    static string PublicLine(string line)
+    {
+        if (Regex.IsMatch(line, @"(?i)([a-z]:[\\/]|\\\\|file://|https?://|[\w.+-]+@[\w.-]+\.[a-z]{2,})"))
+            return "[line with a path or address omitted]";
+        return line.Length > 350 ? line.Substring(0,350) : line;
+    }
+    static void LogTail(StringBuilder report, string file)
+    {
+        report.AppendLine().AppendLine(Path.GetFileName(file));
+        if (!File.Exists(file)) { report.AppendLine("(no log yet)"); return; }
+        using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+            bool partial = stream.Length > 65536;
+            if (partial) stream.Seek(-65536, SeekOrigin.End);
+            using (var reader = new StreamReader(stream)) {
+                if (partial) reader.ReadLine();
+                var lines = new Queue<string>(); string line;
+                while ((line = reader.ReadLine()) != null) {
+                    if (lines.Count == 80) lines.Dequeue();
+                    lines.Enqueue(PublicLine(line));
+                }
+                foreach (var entry in lines) report.AppendLine(entry);
+            }
+        }
+    }
+    internal static string Report(string root, string lastResult)
+    {
+        var text = new StringBuilder("Florinida FR playtest report\r\n");
+        text.AppendLine("Setup version: " + Version).AppendLine("Collected (UTC): " + DateTime.UtcNow.ToString("u"))
+            .AppendLine("Windows version: " + Environment.OSVersion.Version)
+            .AppendLine("LARP version / active profile (Series X or S): [fill in]")
+            .AppendLine("Feature / call / location: [fill in]").AppendLine("Steps from going on duty: 1. ... 2. ...")
+            .AppendLine("Expected: ...").AppendLine("Observed: ...").AppendLine("Frequency (e.g. 2 of 3): ...")
+            .AppendLine("Input device / other enabled mods: ...");
+        if (!String.IsNullOrWhiteSpace(lastResult)) text.AppendLine("Last setup result: " + PublicLine(lastResult));
+        if (!Valid(root)) return text.AppendLine("No recognized LARP folder selected.").ToString();
+        var mods = Path.Combine(root, "mods");
+        using (var zip = new ZipArchive(Payload(), ZipArchiveMode.Read))
+            foreach (string name in new[]{Plugin, Renderer, "ViceHook.dll"}) {
+                string path = Path.Combine(mods, name);
+                text.Append(name).Append(": ");
+                try {
+                    if (!File.Exists(path)) { text.AppendLine("missing"); continue; }
+                    var digest = FileHash(path); var bundled = zip.GetEntry(name);
+                    if (bundled != null) using (var stream = bundled.Open())
+                        text.Append(Hash(stream) == digest ? Version + " verified, " : "different build, ");
+                    text.AppendLine(digest);
+                } catch (IOException) { text.AppendLine("unreadable"); } catch (UnauthorizedAccessException) { text.AppendLine("access denied"); }
+            }
+        foreach (var name in new[]{"Florinida FR.log","Florinida FR-render.log"}) {
+            try { LogTail(text, Path.Combine(mods, name)); }
+            catch (IOException) { text.AppendLine("(log unavailable)"); } catch (UnauthorizedAccessException) { text.AppendLine("(access denied)"); }
+        }
+        return text.ToString();
+    }
+    [STAThread] static int Main(string[] args)
+    {
+        try {
+            if (args.Length == 0) {
+                Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new SetupWindow()); return 0;
+            }
+            if (args.Length == 2 && args[0] == "--discover") {
+                foreach (var root in Discover(args[1])) Console.WriteLine(root);
+            } else if (args.Length == 3 && args[0] == "--report") {
+                using (var file = new StreamWriter(new FileStream(args[2], FileMode.CreateNew)))
+                    file.Write(Report(args[1], null));
+            } else if ((args.Length == 2 || args.Length == 3) &&
+                new[]{"--install","--update","--uninstall"}.Contains(args[0])) {
+                string op = args[0].Substring(2);
+                Console.WriteLine(Change(Char.ToUpperInvariant(op[0])+op.Substring(1), args[1], args.Length==3 ? args[2] : null));
+            } else throw new ArgumentException("Expected --install, --update, --uninstall, --discover or --report.");
+            return 0;
+        } catch (Exception e) {
+            if (args.Length == 0) MessageBox.Show(e.Message, "Florinida FR Setup");
+            else Console.Error.WriteLine(e.Message);
+            return 1;
+        }
+    }
+}

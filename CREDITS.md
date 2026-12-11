@@ -1,0 +1,22 @@
+# Florinida FR credits
+
+<img src="assets/branding/florinida-fr-logo.png" width="110" alt="Florinida FR shield">
+
+Florinida FR is a community patrol mod. Original Florinida FR code is licensed under [GPL-3.0-only](LICENSE). The shield and coastal patrol banner were created for this project with OpenAI image generation.
+
+## Code, interfaces and data
+
+- Ethan Aldrich (0x000NULL) and the ViceHook contributors provided the SDK declarations and mod runtime. The native identifiers and signatures derive from modpapi's ScriptHook VI NativeDB, build 1794606036, revision 505c54a. The project adapts a subset and its argument handling. [Attribution and source links](patrol/NOTICE.md) · [ViceHook MIT license](patrol/ViceHook-LICENSE.txt)
+- modpapi and ScriptHook VI contributors provided the D3D12 renderer and draw-list foundation, distributed here with matching source and the GPL-3.0 license. Omar Cornut and the Dear ImGui contributors provided the UI library; Tsuda Kageyu and the MinHook contributors provided MinHook. Vyacheslav Patkov wrote the Hacker Disassembler Engine used within MinHook. [Renderer provenance](renderer/README.md) · [Renderer license](renderer/LICENSE) · [Dear ImGui license](renderer/imgui/LICENSE.txt) · [MinHook notices](renderer/minhook/LICENSE.txt)
+- Dear ImGui includes Sean Barrett and the stb contributors' font, rectangle-packing and text-editing libraries. Their notices are preserved in the bundled headers. [Bundled ImGui and stb sources](renderer/imgui/)
+- letilav0's VISE documented the native interaction definition and label convention used by the driver-window prompt. [VISE attribution and MIT notice](patrol/NOTICE.md)
+- ACDevkit and the Kerosene contributors provided the versioned ViceHook distribution used by the installer and reference examples for nearby vehicle queries. [Kerosene](https://github.com/ACDevkit/Kerosene)
+- gtadb.org and contributors provided landmark coordinates under CC BY 4.0. Florinida FR uses selected positions from Kerosene's reformatted catalog. The VIper community's waypoint implementation informed the GPS integration. [Landmarks](https://map.gtadb.org) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Catalog](https://github.com/ACDevkit/Kerosene/blob/main/data/locations.txt) · [VIper](https://github.com/viper-community/viper)
+- The LARP runtime and launcher teams provided the Windows playtest environment and trainer input contract. Rockstar Games created the underlying game and world. [LARP trainer documentation](https://github.com/gamingwithhomie/larp/blob/33974a0/docs/controls-and-input.md)
+- AvixWinner's AI NPCs supplied a field-interaction reference. KillianG's mod SDK and ragetools' native catalog were technical references. GTA6Walk, GTATown, All Things How and GTAMap supplied map and location references. The development notes identify the specific pages used. [AI NPCs](https://github.com/AvixWinner/ai-npcs) · [Technical and map references](TESTING.md)
+
+## Design references
+
+- The LSPDFR team and its callout community inspired the patrol loop, traffic-stop dialogue and requests for assistance. [LSPDFR](https://www.lcpdfr.com/lspdfr/)
+- Zockernext's Leonida Patrol inspired the installer workflow, spoken ID checks, evidence by charge, pursuit work and shift reports. [Leonida Patrol 0.8.0](https://github.com/Zockernext/leonida-patrol/releases/tag/v0.8.0)
+- Keiran Ross's Lightbar inspired the three-stage lights and siren control. [Lightbar](https://github.com/keiranross/lightbar)

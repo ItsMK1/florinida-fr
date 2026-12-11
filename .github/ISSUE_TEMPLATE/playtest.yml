@@ -1,0 +1,25 @@
+name: Playtest bug
+description: Report one reproducible problem with gameplay or setup.
+title: "[Playtest] "
+body:
+  - type: textarea
+    id: report
+    attributes:
+      label: Setup diagnostic report or manual details
+      description: Paste the reviewed report from Setup → Create bug report, or fill in the fields below manually.
+      placeholder: |
+        Mod build / LARP version / active Series X or S profile:
+        Call, location and starting state:
+        Input device and other mods:
+        Steps to reproduce:
+        Expected:
+        Observed:
+        Frequency (e.g. 2 of 3):
+        Relevant log lines:
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Optional clip, screenshot or additional evidence
+      description: Include the moment the behavior changes. For pursuits, include speed samples from the patrol log.

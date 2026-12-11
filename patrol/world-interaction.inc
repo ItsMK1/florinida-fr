@@ -1,0 +1,41 @@
+struct WorldInteraction {
+    static constexpr uint64_t create=0x80354D9FD1E3C19Full, grant=0x1E2183CFA8476A5Bull,
+        valid=0xBF3072E0CFFAE89Eull, completed=0xBBCAC00C33D6CC3Cull, remove=0x00F6E2618E1D85F7ull;
+    FieldHint shown{};
+    int id=0;
+    bool held=false;
+    ULONGLONG retryAt=0;
+    static bool same(const FieldHint& a,const FieldHint& b) {
+        return a.action==b.action && a.ped==b.ped && a.car==b.car && a.generation==b.generation && a.native==b.native;
+    }
+    void clear() {
+        if(id && vh::invoke<bool>(valid,id)) vh::invoke<void>(remove,id);
+        id=0; shown={}; held=false;
+    }
+    std::optional<FieldHint> poll(FieldHint target,ULONGLONG now,bool (*label)(int,const char*)=promptLabel::set) {
+        if(id && (!same(shown,target) || !vh::invoke<bool>(valid,id))) clear();
+        if(!target.native || target.action!=Action::AskID)return {};
+        if(!id) {
+            if(now<retryAt)return {};
+            retryAt=now+300;
+            const Entity anchor=target.ped;
+            if(!anchor.valid())return {};
+            // The definition is the game's single-press standalone interaction.
+            id=vh::invoke<int>(create,0x86466347u,Vector3{},anchor,Vector3{0,0,.35f,0},TRUE,FALSE,0,FALSE);
+            if(!id)return {};
+            if(!label(id,"Request driver's license")) {
+                vh::invoke<void>(remove,id); id=0; retryAt=now+5000;return {};
+            }
+            vh::invoke<void>(grant,id);
+            shown=target;
+            return {};
+        }
+        const bool down=vh::invoke<bool>(completed,id);
+        const bool previouslyHeld=std::exchange(held,down);
+        if(down && !previouslyHeld) {
+            retryAt=now+500;
+            return shown;
+        }
+        return {};
+    }
+};

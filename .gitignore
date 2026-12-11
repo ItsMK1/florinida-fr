@@ -1,0 +1,9 @@
+out/
+*.log
+*.sqlite3*
+*.pending
+*.previous
+*.bak
+.vs/
+TKFR.ini
+TKFR-station.ini
