@@ -54,7 +54,8 @@ static const std::vector<Choice>& hotkeyRows(){
         names.push_back(std::move(label));
         rows.push_back({names.back().c_str(),{},"",Tool::EditBinding,id});
     };
-    for(int i=0;i<Count;++i) add(std::wstring(controlLabels[i])+L"  /  "+keyLabel(keys[i]),i);
+    for(int i=0;i<Count;++i) add(std::wstring(controlLabels[i])+L"  /  "+
+        (i==MarkTowKey && keys[i]=='F'?L"F (native)":keyLabel(keys[i])),i);
     for(UINT k=1;k<rowBindings.size();++k) if(rowBindings[k])
         add(rowBindings[k]->label+L"  /  "+keyLabel(k),Count+static_cast<int>(k));
     return rows;
@@ -70,6 +71,7 @@ static void startControlEdit(int id){
     if(id>=0 && id<Count) {
         editingControl=Control(id);
         showBindingPrompt(controlLabels[id],keys[id]);
+        if(id==MarkTowKey)positionNote=L"F uses the native entry button for tow. Num 9 keeps entry separate. Esc cancels.";
     } else if(id>=Count && id<Count+255 && rowBindings[id-Count]) {
         editingRow=rowBindings[id-Count];
         showBindingPrompt(editingRow->label,id-Count);

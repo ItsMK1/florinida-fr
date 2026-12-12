@@ -240,15 +240,20 @@ static void paintMenu(HWND game) {
     } else if(!opened) {
         std::wstring hint;
         const bool tow=displayedField.label && displayedField.action==patrol::Action::MarkTowVehicle;
-        if(tow && (keys[MarkTowKey] || chords[MarkTowKey])) {
+        if(tow && keys[MarkTowKey]!='F' && (keys[MarkTowKey] || chords[MarkTowKey])) {
             const auto binding=keys[MarkTowKey]?keyLabel(keys[MarkTowKey]):std::wstring(L"Controller shortcut");
-            const auto label=binding+L"   Mark for tow";
-            float halfWidth=0;
-            for(auto c:label)halfWidth+=hudAdvance(c,18)*sx*.5f;
-            const float x=std::clamp(displayedField.screenX,halfWidth,1.f-halfWidth);
+            float cap=16.f;
+            for(auto c:binding)cap+=hudAdvance(c,17);
+            cap=std::clamp(cap,30.f,210.f);
+            const float half=(cap+175.f)*sx*.5f;
+            const float x=std::clamp(displayedField.screenX,(std::min)(half,.5f),(std::max)(1.f-half,.5f))-half;
             const float top=std::clamp(displayedField.screenY,.025f,.955f);
-            hud->text(label.c_str(),x+sx,top+sy,18.f/(1080.f*.06f),0x141414ff,1,1);
-            hud->text(label.c_str(),x,top,18.f/(1080.f*.06f),paper,1,1);
+            hud->rect(x-sx,top-sy,(cap+2)*sx,33*sy,0x111111ee);
+            hud->rect(x,top,cap*sx,30*sy,0xffffffff);
+            hud->text(binding.c_str(),x+cap*sx*.5f,top+4*sy,17.f/(1080.f*.06f),0x101010ff,1,1);
+            for(int dx:{-1,1})for(int dy:{-1,1})
+                hud->text(L"MARK FOR TOW",x+(cap+9+dx)*sx,top+(1+dy)*sy,21.f/(1080.f*.06f),0x101010ff,0,1);
+            hud->text(L"MARK FOR TOW",x+(cap+9)*sx,top+sy,21.f/(1080.f*.06f),0xffffffff,0,1);
         }
         if(targetMask || (displayedField.label && !tow)) {
             left=1.f/sx-width-22; y=652;

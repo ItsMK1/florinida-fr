@@ -14,16 +14,17 @@ struct WorldInteraction {
     }
     std::optional<FieldHint> poll(FieldHint target,ULONGLONG now,bool (*label)(int,const char*)=promptLabel::set) {
         if(id && (!same(shown,target) || !vh::invoke<bool>(valid,id))) clear();
-        if(!target.native || target.action!=Action::AskID)return {};
+        const bool tow=target.action==Action::MarkTowVehicle;
+        if(!target.native || (!tow && target.action!=Action::AskID))return {};
         if(!id) {
             if(now<retryAt)return {};
             retryAt=now+300;
-            const Entity anchor=target.ped;
+            const Entity anchor=tow?target.car:target.ped;
             if(!anchor.valid())return {};
             // The definition is the game's single-press standalone interaction.
-            id=vh::invoke<int>(create,0x86466347u,Vector3{},anchor,Vector3{0,0,.35f,0},TRUE,FALSE,0,FALSE);
+            id=vh::invoke<int>(create,0x86466347u,Vector3{},anchor,Vector3{0,0,tow?.75f:.35f,0},TRUE,FALSE,0,FALSE);
             if(!id)return {};
-            if(!label(id,"Request driver's license")) {
+            if(!label(id,tow?"Mark for tow":"Request driver's license")) {
                 vh::invoke<void>(remove,id); id=0; retryAt=now+5000;return {};
             }
             vh::invoke<void>(grant,id);

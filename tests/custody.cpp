@@ -22,6 +22,9 @@ bool parkingBrake=false,crewLoaded=true;
 unsigned parkingBrakeApplications=0;
 float trafficSpeed=0,testTopSpeed=68.f,testHeading=0;
 bool pursuitRoad=false;
+Vector3 queuedAt{};
+bool leadProbe=false;
+constexpr Vehicle queuedCar{78,1};
 int holdOrders=0;
 int parkingOrders=0;
 std::vector<uint64_t> args;
@@ -167,9 +170,12 @@ uint64_t* call(){
                 if(int(args[2])==-1) {auto p=args[0]==car.a?(driverOnStop?civilian:Ped{}):player; memcpy(ret,&p,sizeof(p));}
                 else if(passengerOnStop && int(args[2])==1 && args[0]==car.a) {Ped passenger{22,1}; memcpy(ret,&passenger,sizeof(passenger));}
                 return ret;
-            case 0xD3651963B68394E5: memcpy(ret,args.data()+2,sizeof(vec));return ret;
+            case 0xD3651963B68394E5:
+                memcpy(&vec,args.data()+2,sizeof(vec));
+                if(args[0]==car.a){vec.x-=padPosition.x;vec.y-=padPosition.y;}
+                memcpy(ret,&vec,sizeof(vec));return ret;
             case 0x4F1ED7B7E7660CD7:
-                memcpy(&vec,args.data()+2,sizeof(vec)); vec.y+=padPosition.y; memcpy(ret,&vec,sizeof(vec));return ret;
+                memcpy(&vec,args.data()+2,sizeof(vec)); vec.x+=padPosition.x;vec.y+=padPosition.y; memcpy(ret,&vec,sizeof(vec));return ret;
             case patrol::TrafficStop::roadSide:
                 memcpy(reinterpret_cast<void*>(args.at(3)),args.data(),sizeof(vec));ret[0]=hasCurb;return ret;
             case patrol::TrafficStop::driveTo:
@@ -205,7 +211,7 @@ uint64_t* call(){
         case 0x91D0AAF83DCF226A:if(priorityTest && args[0]==car.a)memcpy(ret,&testHeading,sizeof(testHeading));break;
         case patrol::FlightDrive::estimatedTopSpeed:{memcpy(ret,&testTopSpeed,sizeof(testTopSpeed));break;}
         case patrol::FlightDrive::setMaxCruise:{
-            float target=0;memcpy(&target,&args[2],sizeof(target));expect(target==testTopSpeed);break;
+            float target=0;memcpy(&target,&args[2],sizeof(target));expect(target>0 && target<=testTopSpeed);break;
         }
         case 0x5ACC207E04945AEF:if(priorityTest && args[0]==car.a)memcpy(ret,&trafficSpeed,sizeof(trafficSpeed));break;
         case patrol::FlightDrive::driveable:ret[0]=trafficCarDriveable;break;
@@ -220,9 +226,14 @@ uint64_t* call(){
         case 0xAE81DA4D0D6EC694: ret[0]=exteriorSurface; break;
         case 0x805BFB3500369134: ret[0]=storeActorsVisible; break;
         case 0x5CE1AA79C886F927:
+            if(leadProbe && args.at(4)==2){expect(args.at(5)==car.a);ret[0]=87;break;}
             if(shopGeometry) {memcpy(&shapeFrom,args.data(),sizeof(shapeFrom)); memcpy(&shapeTo,args.data()+2,sizeof(shapeTo)); ret[0]=12;}
             break;
         case 0xAEF704E212175383: {
+            if(args.at(0)==87 && leadProbe) {
+                *reinterpret_cast<uint64_t*>(args.at(1))=1;
+                *reinterpret_cast<Vehicle*>(args.at(4))=queuedCar;ret[0]=2;break;
+            }
             const bool up=shapeTo.z>shapeFrom.z;
             if(!shopGeometry || (up&&!shopCeiling)) break;
             if(shapeTo.z==shapeFrom.z) {
@@ -243,7 +254,11 @@ uint64_t* call(){
         case 0x272487E09EC3EA2A: ret[0]=hasSight;break;
         case 0xD2DC5E5303200848: ret[0]=hasSight && (!occludedShopPed.valid() || args[2]!=occludedShopPed.a);break;
         case 0x9A6288581D5D55D0: ++unitRouteCount; break;
-        case 0xD3651963B68394E5: memcpy(ret,&args.at(2),sizeof(Vector3)); break;
+        case 0xD3651963B68394E5: {
+            Vector3 offset{};memcpy(&offset,&args.at(2),sizeof(offset));
+            if(priorityTest && args[0]==car.a){offset.x-=padPosition.x;offset.y-=padPosition.y;}
+            memcpy(ret,&offset,sizeof(offset));break;
+        }
         case 0x4F1ED7B7E7660CD7: if(priorityTest || unitTest || args[0]==car.a) {
             Vector3 sample{}; memcpy(&sample,&args.at(2),sizeof(sample));
             auto base=args[0]==car.a?padPosition:officerPosition;
@@ -278,7 +293,7 @@ uint64_t* call(){
             *reinterpret_cast<Ped*>(args.at(1))=aimed; ret[0]=aimed.valid(); break;
         case 0x05DEF27D30079634:
             *reinterpret_cast<uintptr_t*>(args.at(2))=reinterpret_cast<uintptr_t>(nearbyList.data()); break;
-        case 0xA03313B33C26950B: ret[0]=args.at(0)==car.a; break;
+        case 0xA03313B33C26950B: ret[0]=args.at(0)==car.a || args.at(0)==queuedCar.a; break;
         case patrol::blockAmbientEvents:
             if(unitTest && args[0]==unitDriver.a)break;
             if(priorityTest && (args.at(0)==21 || args.at(0)==22)) break;
@@ -332,6 +347,7 @@ uint64_t* call(){
         case 0x6471F11FF69D8A77: memcpy(ret,&activePlayer,sizeof(activePlayer)); break;
         case 0x6C660BB25792A0F9: if(args[0]==player.a) memcpy(ret,&officerPosition,sizeof(officerPosition));
             if(args[0]==car.a) memcpy(ret,&padPosition,sizeof(padPosition));
+            if(args[0]==queuedCar.a) memcpy(ret,&queuedAt,sizeof(queuedAt));
             break;
         case 0xAD4630A3414E9FF6: ret[0]=streetLoaded; break;
         case 0x23CEEE22A1E33D17: ret[0]=!streetLoaded; break;
@@ -504,9 +520,9 @@ int main(){
             scanTraffic(player,false,shift,knownPlate); expect(!scannerCar.valid() && !lidarReading());
             puts("Front ALPR/lidar updates target speed in mph, handles stopped and unreadable vehicles, and clears lost targets.");
             padPosition={0,-8.f,0,0}; stop.start(player,4); expect(!stop.driver.valid());
-            padPosition.y=15.f; hasCurb=false; trafficSpeed=12;
+            padPosition.y=15.f; hasCurb=false; trafficSpeed=12;noRoad=true;
             stop.start(player,4,[]{++stopRolls; return false;}); expect(stop.driver==civilian && !stop.hasShoulder && parkingOrders==0);
-            hasCurb=true; stop.nextShoulderCheck=0; stop.update(player,true,4);
+            hasCurb=true;noRoad=false; stop.nextShoulderCheck=0; stop.update(player,true,4);
             expect(stop.hasShoulder && parkingOrders==1 && !stop.contact.valid());
             expect(stop.curb.y>padPosition.y+40 && reactionBlocked);
             stop.start(player,4,[]{++stopRolls; return true;}); expect(parkingOrders==1 && stopRolls==1);
@@ -558,10 +574,26 @@ int main(){
             driverOnStop=true;
             officerPosition={}; padPosition={0,15.f,0,0};
             {
-                TrafficStop missed;hasCurb=false;trafficSpeed=.72f;
+                TrafficStop bridge;hasCurb=false;trafficSpeed=20.f;
+                bridge.start(player,4,[]{return false;});
+                expect(bridge.hasShoulder && bridge.curb.x>2.5f && bridge.curb.y>padPosition.y+60.f);
+                auto start=GetTickCount64();
+                padPosition.y=bridge.curb.y-32.f;
+                bridge.update(player,true,4,start+3000);
+                expect(bridge.finalApproach && bridge.cruise<15.f && !bridge.haltIssued);
+                // A driver who misses the shoulder gets a new forward point, never a U-turn.
+                padPosition.y=bridge.curb.y+3.f;
+                bridge.update(player,true,4,start+5000);
+                expect(!bridge.hasShoulder && !bridge.haltIssued);
+                bridge.update(player,true,4,start+5500);
+                expect(bridge.hasShoulder && bridge.curb.y>padPosition.y+40.f);
+                bridge.end();padPosition.y=15.f;
+                TrafficStop missed;noRoad=true;
                 missed.start(player,4,[]{return false;});
                 auto t=GetTickCount64()+7500;
                 missed.update(player,true,4,t);
+                expect(!missed.haltIssued && missed.cruise<20.f && !parkingBrake);
+                trafficSpeed=.72f;t+=500;missed.update(player,true,4,t);
                 expect(missed.haltIssued && !missed.parked && parkingBrake);
                 missed.update(player,true,4,t+750);
                 expect(!missed.parked);
@@ -570,7 +602,7 @@ int main(){
                 missed.update(player,true,4,t+2500);expect(!missed.parked);
                 for(auto dt:{2750,3000,3250})missed.update(player,true,4,t+dt);
                 expect(missed.parked && parkingBrake);
-                missed.end();expect(!parkingBrake);hasCurb=true;
+                missed.end();expect(!parkingBrake);hasCurb=true;noRoad=false;
             }
             stop.start(player,4,[]{++stopRolls;return true;});
             expect(stopRolls==2 && stop.pursuit && trafficPursuit() && stop.driver==civilian && stop.vehicle==car);
@@ -943,6 +975,28 @@ int main(){
         const auto routesAtStart=unitRouteCount;
         streamed.start(civilian,car,player,t,0);
         expect(streamed.followingRoute && unitRouteCount==routesAtStart+1);
+        // Reproduce both recordings: no routable nodes, then a stopped queue.
+        noRoad=true;trafficSpeed=41.f;padPosition={0,0,0,0};
+        FlightDrive fallback;
+        fallback.start(civilian,car,player,t,0);
+        expect(!fallback.followingRoute && fallback.requested<testTopSpeed && fallback.requested>trafficSpeed);
+        nearbyList={0,0,1,0,0,queuedCar.a,queuedCar.b};queuedAt={0,80.f,0,0};
+        fallback.update(civilian,car,t+500);
+        expect(fallback.trafficCount==1 && fallback.queueAhead && fallback.requested<22.f);
+        queuedAt.y=-15.f;
+        fallback.update(civilian,car,t+1000);
+        expect(!fallback.queueAhead && fallback.trafficCount==0 && fallback.requested<25.f);
+        nearbyList={};trafficSpeed=68.f;
+        for(int i=3;i<=25;++i)fallback.update(civilian,car,t+i*500);
+        expect(fallback.requested==testTopSpeed);
+        testHeading+=.2f;fallback.update(civilian,car,t+13000);
+        expect(fallback.requested<35.f);
+        leadProbe=true;queuedAt={0,105.f,0,0};
+        fallback.update(civilian,car,t+13500);
+        expect(fallback.queueAhead && fallback.trafficCount==1 && fallback.requested<22.f);
+        leadProbe=false;
+        noRoad=false;
+        puts("Fallback flight: queue braking, clear-road acceleration, full handling speed and cornering passed.");
         pursuitRoad=false;testTopSpeed=68.f;testHeading=0;
         trafficSpeed=0;trafficCarDriveable=false;incident.flight.disabledSince=GetTickCount64()-4000;incident.update(desired,shift,player);
         expect(incident.flight.takingExit && passengerExits==exitsBefore+1);trafficCarDriveable=true;

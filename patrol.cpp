@@ -51,6 +51,7 @@ std::deque<Request> assistanceQueue;
 Vehicle confirmedTowMark{};
 bool busy=false,registered=false,online=false;
 bool fieldInteractionsAllowed=false;
+bool nativeTowEnabled=false;
 std::wstring message;
 bool isAssistance(Action action){
     switch(action){
@@ -1383,10 +1384,14 @@ void run() {
                 std::lock_guard<std::mutex> lock(gate);
                 if(fieldInteractionsAllowed && !busy && desired.duty && currentFieldHint.generation==shift)
                     worldTarget=currentFieldHint;
+                // The game's standalone interaction shares its input with vehicle
+                // entry. Only grant that interaction when the player opts into F.
+                if(worldTarget.action==Action::MarkTowVehicle && !nativeTowEnabled)worldTarget={};
             }
             if(auto pressed=interaction.poll(worldTarget,GetTickCount64())) {
                 std::lock_guard<std::mutex> lock(gate);
-                if(fieldInteractionsAllowed && !busy && desired.duty && pressed->generation==shift)
+                if(fieldInteractionsAllowed && !busy && desired.duty && pressed->generation==shift &&
+                   (pressed->action!=Action::MarkTowVehicle || nativeTowEnabled))
                     enqueueLocked({pressed->action,0,shift,pressed->ped,true,pressed->car,{},true,true});
             }
             if(GetTickCount64()>=nextAim) {
@@ -1613,9 +1618,10 @@ FieldHint fieldHint(){
         return fieldInteractionsAllowed && !busy && currentFieldHint.screenX>=0?currentFieldHint:FieldHint{};
     return currentFieldHint.native?FieldHint{}:currentFieldHint;
 }
-void allowFieldInteractions(bool allowed) {
+void allowFieldInteractions(bool allowed,bool nativeTow) {
     std::lock_guard<std::mutex> lock(gate);
     fieldInteractionsAllowed=allowed;
+    nativeTowEnabled=allowed && nativeTow;
 }
 void sendField(FieldHint shown){
     std::lock_guard<std::mutex> lock(gate);

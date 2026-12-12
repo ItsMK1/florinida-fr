@@ -31,7 +31,7 @@ struct TargetPrompt { unsigned mask=0; Ped ped{}; Vehicle car{}; };
 TargetPrompt targetOptions();
 TargetPrompt towMarkOption();
 struct FieldHint { Action action=Action::Release; Ped ped{}; Vehicle car{}; const wchar_t* label=nullptr; unsigned generation=0; bool native=false; float screenX=-1.f,screenY=-1.f; };
-void allowFieldInteractions(bool allowed);
+void allowFieldInteractions(bool allowed,bool nativeTow=false);
 FieldHint fieldHint();
 void sendField(FieldHint shown);
 Ped recordsSubject();

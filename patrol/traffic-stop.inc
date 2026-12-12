@@ -65,19 +65,65 @@ struct TrafficStop {
         static std::mt19937 rng(std::random_device{}());
         return std::bernoulli_distribution(.30)(rng);
     }
+    static float stoppingLead(float speed) {
+        return std::clamp(9.f+speed*.8f+speed*speed/5.6f,16.f,150.f);
+    }
     static bool shoulder(Vehicle target,float lead,Vector3& point) {
-        for(float extra:{0.f,14.f,28.f}) {
-            const auto sample=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(target,{3.f,lead+extra,0,0});
-            alignas(16) Vector3 found{};
-            if(!vh::invoke<bool>(roadSide,sample,0,&found) || !gps::validDestination({found.x,found.y,found.z}) ||
-               distance(found,sample)>22.f || std::abs(found.z-sample.z)>3.f) continue;
-            const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(target,found);
-            if(local.x<.5f || local.x>14.f || local.y<lead*.6f) continue;
-            point=found;
+        std::vector<Vehicle> cars;
+        readNearbyVehicles(GET_PED_IN_VEHICLE_SEAT(target,-1),cars);
+        auto clear=[&](Vector3 p) {
+            for(auto car:cars) if(car!=target && distance(position(car),p)<6.f)return false;
             return true;
+        };
+        for(float extra:{0.f,12.f,24.f}) {
+            const auto sample=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(target,{3.2f,lead+extra,0,0});
+            alignas(16) Vector3 found{};
+            if(vh::invoke<bool>(roadSide,sample,0,&found) && gps::validDestination({found.x,found.y,found.z}) &&
+               distance(found,sample)<13.f && std::abs(found.z-sample.z)<3.f) {
+                const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(target,found);
+                if(local.x>=1.7f && local.x<=9.f && local.y>=lead*.75f && clear(found)) {
+                    point=found;return true;
+                }
+            }
+            // Bridges may have a paved shoulder without a side-of-road node.
+            // Check the surface on both wheel tracks and reject a separating rail.
+            constexpr uint64_t onRoad=0x03AC94F6EDA40B54ull;
+            if(!vh::runtime.exists(onRoad))continue;
+            for(float side:{3.5f,2.7f}) {
+                const auto center=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(target,{0,lead+extra,0,0});
+                auto candidate=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(target,{side,lead+extra,0,0});
+                auto edge=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(target,{side+1.1f,lead+extra,0,0});
+                if(!clear(candidate))continue;
+                Vector3 hit{},normal{};
+                auto surface=[&](Vector3 p){
+                    auto above=p,below=p;above.z+=1.5f;below.z-=1.5f;
+                    return PriorityScene::shopRay(above,below,hit,normal) && normal.z>.94f &&
+                        std::abs(hit.z-center.z)<1.2f;
+                };
+                if(!vh::invoke<bool>(onRoad,center,Entity{}) && !surface(center))continue;
+                auto from=center;from.z+=.55f;edge.z+=.55f;
+                if(PriorityScene::shopRay(from,edge,hit,normal))continue;
+                edge.z-=.55f;
+                auto paved=[&](Vector3 p){return vh::invoke<bool>(onRoad,p,Entity{}) || surface(p);};
+                if(paved(candidate) && paved(edge)){point=candidate;return true;}
+            }
         }
         return false;
     }
+    void approachCurb(Ped ped,Vehicle car) {
+        // Use direct steering for the final lateral move. Road routing alone
+        // snaps a destination beyond the edge line back into the travel lane.
+        const bool direct=distance(position(car),curb)<36.f;
+        TASK_VEHICLE_DRIVE_TO_COORD(ped,car,curb,cruise,0,GET_ENTITY_MODEL(car),
+            direct?(1|2|4|8|16|32|16777216):786603,1.2f,0.f);
+        finalApproach=direct;
+        const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(car,curb);
+        char sample[144];
+        sprintf_s(sample,"Pull-over / %s / right %.1f m / ahead %.1f m / speed %.0f mph / target %.0f mph",
+            direct?"final":"approach",local.x,local.y,GET_ENTITY_SPEED(car)*2.23694f,cruise*2.23694f);
+        std::lock_guard<std::mutex> lock(gate);pursuitSample=sample;
+    }
+    bool finalApproach=false;
     std::wstring start(Ped me,unsigned shiftId,bool (*roll)()=fleeRoll,Vehicle expected={},Ped occupant={}) {
         if(driver.valid()) return pursuit?L"Traffic pursuit already active.":L"A traffic stop is already active.";
         if(!vh::runtime.exists(roadSide) || !vh::runtime.exists(driveTo) || !vh::runtime.exists(cruiseSpeed) ||
@@ -87,17 +133,18 @@ struct TrafficStop {
         auto target=front.car; auto closest=front.driver;
         if(!target.valid()) return L"Follow a civilian vehicle in the same lane within 35 m.";
         const float speed=GET_ENTITY_SPEED(target);
+        if(!std::isfinite(speed) || speed<0.f)return L"Unable to read vehicle speed.";
         const bool flee=roll();
         vh::invoke<void>(blockAmbientEvents,closest,TRUE);
         if(flee) flight.start(closest,target,me,GetTickCount64(),(1u<<1)|(1u<<4));
         else {
             cruise=std::clamp(speed,5.f,30.f);
-            hasShoulder=shoulder(target,std::clamp(16.f+speed*speed/4.f,18.f,130.f),curb);
-            if(hasShoulder) TASK_VEHICLE_DRIVE_TO_COORD(closest,target,curb,cruise,0,GET_ENTITY_MODEL(target),786603,3.f,0.f);
+            hasShoulder=shoulder(target,stoppingLead(speed),curb);
+            if(hasShoulder) approachCurb(closest,target);
             else {
                 // Keep following the road until a usable shoulder streams in.
                 TASK_VEHICLE_DRIVE_WANDER(closest,target,cruise,786603,FALSE);
-                nextShoulderCheck=GetTickCount64()+1250;
+                nextShoulderCheck=GetTickCount64()+500;
             }
         }
         vehicle=target; driver=closest; owner=me; generation=shiftId; pursuit=flee;
@@ -184,23 +231,33 @@ struct TrafficStop {
                 return;
             }
             const auto at=position(vehicle);
-            if(!hasShoulder && now>=nextShoulderCheck) {
-                nextShoulderCheck=now+1500;
-                hasShoulder=shoulder(vehicle,std::clamp(16.f+speed*speed/4.f,18.f,130.f),curb);
-                if(hasShoulder){lastProgress=now;TASK_VEHICLE_DRIVE_TO_COORD(driver,vehicle,curb,cruise,0,GET_ENTITY_MODEL(vehicle),786603,3.f,0.f);}
+            if(!haltIssued && !hasShoulder && now>=nextShoulderCheck) {
+                nextShoulderCheck=now+500;
+                if(cruise>5.f) {
+                    cruise=(std::max)(5.f,cruise-1.25f);
+                    vh::invoke<void>(cruiseSpeed,driver,cruise);
+                }
+                hasShoulder=shoulder(vehicle,stoppingLead(speed),curb);
+                if(hasShoulder){lastProgress=now;approachCurb(driver,vehicle);}
             }
             bool atShoulder=false;
-            if(hasShoulder) {
+            if(!haltIssued && hasShoulder) {
                 const float remaining=distance(at,curb);
                 if(remaining+1.f<nearestShoulder){nearestShoulder=remaining;lastProgress=now;}
-                const float goal=std::clamp(std::sqrt(3.f*(std::max)(0.f,remaining-3.f)),2.f,cruise);
+                const float goal=std::clamp(std::sqrt(5.6f*(std::max)(0.f,remaining-2.f)),1.5f,cruise);
                 if(goal<cruise-.4f) {cruise=goal; vh::invoke<void>(cruiseSpeed,driver,cruise);}
-                atShoulder=remaining<=9.f;
+                const auto offset=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(vehicle,curb);
+                atShoulder=std::abs(offset.x)<1.6f && ((remaining<=4.f && speed<5.f) || (remaining<=9.f && speed<1.25f));
+                if(!atShoulder && (offset.y< -1.f || remaining>nearestShoulder+3.f || now-lastProgress>=6500)) {
+                    hasShoulder=false;nearestShoulder=10000.f;nextShoulderCheck=now;
+                    cruise=(std::max)(cruise,5.f);
+                    TASK_VEHICLE_DRIVE_WANDER(driver,vehicle,cruise,786603,FALSE);
+                } else if(!finalApproach && !atShoulder && remaining<36.f)approachCurb(driver,vehicle);
             }
-            // A driver that reaches the curb or misses a shoulder node should not circle back through the stop.
-            const bool missedShoulder=now-lastProgress>=7000 && (!hasShoulder || nearestShoulder<24.f);
+            // Never convert a failed shoulder lookup into an emergency stop at road speed.
+            const bool missedShoulder=!hasShoulder && now-lastProgress>=7000 && speed<1.25f;
             const bool officerAtWindow=speed<1.f && IS_PED_ON_FOOT(me) && closeTo(me,vehicle,6.f);
-            if(!haltIssued && (atShoulder || officerAtWindow || missedShoulder || now>=deadline)){
+            if(!haltIssued && (atShoulder || officerAtWindow || missedShoulder)){
                 haltIssued=true;deadline=now+15000;
             }
             if(haltIssued && now>=nextBrake){

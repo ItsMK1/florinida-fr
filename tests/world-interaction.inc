@@ -29,16 +29,17 @@ void exerciseWorldInteraction() {
     auto pressed=prompt.poll(driver,1010,label);
     expect(pressed && W::same(*pressed,driver) && !prompt.poll(driver,1020,label));
     buttonDown=false;
-    expect(!prompt.poll(tow,1700,label) && removed==1 && !live);
+    expect(!prompt.poll(tow,1700,label) && removed==1 && live && anchor==car && caption=="Mark for tow");
     buttonDown=true;
-    expect(!prompt.poll(tow,1710,label) && !live && !prompt.id);
-    expect(!prompt.poll({},1720,label) && removed==1);
+    pressed=prompt.poll(tow,1710,label);
+    expect(pressed && W::same(*pressed,tow) && !prompt.poll(tow,1715,label));
+    expect(!prompt.poll({},1720,label) && removed==2 && !live);
     buttonDown=false;
     prompt.poll(driver,2400,label);live=false; // a save reload invalidated the script-owned interaction
-    prompt.poll(driver,2900,label);expect(sequence==3 && live && removed==1);
+    prompt.poll(driver,2900,label);expect(sequence==4 && live && removed==2);
     prompt.clear();
     prompt.poll(driver,3600,[](int,const char*){return false;});
     expect(!live && !prompt.id && !granted);
     vh::runtime.call=original;
-    puts("Native driver prompt and isolation from tow input: entity, caption, press edge, retarget, invalidation and cleanup passed.");
+    puts("Native driver and opt-in tow interactions: entity, caption, press edge, retarget, invalidation and cleanup passed.");
 }
