@@ -226,6 +226,9 @@ bool subjectOnGround(Ped ped) {
         (IS_PED_ON_FOOT(ped) || !GET_VEHICLE_PED_IS_USING(ped,FALSE).valid());
 }
 void release() {
+    if(suspect.valid()) {
+        for(size_t i=0;i<incidentPeds.size();++i) if(incidentPeds[i]==suspect) releasedFromStop[i]=true;
+    }
     if(stage==Custody::Seated) passengerEvents(suspect,false);
     if(exists(suspect)) {
         const bool dead=IS_ENTITY_DEAD(suspect);
@@ -435,7 +438,7 @@ std::wstring bookAtIntake(Ped prisoner,Intake& intake,unsigned generation) {
     { std::lock_guard<std::mutex> lock(gate); intakes.push_back({generation,intake.assignment}); }
     return L"Prisoner booked. Charges and hearing dates are in the MDT.";
 }
-std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door selectedDoor={},std::optional<unsigned> generation={}) {
+std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door selectedDoor={},std::optional<unsigned> generation={},unsigned surrenderMask=0) {
     if(aimed) {
         auto current=contextFor(me);
         if(!target.valid() || current.target!=target || !(current.mask&flagsFor(action))) return L"Target changed or out of reach.";
@@ -446,6 +449,14 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
         if(stage!=Custody::None) return L"A subject is already selected. Release them to start a new stop.";
         Ped p=aimed?target:nearby(me,7.f);
         if(!p.valid()) return L"No civilian within 7 m. Face or aim at a person on foot.";
+        // A scene can already own a hands-up task. Adopt it without a
+        // second compliance roll or restarting the animation.
+        for(size_t i=0;i<incidentPeds.size();++i) {
+            if(p==incidentPeds[i] && (surrenderMask&(1u<<i)) && !releasedFromStop[i]) {
+                suspect=p; officer=me; stage=Custody::Stopped;
+                return L"Subject already surrendered. Approach to cuff.";
+            }
+        }
         static std::mt19937 rng(std::random_device{}());
         bool flee=std::uniform_int_distribution<int>(0,99)(rng)<30;
         if(flee) TASK_FLEE_PED(p,me,0,-1);
@@ -455,12 +466,11 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
     }
     if(action==Action::Cuff && stage==Custody::None) {
         auto p=aimed?target:nearby(me,2.5f,TargetUse::Cuff);
-        if(!closeTo(me,p,2.5f) || !IS_PED_ON_FOOT(me)) return L"Stand beside a living subject outside a vehicle to cuff.";
+        if(!closeTo(me,p,2.5f) || !IS_PED_ON_FOOT(me) || !subjectOnGround(p)) return L"Stand beside a living subject outside a vehicle to cuff.";
         suspect=p; officer=me; stage=Custody::Stopped;
     }
     if(!exists(suspect)) { reset(); return L"No subject. Issue a freeze order first."; }
     if(action==Action::Release) {
-        for(size_t i=0;i<incidentPeds.size();++i) if(incidentPeds[i]==suspect) releasedFromStop[i]=true;
         release(); return L"Subject released.";
     }
     if(action==Action::Cuff) {
@@ -476,8 +486,7 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
             vh::invoke<void>(0x69182E8B867EFC85ull,suspect);
             return L"Cuffing downed subject. Waiting for confirmation.";
         }
-        CLEAR_PED_TASKS(suspect,TRUE,FALSE);
-        TASK_HANDS_UP(suspect,4500,me,-1,0);
+        // The paired arrest takes over from the current pose or foot chase.
         TASK_ARREST_PED(me,suspect);
         stage=Custody::Arresting; cuffApplied=false; cuffAfter=GetTickCount64()+4200; deadline=cuffAfter+9000;
         return L"Arrest task started. Waiting for cuffs.";
@@ -596,20 +605,23 @@ void monitor(Ped me) {
     if(me!=officer || !exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE) || !exists(suspect) || IS_ENTITY_DEAD(suspect)) { release(); return; }
     if(stage==Custody::Seated) { monitorPrisonerSeat(); return; }
     if(stage==Custody::Arresting) {
+        constexpr uint64_t officerArresting=0x2AD242DA563387A9ull;
+        const auto now=GetTickCount64();
         if(IS_PED_CUFFED(suspect)) { stage=Custody::Cuffed; report(L"Handcuffs confirmed."); }
-        else if(GetTickCount64()>=deadline) {
+        else if(now>=deadline) {
             release(); report(L"Game did not confirm cuffs. Target the subject again to retry.");
         }
-        else if(vh::runtime.exists(0xBA0129776F5F60C5ull) && IS_PED_BEING_ARRESTED(suspect)) return;
-        else if(!cuffApplied && GetTickCount64()>=cuffAfter && closeTo(me,suspect,2.5f) &&
-                IS_PED_ON_FOOT(me) && subjectOnGround(suspect)) {
+        else if(now<cuffAfter || !closeTo(me,suspect,2.5f) || !IS_PED_ON_FOOT(me) || !subjectOnGround(suspect)) return;
+        else if((vh::runtime.exists(0xBA0129776F5F60C5ull) && IS_PED_BEING_ARRESTED(suspect)) ||
+                (vh::runtime.exists(officerArresting) && vh::invoke<bool>(officerArresting,me))) return;
+        else if(!cuffApplied) {
             cuffApplied=true;
+            cuffAfter=now;
             vh::invoke<void>(0x69182E8B867EFC85ull,suspect);
-        } else if(cuffApplied && !cuffFlagSet && GetTickCount64()>cuffAfter+500 && closeTo(me,suspect,2.5f)) {
+        } else if(!cuffFlagSet && now>=cuffAfter+500) {
             vh::invoke<void>(0x2A9ABD0520E5074Aull,suspect,TRUE,FALSE);
             cuffFlagSet=true;
         }
-        if(stage==Custody::Arresting && closeTo(me,suspect,1.4f)) reachForWrist(me,suspect);
     } else if(stage==Custody::Fled && !closeTo(me,suspect,120.f)) { reset(); report(L"Subject escaped."); }
     else if(stage==Custody::Dragging && !IS_ENTITY_ATTACHED_TO_ENTITY(suspect,me)) stage=Custody::Cuffed;
     else if(stage==Custody::Dragging) reachForWrist(me,suspect);
@@ -1207,7 +1219,7 @@ void scanTraffic(Ped me,bool duty,unsigned generation,bool (*plateReader)(Vehicl
     lidarUpdated=GetTickCount64();
 }
 #include "patrol/dialogue.inc"
-std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasAppearance) {
+std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasAppearance,unsigned surrenderMask=0) {
     if(!sameShift(r.shift)) return L"Go on duty first.";
     if(!exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE)) return L"Player unavailable. Retry in free roam.";
     if(r.fromWorld || (r.fromField && (r.action==Action::MarkTowVehicle || !isAssistance(r.action)))){
@@ -1339,7 +1351,7 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
         }
         return L"Driver seat unconfirmed. Check the vehicle pad.";
     }
-    return custody(r.action,me,r.target,r.aimed,{r.doorCar,static_cast<int>(r.key)},r.shift);
+    return custody(r.action,me,r.target,r.aimed,{r.doorCar,static_cast<int>(r.key)},r.shift,surrenderMask);
 }
 void run() {
     { std::lock_guard<std::mutex> lock(gate); online=true; }
@@ -1406,7 +1418,7 @@ void run() {
             }
             const bool sameCall=now.accepted && priority.assignment==now.assignment && priority.generation==generation;
             monitorTalk(me,now,generation,sameCall?priority.clerk:Ped{},sameCall?priority.talkableShopMask():0);
-            if(job) {auto answer=act(*job,me);if(!answer.empty()){
+            if(job) {auto answer=act(*job,me,::fleet::hasAppearance,sameCall?priority.surrenderMask:0);if(!answer.empty()){
                 if(isAssistance(job->action))reportUnit(std::move(answer));else report(std::move(answer));
             }}
             if(GetTickCount64()>=refresh) {

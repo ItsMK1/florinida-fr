@@ -28,6 +28,8 @@ constexpr Vehicle queuedCar{78,1};
 int holdOrders=0;
 int parkingOrders=0,alignOrders=0;
 int simulatedMission=8;
+int cruiseCaps=0,driveOverrides=0,arrests=0,subjectClears=0,wristChecks=0;
+bool officerArrestPlaying=false;
 std::vector<uint64_t> args;
 Ped player{10,1},civilian{20,1};
 Vehicle car{30,1},officerCar{30,1};
@@ -213,10 +215,11 @@ uint64_t* call(){
     }
     switch(current) {
         case patrol::FlightDrive::missionType:ret[0]=simulatedMission;break;
-        case patrol::FlightDrive::setStyle:expect(!(args[2]&1));break;
+        case 0x827750982531E41C: case 0x82CE26F7A3647B42: ++driveOverrides;break;
         case 0x91D0AAF83DCF226A:if((priorityTest || testingStop) && args[0]==car.a)memcpy(ret,&testHeading,sizeof(testHeading));break;
         case patrol::FlightDrive::estimatedTopSpeed:{memcpy(ret,&testTopSpeed,sizeof(testTopSpeed));break;}
         case patrol::FlightDrive::setMaxCruise:{
+            ++cruiseCaps;
             float target=0;memcpy(&target,&args[2],sizeof(target));expect(target>0 && target<=testTopSpeed);break;
         }
         case 0x5ACC207E04945AEF:if(priorityTest && args[0]==car.a)memcpy(ret,&trafficSpeed,sizeof(trafficSpeed));break;
@@ -225,6 +228,10 @@ uint64_t* call(){
         case 0x4097FE9742C2CC15: ++roomPins; break;
         case 0x7EB09FAAF802E5F4: ++roomUnpins; break;
         case 0xBA0129776F5F60C5: ret[0]=arrestPlaying; break;
+        case 0x2AD242DA563387A9: expect(args[0]==player.a);ret[0]=officerArrestPlaying;break;
+        case 0xE9500D321E10C3ED: if(args[0]==civilian.a)++subjectClears;break;
+        case 0x3893EDB145357016: ++wristChecks;break;
+        case 0xE87A8D4E0C465875: expect(args[0]==player.a && args[2]==civilian.a);++arrests;break;
         case 0xA89B909E4BE89767:
             ret[0]=((officerOutside && args[0]==player.a) || (waitingForShopRoom && args[0]==civilian.a))?0:interior; break;
         case 0xA3B96F8F322C9361: ret[0]=interior; break;
@@ -712,10 +719,14 @@ int main(){
         expect(custody(Action::Search,player,civilian,true).find(L"Klose")!=std::wstring::npos);
         stage=Custody::Fled;
         expect(custody(Action::Search,player).find(L"Stop the subject")!=std::wstring::npos);
+        const auto clearsBefore=subjectClears,wristsBefore=wristChecks;
         custody(Action::Cuff,player); expect(stage==Custody::Arresting);
+        custody(Action::Cuff,player);monitor(player);
+        expect(arrests==1 && orders==1 && subjectClears==clearsBefore && wristChecks==wristsBefore);
         custody(Action::Drag,player); expect(!attached);
         cuffAfter=0; arrestPlaying=true; monitor(player); expect(!cuffs);
-        arrestPlaying=false; monitor(player); expect(cuffs); monitor(player); expect(stage==Custody::Cuffed);
+        arrestPlaying=false;officerArrestPlaying=true;monitor(player);expect(!cuffs);
+        officerArrestPlaying=false; monitor(player); expect(cuffs); monitor(player); expect(stage==Custody::Cuffed);
         expect(contextFor(player).mask==(EscortPrompt|SearchPrompt));
         expect(custody(Action::Search,player,civilian,true).find(L"Klose")!=std::wstring::npos);
         custody(Action::Drag,player,civilian,true); expect(attached && stage==Custody::Dragging);
@@ -978,8 +989,9 @@ int main(){
         pursuitRoad=true;testTopSpeed=74.f;
         const auto t=GetTickCount64();
         const auto beforeRoutes=unitRouteCount;
+        const auto initialCruiseWrites=driveOverrides;
         incident.flight.update(civilian,car,t+5000);
-        expect(incident.flight.escapeSpeed==74.f);
+        expect(incident.flight.escapeSpeed==74.f && incident.flight.missionSpeed==74.f && driveOverrides==initialCruiseWrites+1);
         testHeading+=.4363323f;trafficSpeed=12;
         incident.flight.update(civilian,car,t+5500);
         officerPosition=padPosition;officerPosition.y+=40.f;trafficSpeed=65;
@@ -992,23 +1004,48 @@ int main(){
         // Reproduce both recordings: no routable nodes, then a stopped queue.
         noRoad=true;trafficSpeed=41.f;padPosition={0,0,0,0};
         FlightDrive fallback;
+        const int capsBefore=cruiseCaps,overridesBefore=driveOverrides;
         fallback.start(civilian,car,player,t,0);
         expect(fallback.requested==testTopSpeed);
         nearbyList={0,0,1,0,0,queuedCar.a,queuedCar.b};queuedAt={0,80.f,0,0};
         fallback.update(civilian,car,t+500);
         expect(fallback.trafficCount==1 && fallback.queueAhead && fallback.requested<22.f);
+        expect(cruiseCaps==capsBefore+1);
         queuedAt.y=-15.f;
         fallback.update(civilian,car,t+1000);
         expect(!fallback.queueAhead && fallback.trafficCount==0 && fallback.requested<25.f);
-        nearbyList={};trafficSpeed=68.f;
+        // A stopped car one lane over used to hold the driver at 34 mph.
+        queuedAt={3.3f,15.f,0,0};trafficSpeed=68.f;
         for(int i=3;i<=25;++i)fallback.update(civilian,car,t+i*500);
-        expect(fallback.requested==testTopSpeed);
+        expect(fallback.requested==testTopSpeed && cruiseCaps==capsBefore+2 && driveOverrides==overridesBefore);
+        nearbyList={};
         testHeading+=.2f;fallback.update(civilian,car,t+13000);
         expect(fallback.requested<35.f);
         leadProbe=true;queuedAt={0,105.f,0,0};
         fallback.update(civilian,car,t+13500);
         expect(fallback.queueAhead && fallback.trafficCount==1 && fallback.requested<22.f);
         leadProbe=false;
+        const int beforeSwap=driveOrders;
+        officerCar=fullCar;fallback.update(civilian,car,t+14000);
+        officerCar={};fallback.update(civilian,car,t+14500);
+        expect(driveOrders==beforeSwap);
+        officerCar=fullCar;
+        for(int i=30;i<=40;++i)fallback.update(civilian,car,t+i*500);
+        expect(driveOrders==beforeSwap+1 && fallback.threat==fullCar);
+        officerCar={};
+        for(int i=41;i<=45;++i)fallback.update(civilian,car,t+i*500);
+        expect(driveOrders==beforeSwap+2 && !fallback.threat.valid());
+        trafficSpeed=30.f;nearbyList={0,0,1,0,0,queuedCar.a,queuedCar.b};queuedAt={0,14.f,0,0};
+        fallback.update(civilian,car,t+23000);
+        const auto slowCaps=cruiseCaps;
+        trafficSpeed=10.f;
+        for(int i=47;i<=52;++i)fallback.update(civilian,car,t+i*500);
+        expect(fallback.queueAhead && fallback.requested==10.f && cruiseCaps==slowCaps);
+        queuedAt.x=3.f;
+        fallback.update(civilian,car,t+27000);
+        expect(!fallback.queueAhead && fallback.requested==testTopSpeed);
+        officerCar=car;
+        puts("Native flight retained through passes and transient seat changes. Stable pursuer changes retarget once.");
         noRoad=false;
         // Test 2 oscillated between route and flight, stopped at a 9 mph target.
         nearbyList={0,0,1,0,0,queuedCar.a,queuedCar.b};queuedAt={0,5.f,0,0};
@@ -1032,6 +1069,19 @@ int main(){
             auto previous=surrender?standOrders:flightOrders;
             incident.update(desired,shift,player);
             expect(!incident.driveIssued && (surrender?standOrders:flightOrders)==previous+1);
+            expect(bool(incident.surrenderMask&1)==surrender);
+            if(surrender) {
+                const auto sceneOrders=orders,sceneClears=subjectClears,sceneArrests=arrests;
+                actorSpots[0]=officerPosition;
+                aimed=civilian;
+                act({Action::Freeze,0,shift,civilian,true},player,::fleet::hasAppearance,incident.surrenderMask);
+                expect(stage==Custody::Stopped && suspect==civilian && orders==sceneOrders);
+                custody(Action::Cuff,player);monitor(player);
+                expect(stage==Custody::Arresting && arrests==sceneArrests+1 && orders==sceneOrders && subjectClears==sceneClears);
+                cuffs=true;monitor(player);expect(stage==Custody::Cuffed && !cuffApplied);
+                cuffs=false;reset();aimed={};
+                puts("Scene surrender handed off to native arrest without clearing or restarting hands-up.");
+            }
         }
         hasSight=false;actorSpots[0].x=200;
         incident.sightTime=GetTickCount64()-31000; incident.update(desired,shift,player);

@@ -716,8 +716,13 @@ struct PriorityScene {
             if(call->incident==Incident::Pursuit && driveIssued &&
                (!exists(vehicle) || GET_PED_IN_VEHICLE_SEAT(vehicle,-1)!=ped) && IS_PED_ON_FOOT(ped)) {
                 driveIssued=false;buffaloLocator.vehicle={};
-                if(driverSurrenders) {TASK_HANDS_UP(ped,-1,me,-1,0); instruction=L"Driver is surrendering. Approach to cuff.";}
-                else {TASK_FLEE_PED(ped,me,0,-1); instruction=L"Driver is running. Follow on foot.";}
+                if(driverSurrenders) {
+                    TASK_HANDS_UP(ped,-1,me,-1,0); surrenderMask|=1u<<i;
+                    instruction=L"Driver is surrendering. Approach to cuff.";
+                } else {
+                    TASK_FLEE_PED(ped,me,0,-1); surrenderMask&=~(1u<<i);
+                    instruction=L"Driver is running. Follow on foot.";
+                }
                 if(hadVisual) report(instruction);
                 else instruction=L"Visual lost. Search the last known street.";
             }
@@ -746,7 +751,7 @@ struct PriorityScene {
                     instruction=L"Armed suspect engaging. Resolve the encounter.";
                     report(instruction);
                 } else if(GetTickCount64()>=weaponTimeout) {
-                    TASK_HANDS_UP(ped,-1,me,-1,0); combatIssued=true;
+                    TASK_HANDS_UP(ped,-1,me,-1,0); surrenderMask|=1u<<i; combatIssued=true;
                     instruction=L"Weapon issue unconfirmed. Suspect is surrendering.";
                 }
             }
