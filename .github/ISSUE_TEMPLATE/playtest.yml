@@ -6,7 +6,7 @@ body:
     id: report
     attributes:
       label: Setup diagnostic report or manual details
-      description: Paste the reviewed report from Setup → Create bug report, or fill in the fields below manually.
+      description: Setup’s Submit to GitHub button fills this field for you. Review the report before posting, or describe the issue here if you opened this form manually.
       placeholder: |
         Mod build / LARP version / active Series X or S profile:
         Call, location and starting state:
