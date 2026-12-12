@@ -15,7 +15,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $install 'mods\ViceHook.dll'),'.\out\Florinida FR.dll','.\out\FlorinidaHud.renderer','.\Florinida FR-station.ini' -Destination $out -Force
     $code=(Get-Content -Raw 'patrol\natives.hpp','patrol.cpp','patrol\priority-scenes.inc','patrol\vehicle-pursuit.inc','patrol\shop-bag.inc','patrol\medical-scene.inc','patrol\responders.inc','patrol\recovery.inc','patrol\casualty-query.hpp','patrol\dialogue.inc','patrol\pickup.inc','patrol\traffic-stop.inc','patrol\fleet-service.inc','patrol\field-actions.inc') -join ' '
     $code+=' '+(Get-Content -Raw 'patrol\staged-siren.inc')
-    $code+=' '+(Get-Content -Raw 'patrol\world-interaction.inc')
+    $code+=' '+(Get-Content -Raw 'patrol\world-interaction.inc','patrol\native-custody.inc')
     $nativeCode=$code -replace '(?s)constexpr uint64_t models\[\]\{[^}]+\};',''
     $nativeCode=$nativeCode -replace '(?s)static constexpr Spec types\[\]\{.*?\n\s*\};',''
     $nativeCode=$nativeCode -replace 'static constexpr uint64_t model=0xcc8b2ec5037e818dull;',''

@@ -12,7 +12,37 @@ bool chaseMarkerExpired(Ped ped) {
     return buffaloLocator.expired(ped,now) || trafficLocator.expired(ped,now);
 }
 
+struct FootFlight {
+    static constexpr uint64_t fleeing=0xC7E07B7D44331FF4ull;
+    static bool active(Ped p){return vh::runtime.exists(fleeing) && vh::invoke<bool>(fleeing,p);}
+    ULONGLONG next=0;
+    Vector3 last{};
+    unsigned retries=0;
+    bool observed=false;
+    void begin(Ped p,Ped me,ULONGLONG now){
+        *this={};last=position(p);next=now+3500;
+        noteScenario(p,"driver on foot");
+        if(!active(p))TASK_FLEE_PED(p,me,0,-1);
+        fleetSample("Pursuit / driver on foot");
+    }
+    void update(Ped p,Ped me,ULONGLONG now){
+        if(!next || now<next || p==suspect || !IS_PED_ON_FOOT(p) || IS_PED_DEAD_OR_DYING(p,FALSE) || IS_PED_CUFFED(p))return;
+        next=now+3500;
+        const auto at=position(p);
+        const bool moving=distance(at,last)>1.5f;
+        last=at;
+        const bool running=active(p);
+        if(running && !observed)fleetSample("Pursuit / game reports fleeing on foot");
+        observed=running;
+        if(moving){retries=0;return;}
+        if(running || retries>=2)return;
+        ++retries;
+        TASK_FLEE_PED(p,me,0,-1);
+        fleetSample("Pursuit / inactive stationary runner / retry");
+    }
+};
 struct FlightDrive {
+    FootFlight foot;
     // Swerve around moving traffic, steer around stopped cars, pedestrians and
     // objects, and allow lane changes. The old style also set StopForCars.
     static constexpr int avoidTraffic=4|8|16|32|524288; // No shortcut links through forecourts.
@@ -255,10 +285,11 @@ struct FlightDrive {
         }
         if(now>=nextSample) {
             const auto mission=vh::invoke<int>(missionType,car);
+            const bool fleeing=FootFlight::active(ped);
             char sample[180];
-            sprintf_s(sample,"Pursuit AI / %.0f mph / target %.0f mph / %s / traffic %u / vehicle mission %d / %.1f s since progress",
-                      speed*2.23694f,requested*2.23694f,reason,trafficCount,mission,float(now-progressAt)*.001f);
-            if(mission!=8 && !triedEscape && now-lastOrder>=4000)orderFlight(ped,car,now);
+            sprintf_s(sample,"Pursuit AI / %.0f mph / target %.0f mph / %s / traffic %u / vehicle mission %d / fleeing %d / %.1f s since progress",
+                      speed*2.23694f,requested*2.23694f,reason,trafficCount,mission,int(fleeing),float(now-progressAt)*.001f);
+            if(mission!=8 && !(fleeing && speed>1.5f) && !triedEscape && now-lastOrder>=4000)orderFlight(ped,car,now);
             {std::lock_guard<std::mutex> lock(gate); pursuitSample=sample;}
             nextSample=now+2000;
         }

@@ -1,10 +1,12 @@
 {
     expect(!incident.clerk.valid() && incident.talkableShopMask()==0);
-    officerPosition={20.f,0,0,0};incident.update(desired,shift,player);expect(!incident.shopContact);
-    officerPosition={}; officerOutside=false;
     incident.storePlan=0;
-    shopOfficerInCar=true;incident.update(desired,shift,player);
-    expect(!incident.shopContact && !incident.clerk.valid() && !incident.runnerMask);
+    const auto clerkOrders=standOrders;
+    shopOfficerInCar=true;officerPosition={20.f,0,0,0};incident.update(desired,shift,player);
+    expect(!incident.shopContact && incident.clerk.valid() && standOrders==clerkOrders+1);
+    officerPosition={}; officerOutside=false;
+    incident.update(desired,shift,player);
+    expect(!incident.shopContact && createdActors.size()==3 && !incident.runnerMask);
     shopOfficerInCar=false;
     occludedShopPed=incidentPeds[1];incident.update(desired,shift,player);
     expect(incident.shopContact && incident.shopSightings==1 && incident.runnerMask==1);
@@ -12,6 +14,11 @@
     const auto runner=incidentPeds[incident.runnerSlot()];
     incident.shopExit=Vector3{12,0,0,0};
     incident.retryFlight[incident.runnerSlot()]=0;incident.nextRunnerCheck=0;
+    const auto beforeMove=flightOrders;
+    incident.lastRunnerPoint=position(runner);incident.lastRunnerPoint.x-=5.f;
+    incident.reactAtShop(incident.runnerSlot(),player,runner);
+    expect(flightOrders==beforeMove && !incident.routingOut);
+    incident.nextRunnerCheck=0;
     incident.lastRunnerPoint=position(runner);
     incident.reactAtShop(incident.runnerSlot(),player,runner);
     expect(incident.routingOut);
@@ -44,5 +51,5 @@
     expect(!conversation().subject.valid() && !talkTo(incidentPeds[1]).subject.valid());
     expect(talkTo(incidentPeds[0]).heading==L"Store suspect");
     endConversation();checkingID=false;
-    puts("24/7 spawned both robbers at 100 m, added one clerk on entry and limited questions to surrendering suspects.");
+    puts("24/7 spawned both robbers at 100 m, staged one clerk before entry and limited questions to surrendering suspects.");
 }

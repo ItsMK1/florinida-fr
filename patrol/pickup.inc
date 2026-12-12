@@ -1,6 +1,7 @@
 // Created and advanced on the script fiber. The player keeps custody until seat readback.
 struct PickupUnit {
     Intake intake{};
+    Escort escort;
     ULONGLONG nextIntakeTry=0;
     Vehicle car{};
     Ped driver{};
@@ -32,8 +33,7 @@ struct PickupUnit {
     }
     void finish() {
         marker.update("",{},"blip_style_mission");
-        if(exists(pickupSubject) && exists(driver) && IS_ENTITY_ATTACHED_TO_ENTITY(pickupSubject,driver))
-            DETACH_ENTITY(pickupSubject,TRUE,TRUE);
+        escort.stop();
         handoff=Handoff::Arriving;nextWalk=0;
         if(brakeHeld && exists(car))vh::invoke<void>(handbrake,car,FALSE);
         if(exists(pickupPassenger)) {
@@ -176,19 +176,19 @@ struct PickupUnit {
                 if(now>=nextWalk){vh::invoke<void>(0x14F2E77D95F8EDBAull,driver,suspect,12000,1.2f,1.8f);nextWalk=now+12000;}
                 return;
             }
-            if(stage==Custody::Dragging){DETACH_ENTITY(suspect,TRUE,TRUE);stage=Custody::Cuffed;}
-            ATTACH_ENTITY_TO_ENTITY(suspect,driver,-1,{-.44f,.22f,0,0},{},FALSE,FALSE,FALSE,TRUE,2);
-            if(!IS_ENTITY_ATTACHED_TO_ENTITY(suspect,driver))return;
+            if(stage==Custody::Dragging){playerEscort.stop();stage=Custody::Cuffed;}
+            if(!escort.begin(driver,suspect))return;
             handoff=Handoff::Escorting;nextWalk=0;
         }
-        if(!IS_ENTITY_ATTACHED_TO_ENTITY(suspect,driver)){finish();report(L"Transport escort interrupted. You retain custody.");return;}
+        if(!escort.active(driver,suspect) || !escort.tick(now)){finish();report(L"Transport escort interrupted. You retain custody.");return;}
         if(!closeTo(driver,car,3.8f)){
             if(now>=nextWalk){vh::invoke<void>(0x14F2E77D95F8EDBAull,driver,car,12000,2.2f,1.3f);nextWalk=now+12000;}
             return;
         }
         int seat=transportSeat(GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(car),[&](int i){return IS_VEHICLE_SEAT_FREE(car,i)!=FALSE;});
         if(seat<1) return;
-        DETACH_ENTITY(suspect,TRUE,TRUE);
+        if(!closeTo(suspect,car,4.5f) || !closeTo(suspect,driver,3.f))return;
+        escort.stop();
         auto failedHandoff=[&] {
             finish();report(L"Pickup seat unavailable. You retain custody.");
         };

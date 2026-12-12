@@ -25,6 +25,9 @@ struct PriorityScene {
     Vehicle vehicle{};
     Ped clerk{};
     bool clerkPlaced=false;
+    std::array<Surrender,2> sceneCompliance{};
+    bool bagObserved=false;
+    unsigned shopRetries=0;
     ULONGLONG nextClerkSearch=0;
     StoreAlarm shopAlarm;
     static constexpr uint64_t handbrake=0x3B1668EF6E41AE51ull;
@@ -87,7 +90,6 @@ struct PriorityScene {
     void reactAtShop(size_t i,Ped me,Ped ped) {
         const unsigned bit=1u<<i;
         if(i==runnerSlot()) {
-            constexpr uint64_t fleeing=0xC7E07B7D44331FF4ull;
             const auto now=GetTickCount64();
             const bool sent=(runnerMask&bit)!=0;
             if(sent){
@@ -96,7 +98,9 @@ struct PriorityScene {
                 const bool moving=distance(position(ped),lastRunnerPoint)>1.5f;
                 lastRunnerPoint=position(ped);
                 if(routingOut && shopExit && moving && distance(lastRunnerPoint,*shopExit)>2.f)return;
-                if(!routingOut && moving && (!vh::runtime.exists(fleeing) || vh::invoke<bool>(fleeing,ped)))return;
+                if(!routingOut && moving){shopRetries=0;return;}
+                if(!routingOut && shopRetries>=2)return;
+                if(!routingOut)++shopRetries;
                 // A native flee can get stuck at a counter. Route to the last
                 // outdoor approach on foot, then resume flight past the door.
                 constexpr uint64_t goTo=0x8705C177A43BB734ull;
@@ -107,22 +111,28 @@ struct PriorityScene {
                     routingOut=true;fleetSample("Shop / runner stalled / routing outside");return;
                 }
                 routingOut=false;
-            }else lastRunnerPoint=position(ped);
-            CLEAR_PED_TASKS(ped,TRUE,FALSE);
-            TASK_FLEE_PED(ped,me,0,-1);
+            }else {
+                shopRetries=0;routingOut=false;
+                noteScenario(ped,"shop contact");
+                lastRunnerPoint=position(ped);
+            }
+            if(sent || !FootFlight::active(ped)){
+                CLEAR_PED_TASKS(ped,TRUE,FALSE);
+                TASK_FLEE_PED(ped,me,0,-1);
+            }
             runnerMask|=bit;retryFlight[i]=now+3500;
             if(!sent)reportShop(L"Watch the shop exit for the runner.");
             return;
         }
         if((surrenderMask|armedMask)&bit)return;
-        CLEAR_PED_TASKS(ped,TRUE,FALSE);
         if(storePlan==2 && !IS_PED_ARMED(ped,4) && HAS_PED_GOT_WEAPON(ped,0x5875b5dcu,0,FALSE) &&
            vh::runtime.exists(0xAB6883F352096D4Dull))vh::invoke<void>(0xAB6883F352096D4Dull,ped,0x5875b5dcu,TRUE,0,FALSE,FALSE,0);
         if(storePlan==2 && IS_PED_ARMED(ped,4)){
+            CLEAR_PED_TASKS(ped,TRUE,FALSE);
             TASK_COMBAT_PED(ped,me,0,0,0,0);armedMask|=bit;
             instruction=L"Armed accomplice at the counter.";
         } else {
-            TASK_HANDS_UP(ped,60000,me,1500,0);surrenderMask|=bit;
+            sceneCompliance[i].start(ped,me,GetTickCount64());surrenderMask|=bit;
             instruction=L"Surrender order given to the accomplice.";
         }
         reportShop(instruction);
@@ -174,6 +184,7 @@ struct PriorityScene {
     }
     void finish() {
         medicalScene.finish();
+        sceneCompliance={};shopRetries=0;bagObserved=false;
         loot.clear();shopExit.reset();routingOut=false;lootAttempts=0;nextLootAttempt=nextRunnerCheck=0;
         if(driverWaiting && exists(vehicle) && vh::runtime.exists(handbrake)) vh::invoke<void>(handbrake,vehicle,FALSE);
         shopAlarm.stop(); driverWaiting=false; shopContact=false; checkStoreEnclosure=false; retryFlight={};
@@ -394,25 +405,33 @@ struct PriorityScene {
     }
     bool tryStoreClerk(Ped me,Vector3 here,Vector3 anchor) {
         const auto now=GetTickCount64();
-        if(clerkPlaced || now<nextClerkSearch || std::hypot(here.x-anchor.x,here.y-anchor.y)>16.f ||
-           !IS_PED_ON_FOOT(me) || !vh::runtime.spawnPed) return false;
-        nextClerkSearch=now+1500;
-        // Use the suspects' confirmed ground level, including after streaming has finished.
+        if(clerkPlaced || now<nextClerkSearch || !vh::runtime.spawnPed) return false;
+        const float range=std::hypot(here.x-anchor.x,here.y-anchor.y);
+        if(range>35.f)return false;
         anchor.z=storeFloorZ[0];
-        const int room=GET_INTERIOR_FROM_ENTITY(me);
+        const auto runner=incidentPeds[runnerSlot()];
+        // Set the scene before the officer walks in. Use the verified suspect
+        // interior even when the officer is still driving past the front door.
+        const bool staged=!shopContact && storeInterior && exists(runner) && runner!=suspect &&
+            !IS_PED_DEAD_OR_DYING(runner,FALSE) && GET_INTERIOR_FROM_ENTITY(runner)==storeInterior &&
+            shopFloor(position(runner),anchor,storeInterior);
+        if(!staged && (range>16.f || !IS_PED_ON_FOOT(me)))return false;
+        const int room=staged?storeInterior:GET_INTERIOR_FROM_ENTITY(me);
         Vector3 floor{};
         if(room) {
-            if((storeInterior && storeInterior!=room) || !shopFloor(here,anchor,room)) return false;
+            if(!staged && ((storeInterior && storeInterior!=room) || !shopFloor(here,anchor,room)))return false;
         } else if(storeInterior || !coveredStoreFloor[0] || !coveredStoreFloor[1] ||
                   std::abs(here.z-anchor.z)>1.8f || coveredAisle(here,floor)!=ShopProbe::Enclosed) return false;
+        nextClerkSearch=now+1500;
         constexpr Vector3 offsets[]{{0,2.f,0,0},{2.f,1.f,0,0},{-2.f,1.f,0,0}};
         for(auto offset:offsets) {
-            auto sample=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(me,offset);
+            auto sample=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(staged?runner:me,offset);
             Vector3 spot{};
             if(room) {
                 if(!safeFloor(sample,spot,room) || !shopFloor(spot,anchor,room)) continue;
             } else if(coveredAisle(sample,spot)!=ShopProbe::Enclosed || std::abs(spot.z-anchor.z)>1.8f) continue;
-            if(distance(spot,here)<1.5f || std::any_of(incidentPeds.begin(),incidentPeds.end(),
+            if((staged && !(distance(spot,position(runner))<=4.f)) ||
+               distance(spot,here)<1.5f || std::any_of(incidentPeds.begin(),incidentPeds.end(),
                 [&](Ped ped){return exists(ped) && distance(spot,position(ped))<1.5f;})) continue;
             Ped made{};
             if(!vh::runtime.spawnPed(models[2],spot,GET_ENTITY_HEADING(me),&made) || !exists(made)) return false;
@@ -422,7 +441,12 @@ struct PriorityScene {
             clerk=made; clerkPlaced=true;
             vh::invoke<void>(0x37B27ED0E86B4B03ull,clerk,TRUE);
             if(vh::runtime.exists(blockAmbientEvents)) vh::invoke<void>(blockAmbientEvents,clerk,TRUE);
-            if(exists(incidentPeds[0])) TASK_HANDS_UP(clerk,10000,incidentPeds[0],-1,0);
+            if(!shopContact && exists(runner) && runner!=suspect && !IS_PED_DEAD_OR_DYING(runner,FALSE)){
+                noteScenario(clerk,"shop clerk");
+                TASK_TURN_PED_TO_FACE_ENTITY(runner,clerk,2500,0.f,0.f,0.f);
+                TASK_HANDS_UP(clerk,30000,runner,-1,0);
+                fleetSample("Shop / runner facing clerk requested");
+            }
             return true;
         }
         return false;
@@ -503,7 +527,7 @@ struct PriorityScene {
             loot.give(runner);nextLootAttempt=GetTickCount64()+1000;
             if(!current()){loot.clear();return;}
             const bool witness=tryStoreClerk(me,here,anchor);
-            instruction=witness?L"The clerk is at the counter. Locate both robbers.":L"Two robbers inside. Approach the shop entrance on foot.";
+            instruction=witness?L"The clerk is inside. Locate both robbers.":L"Two robbers inside. Approach the shop entrance on foot.";
             reportShop(instruction);
             return;
         }
@@ -744,6 +768,7 @@ struct PriorityScene {
             else markers[i].update(call->incident==Incident::Shooting?"Gunman":call->incident==Incident::Pursuit?(driverWaiting?"Stolen Buffalo":hadVisual?"Fleeing driver":"Driver last seen"):i?"Store suspect 2":"Store suspect 1",
                               trackedPoint,"blip_style_objective",false,nullptr,true);
             if(ped==suspect) continue;
+            if(surrenderMask&(1u<<i))sceneCompliance[i].update(ped,me,GetTickCount64());
             if(!(documentedCombat&(1u<<i)) && (call->incident==Incident::StoreAlarm || call->incident==Incident::Shooting) &&
                IS_PED_ARMED(ped,4) && vh::runtime.exists(0x9959D871B7A60E03ull) && vh::invoke<bool>(0x9959D871B7A60E03ull,ped,me) &&
                visual(me,ped)){
@@ -756,6 +781,9 @@ struct PriorityScene {
                     loot.clear();loot.give(ped);++lootAttempts;
                     nextLootAttempt=GetTickCount64()+1400;
                     if(lootAttempts==5 && !exists(loot.object))reportShop(L"Runner spotted without a confirmed bag.");
+                }
+                if(!bagObserved && i==runnerSlot() && exists(loot.object) && IS_ENTITY_ATTACHED_TO_ENTITY(loot.object,ped)){
+                    bagObserved=true;fleetSample("Shop / bag attachment confirmed");
                 }
                 if(shopContact)reactAtShop(i,me,ped);
             }
@@ -772,16 +800,19 @@ struct PriorityScene {
             if(call->incident==Incident::Pursuit && driveIssued &&
                (!exists(vehicle) || GET_PED_IN_VEHICLE_SEAT(vehicle,-1)!=ped) && IS_PED_ON_FOOT(ped)) {
                 driveIssued=false;buffaloLocator.vehicle={};
+                FlightDrive::keep(ped,false);
                 if(driverSurrenders) {
-                    TASK_HANDS_UP(ped,60000,me,1500,0); surrenderMask|=1u<<i;
+                    sceneCompliance[i].start(ped,me,GetTickCount64()); surrenderMask|=1u<<i;
                     instruction=L"Driver is surrendering. Approach to cuff.";
                 } else {
-                    TASK_FLEE_PED(ped,me,0,-1); surrenderMask&=~(1u<<i);
+                    flight.foot.begin(ped,me,GetTickCount64()); surrenderMask&=~(1u<<i);
                     instruction=L"Driver is running. Follow on foot.";
                 }
                 if(hadVisual) report(instruction);
                 else instruction=L"Visual lost. Search the last known street.";
             }
+            if(call->incident==Incident::Pursuit && !driveIssued && !driverWaiting && !driverSurrenders)
+                flight.foot.update(ped,me,GetTickCount64());
             if(call->incident==Incident::Shooting && !combatIssued) {
                 if(!weaponRequested) {
                     weaponRequested=true; weaponTimeout=GetTickCount64()+4000;
@@ -807,7 +838,7 @@ struct PriorityScene {
                     instruction=L"Armed suspect engaging. Resolve the encounter.";
                     report(instruction);
                 } else if(GetTickCount64()>=weaponTimeout) {
-                    TASK_HANDS_UP(ped,60000,me,1500,0); surrenderMask|=1u<<i; combatIssued=true;
+                    sceneCompliance[i].start(ped,me,GetTickCount64()); surrenderMask|=1u<<i; combatIssued=true;
                     instruction=L"Weapon issue unconfirmed. Suspect is surrendering.";
                 }
             }

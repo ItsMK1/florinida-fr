@@ -1,4 +1,24 @@
-# Florinida FR 0.1.2-dev • Series X • Test 9
+# Florinida FR 0.1.2-dev • Series X • Test 10
+
+Local test build on `test/pursuit-driving`. The game stayed closed for staging. Earlier capture attempts ended during loading, before any gameplay calls were recorded. The Test 8 crash remains open.
+
+## Test 10 in order
+
+1. **Freeze** a standing civilian. Watch both hands for five seconds. Repeat on a shop accomplice. A request alone does not confirm the pose. Look for `both hands observed raised`, `hand pose unavailable` or a retry in the patrol log.
+2. **Cuff** from beside the subject. Record whether the officer and subject animate together. Check for `paired arrest active` and the subsequent cuff result. Direct cuff fallback is a separate result.
+3. **Escort / drag subject** around a corner, stop, resume, and request pickup. The officer should wait at the car if the prisoner falls behind. A standing subject uses native follow and wrist targeting. A downed subject still uses the attachment fallback. The final seat transfer still uses direct placement.
+4. **24/7**. Approach slowly in a car. With the store interior loaded, look for the clerk and both suspects before entry. Approach on foot. Check the bag, runner at the door, and accomplice reaction. The scene combines individual tasks. The alarm still uses the existing generated sound.
+5. **Stolen Buffalo and traffic-stop flight**. Note first collision time, whether the driver stays in motion and what happens after exiting the car. Compare the vehicle mission, fleeing flag and speed in the patrol log. A stationary runner can receive two retries when the native flee task is inactive.
+
+## Capture and interpretation
+
+The local launcher `out\test10\Start-Test10.ps1` checks the build hash. Use `-StageOnly` for offline staging. A normal launch arms all groups by default. Use `-TraceMode Stop` to run without tracing. The isolated profile has no XYZ script.
+
+From the test checkout, use `./tests/trace-native.ps1 -Profile './out/Series X' -Mode Summary` to summarize calls logged since arming. During play, replace Summary with Custody, Shop, Flight or All to start a fresh sample, or Stop to end it. The script's default profile without -Profile is the separate ViceHook-only capture sandbox.
+
+- `mods/ViceConsole.log` shows which trace commands were accepted.
+- `mods/ViceTrace.log` records distinct calls from game scripts. ViceHook filters its own calls. A missing entry cannot rule out engine AI. See [ViceHook 0.3.2 tracer](https://github.com/0x000NULL/vicehook/blob/v0.3.2/src/trace.cpp).
+- `mods/Florinida FR.log` records mod requests and observed results. A sampled scenario type identifies what was active at the sample time. Confirm timing, actor and action before reusing it.
 
 ## Test 8 feedback, 12 December
 

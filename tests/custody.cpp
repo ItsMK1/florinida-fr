@@ -30,12 +30,14 @@ constexpr Vehicle queuedCar{78,1};
 int holdOrders=0;
 int parkingOrders=0,alignOrders=0;
 int simulatedMission=8;
+bool nativeFlight=false;
 int cruiseCaps=0,driveOverrides=0,arrests=0,subjectClears=0,wristChecks=0;
 bool officerArrestPlaying=false;
 std::vector<uint64_t> args;
 Ped player{10,1},civilian{20,1};
 Vehicle car{30,1},officerCar{30,1};
 bool cuffs=false,attached=false,alive=true,booked=false;
+int escortOrders=0,extensions=0;Ped escortLeader{};
 bool intakeAccepts=true;
 bool wounded=false,deadSubject=false,acceptCuffs=true;
 bool officerDriving=false,seatTransition=false,ignoreSeatWrite=false;
@@ -101,10 +103,10 @@ uint64_t* call(){
     using namespace api;
     std::fill(std::begin(ret),std::end(ret),0);
     if(checkingHands && current==0x3893EDB145357016ull){
-        ret[0]=args[2]==patrol::style("skel_head")?5:6;return ret;
+        ret[0]=args[2]==patrol::style("skel_head")?5:args[2]==patrol::style("skel_l_hand")?6:7;return ret;
     }
     if(checkingHands && current==0xCB97E35A7D305AF1ull){
-        auto point=officerPosition;point.z+=args[2]==5 || raised?1.6f:.9f;memcpy(ret,&point,sizeof(point));return ret;
+        auto point=officerPosition;point.z+=args[2]==5 || raised?1.6f:.9f;point.x+=args[2]==5?0.f:args[2]==6?-.35f:.35f;memcpy(ret,&point,sizeof(point));return ret;
     }
     if(testShopBag) switch(current){
         case patrol::ShopBag::isObjectModel:ret[0]=args[0]==patrol::ShopBag::model;return ret;
@@ -229,6 +231,7 @@ uint64_t* call(){
         memcpy(ret,&actorSpots[args[0]-20],sizeof(Vector3));return ret;
     }
     switch(current) {
+        case patrol::FootFlight::fleeing:ret[0]=nativeFlight;break;
         case patrol::FlightDrive::missionType:ret[0]=simulatedMission;break;
         case 0x827750982531E41C: case 0x82CE26F7A3647B42: ++driveOverrides;break;
         case 0x91D0AAF83DCF226A:if((priorityTest || testingStop) && args[0]==car.a)memcpy(ret,&testHeading,sizeof(testHeading));break;
@@ -244,7 +247,7 @@ uint64_t* call(){
         case 0x4097FE9742C2CC15: ++roomPins; break;
         case 0x7EB09FAAF802E5F4: ++roomUnpins; break;
         case 0xBA0129776F5F60C5: ret[0]=arrestPlaying; break;
-        case 0x2AD242DA563387A9: expect(args[0]==player.a);ret[0]=officerArrestPlaying;break;
+        case 0x2AD242DA563387A9: expect(args[0]==player.a || args[0]==unitDriver.a);ret[0]=officerArrestPlaying;break;
         case 0xE9500D321E10C3ED: if(args[0]==civilian.a)++subjectClears;break;
         case 0x3893EDB145357016: ++wristChecks;break;
         case 0xE87A8D4E0C465875: expect(args[0]==player.a && args[2]==civilian.a);++arrests;break;
@@ -301,6 +304,7 @@ uint64_t* call(){
         case 0x4F1ED7B7E7660CD7: if(priorityTest || unitTest || args[0]==car.a) {
             Vector3 sample{}; memcpy(&sample,&args.at(2),sizeof(sample));
             auto base=args[0]==car.a?padPosition:officerPosition;
+            if(priorityTest && (args[0]==20 || args[0]==21))base=actorSpots[args[0]-20];
             sample.x+=base.x; sample.y+=base.y; sample.z+=base.z;
             memcpy(ret,&sample,sizeof(sample));
         } break;
@@ -435,9 +439,13 @@ uint64_t* call(){
         case 0xD225B15A307E896E: case 0x566D8862467FF9E2: ret[0]=1; break;
         case 0x4C80A64DFE011982: ret[0]=!(shopOfficerInCar && args[0]==player.a) &&
             !((wounded || attached || (occupied>=-1 && seated==civilian)) && args[0]==civilian.a); break;
+        case 0x876C37CB56703502ull:expect(args.size()==3 && args[2]==60000);++extensions;break;
         case 0x865806EF0D154CE6: ++orders; ++standOrders; break;
         case 0x9202831602BAE8A5: ++orders; ++flightOrders; break;
         case 0x436EF97A8B1AA64C: ret[0]=cuffs && (!priorityTest || args[0]==civilian.a); break;
+        case patrol::Escort::follow:
+            expect(args.size()==14 && args[0]==civilian.a && args[2]!=civilian.a);
+            ++escortOrders;escortLeader={args[2],args[3]};break;
         case 0x54F86920946442C7: attached=true; break;
         case 0x4071352C9B321629: attached=false; break;
         case 0x6B68FAC1EAB5C3AD: ret[0]=attached; break;
@@ -782,12 +790,16 @@ int main(){
             padPosition.y+=85.f;
             stop.update(player,true,4,beginFlight+4600);
             expect(stop.pursuit && driveOrders==beforeFlight && unitRouteCount==routesBeforeStop);
+            simulatedMission=0;nativeFlight=true;padPosition.y+=65.f;
+            stop.update(player,true,4,beginFlight+6800);
+            expect(driveOrders==beforeFlight);
+            simulatedMission=8;nativeFlight=false;
             trafficSpeed=0.f;
-            stop.update(player,true,4,beginFlight+9200);
+            stop.update(player,true,4,beginFlight+11400);
             expect(stop.flight.triedEscape && driveOrders==beforeFlight+1);
-            stop.update(player,true,4,beginFlight+13800);
+            stop.update(player,true,4,beginFlight+15600);
             expect(driveOrders==beforeFlight+1 && !stop.flight.takingExit);
-            stop.update(player,true,4,beginFlight+17000);
+            stop.update(player,true,4,beginFlight+19500);
             expect(stop.flight.takingExit && unitRouteCount==routesBeforeStop);
             stop.end();pursuitRoad=false;
             expect(!trafficLocator.vehicle.valid() && !trafficPursuit());
@@ -842,12 +854,14 @@ int main(){
         custody(Action::Cuff,player);monitor(player);
         expect(arrests==1 && orders==1 && subjectClears==clearsBefore && wristChecks==wristsBefore);
         custody(Action::Drag,player); expect(!attached);
-        cuffAfter=0; arrestPlaying=true; monitor(player); expect(!cuffs);
+        cuffAfter=0; arrestPlaying=true; monitor(player); expect(!cuffs && arrestObserved);
         arrestPlaying=false;officerArrestPlaying=true;monitor(player);expect(!cuffs);
         officerArrestPlaying=false; monitor(player); expect(cuffs); monitor(player); expect(stage==Custody::Cuffed);
         expect(contextFor(player).mask==(EscortPrompt|SearchPrompt));
         expect(custody(Action::Search,player,civilian,true).find(L"Klose")!=std::wstring::npos);
-        custody(Action::Drag,player,civilian,true); expect(attached && stage==Custody::Dragging);
+        custody(Action::Drag,player,civilian,true);
+        expect(!attached && stage==Custody::Dragging && escortLeader==player && escortOrders==1);
+        expect(playerEscort.active(player,civilian));
         officerDriving=true; rememberDriver(player); officerDriving=false;
         expect(lastDrivenCar==car);
         officerCar={}; // Neither "last vehicle" nor the ambient radius search returns this SUV on foot.
@@ -855,7 +869,7 @@ int main(){
         auto door=contextFor(player);
         expect((door.mask&RearLeftPrompt) && !(door.mask&RearRightPrompt));
         officerPosition.x=1; expect((contextFor(player).mask&RearRightPrompt)!=0);
-        expect(custody(Action::Seat,player,civilian,true,door.door)==L"Passenger door changed. Try again." && attached);
+        expect(custody(Action::Seat,player,civilian,true,door.door)==L"Passenger door changed. Try again." && playerEscort.active(player,civilian));
         passengers=1; officerPosition.y=1; expect((contextFor(player).mask&FrontPrompt)!=0);
         passengers=3; aimed=civilian;
         // The game lists a borrowed SUV that's absent from driver history and the ambient search. No aiming needed.
@@ -870,9 +884,9 @@ int main(){
         nearbyList={0,0,3,0,0,civilian.a,civilian.b,car.a,car.b,car.a,car.b};
         expect(transportCandidates(player,officerPosition,true)==std::vector<Vehicle>{car});
         vh::runtime.wait=[](DWORD){seatTransition=true;};
-        expect(custody(Action::Seat,player)==L"Passenger seat unavailable. Escort resumed." && attached && stage==Custody::Dragging);
+        expect(custody(Action::Seat,player)==L"Passenger seat unavailable. Escort resumed." && !attached && playerEscort.active(player,civilian) && stage==Custody::Dragging);
         vh::runtime.wait=[](DWORD){}; seatTransition=false;
-        custody(Action::Seat,player); expect(!attached && occupied==2 && stage==Custody::Seated);
+        custody(Action::Seat,player); expect(!attached && !playerEscort.person.valid() && occupied==2 && stage==Custody::Seated);
         expect(prisonerSeat==2 && passengerHolds==1 && reactionBlocked);
         nearbyList={};
         officerCar=car;
@@ -1333,14 +1347,29 @@ int main(){
                 aimed=civilian;
                 act({Action::Freeze,0,shift,civilian,true},player,::fleet::hasAppearance,incident.surrenderMask);
                 expect(stage==Custody::Stopped && suspect==civilian && orders==sceneOrders+1 && freezeOwnsTasks);
-                checkingHands=true;raised=false;nextComplianceCheck=0;monitor(player);
-                expect(orders==sceneOrders+2 && poseRetries==1);
-                raised=true;nextComplianceCheck=0;monitor(player);checkingHands=false;
+                checkingHands=true;raised=false;compliance.next=0;monitor(player);
+                expect(orders==sceneOrders+2 && compliance.retries==1);
+                raised=true;compliance.next=0;monitor(player);expect(compliance.confirmed);
+                const auto renewals=extensions;
+                compliance.next=compliance.renew=0;monitor(player);
+                expect(extensions==renewals+1 && compliance.confirmed && orders==sceneOrders+2);
+                checkingHands=false;
                 custody(Action::Cuff,player);monitor(player);
                 expect(stage==Custody::Arresting && arrests==sceneArrests+1 && orders==sceneOrders+2 && subjectClears==sceneClears+2);
                 cuffs=true;monitor(player);expect(stage==Custody::Cuffed && !cuffApplied);
                 cuffs=false;reset();aimed={};
-                puts("Explicit Freeze reissued hands-up after an unverified scene order. Cuff did not restart it.");
+                puts("Hands up: lowered pose retried, raised pose renewed, arrest did not restart surrender.");
+            } else {
+                auto& run=incident.flight.foot;
+                nativeFlight=true;
+                run.update(civilian,player,run.next);expect(run.observed && flightOrders==previous+1);
+                nativeFlight=false;actorSpots[0].x+=4.f;run.update(civilian,player,run.next);
+                expect(flightOrders==previous+1);
+                for(int i=0;i<4;++i)run.update(civilian,player,run.next);
+                expect(flightOrders==previous+3 && run.retries==2);
+                run.retries=0;suspect=civilian;run.update(civilian,player,run.next);suspect={};
+                expect(flightOrders==previous+3);
+                puts("Foot pursuit: kept active and moving tasks, bounded stalled retries and respected custody.");
             }
         }
         hasSight=false;actorSpots[0].x=200;
@@ -1451,7 +1480,11 @@ int main(){
         transportUnit.update(player,true,shift);transportUnit.nextWalk=0;transportUnit.update(player,true,shift);
         expect(toPrisoner==1 && !attached && !pickupPassenger.valid());
         pickupOfficerPosition=pickupPrisonerPosition;transportUnit.update(player,true,shift);
-        expect(toTransport==1 && attached && !pickupPassenger.valid());
+        expect(toTransport==1 && !attached && escortLeader==unitDriver && !pickupPassenger.valid());
+        expect(custody(Action::Drag,player).find(L"Transport assigned")!=std::wstring::npos);
+        expect(!playerEscort.person.valid() && !(contextFor(player).mask&EscortPrompt));
+        pickupOfficerPosition=padPosition;pickupPrisonerPosition.x-=3.f;transportUnit.update(player,true,shift);
+        expect(!pickupPassenger.valid() && transportUnit.escort.active(unitDriver,civilian));
         pickupOfficerPosition=padPosition;pickupPrisonerPosition=padPosition;transportUnit.update(player,true,shift);
         expect(stage==Custody::None && pickupPassenger==civilian && seated==civilian && occupied>=1 && pickupOfficerOutside && unitRouteCount==1);
         transportUnit.update(player,true,shift);transportUnit.update(player,true,shift);
