@@ -10,6 +10,8 @@ struct SentRadioAction {Action action;uint64_t key;Ped target;};
 static std::optional<SentRadioAction> capturedAction;
 static std::optional<Conversation> simulatedReply;
 static bool captureActions=false;
+static bool radarSeat=false;
+static bool testRadarSeat(){return radarSeat;}
 static void sendFromRadio(Action action,uint64_t key=0,Ped target={}) {
     if(captureActions) capturedAction=SentRadioAction{action,key,target};
     else send(action,key,target);
@@ -42,7 +44,9 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #define send sendFromRadio
 #define conversation readRadioConversation
 #define request requestFromRadio
+#define canToggleRadar testRadarSeat
 #include "../radio.cpp"
+#undef canToggleRadar
 #undef request
 #undef conversation
 #undef send
@@ -462,7 +466,7 @@ int main() {
         keys[QuickSeat]=VK_NUMPAD4; keys[QuickMDT]=VK_NUMPAD5; keys[QuickStop]=VK_ADD;
         state=State::Available;
         opened=false;ownsHold=false;phoneRequested=false;
-        keys[MarkTowKey]=VK_NUMPAD9;keys[FieldAction]=VK_NUMPAD0;
+        keys[QuickRadar]=keys[MarkTowKey]=VK_NUMPAD9;keys[FieldAction]=VK_NUMPAD0;
         displayedField={patrol::Action::MarkTowVehicle,{},{30,1},L"Mark for tow",1,true,.5f,.5f};
         hud=&captureHud;drawn.clear();paintMenu(testForeground());hud=nullptr;
         for(const auto& word:drawn)require(word.find(L"MARK FOR TOW")==std::wstring::npos && word.find(L"Num 9")==std::wstring::npos);
@@ -474,6 +478,14 @@ int main() {
         require(std::find(drawn.begin(),drawn.end(),L"MARK FOR TOW")==drawn.end());
         keys[MarkTowKey]=VK_NUMPAD9;displayedField={};
         require(!capture(VK_NUMPAD9,true));
+        patrol::radarSeat=true;patrol::captureActions=true;patrol::capturedAction.reset();
+        require(capture(VK_NUMPAD9,true) && capture(VK_NUMPAD9,true) && keyEvents.size()==1 && keyEvents.front()==QuickRadar);
+        require(capture(VK_NUMPAD9,false));tick();
+        require(patrol::capturedAction && patrol::capturedAction->action==patrol::Action::ToggleRadar && !opened);
+        patrol::captureActions=false;patrol::capturedAction.reset();
+        phoneRequested=true;require(!capture(VK_NUMPAD9,true));phoneRequested=false;
+        state=State::Off;require(!capture(VK_NUMPAD9,true));state=State::Available;
+        patrol::radarSeat=false;
         for(bool visible:{false,true}) {
             opened=visible; ownsHold=visible; menu=Page::Radio;
             require(capture(VK_F7,true) && capture(VK_F7,false) && keyEvents.front()==Freeze);keyEvents.clear();

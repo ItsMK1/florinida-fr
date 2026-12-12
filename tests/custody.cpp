@@ -516,9 +516,13 @@ int main(){
             const auto scan=describePlate(car,L"KLTEST");
             expect(scan.make==L"Vapid" && scan.model==L"Lowline" && scan.color==L"White");
             nearbyList={0,0,1,0,0,car.a,car.b};
-            scannerCar=fullCar; padPosition={0,15.f,0,0};
+            lastFleetCar=fullCar; padPosition={0,15.f,0,0};
             auto knownPlate=[](Vehicle target,std::wstring& plate){plate=L"KLTEST";return target==car;};
             sync(true,nullptr,{});
+            Request radar{Action::ToggleRadar,0,shift};
+            radar.doorCar=fullCar;
+            expect(!scannerCar.valid() && radarCarFor(player)==fullCar);
+            expect(act(radar,player)==L"ALPR and lidar on." && scannerCar==fullCar);
             fieldDriving=true;
             const auto leading=resolveField(player,shift,{});
             expect(leading.action==Action::TrafficStop && leading.ped==civilian && leading.car==car);
@@ -558,7 +562,16 @@ int main(){
             while(!result().empty()){}
             trafficSpeed=std::numeric_limits<float>::quiet_NaN();
             officerCar={}; scanTraffic(player,true,shift,knownPlate);
-            expect(!lidarReading()); officerCar=fullCar;
+            expect(!lidarReading());
+            expect(act(radar,player)!=L"ALPR and lidar off." && scannerCar==fullCar);
+            officerCar=fullCar;
+            scanTraffic(player,true,shift,knownPlate);
+            expect(lidarReading().has_value());
+            expect(act(radar,player)==L"ALPR and lidar off." && !lidarReading());
+            scanTraffic(player,true,shift,knownPlate);
+            expect(!lidarReading() && !scannerCar.valid());
+            expect(act(radar,player)==L"ALPR and lidar on.");
+            lastFleetCar={};
             sync(false,nullptr,{});
             scanTraffic(player,false,shift,knownPlate); expect(!scannerCar.valid() && !lidarReading());
             puts("Dual ALPR at 43.75 m, simultaneous returns, patrol mph, lost targets and unchanged traffic-stop range passed.");

@@ -1034,6 +1034,15 @@ bool fitMarkedTrim(Vehicle car,const ::fleet::Trim& trim,bool (*appearanceReady)
 Vehicle scannerCar{}, lastScannedCar{}, lastRearCar{};
 std::optional<LidarReading> currentLidar;
 ULONGLONG lidarUpdated=0;
+Vehicle radarDriver{}; // Published under gate for keyboard routing only.
+Vehicle radarCarFor(Ped me) {
+    if(!exists(me))return {};
+    const auto car=GET_VEHICLE_PED_IS_USING(me,FALSE);
+    if(!exists(car) || GET_PED_IN_VEHICLE_SEAT(car,-1)!=me)return {};
+    if(car==lastFleetCar || ::fleet::trim(vh::invoke<uint64_t>(modelOf,car)) ||
+       (vh::runtime.exists(PatrolSiren::lawVehicle) && vh::invoke<bool>(PatrolSiren::lawVehicle,car)))return car;
+    return {};
+}
 std::wstring workshop(Action action,Ped me,uint64_t choice) {
     auto car=GET_VEHICLE_PED_IS_USING(me,FALSE);
     if(!exists(car) || GET_PED_IN_VEHICLE_SEAT(car,-1)!=me) return L"Drive a patrol car onto the workshop point.";
@@ -1048,10 +1057,6 @@ std::wstring workshop(Action action,Ped me,uint64_t choice) {
     unsigned slot=scanner?0x8a28644c:action==Action::LightBar?roofSlot:liverySlot;
     unsigned part=scanner?0xbae6a806:action==Action::LightBar?trim->bar:trim->livery;
     unsigned current=fittedSlot(car,slot);
-    if(scanner && scannerCar!=car && current==part) {
-        scannerCar=car; lastScannedCar={};
-        return L"Front and rear radar on. Range 43.75 m.";
-    }
     if(action==Action::NextLivery){
         const auto& options=::fleet::liveries(*trim);
         auto at=std::find(options.begin(),options.end(),current);
@@ -1065,10 +1070,7 @@ std::wstring workshop(Action action,Ped me,uint64_t choice) {
     for(int i=0;i<40 && exists(car);++i){
         const auto fitted=fittedSlot(car,slot);
         if(fitted!=slot && ((fitted==part)!=removing)) {
-            if(scanner) {
-                scannerCar=removing?Vehicle{}:car; lastScannedCar={};
-                return removing?L"ALPR and lidar off.":L"Front and rear radar on. Range 43.75 m.";
-            }
+            if(scanner)return removing?L"Scanner hardware removed.":L"Scanner hardware fitted.";
             return removing?L"Equipment removed.":L"Equipment fitted.";
         }
         vh::runtime.wait(50);
@@ -1273,6 +1275,15 @@ void scanTraffic(Ped me,bool duty,unsigned generation,bool (*plateReader)(Vehicl
 std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasAppearance,unsigned surrenderMask=0) {
     if(!sameShift(r.shift)) return L"Go on duty first.";
     if(!exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE)) return L"Player unavailable. Retry in free roam.";
+    if(r.action==Action::ToggleRadar){
+        const auto car=radarCarFor(me);
+        if(!car.valid() || car!=r.doorCar)return L"Take the driver seat of a patrol vehicle.";
+        std::lock_guard<std::mutex> lock(gate);
+        if(!desired.duty || r.shift!=shift)return {};
+        scannerCar=scannerCar==car?Vehicle{}:car;
+        currentLidar.reset();lastScannedCar={};lastRearCar={};
+        return scannerCar.valid()?L"ALPR and lidar on.":L"ALPR and lidar off.";
+    }
     if(r.fromWorld || (r.fromField && (r.action==Action::MarkTowVehicle || !isAssistance(r.action)))){
         bool nativeAtDoor=false;
         if(r.fromWorld || r.action==Action::MarkTowVehicle) {
@@ -1405,10 +1416,6 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
         constexpr int driver=-1;
         if(!IS_VEHICLE_SEAT_FREE(car,driver)) return L"Vehicle on pad. Driver seat occupied.";
         lastFleetCar=car;
-        if(trim && fittedSlot(car,0x8a28644c)==0xbae6a806) {
-            scannerCar=car;
-            lastScannedCar={};
-        }
         applyFleetKeys(car);
         keyDeliveries.push_back({car,GetTickCount64(),false});
         SET_PED_INTO_VEHICLE(me,car,driver);
@@ -1437,7 +1444,7 @@ void run() {
         { std::lock_guard<std::mutex> lock(gate); now=desired; generation=shift; processing=job=std::exchange(pending,{}); }
         try {
             bool shiftChanged=lastShift!=generation;
-            if(shiftChanged) { if(stage!=Custody::None) release(); lastDrivenCar={}; lastShift=generation; }
+            if(shiftChanged) { if(stage!=Custody::None) release(); lastDrivenCar={}; scannerCar={}; lastShift=generation; }
             auto me=PLAYER_PED_ID();
             trafficStop.update(me,now.duty,generation);
             if(uniformPed.valid() && (!now.duty || (me.valid() && (me!=uniformPed || IS_PED_DEAD_OR_DYING(me,FALSE)))) &&
@@ -1447,7 +1454,8 @@ void run() {
             static ULONGLONG nextTowHint=0;
             if(GetTickCount64()>=nextTowHint){
                 nextTowHint=GetTickCount64()+180;
-                Vehicle found{};
+                Vehicle found{},driverCar{};
+                try{if(now.duty)driverCar=radarCarFor(me);}catch(const vh::Missing&){}
                 try{if(now.duty)found=recoveryUnit.markCandidate(me);}catch(const vh::Missing&){}
                 FieldHint hint{};
                 try{if(now.duty)hint=resolveField(me,generation,found);}catch(const vh::Missing&){}
@@ -1459,6 +1467,7 @@ void run() {
                     }
                 }
                 std::lock_guard<std::mutex> lock(gate);towHintCar=found;towHintShift=generation;currentFieldHint=hint;
+                if(generation==shift)radarDriver=driverCar;
             }
             FieldHint worldTarget{};
             {
@@ -1611,7 +1620,7 @@ void sync(bool duty,const char* incident,gps::Point scene,bool accepted,bool onS
     static ULONGLONG next=0;
     if(!registered && GetTickCount64()>=next) { next=GetTickCount64()+1000; connect(); }
     std::lock_guard<std::mutex> lock(gate);
-    if(duty!=desired.duty) {++shift; observations.clear();currentLidar.reset();scannedPlate.reset();presentedSubject.reset();resetTalkLocked();sceneNotices.clear();
+    if(duty!=desired.duty) {++shift; observations.clear();radarDriver={};currentLidar.reset();scannedPlate.reset();presentedSubject.reset();resetTalkLocked();sceneNotices.clear();
         assistanceQueue.clear();pending.reset();busy=processing.has_value();confirmedTowMark={};
     }
     const char* id=incident?incident:"";
@@ -1627,6 +1636,10 @@ bool trafficStopActive() { std::lock_guard<std::mutex> lock(gate); return desire
 std::optional<std::string> takePursuitSample(){std::lock_guard<std::mutex> lock(gate);return std::exchange(pursuitSample,{});}
 std::optional<std::wstring> takeTrafficOutcome() { std::lock_guard<std::mutex> lock(gate); return std::exchange(trafficOutcome,{}); }
 std::optional<PlateScan> takePlate() { std::lock_guard<std::mutex> lock(gate); return std::exchange(scannedPlate,{}); }
+bool canToggleRadar() {
+    std::lock_guard<std::mutex> lock(gate);
+    return online && desired.duty && radarDriver.valid();
+}
 std::optional<LidarReading> lidarReading() {
     std::lock_guard<std::mutex> lock(gate);
     return desired.duty && GetTickCount64()-lidarUpdated<1500 ? currentLidar : std::nullopt;
@@ -1654,6 +1667,7 @@ void send(Action action,uint64_t key,Ped expected) {
     else if(!online) message=L"Patrol waiting for ViceHook and story gameplay.";
     else {
         Request r{action,key,shift,expected};
+        if(action==Action::ToggleRadar)r.doorCar=radarDriver;
         if((action==Action::MarkTowVehicle || action==Action::SearchVehicle) && towHintShift==shift){r.doorCar=towHintCar;r.aimed=r.doorCar.valid();}
         if((action==Action::RequestEMS || action==Action::Coroner) && !r.target.valid() &&
            currentFieldHint.generation==shift && currentFieldHint.action==action)r.target=currentFieldHint.ped;

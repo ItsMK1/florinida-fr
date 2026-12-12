@@ -43,7 +43,11 @@ static void loadRowBindings() {
         wchar_t* separator=nullptr;
         auto pageId=wcstol(value,&separator,10);
         if(separator!=value && *separator==L'|' && separator[1] && pageId>=0 && pageId<int(Page::Hotkeys))
+        {
             rowBindings[key]=RowBinding{Page(pageId),separator+1};
+            if(Page(pageId)==Page::Workshop && rowBindings[key]->label==L"Toggle ALPR and lidar")
+                rowBindings[key]->label=L"Toggle scanner hardware";
+        }
     }
 }
 static const std::vector<Choice>& hotkeyRows(){
@@ -71,7 +75,7 @@ static void startControlEdit(int id){
     if(id>=0 && id<Count) {
         editingControl=Control(id);
         showBindingPrompt(controlLabels[id],keys[id]);
-        if(id==MarkTowKey)positionNote=L"Target a car for native tow. Num 9 is a shortcut. Binding F also enables tow at the doors.";
+        if(id==MarkTowKey)positionNote=L"Tow works on foot. You can share this key with ALPR and lidar. F also enables tow at the doors.";
     } else if(id>=Count && id<Count+255 && rowBindings[id-Count]) {
         editingRow=rowBindings[id-Count];
         showBindingPrompt(editingRow->label,id-Count);
@@ -99,7 +103,12 @@ static bool saveEditedKey(UINT key) {
             positionNote=L"Choose a keyboard key other than a modifier or F2.";return false;
         }
         if(oldKey==key){clearBindingInput();positionNote=L"Binding kept.";return true;}
-        if(key==selectAlt || key==selectMouse || rowBindings[key] || std::find(keys.begin(),keys.end(),key)!=keys.end()) {
+        bool taken=false;
+        for(int i=0;i<Count;++i)if(keys[i]==key){
+            if((editingControl==QuickRadar && i==MarkTowKey) || (editingControl==MarkTowKey && i==QuickRadar))continue;
+            taken=true;break;
+        }
+        if(key==selectAlt || key==selectMouse || rowBindings[key] || taken) {
             positionNote=L"That key is already bound. Choose another.";return false;
         }
     }

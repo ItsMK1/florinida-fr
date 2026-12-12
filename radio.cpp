@@ -153,7 +153,7 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
     static const std::vector<Choice> workshop{action(L"Next livery",A::NextLivery),action(L"Fit patrol livery",A::Livery),
         action(L"Paint: Patrol white",A::Paint,0),action(L"Paint: Midnight black",A::Paint,1),
         action(L"Paint: Navy",A::Paint,2),action(L"Paint: Silver",A::Paint,3),
-        action(L"Toggle roof light bar",A::LightBar),action(L"Toggle ALPR and lidar",A::Equipment,0),
+        action(L"Toggle roof light bar",A::LightBar),action(L"Toggle scanner hardware",A::Equipment,0),
         action(L"Change patrol wheels",A::CycleWheels),action(L"Use this car's wheels for new units",A::SaveWheels)};
     if(menu==Page::Workshop) return workshop;
     if(menu==Page::Fleet || menu==Page::Armory || menu==Page::Locker) {
@@ -318,11 +318,11 @@ static const wchar_t* detail() {
 }
 
 enum Control { Toggle, Up, Down, Select, Back, Phone, PhoneBack, Freeze, Cuff, ToolsToggle, FleetPickup,
-    QuickFreeze, QuickCuff, QuickDrag, QuickSeat, QuickMDT, QuickStop, FieldAction, MarkTowKey, Count };
+    QuickFreeze, QuickCuff, QuickDrag, QuickSeat, QuickMDT, QuickStop, FieldAction, MarkTowKey, QuickRadar, Count };
 static constexpr const wchar_t* controlNames[]{L"Toggle",L"Up",L"Down",L"Select",L"Back",L"PhoneOpen",L"PhoneBack",L"Freeze",L"Cuff",L"ToolsToggle",L"FleetPickup",
-    L"QuickFreeze",L"QuickCuff",L"QuickDrag",L"QuickSeat",L"QuickMDT",L"QuickStop",L"FieldAction",L"MarkTow"};
+    L"QuickFreeze",L"QuickCuff",L"QuickDrag",L"QuickSeat",L"QuickMDT",L"QuickStop",L"FieldAction",L"MarkTow",L"QuickRadar"};
 static constexpr const wchar_t* controlLabels[]{L"Open radio",L"Browse up",L"Browse down",L"Select",L"Back",L"Phone open",L"Phone back",L"Context left",L"Context right",L"Coordinate tools",L"Motor pool pickup",
-    L"Freeze",L"Cuff",L"Drag",L"Seat",L"Mobile data terminal",L"Pull over",L"Suggested action",L"Mark empty car for tow"};
+    L"Freeze",L"Cuff",L"Drag",L"Seat",L"Mobile data terminal",L"Pull over",L"Suggested action",L"Mark empty car for tow",L"ALPR and lidar (driver)"};
 static_assert(std::size(controlNames)==Count && std::size(controlLabels)==Count);
 static std::array<UINT,Count> keys,chords;
 static std::array<bool,Count> held;
@@ -508,7 +508,8 @@ static bool capture(UINT vk,bool down) {
     std::optional<Control> shortcut;
     if(opened && menu==Page::MDT && vk==keys[QuickMDT] && gameFocused()) shortcut=QuickMDT;
     if(patrolShortcutsEnabled() && gameFocused()) {
-        if(!opened && displayedField.label) {
+        if(!opened && vk==keys[QuickRadar] && patrol::canToggleRadar())shortcut=QuickRadar;
+        else if(!opened && displayedField.label) {
             const auto control=displayedField.action==patrol::Action::MarkTowVehicle?MarkTowKey:FieldAction;
             if(vk==keys[control] && !(control==MarkTowKey && vk=='F'))shortcut=control;
         }
@@ -1141,6 +1142,7 @@ static void tick() {
         // Keep publishing the handset and consuming the controller hold during input.
     } else if(pendingShortcut) activateShortcut();
     else if(edge(Toggle) || edge(ToolsToggle)) toggle(edge(Toggle)?(patrol::trafficStopActive()?Page::Traffic:Page::Radio):Page::Tools);
+    else if(!opened && patrolShortcutsEnabled() && edge(QuickRadar))patrol::send(patrol::Action::ToggleRadar);
     else if(!opened && lastField.label && edge(lastField.action==patrol::Action::MarkTowVehicle?MarkTowKey:FieldAction)) {
         if(lastField.action==patrol::Action::AskID) {
             toggle(Page::Patrol);
@@ -1235,9 +1237,9 @@ static DWORD WINAPI run(void* module) {
     terminal::hearingMinutes=(std::max)(1u,binding(L"MDT",L"HearingDelayMinutes",5,10080));
     patrol::init((HMODULE)module,directory);
     const UINT defaults[]{'T',VK_UP,VK_DOWN,VK_RIGHT,VK_LEFT,VK_UP,VK_BACK,VK_F7,VK_F8,VK_OEM_PERIOD,'E',
-        VK_NUMPAD1,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD5,VK_ADD,VK_NUMPAD0,VK_NUMPAD9};
+        VK_NUMPAD1,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD5,VK_ADD,VK_NUMPAD0,VK_NUMPAD9,VK_NUMPAD9};
     const UINT pads[Count]{0xc0,1,2,8,4,1,0x2000,0,0,0x0180,0,
-        0,0,0,0,0,0,0,XINPUT_GAMEPAD_RIGHT_SHOULDER|XINPUT_GAMEPAD_RIGHT_THUMB};
+        0,0,0,0,0,0,0,XINPUT_GAMEPAD_RIGHT_SHOULDER|XINPUT_GAMEPAD_RIGHT_THUMB,0};
     static_assert(std::size(defaults)==Count);
     for (size_t i=0;i<Count;++i) {
         keys[i]=binding(L"Keyboard",controlNames[i],defaults[i],254);
