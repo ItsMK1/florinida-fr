@@ -16,6 +16,10 @@ The local launcher `out\test10\Start-Test10.ps1` checks the build hash. Use `-St
 
 From the test checkout, use `./tests/trace-native.ps1 -Profile './out/Series X' -Mode Summary` to summarize calls logged since arming. During play, replace Summary with Custody, Shop, Flight or All to start a fresh sample, or Stop to end it. The script's default profile without -Profile is the separate ViceHook-only capture sandbox.
 
+For a reference run, stay **off duty** from startup or use the ViceHook-only sandbox. Note the local time at the start of each encounter. Let an NPC interact with the clerk first. A player arrest can reveal a different sequence from an NPC arrest. During the green Elegy challenge, compare the approach, the race and the finish with a separate NPC police pursuit. Look for the same driver's settings alongside destination and waypoint calls. A route specific to one race cannot establish general pursuit behavior.
+
+Use `-Mode Timeline` with the same profile to read logged calls in order with timestamps and arguments. These are distinct samples. ViceHook can omit repeats and cap the number of samples. Run Summary or Timeline before rearming if you want to keep the current window.
+
 - `mods/ViceConsole.log` shows which trace commands were accepted.
 - `mods/ViceTrace.log` records distinct calls from game scripts. ViceHook filters its own calls. A missing entry cannot rule out engine AI. See [ViceHook 0.3.2 tracer](https://github.com/0x000NULL/vicehook/blob/v0.3.2/src/trace.cpp).
 - `mods/Florinida FR.log` records mod requests and observed results. A sampled scenario type identifies what was active at the sample time. Confirm timing, actor and action before reusing it.
