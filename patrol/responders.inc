@@ -10,6 +10,7 @@ struct Responders {
         {Action::RequestFire,L"Fire crew","Fire engine",0x9f174535f0776a5bull,0xa2102bf0222cbd53ull}
     };
     static constexpr uint64_t chase=0xC72F525F537C4E24ull,engine=0x3465D18749B305EBull,
+        followVehicle=0xF9D91C4903ABA560ull,
         approach=0x14F2E77D95F8EDBAull,health=0x158C3F087DC97878ull,maxHealth=0x92E8F3C3EA28A89Full,
         heal=0x742054EA53D89812ull,revive=0x773266317275327Cull,
         fires=0x0519E1F7069E8439ull,extinguish=0x42BDE8F724C70DB8ull,
@@ -17,6 +18,7 @@ struct Responders {
     enum class Phase { EnRoute, Parking, Working, Boarding, Departing };
     struct Unit {
         Vehicle car{};
+        Vehicle pursuitCar{};
         Ped crew{},partner{},focus{};
         Marker marker,contactMarker;
         Vector3 scene{},curb{};
@@ -244,6 +246,31 @@ struct Responders {
         if(trafficStop.pursuit && exists(trafficStop.driver) && !hasCustodyRestraint(trafficStop.driver)) return trafficStop.driver;
         for(auto p:incidentPeds) if(exists(p) && !IS_PED_DEAD_OR_DYING(p,FALSE) && !hasCustodyRestraint(p)) return p;
         return me;
+    }
+    static bool pursueDriver(Unit& u,Ped me,ULONGLONG now) {
+        if(!vh::runtime.exists(followVehicle)) return false;
+        for(const auto& pursuit:{trafficLocator,buffaloLocator}) {
+            const auto driver=pursuit.driver;
+            const auto target=pursuit.vehicle;
+            if(!target.valid()) continue;
+            if(!exists(driver) || driver==me || driver==suspect || hasCustodyRestraint(driver) ||
+               IS_PED_DEAD_OR_DYING(driver,FALSE)) continue;
+            if(!exists(target) || target==u.car || GET_PED_IN_VEHICLE_SEAT(target,-1)!=driver) continue;
+            const bool changed=u.pursuitCar!=target || u.focus!=driver;
+            if(!changed && GET_ENTITY_SPEED(u.car)>2.f) u.lastProgress=now;
+            const bool stuck=now-u.lastProgress>=5000 && !closeTo(u.car,target,35.f);
+            if(changed || stuck) {
+                const auto top=vh::invoke<float>(FlightDrive::estimatedTopSpeed,u.car);
+                const float cruise=std::isfinite(top) && top>0.f?top:55.f;
+                vh::invoke<void>(FlightDrive::ability,u.crew,1.f);
+                // Let the follow task regulate closing speed and keep a gap behind the suspect.
+                vh::invoke<void>(followVehicle,u.crew,u.car,target,cruise,FlightDrive::avoidTraffic,25,FALSE);
+                u.pursuitCar=target;u.focus=driver;u.lastProgress=now;
+            }
+            u.expires=now+120000;
+            return true;
+        }
+        return false;
     }
     static void signal(Vehicle car,bool on){
         if(vh::runtime.exists(muteVehicleSirens))vh::invoke<void>(muteVehicleSirens,car,!on);
@@ -641,6 +668,13 @@ struct Responders {
         if(u.phase==Phase::Boarding || u.phase==Phase::Departing){departure(u,me,now);return;}
         if(u.phase==Phase::EnRoute) {
             if(GET_PED_IN_VEHICLE_SEAT(u.car,-1)!=u.crew) {finish(u);reportUnit(L"Ground response lost its driver.");return;}
+            if(s.action==Action::RequestGround) {
+                if(pursueDriver(u,me,now)) return;
+                if(u.pursuitCar.valid()) {
+                    // Resume the normal escort or park near the officer once the driver leaves.
+                    u.pursuitCar={};u.focus=me;u.nextDrive=0;u.lastProgress=0;
+                }
+            }
             if(s.action==Action::RequestGround && !IS_PED_ON_FOOT(me) && vh::runtime.exists(0xA0CFDBFFF0591B48ull)){
                 const auto squad=GET_VEHICLE_PED_IS_USING(me,FALSE);
                 if(exists(squad) && squad!=u.car && GET_ENTITY_SPEED(squad)>2.f){

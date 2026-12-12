@@ -9,6 +9,9 @@ unsigned airOrders=0,crewRemovals=0,carRemovals=0,carReleases=0;
 uint64_t crewModel=0;Ped partner{46,1};bool pairSpawned=false;int partnerSeat=-2;unsigned serviceLivery=0;
 bool prone=false,dying=false,hostile=false;unsigned revived=0,boardOrders=0,wanderOrders=0,lightDraws=0,heldScene=0,sirenOn=0;
 unsigned backupCombat=0;
+unsigned followOrders=0;
+const Vehicle fleeingVehicle{80,1};
+bool driverSeated=false;
 uint64_t* invoke() {
     std::fill(std::begin(ret),std::end(ret),0);
     using R=patrol::Responders;
@@ -19,6 +22,12 @@ uint64_t* invoke() {
         if(current==0x1FBF2ED19E1C9F48ull){++fireWalks;return ret;}
     }
     switch(current) {
+        case R::followVehicle: {
+            float speed=0;memcpy(&speed,&args.at(6),sizeof(speed));
+            expect(args.size()==10 && args[0]==unitDriver.a && args[2]==car.a && args[4]==fleeingVehicle.a);
+            expect(speed==testTopSpeed && args[7]==patrol::FlightDrive::avoidTraffic && args[8]==25);
+            ++followOrders;return ret;
+        }
         case 0xA912A57F27C6BAF8ull:ret[0]=dying && args[0]==civilian.a;return ret;
         case 0x3893EDB145357016ull:
             if(prone && args[0]==civilian.a){ret[0]=args[2]==patrol::style("skel_head")?1:2;return ret;}return call();
@@ -57,7 +66,13 @@ uint64_t* invoke() {
         case R::fires: ret[0]=sceneFires;return ret;
         case R::extinguish: sceneFires=0;return ret;
         case 0x61E3F9C208A4F29D: if(args[0]==partner.a)partnerSeat=int(args[4]);else aboard=!refuseSeat;return ret;
-        case 0x8F49AC9944BF22DD: if(int(args[2])==partnerSeat && partnerSeat>=-1)memcpy(ret,&partner,sizeof(partner));else if(int(args.at(2))==-1 && aboard) memcpy(ret,&unitDriver,sizeof(unitDriver));return ret;
+        case 0x8F49AC9944BF22DD:
+            if(args[0]==fleeingVehicle.a) {
+                if(driverSeated && int(args[2])==-1)memcpy(ret,&civilian,sizeof(civilian));
+            }
+            else if(int(args[2])==partnerSeat && partnerSeat>=-1)memcpy(ret,&partner,sizeof(partner));
+            else if(int(args.at(2))==-1 && aboard) memcpy(ret,&unitDriver,sizeof(unitDriver));
+            return ret;
         case 0x5B6F41FD2C24319E: if(args[0]==partner.a)partnerSeat=-2;else aboard=false;return ret;
         case 0x4C80A64DFE011982: ret[0]=!(args.at(0)==unitDriver.a && aboard) && !(args[0]==partner.a && partnerSeat>=-1);return ret;
         case 0x355B131B1FAD3E4E: ret[0]=!((aboard && int(args.at(2))==-1) || (playerAboard && int(args.at(2))==0));return ret;
@@ -118,6 +133,19 @@ static void exerciseResponders() {
         expect(spawnedModel==spec.model && unit.car==car && unit.crew==unitDriver && aboard);
         expect(service.request(spec.action,player,shift,appearanceReady).find(L"already assigned")!=std::wstring::npos);
         if(Responders::twoPerson(spec.action))expect(unit.partner==partner && partnerSeat==0 && unit.markings && serviceLivery!=0);
+        if(spec.action==Action::RequestGround) {
+            const bool wasCuffed=cuffs;cuffs=false;
+            const auto now=GetTickCount64();
+            driverSeated=true;
+            buffaloLocator.start(civilian,fleeingVehicle,now);
+            service.tick(unit,spec,player,now);
+            expect(followOrders==1 && unit.focus==civilian && unit.phase==Responders::Phase::EnRoute);
+            service.tick(unit,spec,player,now+500);
+            expect(followOrders==1);
+            service.tick(unit,spec,player,now+5500);
+            expect(followOrders==2 && unit.focus==civilian);
+            buffaloLocator={};driverSeated=false;cuffs=wasCuffed;
+        }
         if(spec.action==Action::RequestAir) {
             padPosition={0,0,50,0};service.nextTick=0;service.update(player,true,shift);
             expect(airOrders>0 && unit.phase==Responders::Phase::Working);

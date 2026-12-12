@@ -680,6 +680,7 @@ struct PriorityScene {
                 } else if(!closeTo(me,ped,165.f)) result=Result::Escaped;
             }
             if(result!=Result::Pending) {
+                if(call->incident==Incident::Pursuit) buffaloLocator.vehicle={};
                 if(call->incident==Incident::StoreAlarm && i==runnerSlot())loot.clear();
                 markers[i].update("",{},"blip_style_objective");continue;
             }
@@ -703,7 +704,7 @@ struct PriorityScene {
             }
             if(call->incident==Incident::StoreAlarm && shopContact)reactAtShop(i,me,ped);
             if(call->incident==Incident::Pursuit && driverWaiting && range<=45.f) {
-                driverWaiting=false; driveIssued=true; buffaloLocator.start(ped,GetTickCount64());
+                driverWaiting=false; driveIssued=true; buffaloLocator.start(ped,vehicle,GetTickCount64());
                 if(exists(vehicle) && GET_PED_IN_VEHICLE_SEAT(vehicle,-1)==ped) {
                     flight.start(ped,vehicle,me,GetTickCount64(),(1u<<3)|(1u<<4));
                     instruction=L"Buffalo fleeing! Keep the driver in sight.";
@@ -714,7 +715,7 @@ struct PriorityScene {
                 flight.update(ped,vehicle,GetTickCount64());
             if(call->incident==Incident::Pursuit && driveIssued &&
                (!exists(vehicle) || GET_PED_IN_VEHICLE_SEAT(vehicle,-1)!=ped) && IS_PED_ON_FOOT(ped)) {
-                driveIssued=false;
+                driveIssued=false;buffaloLocator.vehicle={};
                 if(driverSurrenders) {TASK_HANDS_UP(ped,-1,me,-1,0); instruction=L"Driver is surrendering. Approach to cuff.";}
                 else {TASK_FLEE_PED(ped,me,0,-1); instruction=L"Driver is running. Follow on foot.";}
                 if(hadVisual) report(instruction);

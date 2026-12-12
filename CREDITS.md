@@ -17,6 +17,8 @@ Florinida FR is a community patrol mod. Original Florinida FR code is licensed u
 
 ## Design references
 
+- Echooo’s [Improved Pursuit AI 1.2](https://www.lcpdfr.com/downloads/gta5mods/datafile/39547-improved-pursuit-ai/) inspired the trailing distance and driver ability settings for ground backup during a pursuit.
+
 - The LSPDFR team and its callout community inspired the patrol loop, traffic-stop dialogue and requests for assistance. [LSPDFR](https://www.lcpdfr.com/lspdfr/)
 - Zockernext's Leonida Patrol inspired the installer workflow, spoken ID checks, evidence by charge, pursuit work and shift reports. [Leonida Patrol 0.8.0](https://github.com/Zockernext/leonida-patrol/releases/tag/v0.8.0)
 - Keiran Ross's Lightbar inspired the three-stage lights and siren control. [Lightbar](https://github.com/keiranross/lightbar)

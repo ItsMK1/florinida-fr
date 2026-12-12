@@ -105,7 +105,7 @@ struct TrafficStop {
         lastProgress=GetTickCount64();deadline=lastProgress+45000;nextCheck=0;parked=false;
         if(pursuit) {
             lastPoint=position(vehicle); lastSeen=GetTickCount64();
-            trafficLocator.start(driver,lastSeen);
+            trafficLocator.start(driver,vehicle,lastSeen);
             {std::lock_guard<std::mutex> lock(gate); activeTrafficPursuit=true;}
             return L"Driver failed to yield. Traffic pursuit active.";
         }
@@ -165,7 +165,7 @@ struct TrafficStop {
             if(IS_PED_DEAD_OR_DYING(me,FALSE)) {report(end());return;}
             if(sameDriver() && driver!=suspect) flight.update(driver,vehicle,now);
             if(!sameDriver() && !leftVehicle && driver!=suspect && IS_PED_ON_FOOT(driver)) {
-                TASK_FLEE_PED(driver,me,0,-1); leftVehicle=true;
+                TASK_FLEE_PED(driver,me,0,-1); leftVehicle=true;trafficLocator.vehicle={};
             }
             const bool seen=HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,driver,TRUE,FALSE);
             if(seen){lastPoint=position(driver); lastSeen=now;}

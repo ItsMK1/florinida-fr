@@ -173,7 +173,10 @@ uint64_t* call(){
             case patrol::TrafficStop::roadSide:
                 memcpy(reinterpret_cast<void*>(args.at(3)),args.data(),sizeof(vec));ret[0]=hasCurb;return ret;
             case patrol::TrafficStop::driveTo:
-                expect(args[0]==civilian.a && args[2]==car.a);++parkingOrders;return ret;
+                expect(args[0]==civilian.a && args[2]==car.a);
+                if(args[9]==patrol::FlightDrive::avoidTraffic) ++unitRouteCount;
+                else ++parkingOrders;
+                return ret;
             case patrol::TrafficStop::standStill: ++holdOrders;return ret;
             case patrol::TrafficStop::handbrake:
                 parkingBrake=args[2]!=0;if(parkingBrake)++parkingBrakeApplications;return ret;
@@ -580,6 +583,24 @@ int main(){
             trafficSpeed=14;stop.update(player,true,4,startFlight+6500);expect(!stop.pursuitMarker.id);
             cuffs=true; stop.nextCheck=0; stop.update(player,true,4); cuffs=false;
             expect(!trafficPursuit() && takeTrafficOutcome()==L"Traffic pursuit ended. Driver in custody.");
+            // With road data available a traffic-stop runner takes a forward route immediately.
+            pursuitRoad=true;trafficSpeed=18.f;padPosition={0,15.f,0,0};
+            const auto routesBeforeStop=unitRouteCount;
+            stop.start(player,4,[]{return true;});
+            expect(stop.pursuit && stop.flight.followingRoute && unitRouteCount==routesBeforeStop+1);
+            const auto beginFlight=trafficLocator.until-5000;
+            const auto beforeFlight=driveOrders;
+            padPosition.y+=85.f;
+            stop.update(player,true,4,beginFlight+4600);
+            expect(unitRouteCount==routesBeforeStop+2 && driveOrders==beforeFlight);
+            trafficSpeed=0.f;
+            stop.update(player,true,4,beginFlight+9200);
+            expect(!stop.flight.followingRoute && driveOrders==beforeFlight+1);
+            stop.update(player,true,4,beginFlight+13800);
+            expect(stop.flight.followingRoute && unitRouteCount==routesBeforeStop+3);
+            stop.end();pursuitRoad=false;
+            expect(!trafficLocator.vehicle.valid() && !trafficPursuit());
+            puts("Traffic pursuit: immediate route, slow cruise, blockage, restart and stand-down passed.");
             passengerExits=0;
             testingStop=false; trafficSpeed=0; officerCar=car; padPosition={}; nearbyList={}; driveOrders=0; passengerHolds=0;
             puts("Traffic stop target selection, curb validation, driver ID and off-duty dismissal passed.");
@@ -899,9 +920,29 @@ int main(){
         testHeading+=.4363323f;trafficSpeed=12;
         incident.flight.update(civilian,car,t+9500);
         expect(unitRouteCount==beforeRoutes+1 && incident.flight.followingRoute);
-        padPosition=incident.flight.routeGoal;trafficSpeed=65;
+        padPosition=incident.flight.routeGoal;padPosition.y-=200.f;trafficSpeed=65;
+        officerPosition=padPosition;officerPosition.y+=40.f;
         incident.flight.update(civilian,car,t+10000);
-        expect(unitRouteCount==beforeRoutes+2 && distance(padPosition,incident.flight.routeGoal)>100);
+        expect(unitRouteCount==beforeRoutes+2 && incident.flight.routeGoal.y>padPosition.y+300.f);
+        // The officer can overtake the driver. Rolling goals must still extend ahead, even
+        // after several kilometres, with no new task on each ordinary driving tick.
+        for(unsigned leg=1;leg<=8;++leg) {
+            const auto before=unitRouteCount;
+            incident.flight.update(civilian,car,t+10000+leg*9000-500);
+            expect(unitRouteCount==before);
+            padPosition=incident.flight.routeGoal;padPosition.y-=180.f;
+            incident.flight.update(civilian,car,t+10000+leg*9000);
+            expect(unitRouteCount==before+1 && incident.flight.routeGoal.y>padPosition.y+300.f);
+        }
+        // Loss of nodes must clear the old destination before it triggers a stop.
+        noRoad=true;padPosition=incident.flight.routeGoal;
+        incident.flight.update(civilian,car,t+85000);
+        expect(!incident.flight.followingRoute && driveOrders==3);
+        noRoad=false;officerPosition={};padPosition.y=0;
+        FlightDrive streamed;
+        const auto routesAtStart=unitRouteCount;
+        streamed.start(civilian,car,player,t,0);
+        expect(streamed.followingRoute && unitRouteCount==routesAtStart+1);
         pursuitRoad=false;testTopSpeed=68.f;testHeading=0;
         trafficSpeed=0;trafficCarDriveable=false;incident.flight.disabledSince=GetTickCount64()-4000;incident.update(desired,shift,player);
         expect(incident.flight.takingExit && passengerExits==exitsBefore+1);trafficCarDriveable=true;
