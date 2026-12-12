@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -12,9 +13,12 @@ internal sealed class SetupWindow : Form
     readonly Button browse = new Button(), report = new Button(), cancel = new Button();
     bool busy, confirmingRemoval;
     string lastResult;
-    internal SetupWindow()
+    readonly Action<string> openDraft;
+    internal SetupWindow() : this(url => Process.Start(new ProcessStartInfo(url) {UseShellExecute=true})) { }
+    internal SetupWindow(Action<string> openDraft)
     {
-        Text = "Florinida FR Setup " + Setup.Version;
+        this.openDraft=openDraft;
+        Text = "Florinida FR Setup " + Setup.Version + " (installer test 1)";
         Icon = Icon.ExtractAssociatedIcon(typeof(SetupWindow).Assembly.Location);
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI", 10);
@@ -88,22 +92,42 @@ internal sealed class SetupWindow : Form
     }
     void ShowReport()
     {
+        string title="[Playtest] Florinida FR "+Setup.Version;
+        string full=Setup.Report(folders.Text,lastResult);
+        string draft=Setup.InitialDraft(title,full);
         using(var form=new Form {Text="Review bug report",ClientSize=new Size(720,500),StartPosition=FormStartPosition.CenterParent})
         using(var details=new TextBox {Multiline=true,ScrollBars=ScrollBars.Both,WordWrap=false,Dock=DockStyle.Fill,
-            Text=Setup.Report(folders.Text,lastResult),Font=new Font("Consolas",10)})
+            Text=draft,Font=new Font("Consolas",10),AccessibleName="Report"})
+        using(var subject=new TextBox {Text=title,Dock=DockStyle.Top,MaxLength=150,AccessibleName="GitHub issue title"})
         using(var footer=new FlowLayoutPanel {Dock=DockStyle.Bottom,Height=44,FlowDirection=FlowDirection.RightToLeft})
         using(var save=new Button {Text="Save report…",AutoSize=true})
         using(var copy=new Button {Text="Copy",AutoSize=true})
-        using(var note=new Label {Text="Fill in the steps and review the log excerpt before sharing.",Dock=DockStyle.Top,Height=30}) {
+        using(var submit=new Button {Text="Submit to GitHub",AutoSize=true})
+        using(var extended=new Button {Text="Save full diagnostics…",AutoSize=true,Visible=draft!=full})
+        using(var note=new Label {Dock=DockStyle.Top,Height=45}) {
+            Action refresh=delegate {
+                submit.Enabled=Setup.DraftUrl(subject.Text,details.Text)!=null;
+                note.Text=submit.Enabled ? "Review the title and report. Submit to GitHub opens them in your browser for final review and posting."+
+                    (draft==full?"":" Recent log lines are shown; full diagnostics can be saved.") :
+                    "Enter a title and report that fit in a browser link. Shorten long text or save the report to attach on GitHub.";
+            };
+            subject.TextChanged+=delegate {refresh();}; details.TextChanged+=delegate {refresh();}; refresh();
+            submit.Click+=delegate {
+                string url=Setup.DraftUrl(subject.Text,details.Text);
+                if(url==null)return;
+                try {openDraft(url);} catch(Exception e){MessageBox.Show(form,"Could not open the browser. "+e.Message);}
+            };
             copy.Click+=delegate { try {Clipboard.SetText(details.Text);} catch(Exception e){MessageBox.Show(form,e.Message);} };
-            save.Click+=delegate {
+            Action<string> saveText=delegate(string contents) {
                 using(var dialog=new SaveFileDialog {Filter="Text report (*.txt)|*.txt",FileName="Florinida-FR-report-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".txt"})
                     if(dialog.ShowDialog(form)==DialogResult.OK) {
-                        try {File.WriteAllText(dialog.FileName,details.Text);form.Close();} catch(Exception e){MessageBox.Show(form,e.Message);}
+                        try {File.WriteAllText(dialog.FileName,contents);} catch(Exception e){MessageBox.Show(form,e.Message);}
                     }
             };
-            footer.Controls.Add(save);footer.Controls.Add(copy);
-            form.Controls.Add(details);form.Controls.Add(footer);form.Controls.Add(note);
+            save.Click+=delegate {saveText(details.Text);};
+            extended.Click+=delegate {saveText(full);};
+            footer.Controls.Add(submit);footer.Controls.Add(save);footer.Controls.Add(copy);footer.Controls.Add(extended);
+            form.Controls.Add(details);form.Controls.Add(footer);form.Controls.Add(subject);form.Controls.Add(note);
             form.ShowDialog(this);
         }
     }

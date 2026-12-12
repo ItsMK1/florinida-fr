@@ -2,7 +2,7 @@ param([Parameter(Mandatory)][string]$ReferenceMods)
 $ErrorActionPreference='Stop'
 $project=Split-Path $PSScriptRoot -Parent
 $version=[regex]::Match((Get-Content -LiteralPath (Join-Path $project 'README.md') -TotalCount 1),'\d+\.\d+\.\d+$').Value
-$exe=Join-Path $project "out/FlorinidaFR-Setup-$version.exe"
+$exe=Join-Path $project "out/FlorinidaFR-Setup-$version-test.1.exe"
 $runtime=(Resolve-Path -LiteralPath (Join-Path $ReferenceMods 'ViceHook.dll')).Path
 if((Get-FileHash -LiteralPath $runtime).Hash -ne '895899F745180FC138B4AB8BCC58932351713369DE11974540F043591551E9B8'){throw 'Test requires the verified offline runtime.'}
 $qa=(New-Item -Type Directory -Path (Join-Path $project ('out/setup-qa-'+[guid]::NewGuid().ToString('N')))).FullName

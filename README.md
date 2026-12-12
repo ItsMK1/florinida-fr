@@ -6,6 +6,8 @@ Florinida FR is a single-player police patrol mod for LARP. The public playtest 
 
 **[Download Florinida FR Setup 0.1.1 for Windows](https://github.com/ItsMK1/florinida-fr/releases/download/v0.1.1/FlorinidaFR-Setup-0.1.1.exe)**
 
+The separate **0.1.1 installer test 1** adds **Submit to GitHub** under **Create bug report**. Review your report in Setup, open the prefilled GitHub draft and click **Create** when ready to share it. This build packages the 0.1.1 patrol plugin and HUD.
+
 Close LARP, run the installer, select its launcher folder and click **Install**. Use the same program for **Update**, **Uninstall**, or **Create bug report**. Multiple detected installations appear in the folder list. Browse manually if yours is elsewhere. Uninstall removes the plugin and HUD and keeps MDT records, bindings, logs and the shared ViceHook runtime.
 
 [Playtest checklist, milestones and known issues](PLAYTEST.md) · [Report a bug](https://github.com/ItsMK1/florinida-fr/issues/new?template=playtest.yml) · [Contribution guide](CONTRIBUTING.md) · [Credits and licenses](CREDITS.md)

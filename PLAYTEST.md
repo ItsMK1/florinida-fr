@@ -43,6 +43,6 @@ Use a disposable story save. Record **pass**, **fail**, or **could not test**, p
 
 ## Reporting
 
-Open **Florinida FR Setup → Create bug report** after reproducing the problem. Select the affected installation. Enter the steps, expected result, observed result and frequency. Review the report, then save or copy it into one GitHub issue per problem. A short clip is especially helpful for driving, portraits and animations.
+In the test installer, select the affected LARP folder and click **Create bug report**. Give the issue a short title and describe the steps, expected result, observed result and frequency. **Submit to GitHub** opens the reviewed title and report in the repository’s issue form. Sign in if prompted, check the draft and click **Create** to post it. For long logs, **Save full diagnostics** gives you a text file you can attach. A short clip is especially helpful for driving, portraits and animations.
 
-The report includes the setup version, installed binary fingerprints, Windows version and up to 80 recent lines from each of the patrol and renderer logs. Missing files are identified. Common path and address lines are omitted. Review free text before posting. Reports are written locally and shared only when you submit them yourself. Saves, MDT databases and crash dumps are outside the report.
+The full report includes the setup version, installed binary fingerprints, Windows version and up to 80 recent lines from each of the patrol and renderer logs. Missing files are identified. Common path and address lines are omitted. Review free text locally before opening the draft. Opening it sends the displayed title and text to GitHub. Clicking **Create** on GitHub makes the issue public.

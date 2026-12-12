@@ -1,10 +1,10 @@
 # Run with Windows PowerShell 5.1 -STA to exercise the shipped WinForms button handlers.
 param([Parameter(Mandatory)][string]$ReferenceMods)
 $ErrorActionPreference='Stop'
-Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Web
 $root=Split-Path $PSScriptRoot -Parent
 $version=[regex]::Match((Get-Content -LiteralPath (Join-Path $root 'README.md') -TotalCount 1),'\d+\.\d+\.\d+$').Value
-$exe=(Resolve-Path -LiteralPath (Join-Path $root "out/FlorinidaFR-Setup-$version.exe")).Path
+$exe=(Resolve-Path -LiteralPath (Join-Path $root "out/FlorinidaFR-Setup-$version-test.1.exe")).Path
 $qa=(New-Item -ItemType Directory -Path (Join-Path $root ('out/setup-ui-'+[guid]::NewGuid().ToString('N')))).FullName
 $mods=(New-Item -ItemType Directory -Path (Join-Path $qa 'mods')).FullName
 [IO.File]::WriteAllText((Join-Path $qa 'series-s.cmd'),'')
@@ -13,7 +13,9 @@ $pref=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Florinid
 $before=if([IO.File]::Exists($pref)){[IO.File]::ReadAllText($pref)}
 $assembly=[Reflection.Assembly]::LoadFrom($exe)
 [Windows.Forms.Application]::EnableVisualStyles()
-$win=[Activator]::CreateInstance($assembly.GetType('SetupWindow'),$true)
+$openDraft=[Action[string]]{param($url) $script:openedDraft=$url}
+$ctor=$assembly.GetType('SetupWindow').GetConstructor([Reflection.BindingFlags]'Instance,NonPublic',$null,[Type[]]@([Action[string]]),$null)
+$win=$ctor.Invoke([object[]]@($openDraft))
 function Button($name){$win.Controls | Where-Object {$_ -is [Windows.Forms.Button] -and $_.Text -like $name}}
 function PumpUntil([scriptblock]$check) {
     $until=[datetime]::UtcNow.AddSeconds(25)
@@ -45,22 +47,46 @@ try {
         if($installed -ne $expected){throw 'UI update payload mismatch.'}
     } finally {$sha.Dispose()}
     'GUI update passed.'
-    $script:sawReport=$false
+    foreach($log in 'Florinida FR.log','Florinida FR-render.log'){
+        [IO.File]::WriteAllLines((Join-Path $mods $log),[string[]](1..80 | ForEach-Object {"$log sample $_ " + ('x'*80)}))
+    }
+    $editedTitle="Test + & # $([char]0x00e9)"
+    $editedReport="First line &labels=fake%23`r`nSecond line $([char]0x2605)"
+    $script:previewFailure=$null
     $timer.Interval=100
     $onReport={
         foreach($dialog in @([Windows.Forms.Application]::OpenForms)){
             if($dialog.Text -eq 'Review bug report'){
-                $details=$dialog.Controls | Where-Object {$_ -is [Windows.Forms.TextBox]}
-                $script:sawReport=$details.Text.Contains("$version verified")
-                $dialog.Close();break
+                $timer.Stop()
+                try {
+                    $details=$dialog.Controls | Where-Object {$_.AccessibleName -eq 'Report'}
+                    $subject=$dialog.Controls | Where-Object {$_.AccessibleName -eq 'GitHub issue title'}
+                    $actions=($dialog.Controls | Where-Object {$_ -is [Windows.Forms.FlowLayoutPanel]}).Controls
+                    $submit=$actions | Where-Object Text -eq 'Submit to GitHub'
+                    if(!$submit.Enabled -or !$details.Text.Contains("$version verified") -or !$details.Text.Contains('FR-render.log sample 80') -or !$details.Text.Contains('FR.log sample 80')){throw 'Initial draft missing recent diagnostics or disabled.'}
+                    $subject.Text=''
+                    if($submit.Enabled){throw 'Blank title enabled submission.'}
+                    $subject.Text=$editedTitle
+                    $details.Text='x'*4100
+                    if($submit.Enabled){throw 'Oversized edits were silently accepted.'}
+                    $details.Text=$editedReport
+                    $submit.PerformClick()
+                } catch {$script:previewFailure=$_.Exception.Message}
+                finally {$dialog.Close()}
+                break
             }
         }
     }
     $timer.add_Tick($onReport);$timer.Start()
     (Button 'Create bug report*').PerformClick()
     $timer.Stop();$timer.remove_Tick($onReport)
-    if(!$script:sawReport){throw 'Report preview missing the installed build.'}
-    'GUI diagnostic preview passed.'
+    if($script:previewFailure){throw $script:previewFailure}
+    $uri=[uri]$script:openedDraft
+    $query=[System.Web.HttpUtility]::ParseQueryString($uri.Query)
+    if($uri.GetLeftPart([UriPartial]::Path) -cne 'https://github.com/ItsMK1/florinida-fr/issues/new' -or
+       $query.Count -ne 3 -or $query['template'] -cne 'playtest.yml' -or
+       $query['title'] -cne $editedTitle -or $query['report'] -cne $editedReport){throw 'GitHub draft did not preserve reviewed fields.'}
+    'GUI diagnostic preview and GitHub draft passed.'
     (Button 'Uninstall').PerformClick();(Button 'Cancel').PerformClick()
     if(!(Test-Path -LiteralPath $plugin)){throw 'Cancelled uninstall removed plugin.'}
     (Button 'Uninstall').PerformClick();(Button 'Confirm').PerformClick()

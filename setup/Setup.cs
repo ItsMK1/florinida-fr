@@ -128,6 +128,36 @@ internal static class Setup
             return "[line with a path or address omitted]";
         return line.Length > 350 ? line.Substring(0,350) : line;
     }
+    const string DraftPrefix = "https://github.com/ItsMK1/florinida-fr/issues/new?template=playtest.yml&title=";
+    const int MaxDraftUrl = 4000;
+    internal static string DraftUrl(string title, string report)
+    {
+        if (String.IsNullOrWhiteSpace(title) || String.IsNullOrWhiteSpace(report) ||
+            title.Length > MaxDraftUrl || report.Length > MaxDraftUrl) return null;
+        string url = DraftPrefix + Uri.EscapeDataString(title) + "&report=" + Uri.EscapeDataString(report);
+        return url.Length <= MaxDraftUrl ? url : null;
+    }
+    internal static string InitialDraft(string title, string full)
+    {
+        if (DraftUrl(title,full) != null) return full;
+        // Limit only the automatically collected log excerpts, before the tester edits anything.
+        string[] headings = {"Florinida FR.log", "Florinida FR-render.log"};
+        string[] sections = full.Split(headings.Select(h => "\r\n"+h+"\r\n").ToArray(), StringSplitOptions.None);
+        if (sections.Length != 3) return full;
+        var result = new StringBuilder(sections[0]);
+        for (int i=0; i<headings.Length; ++i) {
+            result.AppendLine().AppendLine(headings[i]);
+            var tail = new Stack<string>();
+            int budget = 800;
+            foreach (string line in sections[i+1].Split(new[]{"\r\n"},StringSplitOptions.RemoveEmptyEntries).Reverse()) {
+                int cost = Uri.EscapeDataString(line).Length + 6;
+                if (cost > budget) break;
+                tail.Push(line); budget -= cost;
+            }
+            foreach (string line in tail) result.AppendLine(line);
+        }
+        return result.ToString();
+    }
     static void LogTail(StringBuilder report, string file)
     {
         report.AppendLine().AppendLine(Path.GetFileName(file));
@@ -149,7 +179,7 @@ internal static class Setup
     internal static string Report(string root, string lastResult)
     {
         var text = new StringBuilder("Florinida FR playtest report\r\n");
-        text.AppendLine("Setup version: " + Version).AppendLine("Collected (UTC): " + DateTime.UtcNow.ToString("u"))
+        text.AppendLine("Setup version: " + Version + " (installer test 1)").AppendLine("Collected (UTC): " + DateTime.UtcNow.ToString("u"))
             .AppendLine("Windows version: " + Environment.OSVersion.Version)
             .AppendLine("LARP version / active profile (Series X or S): [fill in]")
             .AppendLine("Feature / call / location: [fill in]").AppendLine("Steps from going on duty: 1. ... 2. ...")
