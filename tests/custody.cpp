@@ -319,10 +319,13 @@ uint64_t* call(){
             break;
         case 0x10C943219A6BD81F:
             expect(args.size()==12 && args[0]==civilian.a && args[2]==car.a && args[4]==officerCar.a);
-            expect(args[6]==8 && !(args[8] & (1|128|16384)));++driveOrders;break;
+            expect(args[6]==8 && args[8]==0x00100014);
+            expect(unsigned(args[9])==0xbf800000u && unsigned(args[10])==0xbf800000u && args[11]==1);
+            ++driveOrders;break;
         case 0x0EA29A856BABAD72:
             expect(args.size()==12 && args[0]==civilian.a && args[2]==car.a && args[4]==player.a);
-            expect(args[6]==8 && args[8]==patrol::FlightDrive::avoidTraffic);
+            expect(args[6]==8 && args[8]==0x00100014);
+            expect(unsigned(args[9])==0xbf800000u && unsigned(args[10])==0xbf800000u && args[11]==1);
             ++driveOrders; break;
         case 0x7736AFC7CCE82124: ret[0]=(down.valid() && args[0]==down.a) || (wounded && args[0]==civilian.a); break;
         case 0x18AFB44582A4E077: ret[0]=deadSubject && args[0]==civilian.a; break;
@@ -440,7 +443,12 @@ uint64_t* call(){
         case 0x4C80A64DFE011982: ret[0]=!(shopOfficerInCar && args[0]==player.a) &&
             !((wounded || attached || (occupied>=-1 && seated==civilian)) && args[0]==civilian.a); break;
         case 0x876C37CB56703502ull:expect(args.size()==3 && args[2]==60000);++extensions;break;
-        case 0x865806EF0D154CE6: ++orders; ++standOrders; break;
+        case 0x865806EF0D154CE6:
+            expect(args.size()==7);
+            if(args[3]==player.a){
+                expect(int(args[2])==-1 && int(args[5])==-1 && args[6]==1);
+            }
+            ++orders; ++standOrders; break;
         case 0x9202831602BAE8A5: ++orders; ++flightOrders; break;
         case 0x436EF97A8B1AA64C: ret[0]=cuffs && (!priorityTest || args[0]==civilian.a); break;
         case patrol::Escort::follow:
@@ -1351,14 +1359,15 @@ int main(){
                 expect(orders==sceneOrders+2 && compliance.retries==1);
                 raised=true;compliance.next=0;monitor(player);expect(compliance.confirmed);
                 const auto renewals=extensions;
-                compliance.next=compliance.renew=0;monitor(player);
-                expect(extensions==renewals+1 && compliance.confirmed && orders==sceneOrders+2);
+                compliance.start(civilian,player,GetTickCount64());
+                compliance.next=0;monitor(player);
+                expect(extensions==renewals && compliance.confirmed && orders==sceneOrders+2);
                 checkingHands=false;
                 custody(Action::Cuff,player);monitor(player);
                 expect(stage==Custody::Arresting && arrests==sceneArrests+1 && orders==sceneOrders+2 && subjectClears==sceneClears+2);
                 cuffs=true;monitor(player);expect(stage==Custody::Cuffed && !cuffApplied);
                 cuffs=false;reset();aimed={};
-                puts("Hands up: lowered pose retried, raised pose renewed, arrest did not restart surrender.");
+                puts("Hands up: lowered pose retried, raised pose preserved, arrest did not restart surrender.");
             } else {
                 auto& run=incident.flight.foot;
                 nativeFlight=true;

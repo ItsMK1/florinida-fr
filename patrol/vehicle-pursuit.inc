@@ -46,6 +46,9 @@ struct FlightDrive {
     // Swerve around moving traffic, steer around stopped cars, pedestrians and
     // objects, and allow lane changes. The old style also set StopForCars.
     static constexpr int avoidTraffic=4|8|16|32|524288; // No shortcut links through forecourts.
+    // Both target variants in 3dbf3026 use this mission-8 style.
+    // Keep responder routing independent and retain our variable speed.
+    static constexpr int escapeStyle=0x00100014;
     static constexpr uint64_t estimatedTopSpeed=0x6EAD60F401AD0CBBull;
     float escapeSpeed=0,requested=0,previousHeading=0,missionSpeed=0;
     unsigned trafficCount=0;
@@ -226,8 +229,8 @@ struct FlightDrive {
         // Start at the planned speed too. On a restart the car may be
         // stationary at a curb with the driver still trying to turn.
         if(threat.valid())
-            vh::invoke<void>(0x10C943219A6BD81Full,ped,car,threat,8,requested,avoidTraffic,0.f,0.f,FALSE);
-        else vh::invoke<void>(0x0EA29A856BABAD72ull,ped,car,officer,8,requested,avoidTraffic,0.f,0.f,FALSE);
+            vh::invoke<void>(0x10C943219A6BD81Full,ped,car,threat,8,requested,escapeStyle,-1.f,-1.f,TRUE);
+        else vh::invoke<void>(0x0EA29A856BABAD72ull,ped,car,officer,8,requested,escapeStyle,-1.f,-1.f,TRUE);
         missionSpeed=escapeSpeed;
         lastOrder=now;
     }

@@ -32,22 +32,22 @@ HandPose handPose(Ped p){
     return high==2?HandPose::Raised:low==2?HandPose::Low:HandPose::Unknown;
 }
 struct Surrender {
-    ULONGLONG next=0,renew=0;
+    ULONGLONG next=0;
     unsigned retries=0;
     bool confirmed=false,reported=false;
+    static void request(Ped p,Ped me){
+        // Player-facing variant in ca6d261c. Release and arrest replace this task.
+        CLEAR_PED_TASKS(p,TRUE,FALSE);
+        TASK_HANDS_UP(p,-1,me,-1,1);
+    }
     void start(Ped p,Ped me,ULONGLONG now){
         *this={};
         noteScenario(p,"before hands up");
         passengerEvents(p,true);
-        // A second stop command on someone already cooperating should
-        // extend the task without dropping their hands for a frame.
-        if(handPose(p)==HandPose::Raised && vh::runtime.exists(0x876C37CB56703502ull))
-            vh::invoke<void>(0x876C37CB56703502ull,p,60000);
-        else {
-            CLEAR_PED_TASKS(p,TRUE,FALSE);
-            TASK_HANDS_UP(p,60000,me,1500,0);
-        }
-        next=now+1600;renew=now+45000;
+        // Don't interrupt an existing surrender on a repeated command.
+        confirmed=handPose(p)==HandPose::Raised;
+        if(!confirmed)request(p,me);
+        next=now+1600;
         fleetSample("Custody / hands up requested");
     }
     void update(Ped p,Ped me,ULONGLONG now){
@@ -58,9 +58,6 @@ struct Surrender {
         if(pose==HandPose::Raised){
             if(!confirmed)fleetSample("Custody / both hands observed raised");
             confirmed=true;
-            if(now>=renew && vh::runtime.exists(0x876C37CB56703502ull)){
-                vh::invoke<void>(0x876C37CB56703502ull,p,60000);renew=now+45000;
-            }
             return;
         }
         confirmed=false;
@@ -72,9 +69,8 @@ struct Surrender {
             if(!reported){reported=true;fleetSample("Custody / no raised hands after two retries");}
             return;
         }
-        ++retries;next=now+3000;renew=now+45000;
-        CLEAR_PED_TASKS(p,TRUE,FALSE);
-        TASK_HANDS_UP(p,60000,me,1500,0);
+        ++retries;next=now+3000;
+        request(p,me);
         fleetSample("Custody / retry hands up");
     }
 };
