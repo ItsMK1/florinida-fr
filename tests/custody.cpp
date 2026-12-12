@@ -90,6 +90,7 @@ int nativeCalls=0, clears=0;
 Ped occludedShopPed{};
 bool shopWeaponAvailable=true,testShopBag=false,acceptBagModel=true,bagAttached=false,shopOfficerInCar=false;
 int bagsRemoved=0;
+uint64_t expectedShopProp=patrol::ShopBag::model;
 const Object bagFixture{202,1};
 Ped activePlayer=player;
 std::vector<Ped> immune;
@@ -109,10 +110,10 @@ uint64_t* call(){
         auto point=officerPosition;point.z+=args[2]==5 || raised?1.6f:.9f;point.x+=args[2]==5?0.f:args[2]==6?-.35f:.35f;memcpy(ret,&point,sizeof(point));return ret;
     }
     if(testShopBag) switch(current){
-        case patrol::ShopBag::isObjectModel:ret[0]=args[0]==patrol::ShopBag::model;return ret;
+        case patrol::ShopBag::isObjectModel:ret[0]=args[0]==expectedShopProp;return ret;
         case patrol::ShopBag::isObject:ret[0]=args[0]==bagFixture.a;return ret;
         case 0x3893EDB145357016ull:ret[0]=6;return ret;
-        case patrol::modelOf:if(args[0]==bagFixture.a){ret[0]=acceptBagModel?patrol::ShopBag::model:1;return ret;}break;
+        case patrol::modelOf:if(args[0]==bagFixture.a){ret[0]=acceptBagModel?expectedShopProp:1;return ret;}break;
         case 0x54F86920946442C7ull:expect(args[0]==bagFixture.a && args[4]==6);bagAttached=true;return ret;
         case 0x6B68FAC1EAB5C3ADull:if(args[0]==bagFixture.a){ret[0]=bagAttached;return ret;}break;
         case 0x4071352C9B321629ull:expect(args[0]==bagFixture.a && bagAttached);bagAttached=false;return ret;
@@ -864,7 +865,8 @@ int main(){
         custody(Action::Drag,player); expect(!attached);
         cuffAfter=0; arrestPlaying=true; monitor(player); expect(!cuffs && arrestObserved);
         arrestPlaying=false;officerArrestPlaying=true;monitor(player);expect(!cuffs);
-        officerArrestPlaying=false; monitor(player); expect(cuffs); monitor(player); expect(stage==Custody::Cuffed);
+        officerArrestPlaying=false; monitor(player); expect(!cuffs && stage==Custody::Arresting);
+        cuffAfter=0; monitor(player); expect(cuffs); monitor(player); expect(stage==Custody::Cuffed);
         expect(contextFor(player).mask==(EscortPrompt|SearchPrompt));
         expect(custody(Action::Search,player,civilian,true).find(L"Klose")!=std::wstring::npos);
         custody(Action::Drag,player,civilian,true);
@@ -1365,7 +1367,10 @@ int main(){
                 checkingHands=false;
                 custody(Action::Cuff,player);monitor(player);
                 expect(stage==Custody::Arresting && arrests==sceneArrests+1 && orders==sceneOrders+2 && subjectClears==sceneClears+2);
-                cuffs=true;monitor(player);expect(stage==Custody::Cuffed && !cuffApplied);
+                cuffs=true;arrestPlaying=true;monitor(player);
+                expect(stage==Custody::Arresting && !cuffApplied && !(contextFor(player).mask&EscortPrompt));
+                custody(Action::Drag,player);expect(stage==Custody::Arresting && !playerEscort.person.valid());
+                arrestPlaying=false;monitor(player);expect(stage==Custody::Cuffed && !cuffApplied);
                 cuffs=false;reset();aimed={};
                 puts("Hands up: lowered pose retried, raised pose preserved, arrest did not restart surrender.");
             } else {
@@ -1395,6 +1400,7 @@ int main(){
         noRoad=false;
         officerPosition={150,0,0,0}; officerOutside=true; interior=17;
         startIncident("KL-ALARM"); expect(createdActors.empty() && !incident.started && roomPins==1);
+        const auto assignedPlan=incident.storePlan;
         officerPosition.x=101; incident.update(desired,shift,player); expect(createdActors.empty());
         officerPosition.x=100; noWalkablePoint=true; incident.update(desired,shift,player);
         expect(createdActors.empty() && !incident.started);
@@ -1417,6 +1423,7 @@ int main(){
         incident.update(desired,shift,player);
         expect(incident.started && createdActors.size()==2 && incidentStatus("KL-ALARM").outstanding==2);
         expect(incidentStatus("KL-ALARM").spawnMetres==100);
+        expect(incident.storePlan==assignedPlan);
         expect(!incident.shopContact && !incident.runnerMask && !incident.surrenderMask);
 #include "dialogue-store.inc"
         sync(false,nullptr,{}); incident.update(desired,shift,player);
@@ -1463,6 +1470,35 @@ int main(){
         ShopBag testBag;testBag.give(incidentPeds[0]);expect(testBag.object==bagFixture && bagAttached);
         testBag.clear();expect(!testBag.object.valid() && !bagAttached && bagsRemoved==1);
         acceptBagModel=false;testBag.give(incidentPeds[0]);expect(!testBag.object.valid() && bagsRemoved==2);
+        acceptBagModel=true;
+        unsigned priorPlan=3,bananaCount=0;
+        for(unsigned draw=0;draw<10;++draw) {
+            const auto plan=PriorityScene::selectStore(draw,priorPlan);
+            if(plan==PriorityScene::bananaPlan)++bananaCount;
+            else expect(plan<3);
+        }
+        expect(bananaCount==1);
+        expect(PriorityScene::selectStore(0,priorPlan)==PriorityScene::bananaPlan);
+        expect(PriorityScene::selectStore(0,priorPlan)==PriorityScene::bananaPlan);
+        expectedShopProp=ShopBag::bananaModel;
+        vh::runtime.spawnObject=[](uint64_t key,Vector3,Object* out)->BOOL{expect(key==ShopBag::bananaModel);*out=bagFixture;return TRUE;};
+        incident.storePlan=PriorityScene::bananaPlan;
+        incident.surrenderMask=incident.armedMask=incident.runnerMask=0;
+        incident.revealUntil=0;
+        incident.loot.give(incidentPeds[0],true);
+        expect(bagAttached);
+        const auto beforeBanana=standOrders,oldFlights=flightOrders,oldCombat=combatOrders;
+        incident.update(desired,shift,player);
+        expect(incident.revealUntil && incident.surrenderMask==2 && bagAttached);
+        incident.revealUntil=1;
+        incident.update(desired,shift,player);
+        expect(!bagAttached && incident.talkableShopMask()==3 && !incident.runnerMask);
+        incident.nextLootAttempt=0;
+        incident.update(desired,shift,player);
+        expect(!bagAttached && standOrders==beforeBanana+2 && oldFlights==flightOrders && oldCombat==combatOrders);
+        incident.loot.clear();expect(bagsRemoved==3);
+        expectedShopProp=ShopBag::model;
+        puts("24/7 banana: one in ten, stable assignment, reveal, drop, both surrender, no reattachment.");
         testShopBag=false;vh::runtime.spawnObject=nullptr;
         down=createdActors[1]; incident.update(desired,shift,player);
         expect(!incidentStatus("KL-ALARM").finished && incident.nearCasualty(player));

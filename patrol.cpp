@@ -498,6 +498,7 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
         stage=Custody::Arresting; cuffApplied=false; cuffAfter=GetTickCount64()+4200; deadline=cuffAfter+9000;
         return L"Arrest task started. Waiting for cuffs.";
     }
+    if(stage==Custody::Arresting)return L"Wait for the arrest to finish.";
     if(action==Action::Search) {
         if((stage!=Custody::Stopped && !hasCustodyRestraint(suspect)) || IS_ENTITY_DEAD(suspect))
             return L"Stop the subject or confirm handcuffs before searching.";
@@ -623,6 +624,12 @@ void monitor(Ped me) {
             arrestObserved=true;
             fleetSample("Custody / game reported paired arrest active");
         }
+        // The cuff flag may arrive while the paired task is still positioning
+        // the actors. Keep the escort/seat actions locked through the handoff.
+        if(playing && now<deadline) {
+            cuffAfter=(std::max)(cuffAfter,now+350);
+            return;
+        }
         if(IS_PED_CUFFED(suspect)) {
             stage=Custody::Cuffed;
             fleetSample(cuffApplied?"Custody / cuffs confirmed via fallback":
@@ -633,7 +640,6 @@ void monitor(Ped me) {
             release(); report(L"Game did not confirm cuffs. Target the subject again to retry.");
         }
         else if(now<cuffAfter || !closeTo(me,suspect,2.5f) || !IS_PED_ON_FOOT(me) || !subjectOnGround(suspect)) return;
-        else if(playing)return;
         else if(!cuffApplied) {
             fleetSample("Custody / inactive arrest / direct cuff fallback");
             cuffApplied=true;
@@ -1590,7 +1596,8 @@ void run() {
                 aimOptions=desired.duty?context.mask:0;
             }
             const bool sameCall=now.accepted && priority.assignment==now.assignment && priority.generation==generation;
-            monitorTalk(me,now,generation,sameCall?priority.clerk:Ped{},sameCall?priority.talkableShopMask():0);
+            monitorTalk(me,now,generation,sameCall?priority.clerk:Ped{},sameCall?priority.talkableShopMask():0,
+                        sameCall && priority.bananaShop());
             if(job) {auto answer=act(*job,me,::fleet::hasAppearance,sameCall?priority.surrenderMask:0);if(!answer.empty()){
                 if(isAssistance(job->action))reportUnit(std::move(answer));else report(std::move(answer));
             }}

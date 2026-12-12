@@ -44,6 +44,16 @@
     expect(talkTo(incident.clerk).heading==L"24/7 clerk" && question(Topic::Alarm).has_value());
     expect(talkTo(incidentPeds[1]).heading==L"Store suspect" && question(Topic::StoreAccount).has_value());
     expect(question(Topic::StorePartner).has_value());
+    monitorTalk(player,desired,shift,incident.clerk,incident.talkableShopMask(),true);
+    talkTo(incident.clerk);
+    expect(question(Topic::Alarm).value().find(L"banana")!=std::wstring::npos);
+    talkTo(incidentPeds[1]);
+    expect(question(Topic::StoreAccount).has_value());
+    expect(question(Topic::StorePartner).value().find(L"banana")!=std::wstring::npos);
+    monitorTalk(player,desired,shift,incident.clerk,incident.talkableShopMask(),false);
+    talkTo(incident.clerk);
+    expect(question(Topic::Alarm).value().find(L"banana")==std::wstring::npos);
+    talkTo(incidentPeds[1]);
     incident.storePlan=1;
     incident.runnerMask=incident.surrenderMask=0;checkingID=false;incident.update(desired,shift,player);checkingID=true;
     speaking.nextCheck=0;

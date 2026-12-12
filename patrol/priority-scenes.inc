@@ -55,6 +55,13 @@ struct PriorityScene {
     bool routingOut=false;
     unsigned lootAttempts=0;
     ShopBag loot;
+    static constexpr unsigned bananaPlan=3;
+    ULONGLONG revealUntil=0;
+    bool bananaShop() const {return call && call->incident==Incident::StoreAlarm && storePlan==bananaPlan;}
+    static unsigned selectStore(unsigned roll,unsigned& previous) {
+        // Independent draw. The no-repeat rule applies only to ordinary plans.
+        return roll==0?bananaPlan:nextPlan(previous,3);
+    }
     size_t runnerSlot() const {return storePlan==1?1:0;}
     unsigned talkableShopMask() const {
         if(!started || !call || call->incident!=Incident::StoreAlarm || !shopContact) return 0;
@@ -89,6 +96,25 @@ struct PriorityScene {
     }
     void reactAtShop(size_t i,Ped me,Ped ped) {
         const unsigned bit=1u<<i;
+        if(bananaShop()){
+            if(surrenderMask&bit)return;
+            const auto now=GetTickCount64();
+            if(i==runnerSlot()){
+                if(!revealUntil){
+                    revealUntil=now+1900;
+                    TASK_TURN_PED_TO_FACE_ENTITY(ped,me,1500,0.f,0.f,0.f);
+                    instruction=exists(clerk)?L"Clerk reports a banana. Check both suspects.":L"Dispatch reports a banana at the counter.";
+                    reportShop(instruction);
+                    return;
+                }
+                if(now<revealUntil)return;
+                loot.drop();
+                instruction=exists(clerk)?L"Surrender requested. Interview the clerk.":L"Surrender requested. Check the counter.";
+            }
+            sceneCompliance[i].start(ped,me,now);
+            surrenderMask|=bit;
+            return;
+        }
         if(i==runnerSlot()) {
             const auto now=GetTickCount64();
             const bool sent=(runnerMask&bit)!=0;
@@ -184,7 +210,7 @@ struct PriorityScene {
     }
     void finish() {
         medicalScene.finish();
-        sceneCompliance={};shopRetries=0;bagObserved=false;
+        sceneCompliance={};shopRetries=0;bagObserved=false;revealUntil=0;storePlan=0;
         loot.clear();shopExit.reset();routingOut=false;lootAttempts=0;nextLootAttempt=nextRunnerCheck=0;
         if(driverWaiting && exists(vehicle) && vh::runtime.exists(handbrake)) vh::invoke<void>(handbrake,vehicle,FALSE);
         shopAlarm.stop(); driverWaiting=false; shopContact=false; checkStoreEnclosure=false; retryFlight={};
@@ -518,13 +544,11 @@ struct PriorityScene {
                 }
             }
             started=true;
-            static unsigned previousStore=3;
-            storePlan=nextPlan(previousStore,3);
             const auto runner=incidentPeds[runnerSlot()];
             const auto accomplice=incidentPeds[1-runnerSlot()];
             TASK_TURN_PED_TO_FACE_ENTITY(accomplice,runner,2500,0.f,0.f,0.f);
             if(storePlan==2 && !IS_PED_ARMED(accomplice,4))gps::queueWeapon(accomplice,0x5875b5dcu,24);
-            loot.give(runner);nextLootAttempt=GetTickCount64()+1000;
+            loot.give(runner,bananaShop());nextLootAttempt=GetTickCount64()+1000;
             if(!current()){loot.clear();return;}
             const bool witness=tryStoreClerk(me,here,anchor);
             instruction=witness?L"The clerk is inside. Locate both robbers.":L"Two robbers inside. Approach the shop entrance on foot.";
@@ -644,6 +668,9 @@ struct PriorityScene {
         if(next!=call || generation!=shiftId || assignment!=job.assignment) {
             finish(); call=next; generation=shiftId; assignment=job.assignment;
             if(call && call->incident==Incident::StoreAlarm) {
+                static std::mt19937 shopRng(std::random_device{}());
+                static unsigned previousStore=3;
+                storePlan=selectStore(std::uniform_int_distribution<unsigned>(0,9)(shopRng),previousStore);
                 wchar_t where[120];
                 swprintf_s(where,L"Assignment %u, tracking shop at X %.1f, Y %.1f.",assignment,job.point.x,job.point.y);
                 reportShop(where);
@@ -767,7 +794,10 @@ struct PriorityScene {
                 markers[i].update("",{},"blip_style_objective");
             else markers[i].update(call->incident==Incident::Shooting?"Gunman":call->incident==Incident::Pursuit?(driverWaiting?"Stolen Buffalo":hadVisual?"Fleeing driver":"Driver last seen"):i?"Store suspect 2":"Store suspect 1",
                               trackedPoint,"blip_style_objective",false,nullptr,true);
-            if(ped==suspect) continue;
+            if(ped==suspect) {
+                if(bananaShop() && i==runnerSlot())loot.drop();
+                continue;
+            }
             if(surrenderMask&(1u<<i))sceneCompliance[i].update(ped,me,GetTickCount64());
             if(!(documentedCombat&(1u<<i)) && (call->incident==Incident::StoreAlarm || call->incident==Incident::Shooting) &&
                IS_PED_ARMED(ped,4) && vh::runtime.exists(0x9959D871B7A60E03ull) && vh::invoke<bool>(0x9959D871B7A60E03ull,ped,me) &&
@@ -776,14 +806,16 @@ struct PriorityScene {
                 documentedCombat|=1u<<i;
             }
             if(call->incident==Incident::StoreAlarm){
-                if(i==runnerSlot() && lootAttempts<5 && GetTickCount64()>=nextLootAttempt &&
+                if(i==runnerSlot() && !(surrenderMask&(1u<<i)) && (!revealUntil || GetTickCount64()<revealUntil) &&
+                   lootAttempts<5 && GetTickCount64()>=nextLootAttempt &&
                    (!exists(loot.object) || !IS_ENTITY_ATTACHED_TO_ENTITY(loot.object,ped))){
-                    loot.clear();loot.give(ped);++lootAttempts;
+                    loot.clear();loot.give(ped,bananaShop());++lootAttempts;
+                    if(!current()){loot.clear();return;}
                     nextLootAttempt=GetTickCount64()+1400;
-                    if(lootAttempts==5 && !exists(loot.object))reportShop(L"Runner spotted without a confirmed bag.");
+                    if(lootAttempts==5 && !exists(loot.object))fleetSample("Shop / prop unavailable");
                 }
                 if(!bagObserved && i==runnerSlot() && exists(loot.object) && IS_ENTITY_ATTACHED_TO_ENTITY(loot.object,ped)){
-                    bagObserved=true;fleetSample("Shop / bag attachment confirmed");
+                    bagObserved=true;fleetSample(bananaShop()?"Shop / banana attachment confirmed":"Shop / bag attachment confirmed");
                 }
                 if(shopContact)reactAtShop(i,me,ped);
             }
