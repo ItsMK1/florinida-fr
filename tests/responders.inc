@@ -12,9 +12,25 @@ unsigned backupCombat=0;
 unsigned followOrders=0;
 const Vehicle fleeingVehicle{80,1};
 bool driverSeated=false;
+const Ped crashPassenger{83,1};
+bool twoInCar=false,passengerSeated=false;
+int passengerHealth=40;
+unsigned nativeSirenStarts=0;
 uint64_t* invoke() {
     std::fill(std::begin(ret),std::end(ret),0);
     using R=patrol::Responders;
+    if(current==patrol::PatrolSiren::setLights){if(args[2])++nativeSirenStarts;return ret;}
+    if(twoInCar){
+        const bool passenger=args[0]==crashPassenger.a;
+        if(current==0xE5D157829F6B52FEull && (passenger?passengerSeated:driverSeated)){memcpy(ret,&fleeingVehicle,sizeof(fleeingVehicle));return ret;}
+        if(current==0x8F49AC9944BF22DDull && args[0]==fleeingVehicle.a && int(args[2])==0 && passengerSeated){memcpy(ret,&crashPassenger,sizeof(crashPassenger));return ret;}
+        if(current==0xEA19D1F9563AA0E3ull){ret[0]=3;return ret;}
+        if(current==0x5B6F41FD2C24319Eull && args[2]==fleeingVehicle.a){
+            (passenger?passengerSeated:driverSeated)=false;return ret;
+        }
+        if(current==R::health && passenger){ret[0]=passengerHealth;return ret;}
+        if(current==R::heal && passenger){passengerHealth=int(args[2]);return ret;}
+    }
     if(remoteFire){
         if(current==0x6C660BB25792A0F9ull && args[0]==unitDriver.a){memcpy(ret,&firefighter,sizeof(firefighter));return ret;}
         if(current==0x80BB7D9E49B9049Aull){*reinterpret_cast<Vector3*>(args[0])=officerPosition;ret[0]=1;return ret;}
@@ -125,6 +141,25 @@ static void exerciseResponders() {
     dying=true;expect(Responders::injured(civilian));dying=false;
     patientHealth=35;mission=true;expect(!service.selectPatient(player).valid());mission=false;
     const auto oldStory=storyPed;storyPed=civilian;expect(!service.selectPatient(player).valid());storyPed=oldStory;
+    {
+        Responders::Unit crash;
+        crash.crew=unitDriver;crash.focus=civilian;crash.shiftId=shift;crash.phase=Responders::Phase::Working;
+        twoInCar=driverSeated=passengerSeated=true;
+        service.collectOccupants(crash,player);
+        expect(crash.accidentCar==fleeingVehicle && crash.additionalPatients.size()==1);
+        for(auto p:{civilian,crashPassenger}){
+            expect(crash.focus==p);
+            Responders::work(crash,Action::RequestEMS,player);
+            Responders::work(crash,Action::RequestEMS,player);
+            expect(!crash.aided && !Responders::seatedIn(p,fleeingVehicle));
+            Responders::work(crash,Action::RequestEMS,player);
+            expect(crash.aided);
+            expect(Responders::nextPatient(crash,player,GetTickCount64())==(p==civilian));
+        }
+        expect(patientHealth==100 && passengerHealth==100);
+        twoInCar=false;patientHealth=35;
+        puts("EMS checked both injured occupants and waited for seat exits before clearance.");
+    }
     for(size_t i=0;i<std::size(Responders::types);++i) {
         const auto& spec=Responders::types[i];auto& unit=service.units[i];
         const auto dispatched=service.request(spec.action,player,shift,appearanceReady);
@@ -182,7 +217,7 @@ static void exerciseResponders() {
                 unit.nextTask=0;service.nextTick=0;service.update(player,true,shift);
                 expect(patientHealth==100 && !unit.aided && unit.phase==Responders::Phase::Working && revived==1);
                 prone=false;unit.nextTask=0;service.nextTick=0;service.update(player,true,shift);
-                expect(unit.aided && revived==1 && sirenOn>0);
+                expect(unit.aided && revived==1 && sirenOn>0 && nativeSirenStarts>0);
                 service.nextTick=0;service.update(player,true,shift);
                 expect(unit.phase==Responders::Phase::Boarding && boardOrders>=1);
                 service.nextTick=0;service.update(player,true,shift);

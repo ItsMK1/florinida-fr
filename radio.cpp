@@ -1052,6 +1052,15 @@ static void tick() {
         bool inWorld=gps::playerPosition(p);
         bool nearby=inWorld && patrol::atMotorPool(p);
         checkIncoming(GetTickCount64(),inWorld);
+        // Record changes only. Keep diagnostics out of the radio and voice queue.
+        static std::wstring lastSceneState;
+        if(inWorld && state==State::Scene && stop().incident==Incident::Shooting){
+            const auto sceneState=patrol::incidentStatus(stop().id);
+            if(sceneState.started && sceneState.detail!=lastSceneState){
+                lastSceneState=sceneState.detail;
+                char line[300];sprintf_s(line,"KL-SHOTS / scene / %ls",lastSceneState.c_str());record(line);
+            }
+        }else lastSceneState.clear();
         if(state==State::EnRoute && inWorld) {
             const auto status=patrol::incidentStatus(stop().id);
             const float metres=arrivalDistance(p,status);
@@ -1106,6 +1115,18 @@ static void tick() {
     const auto lastShown=displayed;
     const auto lastField=displayedField;
     displayedField=(!opened && !ownsHold && !phoneRequested && state!=State::Off)?patrol::fieldHint():patrol::FieldHint{};
+    static int lastHint=0;
+    int hint=0;
+    if(displayedField.label){
+        if(displayedField.action==patrol::Action::Coroner)hint=1;
+        if(displayedField.action==patrol::Action::RequestEMS)hint=2;
+        if(displayedField.action==patrol::Action::MarkTowVehicle)hint=displayedField.native?3:4;
+    }
+    if(hint!=lastHint){
+        static constexpr const char* names[]{"Field / service hint cleared","Field / coroner eligible","Field / EMS eligible",
+            "Field / native tow requested","Field / tow shortcut only"};
+        record(names[hint]);lastHint=hint;
+    }
     displayed=(!opened && !ownsHold && !phoneRequested && state!=State::Off)?patrol::targetOptions():patrol::TargetPrompt{};
     targetMask=displayed.mask;
     static UINT previousPad=0;
@@ -1243,7 +1264,7 @@ static DWORD WINAPI run(void* module) {
     const auto volume=binding(L"Audio",L"Volume",70,100);
     if(!radioAudio.start(volume,binding(L"Audio",L"DispatchChime",1,1)!=0,binding(L"Audio",L"DispatchVoice",1,1)!=0,
                          binding(L"Audio",L"DialogueVoice",1,1)!=0)) record("Windows speech unavailable / text and dispatch chime available");
-    record("Florinida FR 0.1.2-dev / test 5 / dispatch and pull-over / OFF DUTY / D3D12 menu");
+    record("Florinida FR 0.1.2-dev / test 6 / dual radar and field services / OFF DUTY / D3D12 menu");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }
     keyboardHook=SetWindowsHookExW(WH_KEYBOARD_LL,keyInput,(HMODULE)module,0);
     bool needsMouse=(selectAlt && selectAlt<=VK_XBUTTON2) || (selectMouse && selectMouse<=VK_XBUTTON2);

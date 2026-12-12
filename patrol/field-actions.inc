@@ -46,8 +46,9 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar){
             // Keep ordinary entry available at the doors. A deliberate target
             // or standing behind the car grants the game's interaction.
             const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(towCar,position(me));
-            const bool rear=local.y< -1.8f && std::abs(local.x)<1.25f && local.y> -5.f;
-            return {Action::MarkTowVehicle,{},towCar,L"Mark vehicle for tow",generation,targeted || rear};
+            const bool atDoor=std::abs(local.x)>.65f && std::abs(local.x)<2.5f && std::abs(local.y)<1.8f;
+            const bool lockedByStop=towCar==trafficStop.vehicle && trafficStop.originalLock>=0;
+            return {Action::MarkTowVehicle,{},towCar,L"Mark vehicle for tow",generation,targeted || !atDoor || lockedByStop};
         }
         if(recoveryUnit.phase==RecoveryUnit::Phase::Idle &&
            vh::runtime.exists(RecoveryUnit::attached) && !vh::invoke<bool>(RecoveryUnit::attached,towCar))
@@ -75,6 +76,11 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar){
     for(auto p:{suspect,medicalScene.patient,incidentPeds[0],incidentPeds[1]}){
         auto result=person(p,false);
         if(result.action==Action::RequestEMS || result.action==Action::Coroner)return result;
+    }
+    // A person who just left the car should not hide the empty-car prompt.
+    if(towCar.valid() && closeTo(me,towCar,5.f)){
+        auto recovery=tow(false);
+        if(recovery.native)return recovery;
     }
     auto candidate=selectIDSubject(me,{});
     auto offered=person(candidate,false);

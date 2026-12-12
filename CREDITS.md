@@ -4,6 +4,10 @@
 
 Florinida FR is a community patrol mod. Original Florinida FR code is licensed under [GPL-3.0-only](LICENSE). The shield and coastal patrol banner were created for this project with OpenAI image generation.
 
+## Radar design
+
+[Prowler Radar by opus49](https://www.lcpdfr.com/downloads/gta5mods/scripts/38133-prowler-radar/) inspired the instrument display. Florinida FR draws its own segmented numbers, front and rear plate windows and patrol speed. No Prowler assets or code are bundled.
+
 ## Code, interfaces and data
 
 - Ethan Aldrich (0x000NULL) and the ViceHook contributors provided the SDK declarations and mod runtime. The native identifiers and signatures derive from modpapi's ScriptHook VI NativeDB, build 1794606036, revision 505c54a. The project adapts a subset and its argument handling. [Attribution and source links](patrol/NOTICE.md) · [ViceHook MIT license](patrol/ViceHook-LICENSE.txt)

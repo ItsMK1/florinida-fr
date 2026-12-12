@@ -173,6 +173,11 @@ void serviceCars() {
         verify(fleetKey==0x37bbc46694970469ull);
         tick(u); verify(!carrier.valid());
         rigAt=u.approach;tick(u);
+        verify(u.phase==RecoveryUnit::Phase::Winching && !departures && carrier==rig);
+        const auto first=rigOffset;
+        u.winchTime-=u.winchLength/2;tick(u);
+        verify(!departures && distance(first,rigOffset)>.1f && distance(u.loadOffset,rigOffset)>.1f);
+        u.winchTime-=u.winchLength;tick(u);
         verify(carrier==rig && load==car && departures==1 && u.phase==RecoveryUnit::Phase::Depart);
         verify(std::abs(rigOffset.z-1.25f)<.01f && rigOffset.y<0 && rigAngle.x==0 && rigAngle.y==0 && rigAngle.z==0);
         u.cancel();verify(carrier==rig && released==0);
@@ -296,6 +301,8 @@ void parkedRecovery() {
     u.winchTime-=u.winchLength;tick(u);verify(u.phase==RecoveryUnit::Phase::Depart && departures==1);
     setup(car);u={};sites[Workshop]={true,{origin.x,origin.y,origin.z}};surfaceOk=true;
     u.request(Action::Flatbed,me,5);rayBlocked=true;tick(u);
+    verify(!carrier.valid() && u.alignmentRetry && u.phase==RecoveryUnit::Phase::Approach);
+    rigAt=u.approach;tick(u);
     verify(!carrier.valid() && u.phase==RecoveryUnit::Phase::Idle);
     setup(car);u={};sites[Workshop]={true,{origin.x,origin.y,origin.z}};surfaceOk=true;
     u.request(Action::Flatbed,me,5);tick(u);occupied=true;tick(u);verify(!carrier.valid() && !departures);
@@ -306,7 +313,8 @@ void parkedRecovery() {
 void verifyCarrierLoad() {
     setup(car);RecoveryUnit u;u.request(Action::Tow,me,5);rigAt=u.approach;deckPending=true;
     tick(u);verify(!departures && !carrier.valid() && u.deckRay==15);
-    wrongRoll=true;tick(u);verify(u.phase==RecoveryUnit::Phase::VerifyLoad && !departures && carrier==rig);
+    tick(u);verify(u.phase==RecoveryUnit::Phase::Winching);
+    u.winchTime-=u.winchLength;wrongRoll=true;tick(u);verify(u.phase==RecoveryUnit::Phase::VerifyLoad && !departures && carrier==rig);
     wrongRoll=false;tick(u);verify(u.phase==RecoveryUnit::Phase::Depart && departures==1);
     setup(car);u={};u.request(Action::Flatbed,me,5);rigAt=u.approach;
     wrongDeckOwner=true;tick(u);u.deckDeadline=1;tick(u);
@@ -340,7 +348,8 @@ void braking() {
     rigAt.x=origin.x-13;tick(u);verify(brakeOrders==1 && !carrier.valid());
     u.nextBrake=0;tick(u);verify(brakeOrders==2);
     truckSpeed=0;tick(u);verify(routes==2 && !carrier.valid());
-    rigAt=u.approach;tick(u);verify(departures==1 && carrier==rig);
+    rigAt=u.approach;tick(u);verify(!departures && u.phase==RecoveryUnit::Phase::Winching);
+    u.winchTime-=u.winchLength;tick(u);verify(departures==1 && carrier==rig);
     setup(car);u={};u.request(Action::Flatbed,me,5);
     rigAt=origin;rigAt.x+=12;truckSpeed=5.f;tick(u);
     rigAt.x+=2;tick(u);verify(brakeOrders==1 && !carrier.valid());

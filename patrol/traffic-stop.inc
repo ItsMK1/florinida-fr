@@ -384,10 +384,9 @@ struct TrafficStop {
                     allOutside=false;
                     // The seat/enter flags overlap while a ped opens the door. Clearing
                     // tasks in this phase interrupts the exit and restores ambient driving.
-                    if(seated && now>=exitRetry[i] && (!retriedExit[i] || waiting!=waitingOutside.end())) {
+                    if(seated && now>=exitRetry[i] && !retriedExit[i]) {
                         if(waiting!=waitingOutside.end())waitingOutside.erase(waiting);
-                        if(vh::runtime.exists(0x44C88ED01F49E127ull)) vh::invoke<void>(0x44C88ED01F49E127ull,ped);
-                        else TASK_LEAVE_VEHICLE(ped,vehicle,0,{},0,0);
+                        TASK_LEAVE_VEHICLE(ped,vehicle,0,{},0,0);
                         retriedExit[i]=true;
                         exitRetry[i]=now+6000;
                     }
@@ -396,12 +395,11 @@ struct TrafficStop {
                 const bool attemptingEntry=now>=exitRetry[i] && vh::runtime.exists(enteringCar) &&
                     vh::invoke<Vehicle>(enteringCar,ped,FALSE)==vehicle;
                 if(waiting==waitingOutside.end() || attemptingEntry) {
-                    if(vh::runtime.exists(0x834CDF67555CB075ull))vh::invoke<void>(0x834CDF67555CB075ull,ped,FALSE,FALSE);
-                    else CLEAR_PED_TASKS(ped,TRUE,FALSE);
+                    if(attemptingEntry)CLEAR_PED_TASKS(ped,TRUE,FALSE);
                     vh::invoke<void>(standStill,ped,INT_MAX);
                     FlightDrive::keep(ped,true);
                     if(waiting==waitingOutside.end()) waitingOutside.push_back(ped);
-                    exitRetry[i]=now+2000;
+                    exitRetry[i]=now+500;
                 }
             }
             if(allOutside && !waitingOutside.empty())lockAfterExit();
@@ -460,8 +458,9 @@ struct TrafficStop {
             }
             unlockAfterExit();
             vh::invoke<void>(blockAmbientEvents,ped,TRUE);
-            FlightDrive::keep(ped,false);
-            CLEAR_PED_TASKS(ped,TRUE,FALSE);
+            // Replace the driver's indefinite pause with a persistent native exit.
+            // Clearing tasks mid-transition can restore the ambient drive assignment.
+            FlightDrive::keep(ped,true);
             TASK_LEAVE_VEHICLE(ped,vehicle,0,{},0,0);
             ++issued;
             if(ped==driver) driverOrderedOut=true;

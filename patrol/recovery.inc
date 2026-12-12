@@ -16,9 +16,9 @@ struct RecoveryUnit {
     bool slowed=false,parking=false,repositioned=false;
     ULONGLONG nextBrake=0,nextExit=0;
     float nearestApproach=100000.f;
-    bool atLoadingSpot=false,redirected=false;
+    bool atLoadingSpot=false,redirected=false,alignmentRetry=false;
     float lastProgressRange=100000.f,initialYaw=0;
-    ULONGLONG lastProgress=0,winchTime=0,winchLength=0;
+    ULONGLONG lastProgress=0,winchTime=0,winchLength=0,nextPathCheck=0;
     Vector3 initialOffset{},loadOffset{};
     int deckRay=0,deckProbe=0;
     ULONGLONG deckDeadline=0;
@@ -198,6 +198,7 @@ struct RecoveryUnit {
         for(float gap:{4.0f,5.5f})for(auto axis:Responders::directions){
             auto center=Responders::roadOffset(origin,axis,-lo.y+gap);
             if(distance(center,officerPos)<3.5f || !ground(center,center.z) || GET_INTERIOR_AT_COORDS(center))continue;
+            if(exists(unit) && distance(center,position(unit))<3.f)continue;
             bool clear=true;
             const Vector3 side{axis.y,-axis.x,0};
             for(float along=lo.y+.5f;along<hi.y && clear;along+=2.f){
@@ -389,9 +390,10 @@ struct RecoveryUnit {
     }
     void winch(ULONGLONG now) {
         if(GET_ENTITY_SPEED(unit)>1.f || GET_PED_IN_VEHICLE_SEAT(unit,-1)!=driver || !IS_ENTITY_ATTACHED_TO_ENTITY(target,unit) ||
-           !clearWinchPath(GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,loadOffset),1.f)){
+           (now>=nextPathCheck && !clearWinchPath(GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,loadOffset),1.f))){
             finish();reportUnit(L"Winch stopped. Check the load and the space behind the truck.");return;
         }
+        if(now>=nextPathCheck)nextPathCheck=now+200;
         const float t=std::clamp(float(now-winchTime)/float(winchLength),0.f,1.f);
         const auto blend=[&](float a,float b){return a+t*(b-a);};
         Vector3 offset{blend(initialOffset.x,loadOffset.x),blend(initialOffset.y,loadOffset.y),blend(initialOffset.z,loadOffset.z),0};
@@ -414,7 +416,7 @@ struct RecoveryUnit {
         const auto now=GetTickCount64();
         if(!duty || shiftId!=generation || me!=officer) {finish(phase==Phase::Depart);return;}
         if(now<nextCheck) return;
-        nextCheck=now+350;
+        nextCheck=now+(phase==Phase::Winching?33:350);
         if(phase==Phase::VerifyLoad && now>=deadline){
             finish();reportUnit(L"Vehicle did not settle level on the carrier. Recovery cancelled.");return;
         }
@@ -476,6 +478,7 @@ struct RecoveryUnit {
             const bool passed=nearestApproach<loadRange+4.f && range>nearestApproach+1.f && range<loadRange+10.f;
             const bool curbTransfer=((atLoadingSpot && range<=16.f) || (stalled && (medical() || range<=22.f))) &&
                 std::abs(position(unit).z-origin.z)<2.8f;
+            if(alignmentRetry && distance(position(unit),approach)>2.5f && now-lastProgress<13000)return;
             if(range<=loadRange || passed || curbTransfer)parking=true;
             if(!parking)return;
             const float speed=GET_ENTITY_SPEED(unit);
@@ -501,21 +504,27 @@ struct RecoveryUnit {
             Vector3 low{},high{},truckLow{},truckHigh{};
             if(!dimensions(target,low,high) || !dimensions(unit,truckLow,truckHigh)) {finish();reportUnit(L"Recovery cannot verify this vehicle's size.");return;}
             if(!measureDeck(low,truckLow,truckHigh,now))return;
-            if(atLoadingSpot || curbTransfer || redirected) {
+            {
                 initialOffset=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(unit,position(target));
                 const auto projected=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,initialOffset);
                 if(!(distance(projected,position(target))<=1.f && initialOffset.y<=0.f) ||
                    !clearWinchPath(GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,loadOffset),.5f*(high.x-low.x))){
-                    finish();reportUnit(L"Winch path blocked. Park the target with a clear path to the rear of the recovery truck.");return;
+                    Vector3 bay{};float heading=0;
+                    if(!alignmentRetry && loadingSpot(me,vh::invoke<uint64_t>(modelOf,unit),bay,heading)){
+                        alignmentRetry=true;redirected=true;parking=false;atLoadingSpot=false;
+                        deckDeadline=0;deckRay=deckProbe=0;nextBrake=0;nearestApproach=lastProgressRange=10000.f;
+                        approach=bay;lastProgress=now;
+                        TASK_VEHICLE_DRIVE_TO_COORD(driver,unit,bay,3.f,0,GET_ENTITY_MODEL(unit),786603,1.5f,0.f);
+                        reportUnit(L"Winch path blocked. Operator moving to another loading position.");return;
+                    }
+                    finish();reportUnit(L"Winch path blocked. Clear the space behind the truck and request recovery again.");return;
                 }
                 initialYaw=std::remainder(GET_ENTITY_HEADING(target)-GET_ENTITY_HEADING(unit),6.283185307f);
                 if(!attachTo(unit,initialOffset,{0,0,initialYaw,0})){finish();reportUnit(L"Winch could not secure the target.");return;}
                 phase=Phase::Winching;winchTime=now;winchLength=ULONGLONG(std::clamp(distance(initialOffset,loadOffset)*550.f,1100.f,7000.f));
-                deadline=now+winchLength+4000;
+                nextCheck=now+33;deadline=now+winchLength+4000;
                 reportUnit(L"Recovery operator winching the vehicle aboard.");return;
             }
-            if(!attachTo(unit,loadOffset)) {finish();reportUnit(L"Recovery attachment failed. Vehicle remains at the scene.");return;}
-            verifyLoad(now);return;
         }
         // Seat release, feet on the ground and the streamed outfit can become ready on different frames.
         if(GET_PED_IN_VEHICLE_SEAT(unit,-1)==driver){

@@ -14,7 +14,7 @@ unsigned toPrisoner=0,toTransport=0;
 bool checkingID=false,insideStop=false;
 bool fieldDriving=false;
 bool injuredFieldSubject=false;
-unsigned portraitRays=0,portraitsTaken=0;bool portraitCam=false;Vector3 portraitLens{};
+unsigned portraitRays=0,portraitsTaken=0,reframes=0;bool portraitCam=false;Vector3 portraitLens{};
 bool tryingToEnter=false;
 bool driverOnStop=true,trafficCarDriveable=true;
 int trafficDoorLock=1;
@@ -133,9 +133,10 @@ uint64_t* call(){
             case 0xD81D29F467466460:memcpy(&portraitLens,&args[1],sizeof(portraitLens));ret[0]=7;return ret;
             case 0x1B6BD1B0CCD7EE98:portraitCam=args[0]!=0;return ret;
             case 0x3AC92C60BBEA0759:ret[0]=portraitCam;return ret;
+            case 0x611B6219061182BE:expect(args[0]==7);++reframes;memcpy(&portraitLens,args.data()+1,sizeof(portraitLens));return ret;
             case 0x13D4BE90ACAD1FDA:memcpy(ret,&portraitLens,sizeof(portraitLens));return ret;
             case 0x3893EDB145357016: expect(args[2]==patrol::style("skel_head"));ret[0]=5;return ret;
-            case 0xCB97E35A7D305AF1: {auto p=origin(args[0]);p.z=insideStop?.95f:1.62f;memcpy(ret,&p,sizeof(p));return ret;}
+            case 0xCB97E35A7D305AF1: {auto p=origin(args[0]);p.z=insideStop?.95f:1.62f;if(portraitCam)p.x+=.12f;memcpy(ret,&p,sizeof(p));return ret;}
             case 0x5CE1AA79C886F927: ++portraitRays;return ret;
             case 0x8B7745B99260A055: ret[0]=args[0]==passenger.a;return ret;
         }
@@ -314,7 +315,7 @@ uint64_t* call(){
             if(priorityTest && (args.at(0)==21 || args.at(0)==22)) break;
             expect(args.at(0)==civilian.a); reactionBlocked=args.at(2)!=0; break;
         case 0xB92F63573DF1AF55: if(unitTest && args[0]==unitDriver.a)pickupOfficerOutside=false;break;
-        case 0x44C88ED01F49E127: ++passengerExits;break;
+        case 0x44C88ED01F49E127: throw std::runtime_error("traffic stop warped an occupant");
         case 0x5B6F41FD2C24319E: if(unitTest && args[0]==unitDriver.a)pickupOfficerOutside=true; ++passengerExits; break;
         case 0x69182E8B867EFC85:
             expect(args.at(0)==civilian.a); cuffs=acceptCuffs; break;
@@ -385,6 +386,7 @@ uint64_t* call(){
             ret[0]=1; break;
         case 0x292E82253C0F6216: ret[0]=1; break;
         case 0x37B27ED0E86B4B03: ++shown; break;
+        case 0x341ECCCD9DD4E67F:ret[0]=args[0]==civilian.a;break;
         case 0xB24B442EEC7E6F09: ret[0]=mission; break;
         case 0xD1F0E9882BD42914: ret[0]=args[0] && (args[0]!=20 || alive); break;
         case 0x58807E9B3CC54789: *reinterpret_cast<Ped*>(args[5])=civilian; ret[0]=1; break;
@@ -494,7 +496,7 @@ int main(){
             askID(player,{},shift); id=takePresentedSubject();expect(id && id->ped==passenger);
             configurePortrait([](uint64_t token){if(token)++portraitsTaken;return token;});
             officerPosition={-1.4f,1.f,0,0};askID(player,{},shift);id=takePresentedSubject();
-            expect(id && id->ped==civilian && !id->male && id->portrait && portraitsTaken==1 && !portraitCam);
+            expect(id && id->ped==civilian && !id->male && id->portrait && portraitsTaken==1 && !portraitCam && reframes==1);
             configurePortrait(nullptr);
             officerPosition={0,1,0,0};askID(player,{},shift);expect(!takePresentedSubject());
             checkingID=false;insideStop=false;trafficStop={};officerPosition={};sync(false,nullptr,{});
@@ -514,26 +516,42 @@ int main(){
             trafficSpeed=20.f; hasSight=true;
             scanTraffic(player,true,shift,knownPlate);
             expect(result()==L"Plate scanner / KLTEST");
-            expect(lidarReading() && lidarReading()->mph==45 && lidarReading()->plate==L"KLTEST");
+            expect(lidarReading() && lidarReading()->front.mph==45 && lidarReading()->front.plate==L"KLTEST" && lidarReading()->patrolMph==0);
             trafficSpeed=0.f;
             scanTraffic(player,true,shift,knownPlate);
-            expect(result().empty() && lidarReading()->mph==0);
+            expect(result().empty() && lidarReading()->front.mph==0);
             hasSight=false;
             scanTraffic(player,true,shift,knownPlate);
-            expect(lidarReading() && !lidarReading()->hasTarget && !lidarReading()->mph && lidarReading()->plate.empty());
+            expect(lidarReading() && !lidarReading()->front.hasTarget && !lidarReading()->front.mph && lidarReading()->front.plate.empty());
             hasSight=true; trafficSpeed=12.f;
             scanTraffic(player,true,shift,[](Vehicle,std::wstring&){return false;});
-            expect(lidarReading()->mph==27 && lidarReading()->plate.empty());
+            expect(lidarReading()->front.mph==27 && lidarReading()->front.plate.empty());
             trafficSpeed=std::numeric_limits<float>::quiet_NaN();
             scanTraffic(player,true,shift,knownPlate);
-            expect(!lidarReading()->mph && lidarReading()->plate==L"KLTEST");
-            padPosition.y=36.f; scanTraffic(player,true,shift,knownPlate);
-            expect(!lidarReading()->hasTarget);
+            expect(!lidarReading()->front.mph && lidarReading()->front.plate==L"KLTEST");
+            trafficSpeed=12.f;
+            padPosition.y=43.75f; scanTraffic(player,true,shift,knownPlate);
+            expect(lidarReading()->front.hasTarget && !lidarReading()->rear.hasTarget);
+            expect(!TrafficStop::aheadOf(player,true).car.valid());
+            padPosition.y=-43.75f; scanTraffic(player,true,shift,knownPlate);
+            expect(!lidarReading()->front.hasTarget && lidarReading()->rear.mph==27 && lidarReading()->rear.plate==L"KLTEST");
+            queuedAt={0,-25.f,0,0};
+            nearbyList={0,0,2,0,0,car.a,car.b,queuedCar.a,queuedCar.b};
+            padPosition.y=40.f;
+            scanTraffic(player,true,shift,[](Vehicle v,std::wstring& plate){plate=v==car?L"NORTH":L"SOUTH";return true;});
+            expect(lidarReading()->front.plate==L"NORTH" && lidarReading()->rear.plate==L"SOUTH");
+            nearbyList={0,0,1,0,0,car.a,car.b};queuedAt={};
+            for(float y:{-43.76f,43.76f}) {
+                padPosition.y=y;scanTraffic(player,true,shift,knownPlate);
+                expect(!lidarReading()->front.hasTarget && !lidarReading()->rear.hasTarget);
+            }
+            while(!result().empty()){}
+            trafficSpeed=std::numeric_limits<float>::quiet_NaN();
             officerCar={}; scanTraffic(player,true,shift,knownPlate);
             expect(!lidarReading()); officerCar=fullCar;
             sync(false,nullptr,{});
             scanTraffic(player,false,shift,knownPlate); expect(!scannerCar.valid() && !lidarReading());
-            puts("Front ALPR/lidar updates target speed in mph, handles stopped and unreadable vehicles, and clears lost targets.");
+            puts("Dual ALPR at 43.75 m, simultaneous returns, patrol mph, lost targets and unchanged traffic-stop range passed.");
             padPosition={0,-8.f,0,0}; stop.start(player,4); expect(!stop.driver.valid());
             padPosition.y=15.f; hasCurb=false; trafficSpeed=12;noRoad=true;
             stop.start(player,4,[]{++stopRolls; return false;}); expect(stop.driver==civilian && !stop.hasShoulder && parkingOrders==0);
@@ -963,6 +981,26 @@ int main(){
         expect(actorSpots[0].x==0 && incident.started && incident.markers[0].label=="Gunman");
         noRoad=false; officerPosition={};
         expect(combatOrders==1 && createdActors.size()==1 && !incidentStatus("KL-SHOTS").finished);
+        {
+            const auto oldCar=officerCar; const auto oldAim=aimed; const auto oldMission=mission;
+            const auto oldPos=officerPosition;
+            officerCar={}; aimed={}; mission=true; deadSubject=true; down=civilian;
+            for(float offset : {8.f,5.f,4.4f,3.f,1.f,.5f,0.f,1.f,6.f}) {
+                officerPosition=actorSpots[0];officerPosition.x+=offset;
+                incident.update(desired,shift,player);
+                expect(incidentStatus("KL-SHOTS").finished);
+                const auto hint=resolveField(player,shift,{});
+                expect((hint.action==Action::Coroner)==(offset<=4.5f));
+                if(offset<=4.5f)expect(hint.ped==civilian && !hint.native);
+            }
+            officerPosition=actorSpots[0];aimed=civilian;
+            expect(resolveField(player,shift,{}).action==Action::Coroner);
+            alive=false;
+            incident.update(desired,shift,player);
+            expect(resolveField(player,shift,{}).action!=Action::Coroner);
+            alive=true; deadSubject=false; mission=oldMission; officerCar=oldCar;aimed=oldAim;officerPosition=oldPos;
+            puts("Shots Fired simulation: mission-owned dead subject, walk in/out of 4.5m, targeted, despawn.");
+        }
         down=civilian; incident.update(desired,shift,player);
         expect(incidentStatus("KL-SHOTS").finished);
         suspect=civilian; stage=Custody::Cuffed; incident.update(desired,shift,player);

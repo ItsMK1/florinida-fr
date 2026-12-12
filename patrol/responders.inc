@@ -31,11 +31,13 @@ struct Responders {
         bool driverIsPartner=false,reportedContact=false,visual=false,forecourtRoute=false;
         Vector3 departPoint{};
         ULONGLONG lastSighting=0;
-        ULONGLONG nextDrive=0,lastProgress=0,boardSince=0,arrivalToneUntil=0;
+        ULONGLONG nextDrive=0,lastProgress=0,boardSince=0,nextSirenCheck=0;
+        Vehicle accidentCar{};
+        std::vector<Ped> additionalPatients;
+        ULONGLONG exitRequested=0;
         float routeBest=10000.f;
     };
     std::array<Unit,std::size(types)> units{};
-    StoreAlarm ambulanceSiren{true};
     ULONGLONG nextTick=0;
     bool crewMember(Ped p) const {
         if(!p.valid()) return false;
@@ -274,6 +276,7 @@ struct Responders {
     }
     static void signal(Vehicle car,bool on){
         if(vh::runtime.exists(muteVehicleSirens))vh::invoke<void>(muteVehicleSirens,car,!on);
+        if(vh::runtime.exists(PatrolSiren::setLights))vh::invoke<void>(PatrolSiren::setLights,car,on);
         if(vh::runtime.exists(0x313396396BBC68B5ull))vh::invoke<void>(0x313396396BBC68B5ull,car,on);
     }
     void drawSearchlight(bool duty,unsigned generation) const {
@@ -313,6 +316,7 @@ struct Responders {
                 u.focus=pinned;
             }
             u.scene=position(u.focus);
+            if(!u.medicalAssignment)collectOccupants(u,me);
         }
         if(action==Action::RequestAir) {
             start=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(me,{-65.f,-85.f,70.f,0});
@@ -343,7 +347,6 @@ struct Responders {
                 if(!u.markings && appearanceReady(u.car))u.markings=serviceTrim(u.car,action);
             }else if(appearanceReady(u.car))u.markings=serviceTrim(u.car,action);
             if(parkedMedical){
-                u.arrivalToneUntil=GetTickCount64()+1800;
                 if(distance(position(u.car),start)>8.f || !IS_VEHICLE_SEAT_FREE(u.car,-1)){
                     finish(u);return L"EMS could not park safely near the forecourt. Request EMS again.";
                 }
@@ -436,6 +439,35 @@ struct Responders {
         if(p==storyPed || IS_PED_A_PLAYER(p)) return false;
         if(!IS_ENTITY_A_MISSION_ENTITY(p)) return true;
         return p==medicalScene.patient || p==incidentPeds[0] || p==incidentPeds[1] || p==suspect || p==trafficStop.driver || p==trafficStop.contact;
+    }
+    // Keep a crash response tied to the people originally seated in the same stopped car.
+    static bool seatedIn(Ped p,Vehicle car){
+        if(!exists(car) || !exists(p))return false;
+        const int seats=GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(car);
+        if(seats<0 || seats>64)return false;
+        for(int i=-1;i<seats;++i)if(GET_PED_IN_VEHICLE_SEAT(car,i)==p)return true;
+        return false;
+    }
+    void collectOccupants(Unit& u,Ped me)const{
+        const auto car=GET_VEHICLE_PED_IS_USING(u.focus,FALSE);
+        if(!seatedIn(u.focus,car) || GET_ENTITY_SPEED(car)>1.f)return;
+        u.accidentCar=car;
+        const int seats=GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(car);
+        for(int i=-1;i<seats && i<64;++i){
+            const auto other=GET_PED_IN_VEHICLE_SEAT(car,i);
+            if(other!=me && other!=u.focus && patientAllowed(other,me) && !crewMember(other) && injured(other))
+                u.additionalPatients.push_back(other);
+        }
+    }
+    static bool nextPatient(Unit& u,Ped me,ULONGLONG now){
+        while(!u.medicalAssignment && !u.additionalPatients.empty()){
+            const auto other=u.additionalPatients.back();u.additionalPatients.pop_back();
+            if(!patientAllowed(other,me) || !injured(other) || distance(position(other),u.scene)>12.f)continue;
+            u.focus=other;u.aided=false;u.treatedDown=false;u.beforeAid=-1;u.nextRevive=0;
+            u.exitRequested=0;u.bestWalk=10000.f;u.lastFootProgress=now;u.nextTask=0;u.expires=now+90000;
+            reportUnit(L"EMS moving to the next injured occupant.");return true;
+        }
+        return false;
     }
     Ped selectPatient(Ped me) const {
         auto candidate=[&](Ped p,float range){return patientAllowed(p,me) && !crewMember(p) &&
@@ -540,9 +572,16 @@ struct Responders {
             return;
         }
         const auto patient=u.focus;
-        if(!patientAllowed(patient,me) || (u.beforeAid<0 && !injured(patient)) || distance(position(patient),u.scene)>25.f) return;
+        if(!patientAllowed(patient,me) || distance(position(patient),u.scene)>25.f)return;
+        if(u.beforeAid<0 && !injured(patient)){
+            if(u.accidentCar.valid() && !IS_ENTITY_DEAD(patient)){
+                reportUnit(L"EMS found no remaining injury for this occupant.");
+                u.aided=true;
+            }
+            return;
+        }
         if(u.medicalAssignment && medicalScene.targetFor(u.medicalAssignment,u.shiftId)!=patient) return;
-        if(!closeTo(patient,u.crew,2.1f)) {
+        if(!closeTo(patient,u.crew,u.accidentCar.valid()?2.8f:2.1f)) {
             const auto now=GetTickCount64();
             const float range=distance(position(u.crew),position(patient));
             if(footRouteBlocked(u,range,now)){
@@ -561,13 +600,31 @@ struct Responders {
             return;
         }
         u.treatedDown|=down;
+        if(u.accidentCar.valid() && u.exitRequested && seatedIn(patient,u.accidentCar) &&
+           GetTickCount64()-u.exitRequested<15000)return;
         if(down && GetTickCount64()>=u.nextRevive && vh::runtime.exists(revive)){
             u.nextRevive=GetTickCount64()+12000;
             vh::invoke<void>(revive,patient);
             if(patient!=me && !IS_ENTITY_DEAD(patient) && (patient!=suspect || stage!=Custody::Dragging))
                 CLEAR_PED_TASKS(patient,TRUE,FALSE);
         }
-        if(!IS_ENTITY_DEAD(patient)) vh::invoke<void>(heal,patient,vh::invoke<int>(maxHealth,patient,FALSE),Entity{},FALSE,FALSE);
+        if(IS_ENTITY_DEAD(patient))return;
+        vh::invoke<void>(heal,patient,vh::invoke<int>(maxHealth,patient,FALSE),Entity{},FALSE,FALSE);
+        if(u.accidentCar.valid() && patient!=me){
+            if(seatedIn(patient,u.accidentCar)){
+                if(GET_ENTITY_SPEED(u.accidentCar)>1.f)return;
+                if(!u.exitRequested){
+                    u.exitRequested=GetTickCount64();
+                    TASK_LEAVE_VEHICLE(patient,u.accidentCar,0,{},0,0);
+                    reportUnit(L"EMS assisting the occupant out of the vehicle.");
+                }else if(GetTickCount64()-u.exitRequested>=15000){
+                    reportUnit(L"EMS could not confirm the occupant got out. Check the vehicle.");
+                    if(!nextPatient(u,me,GetTickCount64())){u.phase=Phase::Boarding;u.boardSince=GetTickCount64();u.expires=u.boardSince+75000;u.nextTask=0;}
+                }
+                return;
+            }
+            if(!IS_PED_ON_FOOT(patient) || lyingDown(patient))return;
+        }
         if((vh::invoke<int>(health,patient)>u.beforeAid || (u.treatedDown && previous>0)) && !IS_ENTITY_DEAD(patient) && !downOnGround(patient) && (!u.treatedDown || (IS_PED_ON_FOOT(patient) && !lyingDown(patient)))) {
             u.aided=true;
             if(u.medicalAssignment) medicalScene.confirmTreatment(patient,u.medicalAssignment,u.shiftId,u.beforeAid);
@@ -610,6 +667,7 @@ struct Responders {
     void tick(Unit& u,const Spec& s,Ped me,ULONGLONG now) {
         if(s.action==Action::RequestEMS && !u.aided && (u.medicalAssignment!=medicalScene.assignmentFor(u.shiftId) ||
            !exists(u.focus) || IS_ENTITY_DEAD(u.focus))) {
+            if(u.phase==Phase::Working && !medicalScene.assignmentFor(u.shiftId) && nextPatient(u,me,now))return;
             finish(u); reportUnit(L"EMS request cleared. The original patient is no longer available."); return;
         }
         if(!u.markings && u.trimRetries<5 && now>=u.nextTrim && closeTo(me,u.car,180.f)){
@@ -661,6 +719,7 @@ struct Responders {
             return;
         }
         if(s.action==Action::RequestEMS && u.aided && u.phase==Phase::Working){
+            if(nextPatient(u,me,now))return;
             u.phase=Phase::Boarding;u.boardSince=now;u.expires=now+75000;u.nextTask=0;
             u.contactMarker.update("",{},"blip_style_objective");
             reportUnit(L"EMS clearing. Crew returning to the ambulance.");
@@ -668,6 +727,10 @@ struct Responders {
         if(u.phase==Phase::Boarding || u.phase==Phase::Departing){departure(u,me,now);return;}
         if(u.phase==Phase::EnRoute) {
             if(GET_PED_IN_VEHICLE_SEAT(u.car,-1)!=u.crew) {finish(u);reportUnit(L"Ground response lost its driver.");return;}
+            if(s.action==Action::RequestEMS && now>=u.nextSirenCheck){
+                u.nextSirenCheck=now+2500;
+                if(vh::runtime.exists(PatrolSiren::audio) && !vh::invoke<bool>(PatrolSiren::audio,u.car))signal(u.car,true);
+            }
             if(s.action==Action::RequestGround) {
                 if(pursueDriver(u,me,now)) return;
                 if(u.pursuitCar.valid()) {
@@ -729,12 +792,6 @@ struct Responders {
         const auto now=GetTickCount64();
         if(duty && now<nextTick) return;
         nextTick=now+500;
-        const auto& ambulance=units[2];
-        if(duty && exists(me) && ambulance.car.valid() && ambulance.shiftId==generation &&
-           (ambulance.phase==Phase::EnRoute || now<ambulance.arrivalToneUntil) && exists(ambulance.car)){
-            const bool nativeAudio=vh::runtime.exists(0xC32047AEEAF9E21Bull) && vh::invoke<bool>(0xC32047AEEAF9E21Bull,ambulance.car);
-            ambulanceSiren.update(distance(position(ambulance.car),position(me)),!nativeAudio);
-        }else ambulanceSiren.stop();
         for(size_t i=0;i<units.size();++i) {
             auto& u=units[i];
             if(!u.car.valid()) continue;

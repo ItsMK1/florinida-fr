@@ -1,3 +1,23 @@
+# Florinida FR 0.1.2-dev • Series X • Test 6
+
+## Test 5 feedback, 12 December
+
+- Confirmed by the tester — SUV parked, both pursuit types worked, acceleration and passing worked, no random braking or hazards reported, pink marker cleared, driver-window prompt worked, prisoner pickup looked right and the three light stages worked.
+- Still open — corner collisions, missing tow prompt, moving ID portraits, driver re-entry and warping, no visible surrender, EMS leaving two injured occupants, synthetic siren, blocked tow path and instant loading.
+- Crash — The game closed approaching the body after Shots Fired. The recorded access violation has no confirmed cause. The offline proximity test does not reproduce the game engine.
+- Other unanswered checks remain unverified. A successful handoff does not establish arrival at jail. The first pickup logged an unconfirmed intake.
+
+## Test 6 retest order
+
+1. Enable ALPR and lidar in the workshop. With the cruiser stopped, check **PATROL** reads zero. Approach traffic from both directions and compare **FRONT**, **REAR** and **PATROL** at matching speeds. Check simultaneous plates, a target at 40 m, loss of a single return, a passing vehicle and a stopped target. The range is 43.75 m in each direction. Starting a stop is still forward only, within 35 m.
+2. At a stop, request ID while the driver moves. Order the driver and passenger out separately, wait 15 seconds, then issue Freeze. Record re-entry, teleporting or a missing hands-up animation. Only compliant subjects should surrender.
+3. Target the empty car, then try the hood and trunk. Check the native tow prompt, Numpad 9 shortcut and ordinary unlocked-door entry. Try a pickup on a clear road and one with a blocked loading path. Expect gradual loading and an attempt to realign if an alternate position exists. Check the flatbed separately.
+4. Call EMS for two injured living occupants in one stationary car. Check native siren sound on approach, individual assessment, exit from each seat and departure. The crew should report any failed exit. Confirmed fatalities are excluded.
+5. On a disposable save, try Shots Fired once fresh and once after a prisoner pickup and tow. Approach the downed suspect. Capture the last scene and field log lines if it closes again.
+6. Recheck pursuit corners and distinguish a collision from spontaneous braking. The pursuit driving parameters are unchanged.
+
+The previous public checklist follows.
+
 # Florinida FR public playtest
 
 ## Milestones

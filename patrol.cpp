@@ -213,7 +213,8 @@ void passengerEvents(Ped passenger,bool block) {
         vh::invoke<void>(blockAmbientEvents,passenger,block?TRUE:FALSE);
 }
 void forgetPrisonerSeat() { transport={}; prisonerSeat=-2; seatRetryDeadline=0; nextSeatAttempt=0; }
-void reset() { cuffFlagSet=false; suspect={}; officer={}; currentIntake={}; forgetPrisonerSeat(); stage=Custody::None; }
+bool freezeOwnsTasks=false;
+void reset() { freezeOwnsTasks=false; cuffFlagSet=false; suspect={}; officer={}; currentIntake={}; forgetPrisonerSeat(); stage=Custody::None; }
 bool hasCustodyRestraint(Ped ped) {
     if(!exists(ped) || IS_ENTITY_DEAD(ped)) return false;
     // Once handcuffs were confirmed, a ped changing to a wounded/ragdoll task can lose the native cuff readback.
@@ -238,6 +239,7 @@ void release() {
         if(stage==Custody::Arresting && exists(officer)) CLEAR_PED_TASKS(officer,TRUE,FALSE);
         if(!dead && hasCustodyRestraint(suspect)) UNCUFF_PED(suspect);
         if(cuffFlagSet) vh::invoke<void>(0x2A9ABD0520E5074Aull,suspect,FALSE,FALSE);
+        if(freezeOwnsTasks && !dead)passengerEvents(suspect,false);
         if(!dead && !wounded && stage!=Custody::Fled) {
             CLEAR_PED_TASKS(suspect,TRUE,FALSE);
             if(IS_PED_ON_FOOT(suspect)) TASK_WANDER_STANDARD(suspect,1.f,0);
@@ -460,7 +462,12 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
         static std::mt19937 rng(std::random_device{}());
         bool flee=std::uniform_int_distribution<int>(0,99)(rng)<30;
         if(flee) TASK_FLEE_PED(p,me,0,-1);
-        else TASK_HANDS_UP(p,-1,me,-1,0);
+        else {
+            // A stopped driver may still have the infinite stand-still task.
+            passengerEvents(p,true);freezeOwnsTasks=true;
+            CLEAR_PED_TASKS(p,TRUE,FALSE);
+            TASK_HANDS_UP(p,120000,me,-1,0);
+        }
         suspect=p; officer=me; stage=flee?Custody::Fled:Custody::Stopped;
         return flee?L"Subject fleeing. Catch up to cuff.":L"Freeze order issued.";
     }
@@ -1013,7 +1020,7 @@ bool fitMarkedTrim(Vehicle car,const ::fleet::Trim& trim,bool (*appearanceReady)
     return false;
 }
 #include "patrol/pickup.inc"
-Vehicle scannerCar{}, lastScannedCar{};
+Vehicle scannerCar{}, lastScannedCar{}, lastRearCar{};
 std::optional<LidarReading> currentLidar;
 ULONGLONG lidarUpdated=0;
 std::wstring workshop(Action action,Ped me,uint64_t choice) {
@@ -1032,7 +1039,7 @@ std::wstring workshop(Action action,Ped me,uint64_t choice) {
     unsigned current=fittedSlot(car,slot);
     if(scanner && scannerCar!=car && current==part) {
         scannerCar=car; lastScannedCar={};
-        return L"ALPR and lidar on. Face a vehicle within 35 m.";
+        return L"Front and rear radar on. Range 43.75 m.";
     }
     if(action==Action::NextLivery){
         const auto& options=::fleet::liveries(*trim);
@@ -1049,7 +1056,7 @@ std::wstring workshop(Action action,Ped me,uint64_t choice) {
         if(fitted!=slot && ((fitted==part)!=removing)) {
             if(scanner) {
                 scannerCar=removing?Vehicle{}:car; lastScannedCar={};
-                return removing?L"ALPR and lidar off.":L"ALPR and lidar on. Face a vehicle within 35 m.";
+                return removing?L"ALPR and lidar off.":L"Front and rear radar on. Range 43.75 m.";
             }
             return removing?L"Equipment removed.":L"Equipment fitted.";
         }
@@ -1170,10 +1177,19 @@ bool photograph(Ped who,Ped me,unsigned generation,uint64_t token,PortraitCaptur
     unsigned steady=0;
     while(GetTickCount64()<photoUntil && sameShift(generation) && PLAYER_PED_ID()==me && exists(who)){
         vh::runtime.wait(0);
-        if(!vh::invoke<bool>(0x3AC92C60BBEA0759ull,cam))continue;
-        if(distance(lens,vh::invoke<Vector3>(0x13D4BE90ACAD1FDAull))>.08f)continue;
+        if(!exists(who) || !sameShift(generation))break;
+        if(!vh::invoke<bool>(0x3AC92C60BBEA0759ull,cam)){steady=0;continue;}
         auto current=subjectHead(who);
-        if(!current || distance(*current,*head)>.10f)break;
+        if(!current || distance(*current,*head)>.35f)break;
+        if(distance(*current,*head)>.025f){
+            if(!vh::runtime.exists(0x611B6219061182BEull))break;
+            lens.x+=current->x-head->x;lens.y+=current->y-head->y;lens.z+=current->z-head->z;
+            head=current;center=*head;center.z-=.055f;
+            vh::invoke<void>(0x611B6219061182BEull,cam,lens,FALSE);
+            vh::invoke<void>(0xE3C5BF3D6B74C6CBull,cam,center);
+            steady=0;continue;
+        }
+        if(distance(lens,vh::invoke<Vector3>(0x13D4BE90ACAD1FDAull))>.04f){steady=0;continue;}
         vh::invoke<void>(0xF206D80B2D261FB3ull,lens,232,220,207,1.5f,1.f);
         if(++steady>=3 && capture(token)==token)return true;
     }
@@ -1196,25 +1212,48 @@ std::wstring askID(Ped me,Ped pinned,unsigned generation,bool fromWorld=false) {
 void scanTraffic(Ped me,bool duty,unsigned generation,bool (*plateReader)(Vehicle,std::wstring&)=readPlate) {
     if(!duty || !exists(scannerCar)) scannerCar={};
     std::optional<LidarReading> sample;
-    Vehicle target{};
+    Vehicle front{},rear{};
     if(scannerCar.valid() && exists(me) && GET_VEHICLE_PED_IS_USING(me,FALSE)==scannerCar &&
        GET_PED_IN_VEHICLE_SEAT(scannerCar,-1)==me) {
+        auto speed=[](Vehicle v)->std::optional<int>{
+            const double mph=GET_ENTITY_SPEED(v)*2.2369362920544;
+            if(!std::isfinite(mph) || mph<0 || mph>INT_MAX)return {};
+            return static_cast<int>(std::lround(mph));
+        };
         sample.emplace();
-        target=TrafficStop::aheadOf(me,false).car;
-        if(target.valid() && HAS_ENTITY_CLEAR_LOS_TO_ENTITY(scannerCar,target,TRUE,FALSE)) {
-            sample->hasTarget=true;
-            plateReader(target,sample->plate);
-            const double mph=GET_ENTITY_SPEED(target)*2.2369362920544;
-            if(std::isfinite(mph) && mph>=0 && mph<=INT_MAX)
-                sample->mph=static_cast<int>(std::lround(mph));
+        sample->patrolMph=speed(scannerCar);
+        // Scan once for both antennas. Keep stop eligibility separate and forward-only.
+        constexpr float range=35.f*1.25f;
+        float frontDistance=range,rearDistance=range;
+        for(auto v:transportCandidates(me,position(me),true)){
+            if(v==scannerCar || !exists(v) || IS_ENTITY_DEAD(v))continue;
+            const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(scannerCar,position(v));
+            const float d=std::abs(local.y);
+            float& best=local.y>0?frontDistance:rearDistance;
+            if(!(d>1.f && d<=best && std::abs(local.x)<=3.5f && std::abs(local.z)<3.f))continue;
+            if(!HAS_ENTITY_CLEAR_LOS_TO_ENTITY(scannerCar,v,TRUE,FALSE))continue;
+            (local.y>0?front:rear)=v;
+            best=d;
         }
+        auto read=[&](Vehicle v,RadarTarget& r){
+            if(!exists(v))return;
+            r.hasTarget=true;
+            if(!plateReader(v,r.plate))r.plate.clear();
+            r.mph=speed(v);
+        };
+        read(front,sample->front);read(rear,sample->rear);
     }
     std::lock_guard<std::mutex> lock(gate);
-    if(generation!=shift || !desired.duty) {currentLidar.reset();lastScannedCar={};return;}
-    if(sample && !sample->plate.empty() && lastScannedCar!=target) {
-        sceneNotices.push_back(L"Plate scanner / "+sample->plate);
-        lastScannedCar=target;
-    } else if(!sample || !sample->hasTarget || lastScannedCar!=target) lastScannedCar={};
+    if(generation!=shift || !desired.duty || !sample) {
+        currentLidar.reset();lastScannedCar={};lastRearCar={};return;
+    }
+    auto notice=[&](Vehicle v,Vehicle& previous,const RadarTarget& r,const wchar_t* prefix){
+        if(!r.hasTarget || r.plate.empty()){previous={};return;}
+        if(previous!=v)sceneNotices.push_back(prefix+r.plate);
+        previous=v;
+    };
+    notice(front,lastScannedCar,sample->front,L"Plate scanner / ");
+    notice(rear,lastRearCar,sample->rear,L"Rear plate scanner / ");
     currentLidar=std::move(sample);
     lidarUpdated=GetTickCount64();
 }
@@ -1449,6 +1488,14 @@ void run() {
             lastMissing=missing.id;
         }
         if(job) { std::lock_guard<std::mutex> lock(gate);completeRequestLocked(); }
+        // Animate the winch independently of the 500 ms dispatch cadence.
+        if(recoveryUnit.phase==RecoveryUnit::Phase::Winching && GetTickCount64()<nextPriority){
+            try{recoveryUnit.update(PLAYER_PED_ID(),now.duty,generation);}
+            catch(const vh::Missing& missing){
+                if(lastMissing!=missing.id)reportUnit(L"Winch interface unavailable.");
+                lastMissing=missing.id;
+            }
+        }
         // A station blip, custody action, or optional service can lack a native
         // without preventing the dispatch actors from loading on approach.
         if(GetTickCount64()>=nextPriority) {
