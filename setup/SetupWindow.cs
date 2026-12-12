@@ -18,7 +18,7 @@ internal sealed class SetupWindow : Form
     internal SetupWindow(Action<string> openDraft)
     {
         this.openDraft=openDraft;
-        Text = "Florinida FR Setup " + Setup.Version + " (installer test 1)";
+        Text = "Florinida FR Setup " + Setup.Version;
         Icon = Icon.ExtractAssociatedIcon(typeof(SetupWindow).Assembly.Location);
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI", 10);

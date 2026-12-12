@@ -179,7 +179,7 @@ internal static class Setup
     internal static string Report(string root, string lastResult)
     {
         var text = new StringBuilder("Florinida FR playtest report\r\n");
-        text.AppendLine("Setup version: " + Version + " (installer test 1)").AppendLine("Collected (UTC): " + DateTime.UtcNow.ToString("u"))
+        text.AppendLine("Setup version: " + Version).AppendLine("Collected (UTC): " + DateTime.UtcNow.ToString("u"))
             .AppendLine("Windows version: " + Environment.OSVersion.Version)
             .AppendLine("LARP version / active profile (Series X or S): [fill in]")
             .AppendLine("Feature / call / location: [fill in]").AppendLine("Steps from going on duty: 1. ... 2. ...")

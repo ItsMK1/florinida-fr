@@ -37,7 +37,7 @@ try {
 } finally {$source.Dispose()}
 $meta=Join-Path $out 'SetupVersion.cs'
 [IO.File]::WriteAllText($meta,'[assembly:System.Reflection.AssemblyVersion("'+$version+'.0")]')
-$exe=Join-Path $out "FlorinidaFR-Setup-$version-test.1.exe"
+$exe=Join-Path $out "FlorinidaFR-Setup-$version.exe"
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /warnaserror+ "/win32icon:$icon" "/out:$exe" "/resource:$zip,release.zip" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll (Join-Path $PSScriptRoot 'Setup.cs') (Join-Path $PSScriptRoot 'SetupWindow.cs') $meta
 if($LASTEXITCODE){throw 'Windows installer compilation failed.'}
 Get-FileHash -LiteralPath $exe

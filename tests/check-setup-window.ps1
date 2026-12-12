@@ -4,7 +4,7 @@ $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Web
 $root=Split-Path $PSScriptRoot -Parent
 $version=[regex]::Match((Get-Content -LiteralPath (Join-Path $root 'README.md') -TotalCount 1),'\d+\.\d+\.\d+$').Value
-$exe=(Resolve-Path -LiteralPath (Join-Path $root "out/FlorinidaFR-Setup-$version-test.1.exe")).Path
+$exe=(Resolve-Path -LiteralPath (Join-Path $root "out/FlorinidaFR-Setup-$version.exe")).Path
 $qa=(New-Item -ItemType Directory -Path (Join-Path $root ('out/setup-ui-'+[guid]::NewGuid().ToString('N')))).FullName
 $mods=(New-Item -ItemType Directory -Path (Join-Path $qa 'mods')).FullName
 [IO.File]::WriteAllText((Join-Path $qa 'series-s.cmd'),'')
@@ -24,6 +24,7 @@ function PumpUntil([scriptblock]$check) {
 }
 $timer=New-Object Windows.Forms.Timer
 try {
+    if($win.Text -cne "Florinida FR Setup $version"){throw "Unexpected public installer title: $($win.Text)"}
     $win.ShowInTaskbar=$false;$win.Opacity=0;$win.Show()
     $folders=$win.Controls | Where-Object {$_ -is [Windows.Forms.ComboBox]}
     $status=$win.Controls | Where-Object {$_.AccessibleRole -eq 'StatusBar'}
