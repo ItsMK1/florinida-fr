@@ -48,7 +48,7 @@ int wmain(int argc, wchar_t** argv) {
     auto base=reinterpret_cast<BYTE*>(image);
     // The catalog can contain empty and non-pointer metadata as well as valid paints.
     alignas(16) BYTE catalog[64]{},items[512]{},meta[32]{};
-    unsigned itemOffsets[]{0,64,240};
+    unsigned itemOffsets[]{0,64,240,376};
     auto store=[](BYTE* dst,auto value){memcpy(dst,&value,sizeof(value));};
     store(base+0x0ab83eb8,catalog); store(base+0x0ab83ec0,items);
     store(catalog+0x14,3u); store(catalog+0x18,itemOffsets);
@@ -56,6 +56,12 @@ int wmain(int argc, wchar_t** argv) {
     items[240+0x19]=1; store(items+240+0x10,meta);
     store(meta+0x0c,0xfdb508cbu); store(items+240+0x20,0x11223344u);
     if(fleet::paintCandidates()!=std::vector<unsigned>{0x11223344u}) return 18;
+    alignas(16) unsigned traits[]{0,3};
+    store(catalog+0x14,4u);
+    items[376+0x19]=1;store(items+376+0x20,0x55667788u);
+    store(items+376+0x50,traits);store(items+376+0x2c,2u);
+    if(fleet::paintCandidates(true)!=std::vector<unsigned>{0x11223344u} ||
+       fleet::paintCandidates()!=std::vector<unsigned>{0x11223344u,0x55667788u}) return 19;
     store(base+0x0ab83eb8,uintptr_t{});store(base+0x0ab83ec0,uintptr_t{});
     auto managerSlot=reinterpret_cast<BYTE**>(base+gps::managerRva);
     *managerSlot=slot;

@@ -41,7 +41,7 @@ inline const Trim* trim(uint64_t model) {
 }
 bool hasAppearance(Vehicle car);
 bool readSlot(Vehicle car,unsigned slot,unsigned& item);
-std::vector<unsigned> paintCandidates();
+std::vector<unsigned> paintCandidates(bool primaryOnly=false);
 // "rims" slot in the vehicle catalog. The Lowline's captured list was its
 // allowed parts; both configurations carrying its Key Lento livery specify 82a28e34.
 inline unsigned stockRim(const Trim& car) {

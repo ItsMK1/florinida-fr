@@ -39,19 +39,24 @@ struct FlightDrive {
     bool knownTop=false;
     // Nearby lists can be short on fast roads. Check the lane beyond them
     // with a single vehicle-only probe, ignoring the suspect's own car.
-    static Vehicle leadVehicle(Vehicle car,float speed) {
+    int trafficRay=0;
+    Vehicle leadVehicle(Vehicle car,float speed) {
         constexpr uint64_t cast=0x5CE1AA79C886F927ull,read=0xAEF704E212175383ull,
             isVehicle=0xA03313B33C26950Bull;
-        if(speed<12.f || !vh::runtime.exists(cast) || !vh::runtime.exists(read) ||
-            !vh::runtime.exists(isVehicle))return {};
-        const auto from=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car,{0,2.f,.15f,0});
-        const auto to=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car,{0,std::clamp(speed*4.f,60.f,175.f),.15f,0});
-        const int ray=vh::invoke<int>(cast,from,to,2,car,7);
+        if(!vh::runtime.exists(cast) || !vh::runtime.exists(read) || !vh::runtime.exists(isVehicle))return {};
+        if(!trafficRay && speed>=12.f){
+            const auto from=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car,{0,2.f,.15f,0});
+            const auto to=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car,{0,std::clamp(speed*4.f,60.f,175.f),.15f,0});
+            trafficRay=vh::invoke<int>(cast,from,to,2,car,7);
+        }
+        if(!trafficRay)return {};
         alignas(16) uint64_t hit=0;
         alignas(16) Entity other{};
         alignas(16) std::array<float,8> point{},normal{};
-        if(ray && vh::invoke<unsigned>(read,ray,&hit,point.data(),normal.data(),&other,FALSE)==2 &&
-           hit && other!=car && exists(other) && vh::invoke<bool>(isVehicle,other))return other;
+        const auto state=vh::invoke<unsigned>(read,trafficRay,&hit,point.data(),normal.data(),&other,FALSE);
+        if(state==1)return {}; // Pending. Keep the handle and use nearby traffic for this sample.
+        trafficRay=0;
+        if(state==2 && hit && other!=car && exists(other) && vh::invoke<bool>(isVehicle,other))return other;
         return {};
     }
     // Keep the asynchronous world probe alive across updates. Only a vertical
@@ -106,7 +111,7 @@ struct FlightDrive {
         }
         // Continue watching a queue while braking below the probe threshold.
         // Otherwise we'd alternate full throttle and braking behind the same car.
-        if(speed>=12.f || braking) {
+        if(speed>=12.f || braking || trafficRay) {
             std::vector<Vehicle> traffic;
             const auto hit=leadVehicle(car,speed);
             if(hit.valid())traffic.push_back(hit);
@@ -115,7 +120,7 @@ struct FlightDrive {
                 if(other==car)continue;
                 const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(car,position(other));
                 if(!(local.y>0 && local.y<180.f && std::abs(local.z)<3.2f) ||
-                   (other!=hit && std::abs(local.x)>1.85f))continue;
+                   std::abs(local.x)>1.85f)continue;
                 const float lead=(std::max)(0.f,std::cos(GET_ENTITY_HEADING(other)-heading)*GET_ENTITY_SPEED(other));
                 if(speed<=lead)continue;
                 ++trafficCount;

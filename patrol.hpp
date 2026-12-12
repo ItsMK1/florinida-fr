@@ -44,6 +44,7 @@ std::optional<bool> takeBooking();
 bool trafficPursuit();
 bool trafficStopActive();
 std::optional<std::string> takePursuitSample();
+std::optional<std::string> takeFleetSample();
   std::optional<std::wstring> takeTrafficOutcome();
 struct PlateScan {std::wstring plate,make,model,color;bool radioOnly=false,reportedStolen=false;};
 struct RadarTarget { bool hasTarget=false; std::wstring plate; std::optional<int> mph; };

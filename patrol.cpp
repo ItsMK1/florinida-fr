@@ -35,6 +35,7 @@ struct IntakeNotice { unsigned shift,assignment; };
 std::deque<IntakeNotice> intakes;
 std::mutex gate;
 std::optional<std::string> pursuitSample;
+std::deque<std::string> fleetSamples;
 Dispatch desired;
 unsigned shift=0;
 std::vector<std::pair<Ped,unsigned>> observations;
@@ -1043,14 +1044,17 @@ Vehicle radarCarFor(Ped me) {
        (vh::runtime.exists(PatrolSiren::lawVehicle) && vh::invoke<bool>(PatrolSiren::lawVehicle,car)))return car;
     return {};
 }
-std::wstring workshop(Action action,Ped me,uint64_t choice) {
+std::wstring workshop(Action action,Ped me,uint64_t choice,bool (*appearanceReady)(Vehicle)) {
     auto car=GET_VEHICLE_PED_IS_USING(me,FALSE);
     if(!exists(car) || GET_PED_IN_VEHICLE_SEAT(car,-1)!=me) return L"Drive a patrol car onto the workshop point.";
     auto trim=::fleet::trim(vh::invoke<uint64_t>(modelOf,car));
-    if(!trim || !::fleet::hasAppearance(car)) return L"No compatible patrol equipment for this vehicle.";
+    if(!trim || !appearanceReady(car)) return L"No compatible patrol equipment for this vehicle.";
     if(action==Action::SaveWheels) return saveWheels(car,*trim);
     if(action==Action::CycleWheels) return cycleWheels(car,*trim);
-    if(action==Action::Paint) return fitFleetPaint(car,choice)?L"Primary paint fitted and confirmed.":paintFailure;
+    if(action==Action::Paint) {
+        for(auto& delivery:keyDeliveries)if(delivery.car==car)delivery.verifyWhite=false;
+        return fitFleetPaint(car,choice)?L"Primary paint fitted and confirmed.":paintFailure;
+    }
     const bool scanner=action==Action::Equipment;
     if(scanner && (choice || std::find(trim->parts.begin(),trim->parts.end(),0xbae6a806)==trim->parts.end()))
         return L"No verified police scanner for this preset.";
@@ -1272,6 +1276,25 @@ void scanTraffic(Ped me,bool duty,unsigned generation,bool (*plateReader)(Vehicl
     lidarUpdated=GetTickCount64();
 }
 #include "patrol/dialogue.inc"
+// The nearest-vehicle query misses some parked cars. Check the footprint
+// again after streaming, using the same heading that will be passed to spawn.
+bool clearFleetPad(uint64_t model,Vector3 point,float heading) {
+    if(!std::isfinite(heading))return false;
+    if(!vh::runtime.exists(Responders::occupiedAt))return true;
+    Vector3 lo{},hi{};
+    const bool measured=vh::runtime.exists(RecoveryUnit::bounds) && RecoveryUnit::modelDimensions(model,lo,hi);
+    const float width=measured?std::clamp((std::max)(-lo.x,hi.x),.65f,1.6f):1.05f;
+    const float front=measured?std::clamp(hi.y,.8f,4.f):2.55f;
+    const float rear=measured?std::clamp(-lo.y,.8f,4.f):2.55f;
+    // GET_ENTITY_HEADING and the spawn helper both use radians.
+    const float dx=-std::sin(heading),dy=std::cos(heading);
+    for(float offset:{-rear+.35f,0.f,front-.35f}){
+        auto probe=point;
+        probe.x+=dx*offset;probe.y+=dy*offset;
+        if(vh::invoke<BOOL>(Responders::occupiedAt,probe,width+.2f,FALSE,TRUE,TRUE,FALSE,FALSE,Entity{},FALSE))return false;
+    }
+    return true;
+}
 std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasAppearance,unsigned surrenderMask=0) {
     if(!sameShift(r.shift)) return L"Go on duty first.";
     if(!exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE)) return L"Player unavailable. Retry in free roam.";
@@ -1375,7 +1398,7 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
         if(!currentIntake.filed) currentIntake.form=r.form;
         if(r.action==Action::Pickup) return transportUnit.request(me,r.shift,appearanceReady);
     }
-    if(site==Workshop) return workshop(r.action,me,r.key);
+    if(site==Workshop) return workshop(r.action,me,r.key,appearanceReady);
     if(r.action==Action::Issue) return issue(me,static_cast<unsigned>(r.key));
     if(r.action==Action::Wear) return wear(me,r.key);
     if(r.action==Action::Spawn) {
@@ -1399,7 +1422,9 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
             for(auto native:{installPart,getPart,applyFactoryPreset,possiblePresets,muteVehicleSirens,0x73B58F071DF56F62ull,0xF7D1A79123E63D77ull})
                 if(!vh::runtime.exists(native)) return L"Marked vehicle equipment unavailable in this build.";
         }
-        if(!vh::runtime.spawn(r.key,pad,GET_ENTITY_HEADING(me),&car) || !exists(car))
+        const float heading=GET_ENTITY_HEADING(me);
+        if(!clearFleetPad(r.key,pad,heading))return L"Vehicle pad blocked. Clear the front and rear of the parking space.";
+        if(!vh::runtime.spawn(r.key,pad,heading,&car) || !exists(car))
             return L"The game declined this vehicle model.";
         if(trim && !fitMarkedTrim(car,*trim,appearanceReady)) {
             if(exists(car)) {
@@ -1410,17 +1435,18 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
             return L"Game did not confirm the factory police kit, wheels, livery and light bar.";
         }
         vh::invoke<void>(0x37B27ED0E86B4B03ull,car,TRUE);
-        const bool stockPaint=!trim || fitFleetPaint(car,0);
+        unsigned whiteItem=0;
+        const bool stockPaint=!trim || fitFleetPaint(car,0,&whiteItem);
         if(!sameShift(r.shift) || PLAYER_PED_ID()!=me || !exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE) || !exists(car))
             return L"Vehicle on pad. Officer unavailable for pickup.";
         constexpr int driver=-1;
         if(!IS_VEHICLE_SEAT_FREE(car,driver)) return L"Vehicle on pad. Driver seat occupied.";
         lastFleetCar=car;
         applyFleetKeys(car);
-        keyDeliveries.push_back({car,GetTickCount64(),false});
+        keyDeliveries.push_back({car,GetTickCount64(),0,r.shift,trim!=nullptr,whiteItem});
         SET_PED_INTO_VEHICLE(me,car,driver);
         for(int frame=0;frame<30 && exists(car);++frame) {
-            if(GET_PED_IN_VEHICLE_SEAT(car,driver)==me) return stockPaint?L"Vehicle ready. You are in the driver seat.":L"Vehicle and keys issued. Stock white paint unconfirmed.";
+            if(GET_PED_IN_VEHICLE_SEAT(car,driver)==me) return stockPaint?L"Vehicle ready. You are in the driver seat.":L"Vehicle issued. Rechecking patrol white.";
             vh::runtime.wait(0);
         }
         return L"Driver seat unconfirmed. Check the vehicle pad.";
@@ -1633,6 +1659,12 @@ std::optional<std::string> takeInterviewStatement() {std::lock_guard<std::mutex>
 void endConversation() { std::lock_guard<std::mutex> lock(gate);resetTalkLocked(); }
 std::optional<std::wstring> takeDialogueSpeech() { std::lock_guard<std::mutex> lock(gate);return std::exchange(talkSpeech,{}); }
 bool trafficStopActive() { std::lock_guard<std::mutex> lock(gate); return desired.duty && activeTrafficStop; }
+std::optional<std::string> takeFleetSample(){
+    std::lock_guard<std::mutex> lock(gate);
+    if(fleetSamples.empty())return {};
+    auto sample=std::move(fleetSamples.front());fleetSamples.pop_front();
+    return sample;
+}
 std::optional<std::string> takePursuitSample(){std::lock_guard<std::mutex> lock(gate);return std::exchange(pursuitSample,{});}
 std::optional<std::wstring> takeTrafficOutcome() { std::lock_guard<std::mutex> lock(gate); return std::exchange(trafficOutcome,{}); }
 std::optional<PlateScan> takePlate() { std::lock_guard<std::mutex> lock(gate); return std::exchange(scannedPlate,{}); }

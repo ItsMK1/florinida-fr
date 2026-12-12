@@ -995,6 +995,7 @@ static void tick() {
     }
     auto reply=patrol::result();
     if(auto sample=patrol::takePursuitSample()) record(sample->c_str());
+    if(auto sample=patrol::takeFleetSample())record(sample->c_str());
     if(auto outcome=patrol::takeTrafficOutcome()) {
         ++shiftPursuits;
         notebook.push_front({L"Traffic stop pursuit",*outcome});
@@ -1267,7 +1268,7 @@ static DWORD WINAPI run(void* module) {
     const auto volume=binding(L"Audio",L"Volume",70,100);
     if(!radioAudio.start(volume,binding(L"Audio",L"DispatchChime",1,1)!=0,binding(L"Audio",L"DispatchVoice",1,1)!=0,
                          binding(L"Audio",L"DialogueVoice",1,1)!=0)) record("Windows speech unavailable / text and dispatch chime available");
-    record("Florinida FR 0.1.2-dev / test 7 / scene response and traffic / OFF DUTY / D3D12 menu");
+    record("Florinida FR 0.1.2-dev / test 8 / motor pool / OFF DUTY / D3D12 menu");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }
     keyboardHook=SetWindowsHookExW(WH_KEYBOARD_LL,keyInput,(HMODULE)module,0);
     bool needsMouse=(selectAlt && selectAlt<=VK_XBUTTON2) || (selectMouse && selectMouse<=VK_XBUTTON2);

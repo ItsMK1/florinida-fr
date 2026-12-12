@@ -548,13 +548,14 @@ bool fleet::readSlot(Vehicle car,unsigned slot,unsigned& item) {
         return true;
     } __except(EXCEPTION_EXECUTE_HANDLER) {return false;}
 }
-static unsigned primaryPaintCandidate(const BYTE* entry) {
+static unsigned primaryPaintCandidate(const BYTE* entry,bool primaryOnly) {
     using gps::load;
     __try {
         if(entry[0x19]!=1) return 0;
         const auto hash=load<unsigned>(entry+0x20);
         const auto meta=load<const BYTE*>(entry+0x10);
         if(itemPointer(meta) && load<unsigned>(meta+0xc)==0xfdb508cb) return hash;
+        if(primaryOnly) return 0;
         const auto traits=load<const unsigned*>(entry+0x50);
         const auto total=load<unsigned>(entry+0x2c);
         const unsigned first=entry[0x70];
@@ -563,7 +564,7 @@ static unsigned primaryPaintCandidate(const BYTE* entry) {
         return 0;
     } __except(EXCEPTION_EXECUTE_HANDLER) {return 0;}
 }
-static size_t collectPaint(BYTE* base,unsigned* output,size_t capacity) {
+static size_t collectPaint(BYTE* base,unsigned* output,size_t capacity,bool primaryOnly) {
     using gps::load;
     __try {
         auto catalog=load<BYTE*>(base+0x0ab83eb8);
@@ -575,15 +576,15 @@ static size_t collectPaint(BYTE* base,unsigned* output,size_t capacity) {
         size_t found=0;
         for(unsigned i=0;i<count && found<capacity;++i) {
             if(!offsets[i]) continue;
-            if(auto hash=primaryPaintCandidate(items+offsets[i])) output[found++]=hash;
+            if(auto hash=primaryPaintCandidate(items+offsets[i],primaryOnly)) output[found++]=hash;
         }
         return found;
     } __except(EXCEPTION_EXECUTE_HANDLER) {return 0;}
 }
-std::vector<unsigned> fleet::paintCandidates() {
+std::vector<unsigned> fleet::paintCandidates(bool primaryOnly) {
     auto base=gps::retailImage();
     if(!base || !gps::accessible(base+0x0ab83eb8,16,base)) return {};
-    std::vector<unsigned> hashes(65536);
-    hashes.resize(collectPaint(base,hashes.data(),hashes.size()));
+    std::vector<unsigned> hashes(primaryOnly?4096:65536);
+    hashes.resize(collectPaint(base,hashes.data(),hashes.size(),primaryOnly));
     return hashes;
 }

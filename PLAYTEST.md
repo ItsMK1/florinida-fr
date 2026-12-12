@@ -1,12 +1,25 @@
-# Florinida FR 0.1.2-dev • Series X • Test 7
+# Florinida FR 0.1.2-dev • Series X • Test 8
+
+## Test 7 feedback, 12 December
+
+The marked Lowline left the motor pool with dark bodywork behind blue police lettering. The log reported “Stock white paint unconfirmed.” It did not identify the rejected paint or the moment it changed. No other Test 7 outcomes have been reported.
+
+## Test 8 retest order
+
+1. At Key Lento, issue a Lowline. Check both doors in daylight immediately, after five seconds and after driving away. Look for a white body, legible blue markings, roof bar and matching wheels. Repeat with the Montagne.
+2. Check clearance when a vehicle is parked just beyond the front or rear of the pad. A blocked position should produce a message before a second vehicle appears.
+3. Paint a car navy in the workshop and check that it stays navy. Toggle scanner hardware, then check Num 9 with the radio closed. The hardware and ALPR power switches are independent.
+4. During a Buffalo pursuit, note the time and road if the driver catches a slower vehicle or brakes for a car that already moved out of the lane.
+
+For a paint failure, capture the car model, time, and whether the body was dark immediately or changed after pickup. The local log now records paint selection and delivery checks under **Fleet /**.
 
 ## Test 6 feedback, 12 December
 
 - The tester confirmed front and rear plates, range, patrol speed, stale reading cleanup, spoken dispatch, prisoner transport and jail intake. Approaching the downed Shots Fired suspect did not crash on this run. The earlier crash remains unexplained.
 - The driver prompt worked on the second try. EMS treated one patient on foot but trailed the patient and missed another. The coroner collected multiple bodies but failed to leave. Pursuits still ended in early collisions.
-- Live checks remain open for Test 7. The offline simulations cannot verify engine animations, visual effects, models or driving.
+- Earlier live checks remain open. The offline simulations cannot verify engine animations, visual effects, models or driving.
 
-## Test 7 retest order
+## Earlier regression checklist
 
 1. During a traffic-stop pursuit, request two patrol units in quick succession and a helicopter. Watch who they track when you hang back and when the driver bails. Check the light in open view, behind cover and after reacquisition. Dismiss all units.
 2. Try three Buffalo pursuits. Record time to first collision, road shape and obstacle. On a separate compliant stop with a clear shoulder, check where the car settles. Request ID on the first press. Order driver and passenger out separately, wait 15 seconds, then Freeze and cuff. Watch for re-entry or warping.

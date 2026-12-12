@@ -25,6 +25,7 @@ float trafficSpeed=0,testTopSpeed=68.f,testHeading=0;
 bool pursuitRoad=false;
 Vector3 queuedAt{};
 bool leadProbe=false;
+unsigned pendingLeadReads=0,leadRayCount=0;
 constexpr Vehicle queuedCar{78,1};
 int holdOrders=0;
 int parkingOrders=0,alignOrders=0;
@@ -64,6 +65,7 @@ Vector3 officerPosition{},padPosition{},blipPosition{};
 uint64_t spawnedModel=0;
 unsigned blipStyle=0,blipSprite=0;
 bool padOccupied=false,blipExists=false;
+Vector3 padBlocker{};
 bool modelLoaded=true,acceptRoof=true,unitTest=false,hasSight=true;
 Ped unitDriver{45,1};
 int unitRouteCount=0,flightOrders=0,standOrders=0;
@@ -71,7 +73,8 @@ unsigned installedLivery=0,installedRoof=0;
 unsigned installedRim=0,locks=0,keysA=0,keysB=0;
 bool wheelTest=false;
 bool paintTest=false;
-unsigned carPaint=1;
+unsigned carPaint=1,paintInstalls=0;
+bool rejectWhite=false;
 bool lockerTest=false;
 patrol::StoryState storyFlags{true,true,false};
 std::array<uint64_t,6> kitPresets{};
@@ -244,7 +247,7 @@ uint64_t* call(){
         case 0x805BFB3500369134: ret[0]=storeActorsVisible; break;
         case 0x5CE1AA79C886F927:
             if(wallAhead && args.at(4)==17){ret[0]=88;break;}
-            if(leadProbe && args.at(4)==2){expect(args.at(5)==car.a);ret[0]=87;break;}
+            if(leadProbe && args.at(4)==2){++leadRayCount;expect(args.at(5)==car.a);ret[0]=87;break;}
             if(shopGeometry) {memcpy(&shapeFrom,args.data(),sizeof(shapeFrom)); memcpy(&shapeTo,args.data()+2,sizeof(shapeTo)); ret[0]=12;}
             break;
         case 0xAEF704E212175383: {
@@ -254,6 +257,7 @@ uint64_t* call(){
                 *reinterpret_cast<Vector3*>(args.at(3))={0,-1,0,0};ret[0]=2;break;
             }
             if(args.at(0)==87 && leadProbe) {
+                if(pendingLeadReads){--pendingLeadReads;ret[0]=1;break;}
                 *reinterpret_cast<uint64_t*>(args.at(1))=1;
                 *reinterpret_cast<Vehicle*>(args.at(4))=queuedCar;ret[0]=2;break;
             }
@@ -330,7 +334,7 @@ uint64_t* call(){
         case 0x69182E8B867EFC85:
             expect(args.at(0)==civilian.a); cuffs=acceptCuffs; break;
         case patrol::applyFactoryPreset:
-            expect(args.at(0)==car.a && args.at(2)==::fleet::marked[0].preset);
+            expect(args.at(0)==car.a && (args.at(2)==::fleet::marked[0].preset || args.at(2)==::fleet::montagne.preset));
             kitPresets={0,0,1,0,0,acceptPreset?args.at(2):0x1234u}; break;
         case patrol::possiblePresets:
             *reinterpret_cast<uintptr_t*>(args.at(2))=reinterpret_cast<uintptr_t>(kitPresets.data()); break;
@@ -342,18 +346,28 @@ uint64_t* call(){
         case patrol::stolenFlag: expect(args.at(2)==0); break;
         case patrol::itemSlot: ret[0]=wheelTest?patrol::rimSlot:patrol::primaryPaintSlot; break;
         case patrol::paintRgb: {
-            if(args[0]>4 || !args[0]) break;
-            const auto target=patrol::paintTargets[args[0]-1];
+            if(args[0]>6 || !args[0]) break;
+            const auto target=args[0]==5?std::array<int,3>{232,232,232}:
+                args[0]==6?std::array<int,3>{244,211,242}:patrol::paintTargets[args[0]-1];
             for(unsigned i=0;i<3;++i) *reinterpret_cast<unsigned*>(args[i+1])=static_cast<unsigned>(target[i]);
             ret[0]=1; break;
         }
+        case patrol::removePart:
+            if(args[2]==carPaint)carPaint=0;
+            break;
         case patrol::installPart:
+            if(args[2]>0 && args[2]<=6){
+                ++paintInstalls;
+                if(args[2]!=1 || !rejectWhite)carPaint=unsigned(args[2]);
+                break;
+            }
             expect(args.at(0)==car.a && args.at(1)==car.b);
-            if(args.at(2)==::fleet::marked[0].livery) installedLivery=unsigned(args[2]);
+            if(args.at(2)==::fleet::marked[0].livery || args.at(2)==::fleet::montagne.livery) installedLivery=unsigned(args[2]);
             if(args[2]==::fleet::roofBar && acceptRoof) installedRoof=unsigned(args[2]);
-            if(args[2]==0x82a28e34 || (wheelTest && args[2]==0xabb1e036)) installedRim=unsigned(args[2]);
+            if(args[2]==0x82a28e34 || args[2]==0xad78e3e0 || (wheelTest && args[2]==0xabb1e036)) installedRim=unsigned(args[2]);
             break;
         case patrol::getPart:
+            if(args.at(2)==patrol::primaryPaintSlot){ret[0]=carPaint;break;}
             ret[0]=args.at(2)==patrol::rimSlot?installedRim:args.at(2)==patrol::liverySlot?installedLivery:installedRoof; break;
         case 0x73B58F071DF56F62:
             expect(*reinterpret_cast<Vehicle*>(args.at(0))==car); ++removedCars; break;
@@ -377,6 +391,14 @@ uint64_t* call(){
             break;
         case 0xAD4630A3414E9FF6: ret[0]=streetLoaded; break;
         case 0x23CEEE22A1E33D17: ret[0]=!streetLoaded; break;
+        case patrol::RecoveryUnit::bounds: {
+            float* lo=reinterpret_cast<float*>(args[1]);float* hi=reinterpret_cast<float*>(args[2]);
+            lo[0]=-1;lo[1]=-2.4f;lo[2]=-.5f;hi[0]=1;hi[1]=2.6f;hi[2]=1.4f;break;
+        }
+        case patrol::Responders::occupiedAt: {
+            Vector3 probe{};memcpy(&probe,args.data(),sizeof(probe));
+            ret[0]=padBlocker.z>0 && patrol::distance(probe,padBlocker)<1.2f;break;
+        }
         case 0xC9BAE7E4AD0BA2FC: ++closestVehicleReads; if(padOccupied) memcpy(ret,&car,sizeof(car)); break;
         case 0x09692FFDAAB262AC:
             blipStyle=static_cast<unsigned>(args[0]); memcpy(&blipPosition,args.data()+1,sizeof(blipPosition));
@@ -386,6 +408,7 @@ uint64_t* call(){
         case 0x9DB903CF05D701C5: ++modelRequests; break;
         case 0x622A2E49ED7C4747: ret[0]=modelLoaded && (!unitTest || args[0]!=0x48fa43a3052a9f80ull || crewLoaded); break;
         case patrol::modelOf:
+            if(args[0]==car.a)ret[0]=spawnedModel;
             if(unitTest)ret[0]=args[0]==car.a?spawnedModel:args[0]==unitDriver.a?0x48fa43a3052a9f80ull:0;
             break;
         case 0xD742B065B5269106: ++modelReleases; break;
@@ -971,16 +994,96 @@ int main(){
         act(request,player); expect(!spawnedModel && modelRequests==1 && modelReleases==1);
         modelLoaded=true;
         expect(vehicles().front().label==L"Key Lento Police Lowline" && request.key==::fleet::marked[0].model);
-        expect((matchPaints({1,2,3,4})==std::array<unsigned,4>{1,2,3,4}));
-        expect(act(request,player,appearanceReady)==L"Vehicle and keys issued. Stock white paint unconfirmed.");
+        fleetPalette=matchPaints({5,1,2,3,4,1,6});
+        for(size_t n=0;n<fleetPalette.size();++n)
+            expect(!fleetPalette[n].empty() && fleetPalette[n].front().item==n+1);
+        expect(fleetPalette[0].size()==2 && fleetPalette[0][1].item==5);
+        carPaint=2;rejectWhite=true;paintInstalls=0;
+        expect(act(request,player,appearanceReady)==L"Vehicle ready. You are in the driver seat.");
+        expect(carPaint==5 && fleetPalette[0].front().item==5 && paintInstalls==3);
+        rejectWhite=false;
         expect(installedRim==0x82a28e34 && locks==1 && keysA==1 && keysB==1);
         auto issued=keyDeliveries.front().issued;
         finishFleetKeys(issued+500); expect(locks==1);
-        finishFleetKeys(issued+1000); finishFleetKeys(issued+4000);
+        carPaint=2; // Late preset changes an already confirmed white car back to black.
+        finishFleetKeys(issued+1000);expect(carPaint==5 && paintInstalls==4);
+        finishFleetKeys(issued+4000);expect(carPaint==5 && paintInstalls==4);
+        puts("Motor pool rejected tinted white, retried a rejected paint and repaired a late preset reset.");
         expect(locks==3 && keysA==3 && keysB==3 && keyDeliveries.empty() && !sirenMuted);
         expect(kitPresets.back()==::fleet::marked[0].preset && !sirenMuted);
         expect(modelRequests==2 && modelReleases==2);
         expect(spawnedModel==request.key && distance(padPosition,pad)<0.001f && occupied==-1 && seated==player);
+        keyDeliveries.push_back({car,issued,0,shift,true});
+        const auto previousOfficerCar=officerCar;officerCar=car;
+        expect(workshop(Action::Paint,player,2,appearanceReady)==L"Primary paint fitted and confirmed.");
+        finishFleetKeys(issued+4000);expect(carPaint==3 && keyDeliveries.empty());
+        officerCar=previousOfficerCar;
+        puts("Workshop paint overrides pending stock white at delivery.");
+        padBlocker=pad;padBlocker.y+=2.3f;
+        expect(!clearFleetPad(request.key,pad,0.f) && clearFleetPad(request.key,pad,1.57079633f));
+        expect(act(request,player,appearanceReady).find(L"Vehicle pad blocked")==0);
+        padBlocker.y-=4.3f;expect(!clearFleetPad(request.key,pad,0.f));padBlocker={};
+        // Both standard models must retain the correct livery and rim when
+        // issued with white paint. Never pause patrol logic to repair a late reset.
+        occupied=-2;seated={};carPaint=2;
+        expect(act({Action::Spawn,::fleet::montagne.model,shift},player,appearanceReady)==L"Vehicle ready. You are in the driver seat.");
+        expect(installedLivery==::fleet::montagne.livery && installedRim==::fleet::stockRim(::fleet::montagne) && carPaint==5);
+        auto previousWait=vh::runtime.wait;
+        vh::runtime.wait=[](DWORD){throw std::runtime_error("A delivery check blocked the patrol script");};
+        issued=keyDeliveries.front().issued;
+        finishFleetKeys(issued+1000);
+        // Another model's catalog selection cannot replace this car's approved paint.
+        std::swap(fleetPalette[0][0],fleetPalette[0][1]);
+        carPaint=2;finishFleetKeys(issued+4000);
+        std::swap(fleetPalette[0][0],fleetPalette[0][1]);
+        expect(carPaint==5 && keyDeliveries.size()==1);
+        finishFleetKeys(issued+4500);expect(keyDeliveries.empty());
+        keyDeliveries.push_back({car,issued,0,shift,true});
+        carPaint=2;finishFleetKeys(issued+1000);
+        expect(carPaint==5);
+        keyDeliveries.front().verifyWhite=false;carPaint=3;
+        finishFleetKeys(issued+1500);finishFleetKeys(issued+4000);
+        expect(carPaint==3 && keyDeliveries.empty());
+        keyDeliveries.push_back({car,issued,0,shift+1,true});
+        finishFleetKeys(issued+4000);expect(carPaint==3 && keyDeliveries.empty());
+        keyDeliveries.push_back({car,issued,0,shift,true,1});
+        rejectWhite=true;
+        finishFleetKeys(issued+4000);expect(carPaint==0);
+        finishFleetKeys(issued+4500);expect(carPaint==3 && keyDeliveries.empty());
+        rejectWhite=false;
+        // Vary frame cadence and late preset writes across the four-second
+        // handoff. Run under the no-wait guard to catch any blocking retry.
+        std::mt19937 sequence(8012);
+        const auto padOrigin=pad;
+        for(unsigned scenario=0;scenario<512;++scenario){
+            const unsigned preferred=1+(scenario%2)*4;
+            const unsigned resetAt=1+sequence()%3799;
+            const unsigned manualAt=resetAt+sequence()%300;
+            const bool manual=(scenario%3)==0;
+            bool resetDone=false,resprayed=false;
+            carPaint=preferred;
+            keyDeliveries.push_back({car,issued,0,shift,true,preferred});
+            for(unsigned elapsed=0;elapsed<=6500;elapsed+=40+sequence()%580){
+                if(!resetDone && elapsed>=resetAt){carPaint=2;resetDone=true;}
+                if(manual && !resprayed && elapsed>=manualAt){
+                    if(!keyDeliveries.empty())keyDeliveries.front().verifyWhite=false;
+                    carPaint=3;resprayed=true;
+                }
+                finishFleetKeys(issued+elapsed);
+            }
+            expect(keyDeliveries.empty() && carPaint==(manual?3u:preferred));
+            const float angle=float(scenario)*6.283185307f/512.f;
+            const float bumper=scenario%2?2.25f:-2.05f;
+            padBlocker=padOrigin;
+            padBlocker.x-=std::sin(angle)*bumper;padBlocker.y+=std::cos(angle)*bumper;
+            expect(!clearFleetPad(request.key,padOrigin,angle));
+            padBlocker.x+=std::cos(angle)*3.f;padBlocker.y+=std::sin(angle)*3.f;
+            expect(clearFleetPad(request.key,padOrigin,angle));
+        }
+        padBlocker={};
+        vh::runtime.wait=previousWait;
+        puts("512 delayed preset resets, intermittent resprays and 1,024 rotated pad checks passed without waiting.");
+        puts("Montagne and Lowline paint, delayed delivery, no patrol waits, respray and duty isolation passed.");
         seated=civilian; act(request,player,appearanceReady); expect(seated==civilian);
         occupied=-2; seated={}; installedRoof=0; acceptRoof=false;
         act(request,player,appearanceReady); expect(removedCars==1 && !seated.valid());
@@ -1133,6 +1236,22 @@ int main(){
         testHeading+=.2f;fallback.update(civilian,car,t+13000);
         expect(fallback.requested<35.f);
         leadProbe=true;queuedAt={0,105.f,0,0};
+        {
+            FlightDrive delayed;
+            pendingLeadReads=2;leadRayCount=0;
+            delayed.plan(civilian,car,41.f,t+13000);
+            delayed.plan(civilian,car,41.f,t+13250);
+            expect(leadRayCount==1 && !delayed.queueAhead);
+            delayed.plan(civilian,car,41.f,t+13500);
+            expect(leadRayCount==1 && delayed.queueAhead && delayed.trafficCount==1);
+            // An old result no longer in our lane must not cause phantom braking.
+            pendingLeadReads=1;
+            delayed.plan(civilian,car,41.f,t+13750);
+            queuedAt.x=3.4f;
+            delayed.plan(civilian,car,41.f,t+14000);
+            expect(!delayed.queueAhead && leadRayCount==2);
+            queuedAt.x=0;
+        }
         fallback.update(civilian,car,t+13500);
         expect(fallback.queueAhead && fallback.trafficCount==1 && fallback.requested<22.f);
         leadProbe=false;
