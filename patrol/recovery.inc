@@ -58,12 +58,13 @@ struct RecoveryUnit {
     }
     bool towable(Vehicle item,Ped me,bool occupiedOK=false) const {
         if(!exists(item) || !vh::invoke<bool>(isVehicle,item) || item==unit || item==lastFleetCar || item==reservedTransportCar() ||
-           item==GET_VEHICLE_PED_IS_USING(me,TRUE) || GET_INTERIOR_FROM_ENTITY(item) || IS_ENTITY_A_MISSION_ENTITY(item) ||
+           item==GET_VEHICLE_PED_IS_USING(me,TRUE) || GET_INTERIOR_FROM_ENTITY(item) ||
+           (IS_ENTITY_A_MISSION_ENTITY(item) && item!=incidentVehicle) ||
            (!occupiedOK && !emptyVehicle(item)) || (phase!=Phase::Winching && phase!=Phase::VerifyLoad && GET_ENTITY_SPEED(item)>1.f))return false;
         Vector3 lo{},hi{};
         return dimensions(item,lo,hi) && hi.y-lo.y<=6.5f && hi.x-lo.x<=3.f && hi.z-lo.z<=3.2f;
     }
-    Vehicle markCandidate(Ped me) const {
+    Vehicle markCandidate(Ped me,bool targetedOnly=false) const {
         if(phase!=Phase::Idle || !exists(me) || !IS_PED_ON_FOOT(me) || GET_INTERIOR_FROM_ENTITY(me) ||
            !vh::runtime.exists(bounds) || !vh::runtime.exists(isVehicle))return {};
         const auto player=vh::invoke<int>(0x26A8372BB81C7A4Full);
@@ -72,18 +73,22 @@ struct RecoveryUnit {
             if(vh::runtime.exists(id) && vh::invoke<bool>(id,player,&p) && exists(p) && vh::invoke<bool>(isVehicle,p))
                 return closeTo(me,p,15.f) && towable(p,me,true)?p:Entity{};
         }
+        if(targetedOnly)return {};
         if(exists(trafficStop.vehicle) && closeTo(me,trafficStop.vehicle,8.f) && towable(trafficStop.vehicle,me,true))return trafficStop.vehicle;
         Vehicle best{};float limit=7.f;
-        // The streamed traffic list can omit vacant cars. Ask the engine for
-        // the closest vehicle as well, using the same ownership and speed checks.
-        if(vh::runtime.exists(0xC9BAE7E4AD0BA2FCull)){
-            const auto nearby=GET_CLOSEST_VEHICLE(position(me),limit,0,70);
-            if(towable(nearby,me,true)){best=nearby;limit=distance(position(me),position(nearby));}
-        }
         for(auto car:transportCandidates(me,position(me))){
             if(!exists(car))continue;
             const float d=distance(position(me),position(car));
             if(d<limit && towable(car,me,true)){best=car;limit=d;}
+        }
+        if(limit<3.f)return best;
+        // The streamed traffic list can omit vacant cars. Ask the engine for
+        // the closest vehicle as well, using the same ownership and speed checks.
+        if(vh::runtime.exists(0xC9BAE7E4AD0BA2FCull) && vh::runtime.exists(0xAD4630A3414E9FF6ull) &&
+           vh::runtime.exists(0x23CEEE22A1E33D17ull) && vh::invoke<BOOL>(0xAD4630A3414E9FF6ull,me) &&
+           !vh::invoke<BOOL>(0x23CEEE22A1E33D17ull,me)){
+            const auto nearby=GET_CLOSEST_VEHICLE(position(me),limit,0,70);
+            if(towable(nearby,me,true))best=nearby;
         }
         return best;
     }
@@ -95,8 +100,8 @@ struct RecoveryUnit {
         return emptyVehicle(marked)?L"Vehicle marked. Request Tow or Flatbed for this vehicle.":L"Vehicle marked. Have all occupants exit before requesting recovery.";
     }
     bool bodyAllowed(Entity item,Ped me) const {
-        if(!exists(item) || item==unit || item==me || item==storyPed || item==pickupPassenger || GET_INTERIOR_FROM_ENTITY(item) ||
-           !IS_ENTITY_A_PED(item) || !IS_PED_HUMAN(item) || IS_PED_A_PLAYER(item) || !IS_ENTITY_DEAD(item))return false;
+        if(!exists(item) || item==unit || item==me || item==storyPed || item==pickupPassenger || !IS_ENTITY_A_PED(item) ||
+           GET_INTERIOR_FROM_ENTITY(item) || !IS_PED_HUMAN(item) || IS_PED_A_PLAYER(item) || !IS_ENTITY_DEAD(item))return false;
         if(IS_ENTITY_A_MISSION_ENTITY(item) && ((!assignedPatient(item) && item!=suspect &&
            std::find(incidentPeds.begin(),incidentPeds.end(),item)==incidentPeds.end()) ||
            !vh::invoke<bool>(0x341ECCCD9DD4E67Full,item)))return false;
@@ -282,7 +287,23 @@ struct RecoveryUnit {
            !authorizedTarget(item,me) || !closeTo(me,item,pinned?60.f:16.f) || distance(origin,position(item))>1.f)
             return L"Recovery dispatch cancelled. Check the scene and try again.";
         // A loading position is a destination, never a spawn point.
-        if(!findApproach(item) && !loadingSpot(me,model,approach,heading))return L"No clear loading area nearby.";
+        if(!findApproach(item) && !loadingSpot(me,model,approach,heading)){
+            // A lot need not have a road node in the winching bay. Stage at
+            // the nearest entrance and validate the winch path on arrival.
+            if(medical())return L"No clear loading area nearby.";
+            float best=21.f;
+            for(const auto axis:Responders::directions){
+                auto probe=Responders::roadOffset(origin,axis,12.f);
+                Vector3 point{};float course=0;
+                if(!Responders::roadPoint(probe,point,course,14.f))continue;
+                const float d=distance(point,origin);
+                if(d<5.f || d>=best || std::abs(point.z-origin.z)>2.5f ||
+                   !Responders::clearSpawn(point,2.1f) || distance(point,position(me))<3.f)continue;
+                best=d;approach=point;heading=course;
+            }
+            if(best>=21.f)return L"No accessible road or level loading bay within 21 m.";
+            fleetSample("Recovery / using nearest lot entrance / check winch path on arrival");
+        }
         if(!Responders::roadStart(position(me),approach,start,heading,true) || !clearStart(me,start) ||
            distance(start,origin)<35.f)return L"No clear approach road out of view. Try again from the roadside.";
         if(!vh::runtime.spawn(model,start,heading,&unit) || !exists(unit) || distance(position(unit),start)>9.f ||

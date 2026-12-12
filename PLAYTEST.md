@@ -1,4 +1,23 @@
-# Florinida FR 0.1.2-dev • Series X • Test 8
+# Florinida FR 0.1.2-dev • Series X • Test 9
+
+## Test 8 feedback, 12 December
+
+**Crash still open.** The 24/7 call ended in the same invalid read as the earlier Shots Fired crash. Both traces show LARP game image offset `+0x62569d`, reading `0x15`. Test 8 last recorded alternating EMS eligibility messages. No stack frame identifies the triggering action. Both submitted clips show the chase, including the overturned car. Neither shows the final application crash.
+
+The Lowline was black and the kit rejected paint. Police equipment on the Montagne still needs confirmation. A pickup timed out after cuff confirmation. Flatbed dispatch rejected a parking lot. EMS did not visibly treat or depart, the light bar was dark, and the store encounter looked idle. Radar, vehicle search, ownership records and coroner collection passed the reported checks.
+
+## Test 9 checks in the isolated profile
+
+These need live verification. Retain the time and the last action for any crash.
+
+1. **Station** — Leave the parked cars in place. Request both models. Distinguish a station vehicle from a fresh spawn by the radio message. Check body color, markings, light bar and roof after driving away. A factory-only finish can still be unverified. A genuinely blocked bay must stay clear.
+2. **Pursuits** — Compare the stolen Buffalo and a fleeing traffic stop. Watch the first turn into a parking lot and the next stretch of open road. Record duration, cause of the first collision and whether the driver exits after a rollover.
+3. **Custody** — Freeze a stationary subject and a running one. Check raised hands before cuffing. Request pickup from inside a parking lot. Confirm the unit parks, walks to the prisoner, seats them and delivers them.
+4. **Recovery** — With the radio closed, approach the hood or trunk of an empty vehicle. Check the game interaction and Num 9 independently. Check normal F entry at an unlocked door. Repeat with an overturned empty Buffalo. Verify flatbed arrival, clear winch path, loading and departure. Num 9 in the patrol driver seat should still toggle radar.
+5. **EMS** — Check visible lights and siren en route, then treatment and departure for a patient on foot and two living injured occupants. A blocked route should leave the patient unconfirmed and return the crew to their unit.
+6. **Crash isolation** — On separate fresh runs try Shots Fired and the 24/7. Check that the runner moves when only one robber can be seen, and note bag visibility. Approach a downed incident actor without targeting first. Within six metres automatic field searches pause for this diagnostic build. Explicit targeting and the radio remain available. Repeat after a service call. The shop tone is still synthesized.
+
+## Previous test notes
 
 ## Test 7 feedback, 12 December
 

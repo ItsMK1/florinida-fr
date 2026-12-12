@@ -6,7 +6,8 @@ struct WorldInteraction {
     bool held=false;
     ULONGLONG retryAt=0,nextGrant=0;
     static bool same(const FieldHint& a,const FieldHint& b) {
-        return a.action==b.action && a.ped==b.ped && a.car==b.car && a.generation==b.generation && a.native==b.native;
+        return a.action==b.action && a.ped==b.ped && a.car==b.car && a.generation==b.generation && a.native==b.native &&
+            a.anchorY==b.anchorY && a.anchorZ==b.anchorZ;
     }
     void clear() {
         if(id && vh::invoke<bool>(valid,id)) vh::invoke<void>(remove,id);
@@ -22,13 +23,18 @@ struct WorldInteraction {
             const Entity anchor=tow?target.car:target.ped;
             if(!anchor.valid())return {};
             // The definition is the game's single-press standalone interaction.
-            id=vh::invoke<int>(create,0x86466347u,Vector3{},anchor,Vector3{0,0,tow?.75f:.35f,0},TRUE,FALSE,0,FALSE);
-            if(!id)return {};
+            id=vh::invoke<int>(create,0x86466347u,Vector3{},anchor,Vector3{0,target.anchorY,tow?target.anchorZ:.35f,0},TRUE,FALSE,0,FALSE);
+            if(!id){
+                if(tow)fleetSample("Tow / native registration declined");
+                retryAt=now+1000;return {};
+            }
             if(!label(id,tow?"Mark for tow":"Request driver's license")) {
+                if(tow)fleetSample("Tow / native label unavailable");
                 vh::invoke<void>(remove,id); id=0; retryAt=now+5000;return {};
             }
             vh::invoke<void>(grant,id);
             shown=target;nextGrant=now+500;
+            if(tow)fleetSample("Tow / native interaction granted");
             return {};
         }
         const bool down=vh::invoke<bool>(completed,id);

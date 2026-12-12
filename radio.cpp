@@ -1143,7 +1143,7 @@ static void tick() {
         // Keep publishing the handset and consuming the controller hold during input.
     } else if(pendingShortcut) activateShortcut();
     else if(edge(Toggle) || edge(ToolsToggle)) toggle(edge(Toggle)?(patrol::trafficStopActive()?Page::Traffic:Page::Radio):Page::Tools);
-    else if(!opened && patrolShortcutsEnabled() && edge(QuickRadar))patrol::send(patrol::Action::ToggleRadar);
+    else if(!opened && patrolShortcutsEnabled() && patrol::canToggleRadar() && edge(QuickRadar))patrol::send(patrol::Action::ToggleRadar);
     else if(!opened && lastField.label && edge(lastField.action==patrol::Action::MarkTowVehicle?MarkTowKey:FieldAction)) {
         if(lastField.action==patrol::Action::AskID) {
             toggle(Page::Patrol);
@@ -1268,7 +1268,7 @@ static DWORD WINAPI run(void* module) {
     const auto volume=binding(L"Audio",L"Volume",70,100);
     if(!radioAudio.start(volume,binding(L"Audio",L"DispatchChime",1,1)!=0,binding(L"Audio",L"DispatchVoice",1,1)!=0,
                          binding(L"Audio",L"DialogueVoice",1,1)!=0)) record("Windows speech unavailable / text and dispatch chime available");
-    record("Florinida FR 0.1.2-dev / test 8 / motor pool / OFF DUTY / D3D12 menu");
+    record("Florinida FR 0.1.2-dev / test 9 / station and response / OFF DUTY / D3D12 menu");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }
     keyboardHook=SetWindowsHookExW(WH_KEYBOARD_LL,keyInput,(HMODULE)module,0);
     bool needsMouse=(selectAlt && selectAlt<=VK_XBUTTON2) || (selectMouse && selectMouse<=VK_XBUTTON2);

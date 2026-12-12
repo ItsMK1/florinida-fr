@@ -9,7 +9,7 @@ bool besideDriverWindow(Ped me,Ped driver,Vehicle car) {
     return officerLocal.x*(driverLocal.x>0.f?1.f:-1.f)>.4f &&
         std::hypot(seat.x-feet.x,seat.y-feet.y)<2.f && std::abs(seat.z-feet.z)<2.5f;
 }
-FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar){
+FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasualty=false){
     if(!exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE))return {};
     if(!IS_PED_ON_FOOT(me)){
         if(trafficStop.driver.valid())return {};
@@ -48,7 +48,11 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar){
             const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(towCar,position(me));
             const bool atDoor=std::abs(local.x)>.65f && std::abs(local.x)<2.2f && std::abs(local.y)<1.35f;
             const bool lockedByStop=towCar==trafficStop.vehicle && trafficStop.originalLock>=0;
-            return {Action::MarkTowVehicle,{},towCar,L"Mark vehicle for tow",generation,targeted || !atDoor || lockedByStop};
+            constexpr uint64_t upsideDown=0xBE5526B5EF621C25ull;
+            const bool flipped=vh::runtime.exists(upsideDown) && vh::invoke<bool>(upsideDown,towCar);
+            const float end=std::abs(local.y)<1.35f?0.f:(local.y>0.f?1.55f:-1.55f);
+            return {Action::MarkTowVehicle,{},towCar,L"Mark vehicle for tow",generation,
+                    targeted || !atDoor || lockedByStop || flipped,end,flipped?-.65f:.75f};
         }
         if(recoveryUnit.phase==RecoveryUnit::Phase::Idle &&
            vh::runtime.exists(RecoveryUnit::attached) && !vh::invoke<bool>(RecoveryUnit::attached,towCar))
@@ -73,6 +77,9 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar){
             }
         }
     }
+    // Deliberate targeting was handled above. Skip broad searches near
+    // downed incident actors while the engine changes their state.
+    if(nearCasualty)return {};
     if(trafficStop.canInspectVehicle(me) && exists(trafficStop.driver) &&
        besideDriverWindow(me,trafficStop.driver,trafficStop.vehicle)){
         const auto license=person(trafficStop.driver,false);
@@ -85,7 +92,7 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar){
     // A person who just left the car should not hide the empty-car prompt.
     if(towCar.valid() && closeTo(me,towCar,5.f)){
         auto recovery=tow(false);
-        if(recovery.native)return recovery;
+        if(recovery.action==Action::MarkTowVehicle)return recovery;
     }
     auto candidate=selectIDSubject(me,{});
     auto offered=person(candidate,false);

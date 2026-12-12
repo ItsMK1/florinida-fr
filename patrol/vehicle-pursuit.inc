@@ -15,7 +15,7 @@ bool chaseMarkerExpired(Ped ped) {
 struct FlightDrive {
     // Swerve around moving traffic, steer around stopped cars, pedestrians and
     // objects, and allow lane changes. The old style also set StopForCars.
-    static constexpr int avoidTraffic=4|8|16|32|262144|524288;
+    static constexpr int avoidTraffic=4|8|16|32|524288; // No shortcut links through forecourts.
     static constexpr uint64_t estimatedTopSpeed=0x6EAD60F401AD0CBBull;
     float escapeSpeed=0,requested=0,previousHeading=0,missionSpeed=0;
     unsigned trafficCount=0;
@@ -86,6 +86,26 @@ struct FlightDrive {
         }
         return gap;
     }
+    // Predict a road end before the steering angle changes. Require two
+    // misses beyond a known road point to tolerate a single node gap.
+    static float roadEnd(Vehicle car,float speed) {
+        constexpr uint64_t onRoad=0x03AC94F6EDA40B54ull;
+        if(speed<6.f || !vh::runtime.exists(onRoad))return 0.f;
+        auto road=[&](float offset){
+            auto probe=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car,{0,offset,0,0});
+            return vh::invoke<bool>(onRoad,probe,car);
+        };
+        if(!road(0.f))return 0.f;
+        const float horizon=std::clamp(speed*.85f+speed*speed/10.f,20.f,145.f);
+        const float step=horizon/5.f;
+        for(int n=1;n<=5;++n)
+            if(!road(n*step) && !road(n*step+6.f))return n*step;
+        return 0.f;
+    }
+    static float progressiveCruise(float ceiling,float speed) {
+        // Ask for the next few seconds of acceleration. No fixed speed cap.
+        return (std::min)(ceiling,(std::max)(10.f,speed+6.f));
+    }
     void plan(Ped ped,Vehicle car,float speed,ULONGLONG now) {
         const auto top=vh::invoke<float>(estimatedTopSpeed,car);
         if(std::isfinite(top) && top>0){escapeSpeed=top;knownTop=true;}
@@ -100,9 +120,15 @@ struct FlightDrive {
         float goal=escapeSpeed;
         // Use measured lateral acceleration. Nearest nodes can belong to a
         // crossing road, and a small steering correction isn't a corner.
-        if(dt>0 && dt<=1.f && yaw*speed>4.4f*dt) {
+        const bool turning=dt>0 && dt<=1.f && yaw*speed>4.4f*dt;
+        if(turning) {
             goal=(std::min)(goal,std::sqrt(4.4f*speed*dt/yaw));
             reason="turn";
+        }
+        const auto end=roadEnd(car,speed);
+        if(end>0.f){
+            const auto corner=std::sqrt(49.f+9.f*(std::max)(0.f,end-6.f-speed*.85f));
+            if(corner<goal){goal=corner;reason="road end";}
         }
         const float gap=barrierDistance(car,speed);
         if(gap>0){
@@ -132,16 +158,19 @@ struct FlightDrive {
         }
         // Only constrain the ceiling during a real hazard. Bridge short gaps
         // between probes, then give the mission full throttle again.
-        goal=(std::min)(escapeSpeed,(std::max)(goal,gap>0?5.f:10.f));
+        const float minimum=gap>0?5.f:((end>0.f || turning)?6.5f:10.f);
+        goal=(std::min)(escapeSpeed,(std::max)(goal,minimum));
         if(goal<escapeSpeed)limitedAt=now;
-        else if(limitedAt && now-limitedAt<700 && requested<escapeSpeed) {
+        else if(limitedAt && now-limitedAt<700 && requested<escapeSpeed && requested<=progressiveCruise(escapeSpeed,speed)) {
             reason="clearing";return;
         }
+        const float progressive=progressiveCruise(escapeSpeed,speed);
+        if(goal>progressive){goal=progressive;reason="accelerating";}
         if(goal==escapeSpeed || std::abs(goal-requested)>=1.f || !requested)requested=goal;
     }
     static constexpr uint64_t indicator=0x1561A233A564614Aull,brake=0x3B1668EF6E41AE51ull;
     static constexpr uint64_t driveable=0xF09D8C864792D64Eull;
-    ULONGLONG disabledSince=0;
+    ULONGLONG disabledSince=0,overturnedSince=0;
     bool takingExit=false;
     unsigned pendingObservation=0;
     Ped officer{};
@@ -164,13 +193,12 @@ struct FlightDrive {
     void orderFlight(Ped ped,Vehicle car,ULONGLONG now) {
         releaseControls(car);
         threat=currentThreat(car);candidateSince=0;
-        // Keep the mission's own cruise and style intact. A temporary cap
-        // must not become its permanent speed when flight starts in traffic.
+        // Start at the planned speed too. On a restart the car may be
+        // stationary at a curb with the driver still trying to turn.
         if(threat.valid())
-            vh::invoke<void>(0x10C943219A6BD81Full,ped,car,threat,8,escapeSpeed,avoidTraffic,0.f,0.f,FALSE);
-        else vh::invoke<void>(0x0EA29A856BABAD72ull,ped,car,officer,8,escapeSpeed,avoidTraffic,0.f,0.f,FALSE);
+            vh::invoke<void>(0x10C943219A6BD81Full,ped,car,threat,8,requested,avoidTraffic,0.f,0.f,FALSE);
+        else vh::invoke<void>(0x0EA29A856BABAD72ull,ped,car,officer,8,requested,avoidTraffic,0.f,0.f,FALSE);
         missionSpeed=escapeSpeed;
-        if(requested<escapeSpeed)applySpeed(ped);
         lastOrder=now;
     }
     void applySpeed(Ped ped) {
@@ -183,7 +211,7 @@ struct FlightDrive {
         officer=pursuer;pendingObservation=evidenceMask;
         progressPoint=position(car);progressAt=now;nextSample=now+2000;
         vh::invoke<void>(ability,ped,1.f);
-        vh::invoke<void>(aggression,ped,.53f);
+        vh::invoke<void>(aggression,ped,.35f);
         keep(ped,true);
         const float speed=GET_ENTITY_SPEED(car);
         lastTune=now;
@@ -195,6 +223,17 @@ struct FlightDrive {
         const auto at=position(car);
         const float speed=GET_ENTITY_SPEED(car);
         if(!std::isfinite(speed)) return;
+        constexpr uint64_t upsideDown=0xBE5526B5EF621C25ull;
+        if(vh::runtime.exists(upsideDown) && vh::invoke<bool>(upsideDown,car)){
+            // A transient roll may land back on the wheels. Do not re-task
+            // the driver or accelerate during the roll.
+            if(!overturnedSince)overturnedSince=now;
+            if(speed<1.5f && now-overturnedSince>=3000){
+                TASK_LEAVE_VEHICLE(ped,car,0,{},0,0);takingExit=true;
+            }
+            return;
+        }
+        overturnedSince=0;
         if(now>=nextTune) {
             const float before=requested;
             plan(ped,car,speed,now);

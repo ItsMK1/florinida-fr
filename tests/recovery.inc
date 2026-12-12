@@ -19,7 +19,7 @@ bool wrongRoll=false,deckPending=false,wrongDeckOwner=false,winchPending=false,r
 Vector3 deckTop{};
 float truckSpeed=0;
 int brakeOrders=0,slowOrders=0;
-bool nodeOk=true,shoulderOk=false,surfaceOk=false,onRoad=true;
+bool flippedCar=false,missionCar=false,lotNodes=false,nodeOk=true,shoulderOk=false,surfaceOk=false,onRoad=true;
 bool rayBlocked=false,missionBody=false,ownedBody=true,samplePeds=true,pedProbe=false;
 bool bodyInSeat=false,pendingCapsule=false;
 Entity collisionHit{};
@@ -54,7 +54,8 @@ uint64_t* run() {
         case 0x58807E9B3CC54789:
             if(pedProbe){*reinterpret_cast<Entity*>(args[5])=body;cells[0]=1;}
             break;
-        case 0xB24B442EEC7E6F09:cells[0]=missionBody && args[0]==body.a;break;
+        case 0xBE5526B5EF621C25ull:cells[0]=flippedCar;break;
+        case 0xB24B442EEC7E6F09:cells[0]=(missionBody && args[0]==body.a) || (missionCar && args[0]==car.a);break;
         case 0x341ECCCD9DD4E67F:cells[0]=ownedBody && args[0]==body.a;break;
         case 0x6C660BB25792A0F9: put(spot(args[0]));break;
         case 0x91D0AAF83DCF226A: put(args[0]==car.a?6.15f:.15f);break;
@@ -85,7 +86,7 @@ uint64_t* run() {
             cells[0]=2;break;
         case 0xE2DA35F466854298:cells[0]=args[0]==body.a && bodyInSeat;break;
         case 0x34DBCCABDC3002B3:
-            *reinterpret_cast<Vector3*>(args[2])=get<Vector3>(0);*reinterpret_cast<float*>(args[3])=0;cells[0]=nodeOk;break;
+            *reinterpret_cast<Vector3*>(args[2])=get<Vector3>(0);*reinterpret_cast<float*>(args[3])=0;cells[0]=nodeOk && (!lotNodes || distance(origin,get<Vector3>(0))>10.f);break;
         case TrafficStop::roadSide:
             *reinterpret_cast<Vector3*>(args[3])=get<Vector3>(0);cells[0]=shoulderOk;if(shoulderOk)++shoulderHits;break;
         case 0x9CE61954D5D63565:
@@ -267,6 +268,14 @@ void markedTargets(){
     officerAt={origin.x,origin.y-3.f,origin.z,0};
     const auto rear=resolveField(me,5,car);
     verify(rear.action==Action::MarkTowVehicle && rear.native && rear.car==car);
+    verify(rear.anchorY<0 && rear.anchorZ>0);
+    missionCar=true;flippedCar=true;
+    verify(!u.markCandidate(me).valid());
+    incidentVehicle=car;verify(u.markCandidate(me)==car && resolveField(me,5,car).anchorZ<0.f);
+    flippedCar=missionCar=false;incidentVehicle={};
+    online=true;currentFieldHint=rear;sendField(fieldHint());
+    verify(pending && pending->action==Action::MarkTowVehicle && pending->doorCar==car);
+    pending.reset();busy=false;online=false;currentFieldHint={};
     officerAt=origin;
     aimed=car;act(press,me);verify(confirmedTowMark==car && recoveryUnit.marked==car);
     allowFieldInteractions(false);
@@ -288,11 +297,19 @@ void markedTargets(){
     verify(u.mark(me,5,car,true).find(L"Vehicle marked")!=std::wstring::npos);u.update(me,false,6);verify(!u.marked.valid());
     setup(body);verify(u.request(Action::Coroner,me,5,car).find(L"Selected body changed")!=std::wstring::npos && !u.unit.valid());
     deceased=true;suspect=body;
+    aimed={};
+    verify(!u.markCandidate(me,true).valid() && !resolveField(me,5,{},true).label);
+    aimed=body;
+    verify(resolveField(me,5,{},true).action==Action::Coroner);
     verify(u.bodyAllowed(body,me));suspect={};
 }
 void roadFallbacks() {
     setup(car);RecoveryUnit u;onRoad=false;unavailableNative=Responders::onRoad;
     u.request(Action::Tow,me,5);verify(routes==1 && roadQueries==0);u.cancel();
+    setup(car);lotNodes=true;
+    u.request(Action::Flatbed,me,5);
+    verify(routes==1 && distance(origin,u.approach)>8.f && distance(origin,u.approach)<=21.f && distance(u.start,origin)>=35.f);
+    u.cancel();lotNodes=false;
     setup(car);nodeOk=false;shoulderOk=true;onRoad=false;
     u.request(Action::Flatbed,me,5);verify(routes==1 && shoulderHits>=2 && roadQueries==0);u.cancel();
     setup(body);nodeOk=false;surfaceOk=true;

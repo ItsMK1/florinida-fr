@@ -13,7 +13,8 @@ struct PickupUnit {
     Handoff handoff=Handoff::Arriving;
     ULONGLONG nextWalk=0;
     ULONGLONG nextBrake=0,stillSince=0;
-    float initialRange=0;
+    float initialRange=0,bestRange=0;
+    ULONGLONG progressedAt=0;
     bool stopped=false,passengerFlag=false,brakeHeld=false;
     static constexpr uint64_t handbrake=0x3B1668EF6E41AE51ull;
     static bool locateApproach(Ped me,Vector3& curb,Vector3& start,float& heading);
@@ -88,7 +89,11 @@ struct PickupUnit {
         vh::invoke<void>(0x37B27ED0E86B4B03ull,car,TRUE);
         vh::invoke<void>(0x37B27ED0E86B4B03ull,driver,TRUE);
         shiftId=generation; pickupSubject=prisoner; intake=currentIntake; expires=GetTickCount64()+120000;
-        initialRange=distance(position(car),curb);drive(curb);
+        initialRange=bestRange=distance(position(car),curb);progressedAt=GetTickCount64();
+        char entry[140];
+        sprintf_s(entry,"Pickup / start %.1f m from officer / curb %.1f m from prisoner",distance(position(car),position(me)),distance(curb,position(prisoner)));
+        fleetSample(entry);
+        drive(curb);
         return L"Transport dispatched. Stay with the prisoner for handoff.";
     }
     void update(Ped me,bool duty,unsigned generation) {
@@ -129,8 +134,25 @@ struct PickupUnit {
         const auto now=GetTickCount64();
         const float range=distance(position(car),curb),speed=GET_ENTITY_SPEED(car);
         if(speed>=.7f)stillSince=0;else if(!stillSince)stillSince=now;
+        bool walkIn=false;
         const bool reachable=range<=21.f && initialRange-range>=6.f && stillSince && now-stillSince>=2500;
-        if(!stopped && (range<11.f || reachable)) {
+        if(!stopped && handoff==Handoff::Arriving){
+            const auto prisonerAt=position(pickupSubject);
+            const auto here=position(car);
+            const float toPrisoner=distance(here,prisonerAt);
+            if(range+1.f<bestRange){bestRange=range;progressedAt=now;}
+            // Don't circle the block looking for a node when the officer
+            // can already walk from the lot entrance to the prisoner.
+            if(toPrisoner<=18.f && std::abs(here.z-prisonerAt.z)<3.f &&
+               (initialRange-range>=5.f || (stillSince && now-stillSince>=3000)))walkIn=true;
+            else if(now-progressedAt>=12000 || range>initialRange+18.f){
+                if(now>=nextWalk){
+                    drive(curb);progressedAt=now;nextWalk=now+12000;
+                    fleetSample("Pickup / rerouted to collection point");
+                }
+            }
+        }
+        if(!stopped && (walkIn || range<11.f || reachable)) {
             if(speed>.7f && now>=nextBrake){BRING_VEHICLE_TO_HALT(car,3.f,5000,FALSE,FALSE);nextBrake=now+1000;}
             if(speed<=.7f){
                 stopped=true;

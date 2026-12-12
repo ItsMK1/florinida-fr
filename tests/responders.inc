@@ -7,6 +7,10 @@ bool blockedRoad=false,blockSouth=false;
 int spawnChecks=0,fireWalks=0;bool remoteFire=false;Vector3 firefighter{};
 unsigned airOrders=0,crewRemovals=0,carRemovals=0,carReleases=0;
 uint64_t crewModel=0;Ped partner{46,1};bool pairSpawned=false;int partnerSeat=-2;unsigned serviceLivery=0;
+constexpr unsigned fittings[][2]={{0x659da09b,0x019debe8},{0xe7a4b1f5,0x2a264b7c},
+    {0xf6d94904,0x70635e91},{0x15c4ca9b,0x06498244},{0x32418394,0xeae097db},
+    {0x8d48fd33,0xfd0a6811},{0xf7df3bd4,0xbda35db4}};
+unsigned fitted=0,blockedPart=0;
 bool prone=false,dying=false,hostile=false;unsigned revived=0,boardOrders=0,wanderOrders=0,lightDraws=0,heldScene=0,sirenOn=0;
 unsigned backupCombat=0;
 unsigned followOrders=0;
@@ -60,8 +64,14 @@ uint64_t* invoke() {
         case 0x4F356FBD18C5D992ull:if(args[0]==unitDriver.a){++heldScene;return ret;}return call();
         case 0x313396396BBC68B5ull:if(args[2])++sirenOn;return ret;
         case 0x805BFB3500369134ull:ret[0]=1;return ret;
-        case patrol::installPart: if(args[2]==0xf2ab3402u || args[2]==0xcdd37f04u){serviceLivery=static_cast<unsigned>(args[2]);return ret;}return call();
-        case patrol::getPart: if(args[2]==patrol::liverySlot && (spawnedModel==R::types[2].model || spawnedModel==R::types[3].model)){ret[0]=serviceLivery;return ret;}return call();
+        case patrol::installPart:
+            if(spawnedModel==R::types[2].model)for(unsigned i=0;i<std::size(fittings);++i)
+                if(args[2]==fittings[i][1]){if(args[2]!=blockedPart)fitted|=1u<<i;return ret;}
+            if(args[2]==0xf2ab3402u || args[2]==0xcdd37f04u){serviceLivery=static_cast<unsigned>(args[2]);return ret;}return call();
+        case patrol::getPart:
+            if(spawnedModel==R::types[2].model)for(unsigned i=0;i<std::size(fittings);++i)
+                if(args[2]==fittings[i][0]){if(fitted&(1u<<i))ret[0]=fittings[i][1];return ret;}
+            if(args[2]==patrol::liverySlot && (spawnedModel==R::types[2].model || spawnedModel==R::types[3].model)){ret[0]=serviceLivery;return ret;}return call();
         case patrol::blockAmbientEvents: if(args.at(0)==unitDriver.a || args.at(0)==partner.a)return ret;return call();
         case R::occupiedAt: {
             Vector3 probe{};memcpy(&probe,args.data(),sizeof(probe));
@@ -125,7 +135,7 @@ static void exerciseResponders() {
     }
     vh::runtime.call=invoke;
     vh::runtime.spawn=[](uint64_t model,Vector3 p,float,Vehicle* out)->BOOL {
-        spawnedModel=model;pairSpawned=false;aboard=false;partnerSeat=-2;serviceLivery=0;padPosition=p;*out=car;return TRUE;
+        spawnedModel=model;pairSpawned=false;aboard=false;partnerSeat=-2;serviceLivery=0;fitted=0;padPosition=p;*out=car;return TRUE;
     };
     vh::runtime.spawnPed=[](uint64_t key,Vector3,float,Ped* out)->BOOL {crewModel=key;*out=pairSpawned?partner:unitDriver;pairSpawned=true;return TRUE;};
     sync(true,nullptr,{});alive=true;officerPosition={};padOccupied=false;noRoad=false;unitTest=true;
@@ -172,6 +182,11 @@ static void exerciseResponders() {
             expect(service.request(spec.action,player,shift,appearanceReady).find(L"dispatched")!=std::wstring::npos);
             expect(service.units.size()==5 && service.units.back().car.valid() && unit.car.valid());
             service.units.pop_back(); // Fixture reuses the same native car and driver handles.
+        }
+        if(spec.action==Action::RequestEMS){
+            expect(fitted==127);
+            fitted=0;blockedPart=fittings[3][1];expect(!Responders::serviceTrim(unit.car,spec.action));
+            blockedPart=0;expect(Responders::serviceTrim(unit.car,spec.action));
         }
         if(Responders::twoPerson(spec.action))expect(unit.partner==partner && partnerSeat==0 && unit.markings && serviceLivery!=0);
         if(spec.action==Action::RequestGround) {

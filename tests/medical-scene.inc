@@ -130,7 +130,10 @@ static void exerciseMedicalScene() {
     expect(service.units[2].phase==Responders::Phase::Working && !service.units[2].aided);
     service.units[2].lastFootProgress=GetTickCount64()-41000;service.units[2].nextTask=0;
     service.nextTick=0;service.update(player,true,shift);
-    expect(!service.units[2].car.valid() && medicalScene.outcome==MedicalScene::Outcome::Waiting);
+    // A blocked route leaves the call open and the crew must return, not vanish.
+    expect(service.units[2].car.valid() && service.units[2].phase==Responders::Phase::Boarding &&
+           !service.units[2].aided && medicalScene.outcome==MedicalScene::Outcome::Waiting);
+    Responders::finish(service.units[2]);
     medical_test::useCrewPosition=false;medical_test::flatShoulder=false;
     deadSubject=true;incident.update(desired,shift,player);
     expect(incidentStatus("KL-MED").finished && medicalScene.outcome==MedicalScene::Outcome::Died);

@@ -3,9 +3,14 @@ struct ShopBag {
     static constexpr uint64_t model=0xcc8b2ec5037e818dull;
     static constexpr uint64_t isObjectModel=0xF3059961D8B11E46ull,isObject=0x5C8A0210F5D85AB9ull,erase=0x78DD3D9C6CE6EBD9ull;
     Object object{};
+    Ped holder{};
     void clear() {
-        if(exists(object) && vh::invoke<bool>(isObject,object)) vh::invoke<void>(erase,&object);
-        object={};
+        if(exists(object) && vh::invoke<bool>(isObject,object)){
+            if(exists(holder) && IS_ENTITY_ATTACHED_TO_ENTITY(object,holder) && vh::runtime.exists(0x4071352C9B321629ull))
+                DETACH_ENTITY(object,TRUE,FALSE);
+            vh::invoke<void>(erase,&object);
+        }
+        holder={};object={};
     }
     void give(Ped carrier) {
         if(!vh::runtime.spawnObject || !exists(carrier))return;
@@ -17,7 +22,9 @@ struct ShopBag {
         if(!vh::runtime.spawnObject(model,position(carrier),&object) || !exists(object) || !vh::invoke<bool>(isObject,object) ||
            !exists(carrier) || vh::invoke<uint64_t>(modelOf,object)!=model) {clear();return;}
         vh::invoke<void>(0xF6BAC47309907DF6ull,object,FALSE,FALSE,FALSE);
+        if(vh::runtime.exists(0x37B27ED0E86B4B03ull))vh::invoke<void>(0x37B27ED0E86B4B03ull,object,TRUE);
+        holder=carrier;
         ATTACH_ENTITY_TO_ENTITY(object,carrier,hand,{.02f,0,-.14f,0},{},FALSE,FALSE,FALSE,FALSE,2);
-        if(!IS_ENTITY_ATTACHED_TO_ENTITY(object,carrier))clear();
+        // Allow a streaming tick before the scene checks attachment.
     }
 };
