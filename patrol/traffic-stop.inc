@@ -80,16 +80,19 @@ struct TrafficStop {
             for(auto car:cars) if(car!=target && distance(position(car),p)<6.f)return false;
             return true;
         };
+        // Prefer a real shoulder further along over the next traffic lane.
         for(float extra:{0.f,12.f,24.f}) {
             const auto sample=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(target,{3.2f,lead+extra,0,0});
             alignas(16) Vector3 found{};
             if(vh::invoke<bool>(roadSide,sample,0,&found) && gps::validDestination({found.x,found.y,found.z}) &&
                distance(found,sample)<13.f && std::abs(found.z-sample.z)<3.f) {
                 const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(target,found);
-                if(local.x>=1.7f && local.x<=4.8f && local.y>=lead*.75f && clear(found)) {
+                if(local.x>=2.f && local.x<=7.5f && local.y>=lead*.75f && clear(found)) {
                     point=found;return true;
                 }
             }
+        }
+        for(float extra:{0.f,12.f,24.f}) {
             // Bridges may have a paved shoulder without a side-of-road node.
             // Check the surface on both wheel tracks and reject a separating rail.
             constexpr uint64_t onRoad=0x03AC94F6EDA40B54ull;
@@ -110,7 +113,8 @@ struct TrafficStop {
                 if(PriorityScene::shopRay(from,edge,hit,normal))continue;
                 edge.z-=.55f;
                 auto paved=[&](Vector3 p){return vh::invoke<bool>(onRoad,p,Entity{}) || surface(p);};
-                if(paved(candidate) && paved(edge)){point=candidate;return true;}
+                const auto beyond=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(target,{side+2.f,lead+extra,0,0});
+                if(paved(candidate) && paved(edge) && !vh::invoke<bool>(onRoad,beyond,Entity{})){point=candidate;return true;}
             }
         }
         return false;
@@ -129,7 +133,7 @@ struct TrafficStop {
             finalApproach?"final":"approach",local.x,local.y,GET_ENTITY_SPEED(car)*2.23694f,cruise*2.23694f);
         std::lock_guard<std::mutex> lock(gate);pursuitSample=sample;
     }
-    bool finalApproach=false;
+    bool finalApproach=false,correctedCurb=false;
     // Leave the ambient driver alone while the title reacts to emergency lights.
     // Measure displacement against the original lane, not the moving cruiser.
     ULONGLONG observeUntil=0;
@@ -267,7 +271,7 @@ struct TrafficStop {
         if(!driver.valid()) return;
         if(!duty || shiftId!=generation || owner!=me) { end(); return; }
         if(now<nextCheck) return;
-        nextCheck=now+250;
+        nextCheck=now+(orderedOut.empty()?250:65);
         if(pursuit) {
             if(!exists(driver)) {report(end(L"Traffic pursuit ended. Driver escaped."));return;}
             if(hasCustodyRestraint(driver)) {report(end(L"Traffic pursuit ended. Driver in custody."));return;}
@@ -305,7 +309,7 @@ struct TrafficStop {
                     cruise=(std::max)(5.f,cruise-1.25f);
                     vh::invoke<void>(cruiseSpeed,driver,cruise);
                 }
-                hasShoulder=!settledEarly && shoulder(vehicle,stoppingLead(speed),curb);
+                hasShoulder=shoulder(vehicle,stoppingLead(speed),curb);
                 if(hasShoulder){lastProgress=now;approachCurb(driver,vehicle);}
             }
             bool atShoulder=false;
@@ -323,7 +327,7 @@ struct TrafficStop {
                     TASK_VEHICLE_DRIVE_WANDER(driver,vehicle,cruise,786603,FALSE);
                 } else if(!finalApproach && !atShoulder && remaining<36.f && !settledEarly) {
                     // Re-sample from the current lane before committing to steering.
-                    if(offset.x<1.f || offset.x>4.8f || offset.y<10.f) {
+                    if(offset.x<1.f || offset.x>7.5f || offset.y<10.f) {
                         hasShoulder=shoulder(vehicle,std::clamp(offset.y,16.f,30.f),curb);
                         nearestShoulder=10000.f;nextShoulderCheck=now+500;
                     }
@@ -333,14 +337,19 @@ struct TrafficStop {
                     vh::invoke<void>(park,driver,vehicle,curb,roadHeading,1,1.4f,TRUE);
                     parking=true;
                 }
-                // A yielding driver that has already stopped short should not
-                // get a new destination farther down the road every few seconds.
-                if(settledEarly && aligned)atShoulder=true;
+                if(settledEarly && aligned && !atShoulder && !correctedCurb && offset.x>1.6f &&
+                   !(IS_PED_ON_FOOT(me) && closeTo(me,vehicle,6.f))){
+                    correctedCurb=true;
+                    if(offset.y<6.f || offset.y>24.f)hasShoulder=shoulder(vehicle,12.f,curb);
+                    if(hasShoulder){
+                        cruise=4.f;lastProgress=now;crawlSince=0;parking=false;
+                        nearestShoulder=10000.f;approachCurb(driver,vehicle);
+                    }
+                }
             }
             // Never convert a failed shoulder lookup into an emergency stop at road speed.
-            const bool missedShoulder=!hasShoulder && now-lastProgress>=7000 && speed<1.25f;
             const bool officerAtWindow=speed<1.f && IS_PED_ON_FOOT(me) && closeTo(me,vehicle,6.f);
-            if(!haltIssued && (atShoulder || officerAtWindow || missedShoulder)){
+            if(!haltIssued && (atShoulder || officerAtWindow)){
                 haltIssued=true;deadline=now+15000;
             }
             if(haltIssued && now>=nextBrake){
@@ -370,7 +379,7 @@ struct TrafficStop {
             if(GET_ENTITY_SPEED(vehicle)>stoppedSpeed)BRING_VEHICLE_TO_HALT(vehicle,2.f,4000,FALSE,FALSE);
         }
         if(!orderedOut.empty() && now>=nextExitCheck) {
-            nextExitCheck=now+250;
+            nextExitCheck=now+65;
             const int seats=GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(vehicle);
             bool allOutside=seats>=0 && seats<=64;
             for(size_t i=0;i<orderedOut.size();++i) {
@@ -380,7 +389,9 @@ struct TrafficStop {
                 auto waiting=std::find(waitingOutside.begin(),waitingOutside.end(),ped);
                 bool seated=false;
                 for(int seat=-1;seat<seats;++seat) if(GET_PED_IN_VEHICLE_SEAT(vehicle,seat)==ped) {seated=true;break;}
-                if(seated || !IS_PED_ON_FOOT(ped)) {
+                const bool entering=!seated && vh::runtime.exists(enteringCar) &&
+                    vh::invoke<Vehicle>(enteringCar,ped,FALSE)==vehicle;
+                if(seated || (!IS_PED_ON_FOOT(ped) && !entering)) {
                     allOutside=false;
                     // The seat/enter flags overlap while a ped opens the door. Clearing
                     // tasks in this phase interrupts the exit and restores ambient driving.
@@ -392,14 +403,15 @@ struct TrafficStop {
                     }
                     continue;
                 }
-                const bool attemptingEntry=now>=exitRetry[i] && vh::runtime.exists(enteringCar) &&
-                    vh::invoke<Vehicle>(enteringCar,ped,FALSE)==vehicle;
-                if(waiting==waitingOutside.end() || attemptingEntry) {
-                    if(attemptingEntry)CLEAR_PED_TASKS(ped,TRUE,FALSE);
+                if(waiting==waitingOutside.end() || (entering && now>=exitRetry[i])) {
+                    if(entering)CLEAR_PED_TASKS(ped,TRUE,FALSE);
+                    if(vh::runtime.exists(0x9572274444721730ull))vh::invoke<void>(0x9572274444721730ull,ped);
+                    vh::invoke<void>(blockAmbientEvents,ped,TRUE);
                     vh::invoke<void>(standStill,ped,INT_MAX);
                     FlightDrive::keep(ped,true);
                     if(waiting==waitingOutside.end()) waitingOutside.push_back(ped);
                     exitRetry[i]=now+500;
+                    if(ped==driver)lockAfterExit();
                 }
             }
             if(allOutside && !waitingOutside.empty())lockAfterExit();
@@ -410,20 +422,22 @@ struct TrafficStop {
         return parked && !pursuit && exists(vehicle) && IS_PED_ON_FOOT(me) && closeTo(me,vehicle,range) &&
             GET_ENTITY_SPEED(vehicle)<=stoppedSpeed;
     }
+    static std::wstring searchCar(Vehicle item) {
+        // Stable roleplay contents for this vehicle, independent of an occupant's actual equipment.
+        static constexpr const wchar_t* contents[]{L"Registration and insurance papers.",L"Groceries and a receipt.",
+            L"Empty cabin and trunk.",L"A sealed parcel with a torn shipping label.",L"Loose cash and a counterfeit parking permit."};
+        const size_t entry=static_cast<size_t>((item.a^(item.b>>17))%std::size(contents));
+        std::wstring finding=std::wstring(L"Vehicle search: ")+contents[entry];
+        constexpr uint64_t isStolen=0x14E9193CDDCCA2CFull;
+        if(vh::runtime.exists(isStolen) && vh::invoke<bool>(isStolen,item)) finding+=L" Vehicle is flagged stolen.";
+        return finding;
+    }
     std::wstring inspect(Action action,Ped me) {
+
         if(!parked || pursuit || !exists(vehicle)) return L"Wait for an active traffic stop to park.";
         if(!canInspectVehicle(me))
             return L"Stand beside the stopped vehicle.";
-        if(action==Action::SearchVehicle) {
-            // Stable roleplay contents for this vehicle, independent of an occupant's actual equipment.
-            static constexpr const wchar_t* contents[]{L"Registration and insurance papers.",L"Groceries and a receipt.",
-                L"Empty cabin and trunk.",L"A sealed parcel with a torn shipping label.",L"Loose cash and a counterfeit parking permit."};
-            const size_t entry=static_cast<size_t>((vehicle.a^(vehicle.b>>17))%std::size(contents));
-            std::wstring finding=std::wstring(L"Vehicle search: ")+contents[entry];
-            constexpr uint64_t isStolen=0x14E9193CDDCCA2CFull;
-            if(vh::runtime.exists(isStolen) && vh::invoke<bool>(isStolen,vehicle)) finding+=L" Vehicle is flagged stolen.";
-            return finding;
-        }
+        if(action==Action::SearchVehicle)return searchCar(vehicle);
         const int count=GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(vehicle);
         if(count<0 || count>64) return L"Seat layout unavailable.";
         std::vector<Ped> people;
@@ -458,9 +472,10 @@ struct TrafficStop {
             }
             unlockAfterExit();
             vh::invoke<void>(blockAmbientEvents,ped,TRUE);
-            // Replace the driver's indefinite pause with a persistent native exit.
-            // Clearing tasks mid-transition can restore the ambient drive assignment.
-            FlightDrive::keep(ped,true);
+            // Clear the old pause while still seated. Do not keep a completed exit
+            // as the ambient driver's permanent task.
+            FlightDrive::keep(ped,false);
+            CLEAR_PED_TASKS(ped,TRUE,FALSE);
             TASK_LEAVE_VEHICLE(ped,vehicle,0,{},0,0);
             ++issued;
             if(ped==driver) driverOrderedOut=true;

@@ -1,20 +1,21 @@
-# Florinida FR 0.1.2-dev • Series X • Test 6
+# Florinida FR 0.1.2-dev • Series X • Test 7
 
-## Test 5 feedback, 12 December
+## Test 6 feedback, 12 December
 
-- Confirmed by the tester — SUV parked, both pursuit types worked, acceleration and passing worked, no random braking or hazards reported, pink marker cleared, driver-window prompt worked, prisoner pickup looked right and the three light stages worked.
-- Still open — corner collisions, missing tow prompt, moving ID portraits, driver re-entry and warping, no visible surrender, EMS leaving two injured occupants, synthetic siren, blocked tow path and instant loading.
-- Crash — The game closed approaching the body after Shots Fired. The recorded access violation has no confirmed cause. The offline proximity test does not reproduce the game engine.
-- Other unanswered checks remain unverified. A successful handoff does not establish arrival at jail. The first pickup logged an unconfirmed intake.
+- The tester confirmed front and rear plates, range, patrol speed, stale reading cleanup, spoken dispatch, prisoner transport and jail intake. Approaching the downed Shots Fired suspect did not crash on this run. The earlier crash remains unexplained.
+- The driver prompt worked on the second try. EMS treated one patient on foot but trailed the patient and missed another. The coroner collected multiple bodies but failed to leave. Pursuits still ended in early collisions.
+- Live checks remain open for Test 7. The offline simulations cannot verify engine animations, visual effects, models or driving.
 
-## Test 6 retest order
+## Test 7 retest order
 
-1. Enable ALPR and lidar in the workshop. With the cruiser stopped, check **PATROL** reads zero. Approach traffic from both directions and compare **FRONT**, **REAR** and **PATROL** at matching speeds. Check simultaneous plates, a target at 40 m, loss of a single return, a passing vehicle and a stopped target. The range is 43.75 m in each direction. Starting a stop is still forward only, within 35 m.
-2. At a stop, request ID while the driver moves. Order the driver and passenger out separately, wait 15 seconds, then issue Freeze. Record re-entry, teleporting or a missing hands-up animation. Only compliant subjects should surrender.
-3. Target the empty car, then try the hood and trunk. Check the native tow prompt, Numpad 9 shortcut and ordinary unlocked-door entry. Try a pickup on a clear road and one with a blocked loading path. Expect gradual loading and an attempt to realign if an alternate position exists. Check the flatbed separately.
-4. Call EMS for two injured living occupants in one stationary car. Check native siren sound on approach, individual assessment, exit from each seat and departure. The crew should report any failed exit. Confirmed fatalities are excluded.
-5. On a disposable save, try Shots Fired once fresh and once after a prisoner pickup and tow. Approach the downed suspect. Capture the last scene and field log lines if it closes again.
-6. Recheck pursuit corners and distinguish a collision from spontaneous braking. The pursuit driving parameters are unchanged.
+1. During a traffic-stop pursuit, request two patrol units in quick succession and a helicopter. Watch who they track when you hang back and when the driver bails. Check the light in open view, behind cover and after reacquisition. Dismiss all units.
+2. Try three Buffalo pursuits. Record time to first collision, road shape and obstacle. On a separate compliant stop with a clear shoulder, check where the car settles. Request ID on the first press. Order driver and passenger out separately, wait 15 seconds, then Freeze and cuff. Watch for re-entry or warping.
+3. Without a stop, stand by an empty civilian car. Use **Police services → Search nearby vehicle**. Compare the native mark prompt at the hood or trunk with **F** entry at an unlocked door. Try **Numpad 9** or **Mark vehicle for tow**. Request a tow, then try a different car with the flatbed. Check approach distance, model, loading and departure.
+4. Call EMS for an incapacitated living person and again for two injured occupants. Check visible lights separately from sound, recovery, boarding and departure. If a patient stays down, look for a clear outcome after 30 seconds from assessment. Check that a coroner departs after two pickups even if another body is inaccessible.
+5. At a store alarm, note whether the runner carries a bag, responds inside and makes progress toward an exit. The alarm sound is still synthetic. No mask is fitted.
+6. Verify **FRONT** on the left, **REAR** in the middle and **PATROL** on the right. Recheck simultaneous plates at 40 m. Open a plate in the MDT, select **View registered owner**, then open a listed vehicle. Expect the registered owner, who can differ from the driver.
+
+Include the approximate time and call name with any failure so it can be matched to the field log.
 
 The previous public checklist follows.
 

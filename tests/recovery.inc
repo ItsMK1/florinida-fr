@@ -94,7 +94,7 @@ uint64_t* run() {
         case 0x05D67639D16BE4A0: cells[0]=spawnInView;break;
         case 0xBC7CEFEA7DA35C12: cells[0]=!roadClear;break;
         case 0x03AC94F6EDA40B54: cells[0]=onRoad;++roadQueries;break;
-        case 0xD21824F5CAB09D98: cells[0]=!rejectCarrier || args[0]!=RecoveryUnit::vehicleCarrier;break;
+        case 0xD21824F5CAB09D98: cells[0]=!rejectCarrier || args[0]!=RecoveryUnit::wrecker;break;
         case 0x292E82253C0F6216: case FleetModel::loaded: cells[0]=1;break;
         case 0x4C80A64DFE011982:cells[0]=args[0]==me.a || (args[0]==worker.a && !driving && onFootReady);break;
         case RecoveryUnit::isVehicle: cells[0]=args[0]==car.a || args[0]==rig.a;break;
@@ -170,7 +170,7 @@ void serviceCars() {
     for(auto action:{Action::Tow,Action::Flatbed}) {
         setup(car);RecoveryUnit u;paddedBounds=action==Action::Flatbed;
         u.request(action,me,5);verify(u.phase==RecoveryUnit::Phase::Approach && routes==1 && departures==0);
-        verify(fleetKey==0x37bbc46694970469ull);
+        verify(fleetKey==(action==Action::Tow?0x3f0d910b190db6fcull:0x37bbc46694970469ull));
         tick(u); verify(!carrier.valid());
         rigAt=u.approach;tick(u);
         verify(u.phase==RecoveryUnit::Phase::Winching && !departures && carrier==rig);
@@ -179,7 +179,7 @@ void serviceCars() {
         verify(!departures && distance(first,rigOffset)>.1f && distance(u.loadOffset,rigOffset)>.1f);
         u.winchTime-=u.winchLength;tick(u);
         verify(carrier==rig && load==car && departures==1 && u.phase==RecoveryUnit::Phase::Depart);
-        verify(std::abs(rigOffset.z-1.25f)<.01f && rigOffset.y<0 && rigAngle.x==0 && rigAngle.y==0 && rigAngle.z==0);
+        verify((action==Action::Tow?rigOffset.y< -3.f:std::abs(rigOffset.z-1.25f)<.01f) && rigOffset.y<0 && rigAngle.x==0 && rigAngle.y==0 && rigAngle.z==0);
         u.cancel();verify(carrier==rig && released==0);
         tick(u);verify(released==0);
         rigAt.x+=55;tick(u);verify(released==2 && carrier==rig && u.phase==RecoveryUnit::Phase::Idle);
@@ -211,6 +211,12 @@ void serviceBody() {
     verify(u.collected.size()==2 && firstLoaded && carrier==rig && !departures);
     u.lastProgress-=12000;tick(u);verify(driving && !departures);tick(u);verify(departures==1);
     rigAt.y+=60;tick(u);verify(u.phase==RecoveryUnit::Phase::Idle && released==2);
+    setup(body);twoCasualties=true;surfaceOk=true;collisionHit=secondBody;
+    u.request(Action::Coroner,me,5);rigAt=u.approach;tick(u);
+    workerAt=origin;tick(u);workerAt=rigAt;tick(u);
+    verify(u.target==secondBody && u.collected.size()==1);
+    u.deadline=0;tick(u);verify(u.phase==RecoveryUnit::Phase::BoardVan && u.target==body);
+    driving=true;tick(u);verify(departures==1);
 }
 void cancellations() {
     setup(car);RecoveryUnit u;occupied=true;
@@ -238,7 +244,7 @@ void vicinity() {
 void substitutions() {
     setup(car);RecoveryUnit u;
     // A model from another variation can share its lower 32 bits.
-    truckSubstitution=RecoveryUnit::vehicleCarrier^(1ull<<43);
+    truckSubstitution=RecoveryUnit::wrecker^(1ull<<43);
     verify(u.request(Action::Tow,me,5)==L"Recovery vehicle model did not match the request.");
     verify(released==1 && !driving && routes==0 && u.phase==RecoveryUnit::Phase::Idle);
     truckSubstitution=0;crewSubstitution=RecoveryUnit::operatorModel^(1ull<<43);
@@ -249,6 +255,9 @@ void markedTargets(){
     setup(car);RecoveryUnit u;
     allowFieldInteractions(true);
     const Request press{Action::MarkTowVehicle,0,5,{},true,car,{},true,true};
+    const Request search{Action::SearchVehicle,0,5,{},true,car};
+    verify(act(search,me).find(L"Vehicle search:")==0);
+    aimed=rig;verify(act(search,me).find(L"Vehicle search:")==std::wstring::npos);aimed=car;
     occupied=true;act(press,me);verify(!confirmedTowMark.valid());
     occupied=false;aimed=rig;act(press,me);verify(!confirmedTowMark.valid());
     aimed={};officerAt={origin.x-1.4f,origin.y,origin.z,0};
@@ -287,31 +296,34 @@ void roadFallbacks() {
     setup(car);nodeOk=false;shoulderOk=true;onRoad=false;
     u.request(Action::Flatbed,me,5);verify(routes==1 && shoulderHits>=2 && roadQueries==0);u.cancel();
     setup(body);nodeOk=false;surfaceOk=true;
-    u.request(Action::Coroner,me,5);verify(routes==1 && !u.atLoadingSpot && surfaceHits>=1 && distance(u.start,origin)>=40.f);u.cancel();
+    u.request(Action::Coroner,me,5);verify(routes==1 && surfaceHits>=1 && distance(u.start,origin)>=40.f);u.cancel();
     setup(body);spawnInView=true;u.request(Action::Coroner,me,5);verify(!routes && !fleetKey && u.phase==RecoveryUnit::Phase::Idle);
+    setup(car);spawnInView=true;u.mark(me,5,car,true);u.request(Action::Tow,me,5);
+    verify(!routes && !fleetKey && u.phase==RecoveryUnit::Phase::Idle);
     setup(car);nodeOk=false;surfaceOk=true;onRoad=false;roadClear=false;
     u.request(Action::Tow,me,5);verify(routes==0 && roadQueries>0);
 }
 void parkedRecovery() {
     setup(car);RecoveryUnit u;sites[Workshop]={true,{origin.x,origin.y,origin.z}};
     surfaceOk=true;u.request(Action::Tow,me,5);
-    verify(u.atLoadingSpot && !routes && u.target==car && driving);
+    verify(routes==1 && u.target==car && driving && distance(rigAt,origin)>=35.f);
+    rigAt=u.approach;
     tick(u);verify(u.phase==RecoveryUnit::Phase::Winching && carrier==rig && !departures);
     verify(std::abs(u.initialYaw+.2831853f)<.001f);
     u.winchTime-=u.winchLength;tick(u);verify(u.phase==RecoveryUnit::Phase::Depart && departures==1);
     setup(car);u={};sites[Workshop]={true,{origin.x,origin.y,origin.z}};surfaceOk=true;
-    u.request(Action::Flatbed,me,5);rayBlocked=true;tick(u);
+    u.request(Action::Flatbed,me,5);rigAt=u.approach;rayBlocked=true;tick(u);
     verify(!carrier.valid() && u.alignmentRetry && u.phase==RecoveryUnit::Phase::Approach);
     rigAt=u.approach;tick(u);
     verify(!carrier.valid() && u.phase==RecoveryUnit::Phase::Idle);
     setup(car);u={};sites[Workshop]={true,{origin.x,origin.y,origin.z}};surfaceOk=true;
-    u.request(Action::Flatbed,me,5);tick(u);occupied=true;tick(u);verify(!carrier.valid() && !departures);
+    u.request(Action::Flatbed,me,5);rigAt=u.approach;tick(u);occupied=true;tick(u);verify(!carrier.valid() && !departures);
     setup(car);u={};surfaceOk=true;u.request(Action::Tow,me,5);
     rigAt=origin;rigAt.y+=20;tick(u);u.lastProgress=0;tick(u);verify(u.redirected && routes==2 && !departures);
     rigAt=u.approach;tick(u);verify(u.phase==RecoveryUnit::Phase::Winching);
 }
 void verifyCarrierLoad() {
-    setup(car);RecoveryUnit u;u.request(Action::Tow,me,5);rigAt=u.approach;deckPending=true;
+    setup(car);RecoveryUnit u;u.request(Action::Flatbed,me,5);rigAt=u.approach;deckPending=true;
     tick(u);verify(!departures && !carrier.valid() && u.deckRay==15);
     tick(u);verify(u.phase==RecoveryUnit::Phase::Winching);
     u.winchTime-=u.winchLength;wrongRoll=true;tick(u);verify(u.phase==RecoveryUnit::Phase::VerifyLoad && !departures && carrier==rig);
@@ -320,7 +332,7 @@ void verifyCarrierLoad() {
     wrongDeckOwner=true;tick(u);u.deckDeadline=1;tick(u);
     verify(!departures && !carrier.valid() && u.phase==RecoveryUnit::Phase::Idle);
     setup(car);u={};surfaceOk=true;sites[Workshop]={true,{origin.x,origin.y,origin.z}};
-    u.request(Action::Tow,me,5);winchPending=true;tick(u);verify(!winchPending && u.phase==RecoveryUnit::Phase::Winching);
+    u.request(Action::Tow,me,5);rigAt=u.approach;winchPending=true;tick(u);verify(!winchPending && u.phase==RecoveryUnit::Phase::Winching);
     u.winchTime-=u.winchLength;wrongRoll=true;tick(u);
     verify(u.phase==RecoveryUnit::Phase::VerifyLoad && !departures);u.deadline=0;tick(u);
     verify(!carrier.valid() && !departures);

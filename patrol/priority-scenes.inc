@@ -33,7 +33,9 @@ struct PriorityScene {
     std::wstring_view lastShopWait{};
     FlightDrive flight;
     unsigned documentedCombat=0,storePlan=0,runnerMask=0,surrenderMask=0,armedMask=0,shopSightings=0;
-    ULONGLONG shopContactSince=0;
+    ULONGLONG shopContactSince=0,nextLootAttempt=0,nextRunnerCheck=0;
+    Vector3 lastRunnerPoint{};
+    unsigned lootAttempts=0;
     ShopBag loot;
     size_t runnerSlot() const {return storePlan==1?1:0;}
     unsigned talkableShopMask() const {
@@ -57,7 +59,10 @@ struct PriorityScene {
             if(closeTo(me,ped,17.f) && IS_ENTITY_ON_SCREEN(ped) && HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,ped,TRUE,FALSE))
                 visibleSubjects|=1u<<i;
         }
-        if(!visibleSubjects){shopContactSince=0;return;}
+        // Looking away or a shelf blocking the camera must not freeze an
+        // encounter once the officer is actually in the same shop.
+        const bool inside=storeInterior && GET_INTERIOR_FROM_ENTITY(me)==storeInterior;
+        if(!visibleSubjects && !inside){shopContactSince=0;return;}
         shopSightings|=visibleSubjects;
         if(!shopContactSince)shopContactSince=now;
         if((available&shopSightings)==available || now-shopContactSince>=1500) {
@@ -71,7 +76,13 @@ struct PriorityScene {
             constexpr uint64_t fleeing=0xC7E07B7D44331FF4ull;
             const auto now=GetTickCount64();
             const bool sent=(runnerMask&bit)!=0;
-            if(sent && (now<retryFlight[i] || !vh::runtime.exists(fleeing) || vh::invoke<bool>(fleeing,ped)))return;
+            if(sent){
+                if(now<retryFlight[i] || now<nextRunnerCheck)return;
+                nextRunnerCheck=now+3500;
+                const bool moving=distance(position(ped),lastRunnerPoint)>1.5f;
+                lastRunnerPoint=position(ped);
+                if(moving && (!vh::runtime.exists(fleeing) || vh::invoke<bool>(fleeing,ped)))return;
+            }else lastRunnerPoint=position(ped);
             CLEAR_PED_TASKS(ped,TRUE,FALSE);
             TASK_FLEE_PED(ped,me,0,-1);
             runnerMask|=bit;retryFlight[i]=now+3500;
@@ -138,7 +149,7 @@ struct PriorityScene {
     }
     void finish() {
         medicalScene.finish();
-        loot.clear();
+        loot.clear();lootAttempts=0;nextLootAttempt=nextRunnerCheck=0;
         if(driverWaiting && exists(vehicle) && vh::runtime.exists(handbrake)) vh::invoke<void>(handbrake,vehicle,FALSE);
         shopAlarm.stop(); driverWaiting=false; shopContact=false; checkStoreEnclosure=false; retryFlight={};
         releaseModels();documentedCombat=0;
@@ -289,6 +300,9 @@ struct PriorityScene {
             if(vh::invoke<bool>(0x292E82253C0F6216ull,model)) apply(model);
         }
         if(call->incident==Incident::Pursuit) apply(::fleet::marked[2].model);
+        if(call->incident==Incident::StoreAlarm && vh::runtime.spawnObject &&
+           vh::runtime.exists(ShopBag::isObjectModel) && vh::invoke<bool>(ShopBag::isObjectModel,ShopBag::model))
+            apply(ShopBag::model);
     }
     void releaseModels() {
         if(!modelsRequested) return;
@@ -462,7 +476,7 @@ struct PriorityScene {
             const auto accomplice=incidentPeds[1-runnerSlot()];
             TASK_TURN_PED_TO_FACE_ENTITY(accomplice,runner,2500,0.f,0.f,0.f);
             if(storePlan==2 && !IS_PED_ARMED(accomplice,4))gps::queueWeapon(accomplice,0x5875b5dcu,24);
-            loot.give(runner);
+            loot.give(runner);nextLootAttempt=GetTickCount64()+1000;
             if(!current()){loot.clear();return;}
             const bool witness=tryStoreClerk(me,here,anchor);
             instruction=witness?L"The clerk is at the counter. Locate both robbers.":L"Two robbers inside. Approach the shop entrance on foot.";
@@ -702,7 +716,15 @@ struct PriorityScene {
                 witnessed(ped,(1u<<6)|(call->incident==Incident::StoreAlarm?(1u<<5):0u));
                 documentedCombat|=1u<<i;
             }
-            if(call->incident==Incident::StoreAlarm && shopContact)reactAtShop(i,me,ped);
+            if(call->incident==Incident::StoreAlarm){
+                if(i==runnerSlot() && lootAttempts<5 && GetTickCount64()>=nextLootAttempt &&
+                   (!exists(loot.object) || !IS_ENTITY_ATTACHED_TO_ENTITY(loot.object,ped))){
+                    loot.clear();loot.give(ped);++lootAttempts;
+                    nextLootAttempt=GetTickCount64()+1400;
+                    if(lootAttempts==5 && !exists(loot.object))reportShop(L"Runner spotted without a confirmed bag.");
+                }
+                if(shopContact)reactAtShop(i,me,ped);
+            }
             if(call->incident==Incident::Pursuit && driverWaiting && range<=45.f) {
                 driverWaiting=false; driveIssued=true; buffaloLocator.start(ped,vehicle,GetTickCount64());
                 if(exists(vehicle) && GET_PED_IN_VEHICLE_SEAT(vehicle,-1)==ped) {

@@ -117,6 +117,8 @@ static void exerciseResponders() {
         for(auto action:{Action::RequestFire,Action::RequestGround,Action::RequestAir,Action::Coroner,Action::Flatbed})
             enqueueLocked(Request{action,0,shift});
         expect(assistanceQueue.size()==8 && message.find(L"full")!=std::wstring::npos);
+        for(int n=0;n<12;++n)enqueueLocked(Request{Action::RequestGround,0,shift});
+        expect(assistanceQueue.size()==20);
         completeRequestLocked();expect(busy && pending && pending->action==Action::MarkTowVehicle);
         processing=std::exchange(pending,{});completeRequestLocked();expect(pending && pending->action==Action::Tow && pending->doorCar==car);
         pending=oldPending;processing=oldProcessing;assistanceQueue=oldQueue;busy=oldBusy;message=oldMessage;
@@ -166,7 +168,11 @@ static void exerciseResponders() {
         if(dispatched.find(L"dispatched")==std::wstring::npos)fwprintf(stderr,L"%ls: %ls\n",spec.name,dispatched.c_str());
         expect(dispatched.find(L"dispatched")!=std::wstring::npos);
         expect(spawnedModel==spec.model && unit.car==car && unit.crew==unitDriver && aboard);
-        expect(service.request(spec.action,player,shift,appearanceReady).find(L"already assigned")!=std::wstring::npos);
+        if(spec.action==Action::RequestGround){
+            expect(service.request(spec.action,player,shift,appearanceReady).find(L"dispatched")!=std::wstring::npos);
+            expect(service.units.size()==5 && service.units.back().car.valid() && unit.car.valid());
+            service.units.pop_back(); // Fixture reuses the same native car and driver handles.
+        }
         if(Responders::twoPerson(spec.action))expect(unit.partner==partner && partnerSeat==0 && unit.markings && serviceLivery!=0);
         if(spec.action==Action::RequestGround) {
             const bool wasCuffed=cuffs;cuffs=false;
@@ -189,7 +195,9 @@ static void exerciseResponders() {
             incidentPeds[0]=civilian;hasSight=true;service.tick(unit,spec,player,GetTickCount64());
             expect(unit.visual && unit.focus==civilian);
             service.drawSearchlight(true,shift);expect(lightDraws==1);
-            unit.lastSighting=GetTickCount64()-1100;service.drawSearchlight(true,shift);expect(lightDraws==1);
+            hasSight=false;service.tick(unit,spec,player,GetTickCount64()+500);
+            expect(unit.visual && unit.focus==civilian);
+            unit.lastSighting=GetTickCount64()-2000;service.drawSearchlight(true,shift);expect(lightDraws==1);
             hasSight=false;service.tick(unit,spec,player,GetTickCount64());
             expect(!unit.visual && unit.focus==player);service.drawSearchlight(true,shift);expect(lightDraws==1);
             hasSight=true;incidentPeds[0]=originalActor;cuffs=oldCuffs;
@@ -216,6 +224,12 @@ static void exerciseResponders() {
                 expect(!unit.aided && patientHealth==0);prone=true;
                 unit.nextTask=0;service.nextTick=0;service.update(player,true,shift);
                 expect(patientHealth==100 && !unit.aided && unit.phase==Responders::Phase::Working && revived==1);
+                {
+                    auto stalled=unit;
+                    service.tick(stalled,spec,player,stalled.assessment+30001);
+                    expect(!stalled.aided && stalled.phase==Responders::Phase::Boarding);
+                    aboard=false;partnerSeat=-2;boardOrders=0;
+                }
                 prone=false;unit.nextTask=0;service.nextTick=0;service.update(player,true,shift);
                 expect(unit.aided && revived==1 && sirenOn>0 && nativeSirenStarts>0);
                 service.nextTick=0;service.update(player,true,shift);

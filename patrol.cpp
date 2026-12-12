@@ -81,6 +81,11 @@ void enqueueLocked(Request r){
     }
     if(!busy){pending=r;busy=true;return;}
     if(!isAssistance(r.action)){message=L"Finish the current patrol action first.";return;}
+    if(r.action==Action::RequestGround || r.action==Action::RequestAir || r.action==Action::RequestEMS || r.action==Action::RequestFire){
+        assistanceQueue.push_back(r);
+        message=L"Additional unit queued for dispatch.";
+        return;
+    }
     auto same=[&](const Request& other){
         return other.shift==r.shift && other.action==r.action && other.target==r.target && other.doorCar==r.doorCar;
     };
@@ -174,14 +179,15 @@ struct DutyWanted {
         }
     }
 };
+void drawAirSupport(bool duty,unsigned generation);
 void runDutyWanted() {
     DutyWanted wanted;
     PatrolSiren siren;
     const bool stagedSiren=siren.supported();
     uint64_t lastMissing=0;
     for(;;) {
-        bool duty;
-        { std::lock_guard<std::mutex> lock(gate); duty=desired.duty; }
+        bool duty;unsigned generation;
+        { std::lock_guard<std::mutex> lock(gate); duty=desired.duty;generation=shift; }
         try {
             wanted.update(duty);
             lastMissing=0;
@@ -189,6 +195,7 @@ void runDutyWanted() {
             if(lastMissing!=missing.id) report(L"Wanted-level control unavailable on this build.");
             lastMissing=missing.id;
         }
+        try { drawAirSupport(duty,generation); } catch(const vh::Missing&) {}
         if(stagedSiren) siren.update(duty,GetTickCount64());
         vh::runtime.wait(0);
     }
@@ -214,6 +221,7 @@ void passengerEvents(Ped passenger,bool block) {
 }
 void forgetPrisonerSeat() { transport={}; prisonerSeat=-2; seatRetryDeadline=0; nextSeatAttempt=0; }
 bool freezeOwnsTasks=false;
+ULONGLONG nextComplianceCheck=0;
 void reset() { freezeOwnsTasks=false; cuffFlagSet=false; suspect={}; officer={}; currentIntake={}; forgetPrisonerSeat(); stage=Custody::None; }
 bool hasCustodyRestraint(Ped ped) {
     if(!exists(ped) || IS_ENTITY_DEAD(ped)) return false;
@@ -459,17 +467,12 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
                 return L"Subject already surrendered. Approach to cuff.";
             }
         }
-        static std::mt19937 rng(std::random_device{}());
-        bool flee=std::uniform_int_distribution<int>(0,99)(rng)<30;
-        if(flee) TASK_FLEE_PED(p,me,0,-1);
-        else {
-            // A stopped driver may still have the infinite stand-still task.
-            passengerEvents(p,true);freezeOwnsTasks=true;
-            CLEAR_PED_TASKS(p,TRUE,FALSE);
-            TASK_HANDS_UP(p,120000,me,-1,0);
-        }
-        suspect=p; officer=me; stage=flee?Custody::Fled:Custody::Stopped;
-        return flee?L"Subject fleeing. Catch up to cuff.":L"Freeze order issued.";
+        passengerEvents(p,true);freezeOwnsTasks=true;
+        CLEAR_PED_TASKS(p,TRUE,FALSE);
+        TASK_HANDS_UP(p,-1,me,-1,0);
+        suspect=p;officer=me;stage=Custody::Stopped;
+        nextComplianceCheck=GetTickCount64()+1400;
+        return L"Freeze order issued.";
     }
     if(action==Action::Cuff && stage==Custody::None) {
         auto p=aimed?target:nearby(me,2.5f,TargetUse::Cuff);
@@ -611,6 +614,14 @@ void monitor(Ped me) {
     if(stage==Custody::None) return;
     if(me!=officer || !exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE) || !exists(suspect) || IS_ENTITY_DEAD(suspect)) { release(); return; }
     if(stage==Custody::Seated) { monitorPrisonerSeat(); return; }
+    if(stage==Custody::Stopped && freezeOwnsTasks && GetTickCount64()>=nextComplianceCheck){
+        nextComplianceCheck=GetTickCount64()+1400;
+        if(IS_PED_ON_FOOT(suspect) && !IS_PED_DEAD_OR_DYING(suspect,FALSE) &&
+           !hasCustodyRestraint(suspect) && GET_ENTITY_SPEED(suspect)>.65f){
+            CLEAR_PED_TASKS(suspect,TRUE,FALSE);
+            TASK_HANDS_UP(suspect,-1,me,-1,0);
+        }
+    }
     if(stage==Custody::Arresting) {
         constexpr uint64_t officerArresting=0x2AD242DA563387A9ull;
         const auto now=GetTickCount64();
@@ -1081,6 +1092,7 @@ bool PickupUnit::clearApproach(Vector3 point){return Responders::clearSpawn(poin
 #include "patrol/recovery.inc"
 RecoveryUnit recoveryUnit;
 Vehicle towHintCar{};unsigned towHintShift=0;
+void drawAirSupport(bool duty,unsigned generation){responders.drawSearchlight(duty,generation);}
 bool serviceCrew(Ped p) {return p.valid() && (responders.crewMember(p) || p==recoveryUnit.driver || p==transportUnit.driver);}
 std::optional<PresentedSubject> presentedSubject;
 uint64_t nextLicenseRequest=0;
@@ -1180,7 +1192,7 @@ bool photograph(Ped who,Ped me,unsigned generation,uint64_t token,PortraitCaptur
         if(!exists(who) || !sameShift(generation))break;
         if(!vh::invoke<bool>(0x3AC92C60BBEA0759ull,cam)){steady=0;continue;}
         auto current=subjectHead(who);
-        if(!current || distance(*current,*head)>.35f)break;
+        if(!current || distance(*current,*head)>.35f)break; // Do not photograph a different pose mid-exit.
         if(distance(*current,*head)>.025f){
             if(!vh::runtime.exists(0x611B6219061182BEull))break;
             lens.x+=current->x-head->x;lens.y+=current->y-head->y;lens.z+=current->z-head->z;
@@ -1270,6 +1282,10 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
         }
         const bool needsCar=r.action==Action::SearchVehicle || r.action==Action::MarkTowVehicle;
         auto fresh=resolveField(me,r.shift,needsCar?recoveryUnit.markCandidate(me):Vehicle{});
+        if(r.fromWorld && r.action==Action::AskID && r.target==trafficStop.driver &&
+           r.doorCar==trafficStop.vehicle && trafficStop.canInspectVehicle(me) && idEligible(me,r.target) &&
+           besideDriverWindow(me,r.target,r.doorCar))
+            fresh={Action::AskID,r.target,r.doorCar,L"Request driver's license",r.shift,true};
         if(!fresh.label || fresh.action!=r.action || fresh.ped!=r.target || fresh.car!=r.doorCar ||
            (r.fromWorld && !fresh.native && !nativeAtDoor))
             return L"Field target changed. Face the person or vehicle and try again.";
@@ -1305,7 +1321,16 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
             if(desired.duty && r.shift==shift)scannedPlate=std::move(reading);}
         return L"Plate read: "+plate;
     }
-    if(r.action==Action::SearchVehicle || r.action==Action::SearchOccupants ||
+    if(r.action==Action::SearchVehicle){
+        const auto car=r.doorCar.valid()?r.doorCar:recoveryUnit.markCandidate(me);
+        if((!car.valid() || car==trafficStop.vehicle) && trafficStop.canInspectVehicle(me))
+            return trafficStop.inspect(r.action,me);
+        if(!car.valid() || !IS_PED_ON_FOOT(me) || !closeTo(me,car,5.f) ||
+           recoveryUnit.markCandidate(me)!=car || !recoveryUnit.towable(car,me,true))
+            return L"Stand beside a stationary civilian vehicle to search it.";
+        return TrafficStop::searchCar(car);
+    }
+    if(r.action==Action::SearchOccupants ||
        r.action==Action::DriverOut || r.action==Action::PassengersOut) return trafficStop.inspect(r.action,me);
     Site site=SiteCount;
     switch(r.action) {
@@ -1418,7 +1443,7 @@ void run() {
             if(uniformPed.valid() && (!now.duty || (me.valid() && (me!=uniformPed || IS_PED_DEAD_OR_DYING(me,FALSE)))) &&
                GetTickCount64()>=refresh) {report(restoreStory());me=PLAYER_PED_ID();}
             monitor(me);
-            responders.drawSearchlight(now.duty,generation);
+
             static ULONGLONG nextTowHint=0;
             if(GetTickCount64()>=nextTowHint){
                 nextTowHint=GetTickCount64()+180;
@@ -1629,7 +1654,7 @@ void send(Action action,uint64_t key,Ped expected) {
     else if(!online) message=L"Patrol waiting for ViceHook and story gameplay.";
     else {
         Request r{action,key,shift,expected};
-        if(action==Action::MarkTowVehicle && towHintShift==shift){r.doorCar=towHintCar;r.aimed=r.doorCar.valid();}
+        if((action==Action::MarkTowVehicle || action==Action::SearchVehicle) && towHintShift==shift){r.doorCar=towHintCar;r.aimed=r.doorCar.valid();}
         if((action==Action::RequestEMS || action==Action::Coroner) && !r.target.valid() &&
            currentFieldHint.generation==shift && currentFieldHint.action==action)r.target=currentFieldHint.ped;
         enqueueLocked(r);

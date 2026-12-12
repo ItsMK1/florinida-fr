@@ -4,7 +4,7 @@ struct WorldInteraction {
     FieldHint shown{};
     int id=0;
     bool held=false;
-    ULONGLONG retryAt=0;
+    ULONGLONG retryAt=0,nextGrant=0;
     static bool same(const FieldHint& a,const FieldHint& b) {
         return a.action==b.action && a.ped==b.ped && a.car==b.car && a.generation==b.generation && a.native==b.native;
     }
@@ -28,10 +28,12 @@ struct WorldInteraction {
                 vh::invoke<void>(remove,id); id=0; retryAt=now+5000;return {};
             }
             vh::invoke<void>(grant,id);
-            shown=target;
+            shown=target;nextGrant=now+500;
             return {};
         }
         const bool down=vh::invoke<bool>(completed,id);
+        // The engine may revoke a grant while a stock door prompt has priority.
+        if(!down && now>=nextGrant){vh::invoke<void>(grant,id);nextGrant=now+500;}
         const bool previouslyHeld=std::exchange(held,down);
         if(down && !previouslyHeld) {
             retryAt=now+500;

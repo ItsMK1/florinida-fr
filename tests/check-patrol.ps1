@@ -20,6 +20,7 @@ try {
     $nativeCode=$nativeCode -replace '(?s)static constexpr Spec types\[\]\{.*?\n\s*\};',''
     $nativeCode=$nativeCode -replace 'static constexpr uint64_t model=0xcc8b2ec5037e818dull;',''
     $nativeCode=$nativeCode -replace 'static constexpr uint64_t vehicleCarrier=0x[0-9a-f]+ull, ambulance=0x[0-9a-f]+ull, operatorModel=0x[0-9a-f]+ull;',''
+    $nativeCode=$nativeCode -replace 'static constexpr uint64_t wrecker=0x[0-9a-f]+ull;',''
     $ids=[regex]::Matches($nativeCode,'(?i)0x([0-9a-f]{16})') | ForEach-Object {$_.Groups[1].Value} | Sort-Object -Unique
     [IO.File]::WriteAllLines((Join-Path $out 'ids.txt'),[string[]]$ids)
     $env:TKFR_CHECK_IMAGE=$image

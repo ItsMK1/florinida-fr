@@ -88,7 +88,7 @@ std::wstring talkReply(const TalkSession& s,Topic topic) {
             if(medicalScene.outcome==MedicalScene::Outcome::Treated) return L"The medic's checked on me. I told them what happened.";
             for(size_t i=0;i<responders.units.size();++i) {
                 const auto& u=responders.units[i];
-                if(Responders::types[i].action!=Action::RequestEMS || !u.crew.valid() || u.focus!=s.person ||
+                if(Responders::types[u.kind].action!=Action::RequestEMS || !u.crew.valid() || u.focus!=s.person ||
                    u.medicalAssignment!=s.assignment || u.shiftId!=s.generation) continue;
                 if(u.phase==Responders::Phase::Working) return L"I'll tell the medic about the dizziness.";
                 return L"Thanks for calling them. Could you wait here with me?";

@@ -103,8 +103,9 @@ static void exerciseTerminal() {
     const auto transmission=radioTraffic.front();
     const auto firstPlate=terminal::plateDetails;
     for(const auto& field:firstPlate) expectRow(field.first.c_str());
-    require(firstPlate.size()==7 && firstPlate[5].second==L"Lowline" && firstPlate.back().second==L"White");
-    pick(L"View registered owner"); require(terminal::back() && terminal::plateDetails==firstPlate);
+    require(firstPlate.size()==8 && firstPlate[5].second==L"Lowline" && firstPlate[6].second==L"White" && !firstPlate.back().second.empty());
+    pick(L"View registered owner");pick(L"Owned  KLP123  White Vapid Lowline");
+    require(terminal::plateDetails==firstPlate && terminal::back() && terminal::back() && terminal::plateDetails==firstPlate);
     require(radioTraffic.front()==transmission);
     terminal::db.query("UPDATE registrations SET status='Suspended',insurance='Coverage lapsed',tags='Expired',bolo='Active bulletin'");
     terminal::receivePlate({L"KLP123",L"",L"",L"",true,true});

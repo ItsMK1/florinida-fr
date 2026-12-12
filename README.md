@@ -44,11 +44,13 @@ On duty, open **T → Request assistance** or use the same option in the traffic
 | Airship | A Police Maverick follows a suspect in sight and lights the suspect’s last observed position while it has visual contact. |
 | EMS | Stand beside an injured civilian or aim at one from within 12 m. The medic treats the selected patient and attempts to revive a downed living patient. After confirmed treatment both paramedics board the ambulance and depart. |
 | Fire department | A fire engine responds. Its crew checks the scene for active fires and reports the result. |
-| Tow truck | Stand beside an empty, stationary civilian vehicle outdoors. Dispatch sends the HVY carrier, measures its deck and checks that the load sits level before departure. |
+| Tow truck | Stand beside an empty, stationary civilian vehicle outdoors. The tow truck approaches by road and uses a simulated rear hitch. |
 | Flatbed | A vehicle carrier loads the selected vehicle onto its deck. |
 | Coroner | An operator collects the selected deceased person and checks the same scene for additional bodies before departing. |
 
-Use **Mark vehicle for tow** beside the vehicle or while targeting it. Then request **Tow truck** or **Flatbed**. Dispatch retains the marked vehicle when you walk away and checks its occupancy and speed before recovery. Aim to distinguish nearby targets. **Dismiss responding units** releases patrol, air, EMS and fire units. **Cancel recovery** recalls tow, flatbed or coroner before the loaded vehicle departs.
+You can request more patrol, air, EMS or fire units while others are responding. Each unit needs a clear approach. Recovery handles one job at a time.
+
+Without starting a traffic stop, open **T → Police services** and choose **Search nearby vehicle** beside a stationary civilian car or **Mark vehicle for tow** beside the vehicle or while targeting it. Then request **Tow truck** or **Flatbed**. Dispatch retains the marked vehicle when you walk away and checks its occupancy and speed before recovery. Aim to distinguish nearby targets. **Dismiss responding units** releases patrol, air, EMS and fire units. **Cancel recovery** recalls tow, flatbed or coroner before the loaded vehicle departs.
 
 ## Medical assist and interviews
 
@@ -79,6 +81,8 @@ The status panel above the vehicle and minimap area shows availability, busy sta
 ## Asking for ID
 
 On foot, face a civilian within 3.5 metres and choose **T → Police services → Ask for ID**. During a traffic stop, wait for the car to stop, walk up to the driver’s or passenger’s window, then choose **T → Ask for ID**. Aim at a person to distinguish them from someone standing nearby.
+
+A person’s MDT record lists registered vehicles. Open a plate to see the registered owner, then select **View registered owner** to return to their record. The driver can be someone else.
 
 Requesting identification briefly frames the selected person's head for the license photo, including seated drivers. Verify the card in the MDT for a spoken registry response. A matched record includes the active warrant count. The Transmissions page retains the reply.
 
@@ -151,7 +155,7 @@ The installer places the police DLL and HUD renderer in `mods`, adds missing def
 
 ## Patrol and transport
 
-On duty, hold **L2/LT** or **RMB** and target a civilian on foot. Within 7 metres the prompt offers **F7 / D-pad Left** to freeze. Within 2.5 metres **F8 / D-pad Right** cuffs the highlighted person. Keep them targeted through the button press and stay beside them during the arrest. A freeze order has a 30% chance of flight. The radio reports when the game confirms cuffs. Keyboard labels follow the bindings in Florinida FR.ini.
+On duty, hold **L2/LT** or **RMB** and target a civilian on foot. Within 7 metres the prompt offers **F7 / D-pad Left** to freeze. Within 2.5 metres **F8 / D-pad Right** cuffs the highlighted person. Keep them targeted through the button press and stay beside them during the arrest. Freeze orders the subject to raise their hands and repeats the command if they keep moving. The radio reports when the game confirms cuffs. Keyboard labels follow the bindings in Florinida FR.ini.
 
 Open **T → Police services → Custody and transport** for **Start / stop drag**, **Put in car**, **Book at jail intake**, and **Release subject**. Bring the subject alongside a car. Florinida FR checks rear passenger seats first and uses the front passenger seat in a two-seater. Occupied seats stay occupied. Drive to intake and choose **Book at jail intake**. Select the evidence for each charge separately. Observations from a pursuit or armed call appear for the involved subject. Review each charge and its basis before confirming. Confirming intake records the hearings in the MDT. Booking returns a busy officer to Available and closes an associated resolved call. If another suspect is outstanding, the call stays active. Ending your shift releases your subject. Freeze and cuff also have menu entries for controller use. Their keyboard and optional controller shortcuts use the Freeze and Cuff entries in Florinida FR.ini.
 

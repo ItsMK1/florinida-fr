@@ -155,38 +155,51 @@ static void paintMenu(HWND game) {
         if(const auto lidar=patrol::lidarReading()) {
             // Independent antenna windows and a constant reference speed for the driver.
             const float row=top-114,cell=(w-16)/3;
-            rect(x,row,w,110,0x060a0eff);
-            rect(x+2,row+2,w-4,106,0x293039ff);
-            rect(x+4,row+4,w-8,102,0x151a20ff);
+            // Raised outer case, recessed tinted LED lenses and a separate ALPR strip.
+            rect(x+4,row,w-8,110,0x070707ff);
+            rect(x,row+5,w,100,0x111111ff);
+            rect(x+3,row+3,w-6,103,0x333333ff);
+            rect(x+5,row+5,w-10,99,0x19191aff);
+            rect(x+8,row+3,w-16,2,0x545454ff);
+            for(int k=0;k<4;++k){
+                rect(x,row+14+k*21.f,4,8,0x070707ff);
+                rect(x+w-4,row+14+k*21.f,4,8,0x070707ff);
+            }
+            text(L"PROWLER",x+8+cell*.5f,row+5,12,0xeeeeeeff,1,1);
+            text(L"DUAL DSR",x+8+cell*1.5f,row+6,10,0xbfbfc0ff,1,1);
+            text(L"MPH",x+8+cell*2.5f,row+6,10,0xa9abaaff,1,1);
             auto window=[&](int i,const wchar_t* label,std::optional<int> mph,uint32_t color){
                 const float cx=x+8+cell*(i+.5f);
-                text(label,cx,row+6,12,0xd2dbe2ff,1,1);
-                rect(cx-cell*.5f+2,row+24,cell-4,46,0x030608ff);
+                const uint32_t lens[]={0x241308ff,0x210909ff,0x061c0aff};
+                const uint32_t dim[]={0x381f0bff,0x3b1010ff,0x0a3211ff};
+                rect(cx-cell*.5f+9,row+20,cell-18,42,0x080808ff);
+                rect(cx-cell*.5f+11,row+22,cell-22,38,lens[i]);
+                text(label,cx,row+61,12,0xf1f0efff,1,1);
                 // Seven-segment numerals. An empty return is distinct from a stationary car.
                 constexpr unsigned masks[]={63,6,91,79,102,109,125,7,127,111};
                 int n=mph?std::clamp(*mph,0,999):0;
                 for(int pos=0;pos<3;++pos){
                     const unsigned bits=!mph?64u:pos && !n?0u:masks[n%10];
                     n/=10;
-                    const float dx=cx+15-pos*24,dy=row+30;
+                    const float dx=cx+15-pos*24,dy=row+24;
                     auto bar=[&](unsigned bit,float a,float b,float bw,float bh){
-                        rect(dx+a,dy+b,bw,bh,bits&bit?color:0x11161bff);
+                        rect(dx+a,dy+b,bw,bh,bits&bit?color:dim[i]);
                     };
                     bar(1,3,0,12,3);bar(2,15,3,3,12);bar(4,15,19,3,12);
                     bar(8,3,31,12,3);bar(16,0,19,3,12);bar(32,0,3,3,12);bar(64,3,15.5f,12,3);
                 }
             };
-            window(0,L"FRONT",lidar->front.mph,0xff524aff);
-            window(1,L"REAR",lidar->rear.mph,0xffb447ff);
-            window(2,L"PATROL",lidar->patrolMph,0x67ee9aff);
+            window(0,L"FRONT",lidar->front.mph,0xff840dff);
+            window(1,L"REAR",lidar->rear.mph,0xff1818ff);
+            window(2,L"PATROL",lidar->patrolMph,0x26f54aff);
             auto plate=[&](int i,const patrol::RadarTarget& r){
                 const float cx=x+8+cell*(i+.5f);
-                rect(cx-cell*.5f+3,row+76,cell-6,23,r.hasTarget?0xe6ecdeff:0x252d34ff);
+                rect(cx-cell*.5f+3,row+79,cell-6,21,0x090a0aff);
                 text(!r.hasTarget?L"—":r.plate.empty()?L"UNREAD":fitLabel(r.plate,cell-10,13),
-                     cx,row+78,13,r.hasTarget?0x172538ff:0x87949aff,1,1);
+                     cx,row+80,13,r.hasTarget?0xe3e6deff:0x757677ff,1,1);
             };
             plate(0,lidar->front);plate(1,lidar->rear);
-            text(L"MPH",x+8+cell*2.5f,row+78,13,0xbac5cbff,1,1);
+            text(L"ALPR",x+8+cell*2.5f,row+80,12,0xccccccff,1,1);
         }
     }
     const bool showingLicense=opened && menu==Page::MDT && !terminal::pages.empty() &&

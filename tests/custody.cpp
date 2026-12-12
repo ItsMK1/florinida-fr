@@ -47,6 +47,7 @@ std::array<uint64_t,11> nearbyList{};
 int seatWrites=0,passengerHolds=0;
 int spawns=0,shown=0,reserve=0;
 bool mission=false,arrestPlaying=false,priorityTest=false;
+bool wallAhead=false;
 bool noWalkablePoint=false,noRoad=false,officerOutside=false;
 bool exteriorSurface=false,waitingForShopRoom=false;
 bool shopGeometry=false,shopCeiling=false,shopWalls=false;
@@ -242,10 +243,16 @@ uint64_t* call(){
         case 0xAE81DA4D0D6EC694: ret[0]=exteriorSurface; break;
         case 0x805BFB3500369134: ret[0]=storeActorsVisible; break;
         case 0x5CE1AA79C886F927:
+            if(wallAhead && args.at(4)==17){ret[0]=88;break;}
             if(leadProbe && args.at(4)==2){expect(args.at(5)==car.a);ret[0]=87;break;}
             if(shopGeometry) {memcpy(&shapeFrom,args.data(),sizeof(shapeFrom)); memcpy(&shapeTo,args.data()+2,sizeof(shapeTo)); ret[0]=12;}
             break;
         case 0xAEF704E212175383: {
+            if(args.at(0)==88){
+                *reinterpret_cast<uint64_t*>(args.at(1))=1;
+                *reinterpret_cast<Vector3*>(args.at(2))={padPosition.x,padPosition.y+13.f,padPosition.z,0};
+                *reinterpret_cast<Vector3*>(args.at(3))={0,-1,0,0};ret[0]=2;break;
+            }
             if(args.at(0)==87 && leadProbe) {
                 *reinterpret_cast<uint64_t*>(args.at(1))=1;
                 *reinterpret_cast<Vehicle*>(args.at(4))=queuedCar;ret[0]=2;break;
@@ -266,7 +273,10 @@ uint64_t* call(){
             *reinterpret_cast<Vector3*>(args[3])={0,0,up?-1.f:1.f,0};
             ret[0]=2; break;
         }
-        case 0x03AC94F6EDA40B54: ret[0]=!noRoad; break;
+        case 0x03AC94F6EDA40B54: {
+            Vector3 point{};memcpy(&point,args.data(),sizeof(point));
+            ret[0]=!noRoad && (!testingStop || point.x-padPosition.x<5.f);break;
+        }
         case 0x272487E09EC3EA2A: ret[0]=hasSight;break;
         case 0xD2DC5E5303200848: ret[0]=hasSight && (!occludedShopPed.valid() || args[2]!=occludedShopPed.a);break;
         case 0x9A6288581D5D55D0: ++unitRouteCount; break;
@@ -596,7 +606,7 @@ int main(){
             const auto oldHolds=holdOrders;
             tryingToEnter=true;tickExit(); // Stale enter/foot flags during the exit must not cancel it.
             expect(holdOrders==oldHolds && trafficDoorLock==1);
-            driverOnStop=false;tickExit();expect(holdOrders==oldHolds+1 && trafficDoorLock==1);
+            driverOnStop=false;tickExit();expect(holdOrders==oldHolds+1 && trafficDoorLock==2);
             // A stuck seated passenger receives at most one automatic retry.
             stop.exitRetry[1]=0;tickExit();stop.exitRetry[1]=0;tickExit();
             expect(passengerExits==beforeExit+2 && holdOrders==oldHolds+1);
@@ -635,7 +645,10 @@ int main(){
                 expect(!suv.parked && !suv.haltIssued);
                 testHeading=0.f;
                 suv.update(player,true,4,start+11500);
-                suv.update(player,true,4,start+12250);
+                expect(!suv.haltIssued && !suv.parked);
+                padPosition=suv.curb;
+                suv.update(player,true,4,start+11750);
+                suv.update(player,true,4,start+12500);
                 expect(suv.parked && alignOrders==aligns+1);
                 suv.end();padPosition={0,15.f,0,0};
                 trafficSpeed=16.f;suv.start(player,4,[]{return false;});
@@ -651,7 +664,9 @@ int main(){
                 missed.update(player,true,4,t);
                 expect(!missed.haltIssued && missed.cruise<20.f && !parkingBrake);
                 trafficSpeed=.72f;t+=500;missed.update(player,true,4,t);
-                expect(missed.haltIssued && !missed.parked && parkingBrake);
+                expect(!missed.haltIssued && !missed.parked && !parkingBrake);
+                // No shoulder found. Keep searching until the officer is at the window.
+                officerPosition=padPosition;
                 missed.update(player,true,4,t+750);
                 expect(!missed.parked);
                 trafficSpeed=0;missed.update(player,true,4,t+1000);
@@ -659,7 +674,7 @@ int main(){
                 missed.update(player,true,4,t+2500);expect(!missed.parked);
                 for(auto dt:{2750,3000,3250})missed.update(player,true,4,t+dt);
                 expect(missed.parked && parkingBrake);
-                missed.end();expect(!parkingBrake);hasCurb=true;noRoad=false;
+                officerPosition={};missed.end();expect(!parkingBrake);hasCurb=true;noRoad=false;
             }
             {
                 signalLights=fieldDriving=true;trafficSpeed=13.f;padPosition={0,15.f,0,0};
@@ -1081,6 +1096,11 @@ int main(){
         officerPosition={};padPosition.y=0;
         // Reproduce both recordings: no routable nodes, then a stopped queue.
         noRoad=true;trafficSpeed=41.f;padPosition={0,0,0,0};
+        FlightDrive obstacle;
+        wallAhead=true;obstacle.plan(civilian,car,15.f,t);
+        obstacle.plan(civilian,car,15.f,t+250);
+        expect(obstacle.requested==5.f && std::string(obstacle.reason)=="barrier");
+        wallAhead=false;
         FlightDrive fallback;
         const int capsBefore=cruiseCaps,overridesBefore=driveOverrides;
         fallback.start(civilian,car,player,t,0);
@@ -1095,7 +1115,7 @@ int main(){
         // A stopped car one lane over used to hold the driver at 34 mph.
         queuedAt={3.3f,15.f,0,0};trafficSpeed=68.f;
         for(int i=3;i<=25;++i)fallback.update(civilian,car,t+i*500);
-        expect(fallback.requested==testTopSpeed && cruiseCaps==capsBefore+2 && driveOverrides==overridesBefore);
+        expect(fallback.requested==testTopSpeed && cruiseCaps==capsBefore+2 && driveOverrides==overridesBefore+2);
         nearbyList={};
         testHeading+=.2f;fallback.update(civilian,car,t+13000);
         expect(fallback.requested<35.f);

@@ -1,7 +1,7 @@
 // Runs on the radio thread. The patrol fiber publishes only the current custody subject.
 namespace terminal {
 enum class Screen { Home, Name, Matches, Plate, Registration, Person, Tickets, Charges, Proof, Confirm, History, Docket, Case, Keyboard, Letters, Booking, BookingEvidence, BookingReview, PresentedLicense, LicenseCheck, Priors, Warrants, ConfirmWarrant };
-enum class Command { ScreenLink, Contact, Find, RunPlate, OpenPerson, Driver, Offense, Proof, File, OpenCase, Back, Group, Append, Erase, Done,
+enum class Command { ScreenLink, Contact, Find, RunPlate, OpenPerson, OwnedVehicle, Driver, Offense, Proof, File, OpenCase, Back, Group, Append, Erase, Done,
     ToggleCharge, BookingNext, BookingProof, SubmitBooking, ReadAhead, VerifyLicense, RequestWarrant, IssueWarrant };
 using mdt::Text;
 struct Item { Text label; Command cmd; Text value; };
@@ -139,12 +139,13 @@ static void build() {
         }
         case Screen::Registration: {
             heading=L"VEHICLE REGISTRATION";
+            if(!pages.back().value.empty())plate=pages.back().value;
             auto r=db.query("SELECT p.id,p.name FROM people p JOIN plates v ON v.owner=p.id WHERE v.plate=?",{plate}).at(0);
             summary=L"Plate "+plate+L" | Registered to "+r[1]+L" #"+r[0];
             const auto report=db.registration(plate);
             const auto observed=[](const Text& value){return value.empty()?Text(L"Unconfirmed"):value;};
             plateDetails={{L"Insurance",report[0]},{L"Registration",report[1]},{L"Tags",report[2]},{L"BOLO",report[3]},
-                {L"Make",observed(report[4])},{L"Model",observed(report[5])},{L"Color",observed(report[6])}};
+                {L"Make",observed(report[4])},{L"Model",observed(report[5])},{L"Color",observed(report[6])},{L"Registered owner",r[1]}};
             add(L"View registered owner",Command::OpenPerson,r[0]);
             add(L"Identify stopped driver",Command::Driver);
             break;
@@ -164,6 +165,10 @@ static void build() {
             linkTo(L"View case history",Screen::History);
             linkTo(L"Prior convictions",Screen::Priors);
             linkTo(L"Warrant history",Screen::Warrants);
+            const auto cars=db.query("SELECT p.plate,trim(coalesce(r.color,'')||' '||coalesce(r.make,'')||' '||coalesce(r.model,'')) "
+                "FROM plates p LEFT JOIN registrations r ON r.plate=p.plate WHERE p.owner=? ORDER BY p.plate",{person});
+            plateDetails.push_back({L"Registered vehicles",std::to_wstring(cars.size())});
+            for(const auto& car:cars)add(L"Owned  "+car[0]+(car[1].empty()?L"":L"  "+car[1]),Command::OwnedVehicle,car[0]);
             break;
         }
         case Screen::Priors: {
@@ -267,7 +272,13 @@ static bool back() {
         changePage(licenseReturnPage); return true;
     }
     if(pages.size()<=1) return false;
+    const bool leavingRegistration=screen()==Screen::Registration;
     pages.pop_back();
+    if(leavingRegistration){
+        plate.clear();
+        for(auto it=pages.rbegin();it!=pages.rend();++it)
+            if(it->screen==Screen::Registration){plate=it->value;break;}
+    }
     if(screen()==Screen::Home) {plate.clear();person.clear();}
     refresh();
     return true;
@@ -412,8 +423,9 @@ static void choose() {
                 key.erase(std::remove(key.begin(),key.end(),L' '),key.end());
                 if(key.empty() || key.size()>12){positionNote=L"Enter 1 to 12 plate characters.";return;}
                 checkPlate(key); plate=key;
-                go(Screen::Registration); break;
+                go(Screen::Registration,plate); break;
             }
+            case Command::OwnedVehicle: go(Screen::Registration,item.value);break;
             case Command::OpenPerson: go(Screen::Person,item.value); break;
             case Command::Offense: offense=std::stoul(item.value); go(Screen::Proof);break;
             case Command::Proof: proof=std::stoul(item.value); go(Screen::Confirm);break;
@@ -444,7 +456,7 @@ static void receivePlate(const patrol::PlateScan& scan) {
         checkPlate(key,scan);
         if(scan.radioOnly)return;
         plate=key;
-        go(Screen::Registration);
+        go(Screen::Registration,plate);
         refresh();
     } catch(const std::exception&) {
         if(scan.radioOnly)inform(L"Dispatch could not check the registration.");

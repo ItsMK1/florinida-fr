@@ -25,7 +25,7 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar){
             return {};
         }
         const auto assignment=medicalScene.assignmentFor(generation);
-        if(!responders.units[2].car.valid() && (!assignment || medicalScene.targetFor(assignment,generation)==p) &&
+        if(!responders.treating(p) && (!assignment || medicalScene.targetFor(assignment,generation)==p) &&
            vh::runtime.exists(Responders::health) && vh::runtime.exists(Responders::maxHealth) &&
            Responders::patientAllowed(p,me) && Responders::injured(p))
             return {Action::RequestEMS,p,{},L"Call EMS for this person",generation};
@@ -46,7 +46,7 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar){
             // Keep ordinary entry available at the doors. A deliberate target
             // or standing behind the car grants the game's interaction.
             const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(towCar,position(me));
-            const bool atDoor=std::abs(local.x)>.65f && std::abs(local.x)<2.5f && std::abs(local.y)<1.8f;
+            const bool atDoor=std::abs(local.x)>.65f && std::abs(local.x)<2.2f && std::abs(local.y)<1.35f;
             const bool lockedByStop=towCar==trafficStop.vehicle && trafficStop.originalLock>=0;
             return {Action::MarkTowVehicle,{},towCar,L"Mark vehicle for tow",generation,targeted || !atDoor || lockedByStop};
         }
@@ -72,6 +72,11 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar){
                 return recovery;
             }
         }
+    }
+    if(trafficStop.canInspectVehicle(me) && exists(trafficStop.driver) &&
+       besideDriverWindow(me,trafficStop.driver,trafficStop.vehicle)){
+        const auto license=person(trafficStop.driver,false);
+        if(license.native)return license;
     }
     for(auto p:{suspect,medicalScene.patient,incidentPeds[0],incidentPeds[1]}){
         auto result=person(p,false);

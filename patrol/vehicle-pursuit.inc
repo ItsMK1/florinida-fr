@@ -54,6 +54,33 @@ struct FlightDrive {
            hit && other!=car && exists(other) && vh::invoke<bool>(isVehicle,other))return other;
         return {};
     }
+    // Keep the asynchronous world probe alive across updates. Only a vertical
+    // barrier still in the car's path matters. Ignore road surfaces and old turns.
+    int obstacleRay=0;
+    float barrierDistance(Vehicle car,float speed){
+        constexpr uint64_t cast=0x5CE1AA79C886F927ull,read=0xAEF704E212175383ull;
+        if(!vh::runtime.exists(cast) || !vh::runtime.exists(read))return 0;
+        float gap=0;
+        if(obstacleRay){
+            alignas(16) uint64_t hit=0;
+            alignas(16) Entity item{};
+            alignas(16) Vector3 at{},normal{};
+            const auto state=vh::invoke<unsigned>(read,obstacleRay,&hit,&at,&normal,&item,FALSE);
+            if(state==1)return 0;
+            obstacleRay=0;
+            if(state==2 && hit && std::abs(normal.z)<.55f && std::hypot(normal.x,normal.y)>.7f){
+                const auto relative=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(car,at);
+                if(relative.y>0 && relative.y<180.f && std::abs(relative.x)<1.45f && std::abs(relative.z)<2.f)
+                    gap=relative.y;
+            }
+        }
+        if(speed>4.f){
+            const auto from=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car,{0,2.f,.35f,0});
+            const auto to=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car,{0,std::clamp(speed*4.f,22.f,170.f),.35f,0});
+            obstacleRay=vh::invoke<int>(cast,from,to,17,car,7);
+        }
+        return gap;
+    }
     void plan(Ped ped,Vehicle car,float speed,ULONGLONG now) {
         const auto top=vh::invoke<float>(estimatedTopSpeed,car);
         if(std::isfinite(top) && top>0){escapeSpeed=top;knownTop=true;}
@@ -71,6 +98,11 @@ struct FlightDrive {
         if(dt>0 && dt<=1.f && yaw*speed>4.4f*dt) {
             goal=(std::min)(goal,std::sqrt(4.4f*speed*dt/yaw));
             reason="turn";
+        }
+        const float gap=barrierDistance(car,speed);
+        if(gap>0){
+            const float safe=std::sqrt(25.f+10.f*(std::max)(0.f,gap-5.f-.85f*speed));
+            if(safe<goal){goal=safe;reason="barrier";}
         }
         // Continue watching a queue while braking below the probe threshold.
         // Otherwise we'd alternate full throttle and braking behind the same car.
@@ -95,7 +127,7 @@ struct FlightDrive {
         }
         // Only constrain the ceiling during a real hazard. Bridge short gaps
         // between probes, then give the mission full throttle again.
-        goal=(std::min)(escapeSpeed,(std::max)(goal,10.f));
+        goal=(std::min)(escapeSpeed,(std::max)(goal,gap>0?5.f:10.f));
         if(goal<escapeSpeed)limitedAt=now;
         else if(limitedAt && now-limitedAt<700 && requested<escapeSpeed) {
             reason="clearing";return;
@@ -133,15 +165,20 @@ struct FlightDrive {
             vh::invoke<void>(0x10C943219A6BD81Full,ped,car,threat,8,escapeSpeed,avoidTraffic,0.f,0.f,FALSE);
         else vh::invoke<void>(0x0EA29A856BABAD72ull,ped,car,officer,8,escapeSpeed,avoidTraffic,0.f,0.f,FALSE);
         missionSpeed=escapeSpeed;
-        if(requested<escapeSpeed)vh::invoke<void>(setMaxCruise,ped,requested);
+        if(requested<escapeSpeed)applySpeed(ped);
         lastOrder=now;
+    }
+    void applySpeed(Ped ped) {
+        // The ceiling alone left the requested cruise at full speed during braking.
+        vh::invoke<void>(setMaxCruise,ped,requested);
+        vh::invoke<void>(0x82CE26F7A3647B42ull,ped,requested);
     }
     void start(Ped ped,Vehicle car,Ped pursuer,ULONGLONG now,unsigned evidenceMask) {
         *this={};
         officer=pursuer;pendingObservation=evidenceMask;
         progressPoint=position(car);progressAt=now;nextSample=now+2000;
         vh::invoke<void>(ability,ped,1.f);
-        vh::invoke<void>(aggression,ped,.78f);
+        vh::invoke<void>(aggression,ped,.53f);
         keep(ped,true);
         const float speed=GET_ENTITY_SPEED(car);
         lastTune=now;
@@ -164,11 +201,9 @@ struct FlightDrive {
             else {
                 // Vehicle handling can stream in after the initial order.
                 // Raising the ceiling alone cannot raise a low startup cruise.
-                if(std::abs(escapeSpeed-missionSpeed)>=1.f) {
-                    vh::invoke<void>(0x82CE26F7A3647B42ull,ped,escapeSpeed);
-                    missionSpeed=escapeSpeed;
+                if(std::abs(escapeSpeed-missionSpeed)>=1.f || requested!=before){
+                    applySpeed(ped);missionSpeed=escapeSpeed;
                 }
-                if(requested!=before)vh::invoke<void>(setMaxCruise,ped,requested);
             }
         }
         if(distance(at,progressPoint)>7.f) {

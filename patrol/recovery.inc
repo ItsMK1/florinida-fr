@@ -16,13 +16,14 @@ struct RecoveryUnit {
     bool slowed=false,parking=false,repositioned=false;
     ULONGLONG nextBrake=0,nextExit=0;
     float nearestApproach=100000.f;
-    bool atLoadingSpot=false,redirected=false,alignmentRetry=false;
+    bool redirected=false,alignmentRetry=false;
     float lastProgressRange=100000.f,initialYaw=0;
     ULONGLONG lastProgress=0,winchTime=0,winchLength=0,nextPathCheck=0;
     Vector3 initialOffset{},loadOffset{};
     int deckRay=0,deckProbe=0;
     ULONGLONG deckDeadline=0;
-    // The Yankee has three interchangeable bodies, including a box. Use the fixed-body HVY carrier.
+    // vehicles.json, towtruck root asset (slot d418625e). Only the flatbed uses a deck.
+    static constexpr uint64_t wrecker=0x3f0d910b190db6fcull;
     static constexpr uint64_t vehicleCarrier=0x37bbc46694970469ull, ambulance=0x3b0670bea7102573ull, operatorModel=0x70831d2253db2ca9ull;
     static constexpr uint64_t isVehicle=0xA03313B33C26950Bull,bounds=0x2FAB58182347222Aull,
         attached=0x40A63F48119529C5ull,walkTo=0x14F2E77D95F8EDBAull,releaseEntity=0xE9D4698BB68E2D07ull;
@@ -31,7 +32,7 @@ struct RecoveryUnit {
         return item.valid() && item==medicalScene.patient && medicalScene.assignment &&
             medicalScene.assignmentFor(medicalScene.generation)==medicalScene.assignment;
     }
-    const wchar_t* name() const {return medical()?L"Coroner":service==Action::Tow?L"Tow carrier":L"Flatbed";}
+    const wchar_t* name() const {return medical()?L"Coroner":service==Action::Tow?L"Tow truck":L"Flatbed";}
     static bool emptyVehicle(Vehicle v) {
         if(!exists(v) || !vh::invoke<bool>(isVehicle,v)) return false;
         const int count=GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(v);
@@ -73,6 +74,12 @@ struct RecoveryUnit {
         }
         if(exists(trafficStop.vehicle) && closeTo(me,trafficStop.vehicle,8.f) && towable(trafficStop.vehicle,me,true))return trafficStop.vehicle;
         Vehicle best{};float limit=7.f;
+        // The streamed traffic list can omit vacant cars. Ask the engine for
+        // the closest vehicle as well, using the same ownership and speed checks.
+        if(vh::runtime.exists(0xC9BAE7E4AD0BA2FCull)){
+            const auto nearby=GET_CLOSEST_VEHICLE(position(me),limit,0,70);
+            if(towable(nearby,me,true)){best=nearby;limit=distance(position(me),position(nearby));}
+        }
         for(auto car:transportCandidates(me,position(me))){
             if(!exists(car))continue;
             const float d=distance(position(me),position(car));
@@ -267,29 +274,18 @@ struct RecoveryUnit {
         if(vh::invoke<bool>(attached,item))return L"The recovery target is already attached to another entity.";
         origin=position(item);
         float heading=0;
-        const auto model=medical()?ambulance:vehicleCarrier;
+        const auto model=medical()?ambulance:action==Action::Tow?wrecker:vehicleCarrier;
         const auto workerKey=medical()?Responders::types[2].crew:operatorModel;
         if(!vh::invoke<bool>(0xD21824F5CAB09D98ull,model) || !vh::invoke<bool>(0x292E82253C0F6216ull,workerKey)) return L"The service vehicle or crew model is unavailable in this build.";
         FleetModel truck(model),worker(workerKey);
         if(!truck.wait(shiftId) || !worker.wait(shiftId) || !sameShift(shiftId) || PLAYER_PED_ID()!=me ||
            !authorizedTarget(item,me) || !closeTo(me,item,pinned?60.f:16.f) || distance(origin,position(item))>1.f)
             return L"Recovery dispatch cancelled. Check the scene and try again.";
-        const auto workshop=sites[Workshop];
-        const bool inLot=workshop.set && distance(origin,{workshop.p.x,workshop.p.y,workshop.p.z,0})<35.f;
-        if(medical()){
-            atLoadingSpot=false;
-            if(!findApproach(item) && !loadingSpot(me,model,approach,heading))return L"No clear place to park near the casualty.";
-            if(!Responders::roadStart(position(me),approach,start,heading,true) || !clearStart(me,start))
-                return L"No clear approach road out of view for the coroner.";
-        }else{
-            atLoadingSpot=(pinned || inLot) && loadingSpot(me,model,start,heading);
-            if(!atLoadingSpot && (!findApproach(item) || !Responders::roadStart(position(me),approach,start,heading) || !clearStart(me,start))){
-                atLoadingSpot=loadingSpot(me,model,start,heading);
-                if(!atLoadingSpot)return L"No clear road or level loading space beside the target.";
-            }
-            if(atLoadingSpot)approach=start;
-        }
-        if(!vh::runtime.spawn(model,start,heading,&unit) || !exists(unit) || distance(position(unit),start)>(atLoadingSpot?3.f:9.f) ||
+        // A loading position is a destination, never a spawn point.
+        if(!findApproach(item) && !loadingSpot(me,model,approach,heading))return L"No clear loading area nearby.";
+        if(!Responders::roadStart(position(me),approach,start,heading,true) || !clearStart(me,start) ||
+           distance(start,origin)<35.f)return L"No clear approach road out of view. Try again from the roadside.";
+        if(!vh::runtime.spawn(model,start,heading,&unit) || !exists(unit) || distance(position(unit),start)>9.f ||
            !IS_VEHICLE_SEAT_FREE(unit,-1)) {finish();return L"Service vehicle could not reach the approach road.";}
         if(vh::invoke<uint64_t>(modelOf,unit)!=model) {finish();return L"Recovery vehicle model did not match the request.";}
         if(!vh::runtime.spawnPed(workerKey,GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,{-2,0,0,0}),heading,&driver) || !exists(driver)) {
@@ -305,7 +301,7 @@ struct RecoveryUnit {
         target=item;officer=me;generation=shiftId;phase=Phase::Approach;deadline=GetTickCount64()+120000;
         mapAvailable=vh::runtime.exists(0x09692FFDAAB262ACull) && vh::runtime.exists(0xBF7F4C4E327D05E8ull) &&
             vh::runtime.exists(0xB8555AB50D3C3625ull) && vh::runtime.exists(0xF812ADA38B08B2CDull);
-        if(atLoadingSpot)return std::wstring(name())+L" positioned beside the scene for collection.";
+
         TASK_VEHICLE_DRIVE_TO_COORD(driver,unit,approach,10.f,0,GET_ENTITY_MODEL(unit),786603,3.f,0.f);
         return std::wstring(name())+(mapAvailable?L" dispatched. Follow the service-unit blip.":L" dispatched. Watch the approach road.");
     }
@@ -402,6 +398,12 @@ struct RecoveryUnit {
         }
         if(t>=1.f)verifyLoad(now);
     }
+    void returnToVan(ULONGLONG now) {
+        target=collected.back();
+        phase=Phase::BoardVan;deadline=now+45000;lastProgress=now;
+        CLEAR_PED_TASKS(driver,TRUE,FALSE);
+        vh::invoke<void>(0xB92F63573DF1AF55ull,driver,unit,12000,-1,1.4f,1);
+    }
     void depart(ULONGLONG now) {
         phase=Phase::Depart;deadline=now+120000;
         if(vh::runtime.exists(0x0225E7D183F9CCF4ull)) vh::invoke<void>(0x0225E7D183F9CCF4ull,unit);
@@ -420,9 +422,16 @@ struct RecoveryUnit {
         if(phase==Phase::VerifyLoad && now>=deadline){
             finish();reportUnit(L"Vehicle did not settle level on the carrier. Recovery cancelled.");return;
         }
+        // Retain confirmed transfers when a later body despawns or cannot be reached.
+        if(phase==Phase::WalkToBody && !collected.empty() && exists(me) && exists(unit) && exists(driver) &&
+           !IS_PED_DEAD_OR_DYING(driver,FALSE) && !IS_ENTITY_DEAD(unit) &&
+           (!exists(target) || now>=deadline || !bodyAllowed(target,me))){
+            reportUnit(L"Coroner could not reach another casualty. Leaving with those collected.");
+            returnToVan(now);return;
+        }
         if(!exists(me) || !exists(unit) || !exists(driver) || !exists(target) || IS_PED_DEAD_OR_DYING(driver,FALSE) ||
            IS_ENTITY_DEAD(unit) || now>=deadline) {finish(phase==Phase::Depart && exists(unit) && GET_ENTITY_SPEED(unit)>1.f);reportUnit(L"Recovery ended without a confirmed removal.");return;}
-        if(mapAvailable) marker.update(medical()?"Coroner":service==Action::Tow?"Tow carrier":"Flatbed",position(unit),"blip_style_mission",false,"blip_car",true);
+        if(mapAvailable) marker.update(medical()?"Coroner":service==Action::Tow?"Tow truck":"Flatbed",position(unit),"blip_style_mission",false,"blip_car",true);
         if(phase==Phase::Depart) {
             if(medical() && std::any_of(collected.begin(),collected.end(),[&](Ped body){
                 return !exists(body) || !IS_ENTITY_DEAD(body) || !IS_ENTITY_ATTACHED_TO_ENTITY(body,unit);
@@ -438,7 +447,8 @@ struct RecoveryUnit {
                 auto done=std::wstring(name())+L" cleared the scene with the load.";
                 finish(true);reportUnit(std::move(done));
             } else if(now-lastProgress>=8000 && GET_ENTITY_SPEED(unit)<1.f) {
-                TASK_VEHICLE_DRIVE_WANDER(driver,unit,12.f,786603,FALSE);
+                FlightDrive::releaseControls(unit);
+                TASK_VEHICLE_DRIVE_TO_COORD(driver,unit,start,12.f,0,GET_ENTITY_MODEL(unit),786603,4.f,0.f);
                 lastProgress=now;
             }
             return;
@@ -448,8 +458,10 @@ struct RecoveryUnit {
                 return !exists(body) || !IS_ENTITY_DEAD(body) || !IS_ENTITY_ATTACHED_TO_ENTITY(body,unit);
             })){finish();reportUnit(L"Coroner load changed before departure.");return;}
             if(GET_PED_IN_VEHICLE_SEAT(unit,-1)==driver){depart(now);return;}
-            if(now-lastProgress>=12000 && IS_VEHICLE_SEAT_FREE(unit,-1) && closeTo(driver,unit,5.f)){
-                SET_PED_INTO_VEHICLE(driver,unit,-1);lastProgress=now;
+            if(IS_VEHICLE_SEAT_FREE(unit,-1) && now-lastProgress>=9000){
+                if(closeTo(driver,unit,5.f))SET_PED_INTO_VEHICLE(driver,unit,-1);
+                else vh::invoke<void>(0xB92F63573DF1AF55ull,driver,unit,12000,-1,1.6f,1);
+                lastProgress=now;
             }
             return;
         }
@@ -476,7 +488,7 @@ struct RecoveryUnit {
             }
             nearestApproach=(std::min)(nearestApproach,range);
             const bool passed=nearestApproach<loadRange+4.f && range>nearestApproach+1.f && range<loadRange+10.f;
-            const bool curbTransfer=((atLoadingSpot && range<=16.f) || (stalled && (medical() || range<=22.f))) &&
+            const bool curbTransfer=stalled && (medical() || range<=22.f) &&
                 std::abs(position(unit).z-origin.z)<2.8f;
             if(alignmentRetry && distance(position(unit),approach)>2.5f && now-lastProgress<13000)return;
             if(range<=loadRange || passed || curbTransfer)parking=true;
@@ -503,7 +515,11 @@ struct RecoveryUnit {
             }
             Vector3 low{},high{},truckLow{},truckHigh{};
             if(!dimensions(target,low,high) || !dimensions(unit,truckLow,truckHigh)) {finish();reportUnit(L"Recovery cannot verify this vehicle's size.");return;}
-            if(!measureDeck(low,truckLow,truckHigh,now))return;
+            if(service==Action::Tow){
+                // Keep the towed car level just behind the wheel lift. Both offsets
+                // are local to the same truck, including on sloping roads.
+                loadOffset={0,truckLow.y-high.y-.35f,truckLow.z-low.z+.10f,0};
+            }else if(!measureDeck(low,truckLow,truckHigh,now))return;
             {
                 initialOffset=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(unit,position(target));
                 const auto projected=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,initialOffset);
@@ -511,7 +527,7 @@ struct RecoveryUnit {
                    !clearWinchPath(GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,loadOffset),.5f*(high.x-low.x))){
                     Vector3 bay{};float heading=0;
                     if(!alignmentRetry && loadingSpot(me,vh::invoke<uint64_t>(modelOf,unit),bay,heading)){
-                        alignmentRetry=true;redirected=true;parking=false;atLoadingSpot=false;
+                        alignmentRetry=true;redirected=true;parking=false;
                         deckDeadline=0;deckRay=deckProbe=0;nextBrake=0;nearestApproach=lastProgressRange=10000.f;
                         approach=bay;lastProgress=now;
                         TASK_VEHICLE_DRIVE_TO_COORD(driver,unit,bay,3.f,0,GET_ENTITY_MODEL(unit),786603,1.5f,0.f);
@@ -523,7 +539,7 @@ struct RecoveryUnit {
                 if(!attachTo(unit,initialOffset,{0,0,initialYaw,0})){finish();reportUnit(L"Winch could not secure the target.");return;}
                 phase=Phase::Winching;winchTime=now;winchLength=ULONGLONG(std::clamp(distance(initialOffset,loadOffset)*550.f,1100.f,7000.f));
                 nextCheck=now+33;deadline=now+winchLength+4000;
-                reportUnit(L"Recovery operator winching the vehicle aboard.");return;
+                reportUnit(service==Action::Tow?L"Operator connecting vehicle behind tow truck.":L"Recovery operator winching the vehicle aboard.");return;
             }
         }
         // Seat release, feet on the ground and the streamed outfit can become ready on different frames.
@@ -579,7 +595,7 @@ struct RecoveryUnit {
             target=remaining;phase=Phase::WalkToBody;walkIssued=false;deadline=now+45000;
             reportUnit(L"Coroner returning for another casualty.");return;
         }
-        phase=Phase::BoardVan;deadline=now+30000;lastProgress=now;
-        vh::invoke<void>(0xB92F63573DF1AF55ull,driver,unit,12000,-1,1.4f,1);
+        reportUnit(L"Coroner finished collection. Returning to the van.");
+        returnToVan(now);
     }
 };
