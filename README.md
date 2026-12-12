@@ -58,6 +58,8 @@ Choose **Talk to person** in Police services or at a stopped vehicle’s window.
 
 A dispatch chime and local Windows speech announce calls. NPC replies appear on screen and can be spoken. Under `[Audio]` in the mod INI, set `DispatchChime`, `DispatchVoice` or `DialogueVoice` to zero to switch one off. `Volume` and `StoreAlarmVolume` accept 0–100. The 24/7 alarm fades with distance and stops when the incident ends.
 
+Select **Traffic stop → Radio plate check** for a phonetic readback and a report on the vehicle and registered owner. Highlight the row and press **F2** to bind a key that works with the radio closed. Explicit MDT plate checks also get a spoken reply. Passive ALPR reads stay silent. Successful EMS dispatches get a short acknowledgment. Dispatch uses a local Windows voice with a radio filter and falls back to plain speech if the filter is unavailable.
+
 ## Release verification
 
 The automated patrol suite covers the current pursuit and recovery changes. The live checks still needed for 0.1.1 are in [PLAYTEST.md](PLAYTEST.md). Earlier build-specific checks are in [TESTING.md](TESTING.md).

@@ -21,4 +21,5 @@ Florinida FR is a community patrol mod. Original Florinida FR code is licensed u
 
 - The LSPDFR team and its callout community inspired the patrol loop, traffic-stop dialogue and requests for assistance. [LSPDFR](https://www.lcpdfr.com/lspdfr/)
 - Zockernext's Leonida Patrol inspired the installer workflow, spoken ID checks, evidence by charge, pursuit work and shift reports. [Leonida Patrol 0.8.0](https://github.com/Zockernext/leonida-patrol/releases/tag/v0.8.0)
+- [Leonida Patrol 1.0.0](https://github.com/Zockernext/leonida-patrol/tree/v1.0.0) by Zockernext provided a reference for queuing radio transmissions and comparing pull-over tasks. Florinida FR synthesizes its own dispatch audio locally and includes no Leonida Patrol voice clips.
 - Keiran Ross's Lightbar inspired the three-stage lights and siren control. [Lightbar](https://github.com/keiranross/lightbar)

@@ -333,6 +333,30 @@ static void runLicense(){
     logTransmission(line); radioAudio.offer(line); ++shiftIDs;
     go(Screen::LicenseCheck);
 }
+// Run once per explicit lookup. Opening an existing record, repainting the
+// MDT and the continuous ALPR feed must never generate radio chatter.
+static void checkPlate(const Text& key,const patrol::PlateScan& scan={}) {
+    const auto owner=db.identify(key,true);
+    const auto record=db.registration(key,scan.make,scan.model,scan.color);
+    const auto warrants=db.historyCounts(owner).back();
+    const auto license=db.query("SELECT date(expires)>=date('now') FROM license_registry WHERE person=?",{owner});
+    Text reply;
+    if(scan.reportedStolen)reply=L"Vehicle reported stolen. ";
+    if(record[3]==L"Active bulletin")reply+=L"Active bulletin on this plate. ";
+    if(record[2]==L"Expired")reply+=L"Tags expired. ";
+    if(record[1]==L"Active" && record[0]==L"Insured") {
+        if(reply.empty())reply=L"Plate comes back clear. ";
+        reply+=L"Registration and insurance are valid. ";
+    } else {
+        reply+=record[1]==L"Active"?L"Registration active. ":L"Registration suspended. ";
+        reply+=record[0]==L"Insured"?L"Insurance valid. ":L"Insurance lapsed. ";
+    }
+    reply+=warrants==L"0"?L"No warrants on the registered owner.":L"Registered owner has an active warrant.";
+    if(!license.empty())reply+=license.front().front()==L"1"?L" License valid.":L" License expired.";
+    logTransmission(L"Plate "+key+L". "+reply);
+    const auto spoken=patrolAudio::phoneticPlate(key);
+    if(!spoken.empty())radioAudio.offer(L"Copy, stand by for plate check. "+spoken+L". "+reply,false);
+}
 static void choose() {
     auto item=items.at(selected);
     try {
@@ -387,7 +411,7 @@ static void choose() {
                 Text key=item.value.empty()?input:item.value;
                 key.erase(std::remove(key.begin(),key.end(),L' '),key.end());
                 if(key.empty() || key.size()>12){positionNote=L"Enter 1 to 12 plate characters.";return;}
-                db.identify(key,true); plate=key;
+                checkPlate(key); plate=key;
                 go(Screen::Registration); break;
             }
             case Command::OpenPerson: go(Screen::Person,item.value); break;
@@ -410,17 +434,22 @@ static void choose() {
     } catch(const std::exception&) {positionNote=L"Records request failed. Check storage and retry.";}
 }
 static void receivePlate(const patrol::PlateScan& scan) {
-    if(!std::exchange(plateRequested,false) || !opened || menu!=Page::MDT || screen()!=Screen::Plate) return;
+    if(state==State::Off)return;
+    if(!scan.radioOnly && (!std::exchange(plateRequested,false) || !opened || menu!=Page::MDT || screen()!=Screen::Plate))return;
     try {
         Text key=scan.plate;
         key.erase(std::remove(key.begin(),key.end(),L' '),key.end());
         if(key.empty()) {positionNote=L"No readable plate. Enter the visible plate manually.";return;}
-        db.identify(key,true);
-        db.registration(key,scan.make,scan.model,scan.color);
+        db.open(directory+L"Florinida FR-records.sqlite3");
+        checkPlate(key,scan);
+        if(scan.radioOnly)return;
         plate=key;
         go(Screen::Registration);
         refresh();
-    } catch(const std::exception&) {positionNote=L"Could not open the vehicle registration.";}
+    } catch(const std::exception&) {
+        if(scan.radioOnly)inform(L"Dispatch could not check the registration.");
+        else positionNote=L"Could not open the vehicle registration.";
+    }
 }
 static const wchar_t* detail() {
     if(editing() && items.size() && items.front().cmd!=Command::Back) {

@@ -7,6 +7,7 @@
 namespace {
 uint64_t current,ret[16];
 bool testingStop=false,hasCurb=true,passengerOnStop=false;
+bool signalLights=false;
 bool pickupOfficerOutside=false,simulateHandoff=false;
 Vector3 pickupOfficerPosition{},pickupPrisonerPosition{};
 unsigned toPrisoner=0,toTransport=0;
@@ -166,6 +167,7 @@ uint64_t* call(){
     if(testingStop) {
         Vector3 vec{};
         switch(current) {
+            case patrol::PatrolSiren::lights:ret[0]=signalLights;return ret;
             case 0x62CC82FFB7FEBD6A:
                 expect(args[0]==civilian.a && args[2]==car.a);
                 ++driveOrders; return ret;
@@ -641,7 +643,45 @@ int main(){
                 expect(missed.parked && parkingBrake);
                 missed.end();expect(!parkingBrake);hasCurb=true;noRoad=false;
             }
+            {
+                signalLights=fieldDriving=true;trafficSpeed=13.f;padPosition={0,15.f,0,0};
+                const auto drives=driveOrders,turns=parkingOrders;
+                TrafficStop yield;
+                yield.start(player,4,[]{return false;});
+                expect(yield.observeUntil && !reactionBlocked && driveOrders==drives && parkingOrders==turns);
+                yield.end();
+                expect(!reactionBlocked && driveOrders==drives);
+                yield.start(player,4,[]{return false;});
+                auto now=yield.lastProgress;
+                padPosition={1.f,25.f,0,0};trafficSpeed=8.f;
+                yield.update(player,true,4,now+1500);
+                expect(yield.observeUntil==now+5000 && !reactionBlocked);
+                padPosition={3.f,31.f,0,0};trafficSpeed=0;
+                yield.update(player,true,4,now+3000);
+                expect(reactionBlocked && yield.haltIssued && !yield.parked);
+                yield.update(player,true,4,now+3750);
+                expect(yield.parked && driveOrders==drives && parkingOrders==turns);
+                yield.end();
+                // Already stopped beside the curb before the request.
+                padPosition={2.6f,15.f,0,0};
+                yield.start(player,4,[]{return false;});
+                now=yield.lastProgress;
+                yield.update(player,true,4,now+250);
+                yield.update(player,true,4,now+1000);
+                expect(yield.parked && parkingOrders==turns);
+                yield.end();padPosition={0,15.f,0,0};
+                // A red light or a left turn must not count as a right-side yield.
+                yield.start(player,4,[]{return false;});
+                now=yield.lastProgress;
+                yield.update(player,true,4,now+1000);expect(!yield.haltIssued && !reactionBlocked);
+                padPosition.x=-2.f;
+                yield.update(player,true,4,now+2100);
+                expect(!yield.observeUntil && !yield.parked && reactionBlocked && parkingOrders==turns+1);
+                yield.end();padPosition={0,15.f,0,0};
+                puts("Lights: ambient yield, cancellation, in-lane stop and scripted fallback passed.");
+            }
             stop.start(player,4,[]{++stopRolls;return true;});
+            signalLights=fieldDriving=false;expect(!stop.observeUntil);
             expect(stopRolls==2 && stop.pursuit && trafficPursuit() && stop.driver==civilian && stop.vehicle==car);
             const auto fleeOrders=driveOrders; const auto startFlight=trafficLocator.until-5000;
             trafficSpeed=16; stop.update(player,true,4,startFlight+50);

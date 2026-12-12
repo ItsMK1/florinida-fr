@@ -1252,7 +1252,7 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
     if(r.action==Action::AskID) return askID(me,r.target,r.shift,r.fromWorld);
     if(r.action==Action::TrafficStop)return trafficStop.start(me,r.shift,TrafficStop::fleeRoll,r.doorCar,r.target);
     if(r.action==Action::EndTrafficStop) return trafficStop.end();
-    if(r.action==Action::ReadPlate) {
+    if(r.action==Action::ReadPlate || r.action==Action::RadioPlate) {
         auto target=TrafficStop::aheadOf(me,false).car;
         if(!target.valid() && trafficStop.parked && exists(trafficStop.vehicle) && closeTo(me,trafficStop.vehicle,6.f))
             target=trafficStop.vehicle;
@@ -1260,7 +1260,10 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
         std::wstring plate;
         if(!readPlate(target,plate) || plate.empty()) return L"Plate unreadable. Enter the visible plate in the MDT.";
         auto reading=describePlate(target,plate);
-        {std::lock_guard<std::mutex> lock(gate); scannedPlate=std::move(reading);}
+        reading.radioOnly=r.action==Action::RadioPlate;
+        reading.reportedStolen=target==buffaloLocator.vehicle;
+        {std::lock_guard<std::mutex> lock(gate);
+            if(desired.duty && r.shift==shift)scannedPlate=std::move(reading);}
         return L"Plate read: "+plate;
     }
     if(r.action==Action::SearchVehicle || r.action==Action::SearchOccupants ||

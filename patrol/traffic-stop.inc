@@ -130,6 +130,45 @@ struct TrafficStop {
         std::lock_guard<std::mutex> lock(gate);pursuitSample=sample;
     }
     bool finalApproach=false;
+    // Leave the ambient driver alone while the title reacts to emergency lights.
+    // Measure displacement against the original lane, not the moving cruiser.
+    ULONGLONG observeUntil=0;
+    Vector3 signalAt{},rightPoint{};
+    float signalSpeed=0,initialYield=0;
+    void scriptedApproach(float speed,ULONGLONG now) {
+        observeUntil=0;
+        vh::invoke<void>(blockAmbientEvents,driver,TRUE);
+        cruise=std::clamp(speed,5.f,30.f);
+        lastProgress=now;
+        hasShoulder=shoulder(vehicle,stoppingLead(speed),curb);
+        if(hasShoulder) approachCurb(driver,vehicle);
+        else {
+            TASK_VEHICLE_DRIVE_WANDER(driver,vehicle,cruise,786603,FALSE);
+            nextShoulderCheck=now+500;
+        }
+    }
+    bool observeYield(Vector3 at,float speed,ULONGLONG now) {
+        const float right=initialYield+(at.x-signalAt.x)*(rightPoint.x-signalAt.x)+(at.y-signalAt.y)*(rightPoint.y-signalAt.y);
+        const bool aligned=std::abs(std::remainder(GET_ENTITY_HEADING(vehicle)-roadHeading,6.283185307f))<.32f;
+        const bool shifted=right>=1.6f && right<=5.5f && std::abs(at.z-signalAt.z)<4.f;
+        if(shifted && aligned && speed<1.25f && now<=observeUntil+500) {
+            vh::invoke<void>(blockAmbientEvents,driver,TRUE);
+            observeUntil=0;haltIssued=true;deadline=now+15000;
+            std::lock_guard<std::mutex> lock(gate);
+            pursuitSample="Pull-over / accepted ambient right-side yield / right "+std::to_string(right)+" m";
+            return false;
+        }
+        if(now<observeUntil && !IS_PED_ON_FOOT(owner)) {
+            // Give a driver who is already moving over time to finish.
+            if(right>.55f && right<=5.5f && speed<signalSpeed-.75f)
+                observeUntil=lastProgress+5000;
+            return true;
+        }
+        scriptedApproach(speed,now);
+        std::lock_guard<std::mutex> lock(gate);
+        pursuitSample="Pull-over / scripted fallback / right "+std::to_string(right)+" m / speed "+std::to_string(speed)+" m/s";
+        return true;
+    }
     std::wstring start(Ped me,unsigned shiftId,bool (*roll)()=fleeRoll,Vehicle expected={},Ped occupant={}) {
         if(driver.valid()) return pursuit?L"Traffic pursuit already active.":L"A traffic stop is already active.";
         if(!vh::runtime.exists(roadSide) || !vh::runtime.exists(driveTo) || !vh::runtime.exists(cruiseSpeed) ||
@@ -149,27 +188,37 @@ struct TrafficStop {
             const auto details=describePlate(target,plate);
             reportUnit(L"Traffic stop / "+plate+L" / "+details.color+L" "+details.make+L" "+details.model);
         }
-        vh::invoke<void>(blockAmbientEvents,closest,TRUE);
-        if(flee) flight.start(closest,target,me,GetTickCount64(),(1u<<1)|(1u<<4));
-        else {
-            cruise=std::clamp(speed,5.f,30.f);
-            hasShoulder=shoulder(target,stoppingLead(speed),curb);
-            if(hasShoulder) approachCurb(closest,target);
-            else {
-                // Keep following the road until a usable shoulder streams in.
-                TASK_VEHICLE_DRIVE_WANDER(closest,target,cruise,786603,FALSE);
-                nextShoulderCheck=GetTickCount64()+500;
-            }
-        }
         vehicle=target; driver=closest; owner=me; generation=shiftId; pursuit=flee;
         {std::lock_guard<std::mutex> lock(gate); activeTrafficStop=true;}
         lastProgress=GetTickCount64();deadline=lastProgress+45000;nextCheck=0;parked=false;
         if(pursuit) {
+            vh::invoke<void>(blockAmbientEvents,driver,TRUE);
+            flight.start(driver,vehicle,me,lastProgress,(1u<<1)|(1u<<4));
             lastPoint=position(vehicle); lastSeen=GetTickCount64();
             trafficLocator.start(driver,vehicle,lastSeen);
             {std::lock_guard<std::mutex> lock(gate); activeTrafficPursuit=true;}
             return L"Driver failed to yield. Traffic pursuit active.";
         }
+        const auto cruiser=GET_VEHICLE_PED_IS_USING(me,FALSE);
+        if(!retry && exists(cruiser) && vh::runtime.exists(PatrolSiren::lights) && vh::invoke<bool>(PatrolSiren::lights,cruiser)) {
+            signalAt=position(vehicle);
+            rightPoint=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(vehicle,{1.f,0,0,0});
+            roadHeading=GET_ENTITY_HEADING(vehicle);signalSpeed=speed;
+            // Lights may have moved the car before the player selected it.
+            // Don't send a stopped car back into traffic, or treat a same-lane
+            // red light as compliance just because the vehicle is stationary.
+            const float lateral=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(cruiser,signalAt).x;
+            alignas(16) Vector3 edge{};
+            if(speed<1.25f && lateral>=1.6f &&
+               std::abs(std::remainder(GET_ENTITY_HEADING(cruiser)-roadHeading,6.283185307f))<.32f &&
+               vh::invoke<bool>(roadSide,signalAt,0,&edge) && distance(edge,signalAt)<1.8f)
+                initialYield=lateral;
+            observeUntil=lastProgress+2000;
+            std::lock_guard<std::mutex> lock(gate);
+            pursuitSample="Pull-over / observing ambient response to lights";
+            return L"Pull-over signal sent. Give the driver room to yield.";
+        }
+        scriptedApproach(speed,lastProgress);
         return hasShoulder?L"Pull-over signal sent. Follow the vehicle to the roadside.":L"Driver signaled. Follow to the next clear shoulder.";
     }
     void unlockAfterExit() {
@@ -194,12 +243,12 @@ struct TrafficStop {
                 vh::invoke<void>(blockAmbientEvents,ped,FALSE);
         };
         if(pursuit && exists(driver)) FlightDrive::keep(driver,false);
-        unblock(driver);
+        if(!observeUntil) unblock(driver);
         for(auto ped:orderedOut) if(exists(ped) && ped!=suspect && ped!=pickupPassenger) {
             FlightDrive::keep(ped,false);
             if(ped!=driver) unblock(ped);
         }
-        if(sameDriver() && driver!=suspect && !IS_PED_CUFFED(driver) &&
+        if(!observeUntil && sameDriver() && driver!=suspect && !IS_PED_CUFFED(driver) &&
            !IS_ENTITY_A_MISSION_ENTITY(driver) && !IS_ENTITY_A_MISSION_ENTITY(vehicle) && !IS_PED_DEAD_OR_DYING(driver,FALSE))
             TASK_VEHICLE_DRIVE_WANDER(driver,vehicle,12.f,786603,FALSE);
         if(pursuit) {
@@ -245,6 +294,7 @@ struct TrafficStop {
                 return;
             }
             const auto at=position(vehicle);
+            if(observeUntil && observeYield(at,speed,now))return;
             const bool slow=speed<1.5f;
             if(!slow)crawlSince=0;
             else if(!crawlSince)crawlSince=now;

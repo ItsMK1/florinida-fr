@@ -7,7 +7,7 @@
 namespace patrol {
 enum class Action { Freeze, Cuff, Drag, Seat, Release, Book, Spawn, Issue, Wear, Livery, LightBar, NextLivery, Search, Pickup, TrafficStop, EndTrafficStop, SearchVehicle, SearchOccupants, DriverOut, PassengersOut, ReadPlate,
     Paint, Equipment, SaveWheels, CycleWheels, AskID, RequestGround, RequestAir, RequestEMS, RequestFire,
-    DismissResponders, Tow, Flatbed, Coroner, CancelRecovery, Talk, TalkChoice, MarkTowVehicle };
+    DismissResponders, Tow, Flatbed, Coroner, CancelRecovery, Talk, TalkChoice, MarkTowVehicle, RadioPlate };
 enum Site { Jail, MotorPool, Armory, Locker, MotorPoolSpawn, Workshop, SiteCount };
 struct Location { bool set=false; gps::Position p{}; };
 struct Entry { std::wstring label; uint64_t key; };
@@ -45,7 +45,7 @@ bool trafficPursuit();
 bool trafficStopActive();
 std::optional<std::string> takePursuitSample();
   std::optional<std::wstring> takeTrafficOutcome();
-struct PlateScan {std::wstring plate,make,model,color;};
+struct PlateScan {std::wstring plate,make,model,color;bool radioOnly=false,reportedStolen=false;};
 struct LidarReading { bool hasTarget=false; std::wstring plate; std::optional<int> mph; };
 std::optional<LidarReading> lidarReading();
 std::optional<PlateScan> takePlate();

@@ -108,6 +108,7 @@ static void refreshNotebook() {
 }
 using IncidentReader=patrol::IncidentStatus (*)(const char*);
 static const std::vector<Choice>& hotkeyRows();
+static constexpr wchar_t plateCheckLabel[]=L"Radio plate check";
 static const std::vector<Choice>& choices(State state,IncidentReader readIncident=patrol::incidentStatus) {
     if(menu==Page::Hotkeys) return hotkeyRows();
     if(menu==Page::MDT) return terminal::rows;
@@ -134,7 +135,8 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
     static const Choice stationServices=link(L"Station services",Page::StationServices);
     static const Choice hotkeys=link(L"Hotkeys",Page::Hotkeys);
     static const std::vector<Choice> stopOptions{action(L"Pull over vehicle ahead",A::TrafficStop),askID,talk,
-        link(L"Occupants and searches",Page::Occupants),units,mdtLink,action(L"End traffic stop",A::EndTrafficStop)};
+        link(L"Occupants and searches",Page::Occupants),units,mdtLink,action(L"End traffic stop",A::EndTrafficStop),
+        action(plateCheckLabel,A::RadioPlate)};
     static const std::vector<Choice> occupants{action(L"Order driver out",A::DriverOut),action(L"Order passengers out",A::PassengersOut),
         action(L"Search stopped vehicle",A::SearchVehicle),action(L"Search stopped occupants",A::SearchOccupants),action(L"Mark vehicle for tow",A::MarkTowVehicle)};
     if(menu==Page::Occupants) return occupants;
@@ -933,6 +935,10 @@ static void activateShortcut() {
     if(!press || press->state!=state || press->fromMenu!=opened || (opened && menu!=press->page)) return;
     if(!opened) {
         if(phoneRequested || ownsHold || !isFieldPage(press->page) || (state==State::Off && press->page!=Page::Radio))return;
+        if(press->page==Page::Traffic && press->label==plateCheckLabel) {
+            patrol::send(patrol::Action::RadioPlate);
+            return;
+        }
         if(press->page==Page::Radio) {
             const auto& available=choices(state);
             if(std::none_of(available.begin(),available.end(),[&](const Choice& row){return row.label==press->label;})) {
@@ -1005,6 +1011,8 @@ static void tick() {
         radioAudio.dialogue(*speech);
     if(!reply.empty()) {
         if(state!=State::Off) logTransmission(reply);
+        if(const auto ack=patrolAudio::acknowledgement(reply);state!=State::Off && ack)
+            radioAudio.offer(ack,false);
         char event[400]; sprintf_s(event,"Police services / %ls",reply.c_str()); record(event);
         const bool liveDispatch=menu==Page::Radio && (state==State::EnRoute || state==State::Scene) && stop().incident!=Incident::Report;
         if(opened && !liveDispatch) { positionNote=reply; }
@@ -1235,8 +1243,8 @@ static DWORD WINAPI run(void* module) {
     const auto volume=binding(L"Audio",L"Volume",70,100);
     if(!radioAudio.start(volume,binding(L"Audio",L"DispatchChime",1,1)!=0,binding(L"Audio",L"DispatchVoice",1,1)!=0,
                          binding(L"Audio",L"DialogueVoice",1,1)!=0)) record("Windows speech unavailable / text and dispatch chime available");
-    record("Florinida FR 0.1.2-dev / pursuit test 4 / OFF DUTY / D3D12 menu");
-    if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed"); return 1; }
+    record("Florinida FR 0.1.2-dev / test 5 / dispatch and pull-over / OFF DUTY / D3D12 menu");
+    if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }
     keyboardHook=SetWindowsHookExW(WH_KEYBOARD_LL,keyInput,(HMODULE)module,0);
     bool needsMouse=(selectAlt && selectAlt<=VK_XBUTTON2) || (selectMouse && selectMouse<=VK_XBUTTON2);
     for (UINT vk:keys) if (vk && vk<=VK_XBUTTON2) needsMouse=true;
@@ -1245,6 +1253,7 @@ static DWORD WINAPI run(void* module) {
         record("Radio disabled / could not reserve configured menu inputs");
         if(keyboardHook) UnhookWindowsHookEx(keyboardHook);
         if(mouseHook) UnhookWindowsHookEx(mouseHook);
+        radioAudio.stop();
         return 1;
     }
     MSG msg;

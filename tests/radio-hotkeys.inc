@@ -33,6 +33,12 @@ static void exerciseRadioHotkeys(){
     // Every row also has an accelerator even before the player customizes keys.
     require(!editKey(VK_LMENU,true));press('2');require(!editKey(VK_LMENU,false));
     activateShortcut();require(patrol::capturedAction && patrol::capturedAction->action==patrol::Action::RequestAir);
+    changePage(Page::Traffic);pick(L"Radio plate check");
+    press(VK_F2);press(VK_F9);closeRadio();releaseHold();
+    patrol::capturedAction.reset();
+    press(VK_F9);activateShortcut();
+    require(!opened && !ownsHold && patrol::capturedAction && patrol::capturedAction->action==patrol::Action::RadioPlate);
+    toggle(Page::Traffic);pick(L"Radio plate check");press(VK_F2);press(VK_DELETE);
     changePage(Page::Hotkeys);
     startControlEdit(FieldAction);press(VK_F9);require(keys[FieldAction]==VK_F9);
     require(GetPrivateProfileIntW(L"Keyboard",L"FieldAction",0,file)==VK_F9);

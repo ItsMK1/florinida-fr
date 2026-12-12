@@ -99,10 +99,22 @@ static void exerciseTerminal() {
     require(terminal::key(VK_TAB) && terminal::screen()==terminal::Screen::Name);
     require(terminal::key(VK_TAB) && terminal::screen()==terminal::Screen::Plate);
     pick(L"Run plate of vehicle ahead"); terminal::receivePlate({L"KLP 123",L"Vapid",L"Lowline",L"White"});
+    require(radioTraffic.front().find(L"Plate KLP123.")!=std::wstring::npos);
+    const auto transmission=radioTraffic.front();
     const auto firstPlate=terminal::plateDetails;
     for(const auto& field:firstPlate) expectRow(field.first.c_str());
     require(firstPlate.size()==7 && firstPlate[5].second==L"Lowline" && firstPlate.back().second==L"White");
     pick(L"View registered owner"); require(terminal::back() && terminal::plateDetails==firstPlate);
+    require(radioTraffic.front()==transmission);
+    terminal::db.query("UPDATE registrations SET status='Suspended',insurance='Coverage lapsed',tags='Expired',bolo='Active bulletin'");
+    terminal::receivePlate({L"KLP123",L"",L"",L"",true,true});
+    const auto warning=radioTraffic.front();
+    for(auto text:{L"reported stolen",L"Active bulletin",L"Tags expired",L"Registration suspended",L"Insurance lapsed"})
+        require(warning.find(text)!=std::wstring::npos);
+    require(warning.find(L"clear")==std::wstring::npos);
+    terminal::db.query("UPDATE registrations SET status='Active',insurance='Insured',tags='Current',bolo='No active bulletin'");
+    terminal::receivePlate({L"KLP123",L"",L"",L"",true});
+    require(radioTraffic.front().find(L"Plate comes back clear.")!=std::wstring::npos);
     require(terminal::screen()==terminal::Screen::Registration && terminal::plate==L"KLP123");
     terminal::db.query("DELETE FROM registrations"); terminal::db.query("DELETE FROM plates"); terminal::db.query("DELETE FROM people");
     changePage(Page::MDT);
@@ -111,6 +123,7 @@ static void exerciseTerminal() {
     pick(L"On-screen keyboard"); pick(L"ABCDEF"); pick(L"A"); pick(L"Done");
     for(UINT k:{UINT('B'),UINT(VK_SPACE),UINT('1'),UINT('2')}) {require(editKey(k,true));require(editKey(k,false));}
     pick(L"Run entered plate"); require(terminal::plate==L"AB12");
+    require(radioTraffic.front().find(L"Plate AB12.")!=std::wstring::npos);
     pick(L"View registered owner"); auto owner=terminal::person;
     pick(L"Issue a ticket"); pick(L"Speeding  $150"); pick(L"Officer observation");
     pick(L"Confirm and schedule hearing"); expectRow(L"Refresh case status");
