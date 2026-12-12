@@ -12,6 +12,7 @@ int groundCorrections=0;
 Entity aimed{},load{},carrier{};
 Vector3 rigAt{},workerAt{},rigOffset{},rigAngle{};
 const Vector3 origin{20,30,2,0};
+Vector3 officerAt=origin;
 bool occupied=false,deceased=true,driving=false,allowAttach=true,roadClear=true;
 bool paddedBounds=false,spawnInView=false,onFootReady=true,workerVisible=true,workerRendered=true;
 bool wrongRoll=false,deckPending=false,wrongDeckOwner=false,winchPending=false,rejectCarrier=false;
@@ -33,6 +34,7 @@ std::vector<uint64_t> args;
 void check(bool ok,int line) {if(!ok) throw std::runtime_error("recovery regression at line "+std::to_string(line));}
 #define verify(...) check((__VA_ARGS__),__LINE__)
 Vector3 spot(uint64_t entity) {
+    if(entity==me.a)return officerAt;
     if(entity==load.a && carrier==rig)return {rigAt.x+rigOffset.x,rigAt.y+rigOffset.y,rigAt.z+rigOffset.z,0};
     if(entity==rig.a)return rigAt;
     if(entity==worker.a || (entity==load.a && carrier==worker)) return workerAt;
@@ -244,6 +246,14 @@ void markedTargets(){
     const Request press{Action::MarkTowVehicle,0,5,{},true,car,{},true,true};
     occupied=true;act(press,me);verify(!confirmedTowMark.valid());
     occupied=false;aimed=rig;act(press,me);verify(!confirmedTowMark.valid());
+    aimed={};officerAt={origin.x-1.4f,origin.y,origin.z,0};
+    const auto door=resolveField(me,5,car);
+    verify(door.action==Action::MarkTowVehicle && !door.native);
+    act(press,me);verify(!confirmedTowMark.valid());
+    officerAt={origin.x,origin.y-3.f,origin.z,0};
+    const auto rear=resolveField(me,5,car);
+    verify(rear.action==Action::MarkTowVehicle && rear.native && rear.car==car);
+    officerAt=origin;
     aimed=car;act(press,me);verify(confirmedTowMark==car && recoveryUnit.marked==car);
     allowFieldInteractions(false);
     occupied=true;
@@ -253,6 +263,10 @@ void markedTargets(){
     confirmedTowMark=rig;enqueueLocked({Action::Tow,0,5,{},true,dispatch.car,{},true});
     verify(pending && pending->doorCar==car);
     pending.reset();busy=false;confirmedTowMark={};recoveryUnit={};
+    allowFieldInteractions(true);aimed={};
+    const Request shortcut{Action::MarkTowVehicle,0,5,{},true,car,{},true,false};
+    act(shortcut,me);verify(confirmedTowMark==car && recoveryUnit.marked==car);
+    allowFieldInteractions(false);aimed=car;confirmedTowMark={};recoveryUnit={};
     occupied=true;verify(u.mark(me,5,car,true).find(L"occupants exit")!=std::wstring::npos && u.marked==car);
     aimed=rig;verify(u.request(Action::Flatbed,me,5).find(L"still occupied")!=std::wstring::npos && u.phase==RecoveryUnit::Phase::Idle);
     occupied=false;u.request(Action::Tow,me,5);verify(u.target==car && u.phase==RecoveryUnit::Phase::Approach);

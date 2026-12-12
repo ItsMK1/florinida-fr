@@ -3,6 +3,11 @@ struct TrafficStop {
     Vehicle vehicle{};
     Ped driver{},owner{},contact{};
     Vector3 curb{};
+    float roadHeading=0;
+    bool parking=false;
+    struct Retry { Vehicle car{}; Ped ped{}; unsigned shiftId=0; ULONGLONG until=0; };
+    Retry timedOut{};
+    static constexpr uint64_t park=0x9715C8B1F0C1CB16ull;
     unsigned generation=0;
     ULONGLONG deadline=0,nextCheck=0;
     bool parked=false,pursuit=false,leftVehicle=false,driverOrderedOut=false;
@@ -11,7 +16,7 @@ struct TrafficStop {
     ULONGLONG nextBrake=0;
     bool hasShoulder=false;
     ULONGLONG nextShoulderCheck=0;
-    ULONGLONG lastProgress=0;
+    ULONGLONG lastProgress=0,crawlSince=0;
     float nearestShoulder=10000.f;
     Vector3 stationaryAt{};
     ULONGLONG lastSpeedSample=0;
@@ -81,7 +86,7 @@ struct TrafficStop {
             if(vh::invoke<bool>(roadSide,sample,0,&found) && gps::validDestination({found.x,found.y,found.z}) &&
                distance(found,sample)<13.f && std::abs(found.z-sample.z)<3.f) {
                 const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(target,found);
-                if(local.x>=1.7f && local.x<=9.f && local.y>=lead*.75f && clear(found)) {
+                if(local.x>=1.7f && local.x<=4.8f && local.y>=lead*.75f && clear(found)) {
                     point=found;return true;
                 }
             }
@@ -111,16 +116,17 @@ struct TrafficStop {
         return false;
     }
     void approachCurb(Ped ped,Vehicle car) {
-        // Use direct steering for the final lateral move. Road routing alone
-        // snaps a destination beyond the edge line back into the travel lane.
-        const bool direct=distance(position(car),curb)<36.f;
-        TASK_VEHICLE_DRIVE_TO_COORD(ped,car,curb,cruise,0,GET_ENTITY_MODEL(car),
-            direct?(1|2|4|8|16|32|16777216):786603,1.2f,0.f);
-        finalApproach=direct;
         const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(car,curb);
+        finalApproach=local.y<36.f;
+        roadHeading=GET_ENTITY_HEADING(car);
+        // Stay in the lane while decelerating. A distant world coordinate
+        // can be on the wrong side of a curve by the time we reach it.
+        if(!finalApproach)TASK_VEHICLE_DRIVE_WANDER(ped,car,cruise,786603,FALSE);
+        else TASK_VEHICLE_DRIVE_TO_COORD(ped,car,curb,cruise,0,GET_ENTITY_MODEL(car),
+            1|2|4|8|16|32|16777216,1.2f,0.f);
         char sample[144];
         sprintf_s(sample,"Pull-over / %s / right %.1f m / ahead %.1f m / speed %.0f mph / target %.0f mph",
-            direct?"final":"approach",local.x,local.y,GET_ENTITY_SPEED(car)*2.23694f,cruise*2.23694f);
+            finalApproach?"final":"approach",local.x,local.y,GET_ENTITY_SPEED(car)*2.23694f,cruise*2.23694f);
         std::lock_guard<std::mutex> lock(gate);pursuitSample=sample;
     }
     bool finalApproach=false;
@@ -134,7 +140,15 @@ struct TrafficStop {
         if(!target.valid()) return L"Follow a civilian vehicle in the same lane within 35 m.";
         const float speed=GET_ENTITY_SPEED(target);
         if(!std::isfinite(speed) || speed<0.f)return L"Unable to read vehicle speed.";
-        const bool flee=roll();
+        const bool retry=timedOut.car==target && timedOut.ped==closest && timedOut.shiftId==shiftId &&
+                         GetTickCount64()<timedOut.until;
+        timedOut={};
+        const bool flee=!retry && roll();
+        std::wstring plate;
+        if(readPlate(target,plate)) {
+            const auto details=describePlate(target,plate);
+            reportUnit(L"Traffic stop / "+plate+L" / "+details.color+L" "+details.make+L" "+details.model);
+        }
         vh::invoke<void>(blockAmbientEvents,closest,TRUE);
         if(flee) flight.start(closest,target,me,GetTickCount64(),(1u<<1)|(1u<<4));
         else {
@@ -231,13 +245,17 @@ struct TrafficStop {
                 return;
             }
             const auto at=position(vehicle);
+            const bool slow=speed<1.5f;
+            if(!slow)crawlSince=0;
+            else if(!crawlSince)crawlSince=now;
+            const bool settledEarly=slow && (now-lastProgress>=3500 || now-crawlSince>=4500);
             if(!haltIssued && !hasShoulder && now>=nextShoulderCheck) {
                 nextShoulderCheck=now+500;
                 if(cruise>5.f) {
                     cruise=(std::max)(5.f,cruise-1.25f);
                     vh::invoke<void>(cruiseSpeed,driver,cruise);
                 }
-                hasShoulder=shoulder(vehicle,stoppingLead(speed),curb);
+                hasShoulder=!settledEarly && shoulder(vehicle,stoppingLead(speed),curb);
                 if(hasShoulder){lastProgress=now;approachCurb(driver,vehicle);}
             }
             bool atShoulder=false;
@@ -247,12 +265,27 @@ struct TrafficStop {
                 const float goal=std::clamp(std::sqrt(5.6f*(std::max)(0.f,remaining-2.f)),1.5f,cruise);
                 if(goal<cruise-.4f) {cruise=goal; vh::invoke<void>(cruiseSpeed,driver,cruise);}
                 const auto offset=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(vehicle,curb);
-                atShoulder=std::abs(offset.x)<1.6f && ((remaining<=4.f && speed<5.f) || (remaining<=9.f && speed<1.25f));
-                if(!atShoulder && (offset.y< -1.f || remaining>nearestShoulder+3.f || now-lastProgress>=6500)) {
-                    hasShoulder=false;nearestShoulder=10000.f;nextShoulderCheck=now;
+                const bool aligned=std::abs(std::remainder(GET_ENTITY_HEADING(vehicle)-roadHeading,6.283185307f))<.32f;
+                atShoulder=aligned && std::abs(offset.x)<1.6f && ((remaining<=4.f && speed<4.f) || (remaining<=9.f && speed<1.25f));
+                if(!atShoulder && !parking && !slow && (offset.y< -1.f || remaining>nearestShoulder+3.f || now-lastProgress>=6500)) {
+                    hasShoulder=false;finalApproach=false;nearestShoulder=10000.f;nextShoulderCheck=now;
                     cruise=(std::max)(cruise,5.f);
                     TASK_VEHICLE_DRIVE_WANDER(driver,vehicle,cruise,786603,FALSE);
-                } else if(!finalApproach && !atShoulder && remaining<36.f)approachCurb(driver,vehicle);
+                } else if(!finalApproach && !atShoulder && remaining<36.f && !settledEarly) {
+                    // Re-sample from the current lane before committing to steering.
+                    if(offset.x<1.f || offset.x>4.8f || offset.y<10.f) {
+                        hasShoulder=shoulder(vehicle,std::clamp(offset.y,16.f,30.f),curb);
+                        nearestShoulder=10000.f;nextShoulderCheck=now+500;
+                    }
+                    if(hasShoulder)approachCurb(driver,vehicle);
+                } else if(finalApproach && !parking && !atShoulder && remaining<18.f && speed<10.f &&
+                          offset.y>=0 && vh::runtime.exists(park)) {
+                    vh::invoke<void>(park,driver,vehicle,curb,roadHeading,1,1.4f,TRUE);
+                    parking=true;
+                }
+                // A yielding driver that has already stopped short should not
+                // get a new destination farther down the road every few seconds.
+                if(settledEarly && aligned)atShoulder=true;
             }
             // Never convert a failed shoulder lookup into an emergency stop at road speed.
             const bool missedShoulder=!hasShoulder && now-lastProgress>=7000 && speed<1.25f;
@@ -266,14 +299,20 @@ struct TrafficStop {
                 if(speed<1.25f && vh::runtime.exists(handbrake)){vh::invoke<void>(handbrake,vehicle,TRUE);brakeHeld=true;}
             }
             if(!haltIssued || speed>stoppedSpeed)stationarySince=0;
-            else if(!stationarySince || now-lastSpeedSample>900 || distance(at,stationaryAt)>.18f){
+            else if(hasShoulder && std::abs(std::remainder(GET_ENTITY_HEADING(vehicle)-roadHeading,6.283185307f))>=.32f) {
+                stationarySince=0;
+            } else if(!stationarySince || now-lastSpeedSample>900 || distance(at,stationaryAt)>.18f){
                 stationarySince=now;stationaryAt=at;
             }
             lastSpeedSample=now;
             if(stationarySince && now-stationarySince>=settleTime){
                 TASK_PAUSE(driver,INT_MAX);
                 parked=true; report(L"Vehicle stopped. Approach the driver to run their ID in the MDT.");
-            } else if(now>=deadline) {end();report(L"The driver did not pull over. Traffic stop ended.");return;}
+            } else if(now>=deadline) {
+                const Retry retry{vehicle,driver,generation,now+60000};
+                end();timedOut=retry;
+                report(L"The driver did not pull over. Traffic stop ended.");return;
+            }
         }
         if(parked && now>=nextBrake) {
             nextBrake=now+1500;

@@ -17,17 +17,17 @@ struct FlightDrive {
     // objects, and allow lane changes. The old style also set StopForCars.
     static constexpr int avoidTraffic=4|8|16|32|262144|524288;
     static constexpr uint64_t estimatedTopSpeed=0x6EAD60F401AD0CBBull;
-    float escapeSpeed=0,requested=0,previousSpeed=0,previousHeading=0;
+    float escapeSpeed=0,requested=0,previousHeading=0;
     unsigned trafficCount=0;
-    bool queueAhead=false,slowing=false;
+    bool queueAhead=false;
     const char* reason="clear";
     static constexpr uint64_t ability=0xFBD03A3C4E6A0057ull,aggression=0x35EFB1C358CE09F7ull;
     static constexpr uint64_t setStyle=0x827750982531E41Cull,setCruise=0x82CE26F7A3647B42ull,
         setMaxCruise=0x460F48B9BFB5A556ull,missionType=0x1A12B354ACB51459ull;
     ULONGLONG nextTune=0,nextSample=0;
-    Vector3 routeGoal{};
-    bool followingRoute=false;
-    unsigned routeChanges=0;
+    Vector3 progressPoint{};
+    ULONGLONG progressAt=0,lastOrder=0;
+    bool triedEscape=false;
     // Metres and seconds. Reserve reaction time before braking for a queue.
     // An adjacent car can narrow a gap, but should never stop a clear lane.
     static float approachSpeed(float ahead,float lead,float speed) {
@@ -65,7 +65,7 @@ struct FlightDrive {
         const float dt=std::clamp(float(now-lastTune)*.001f,.1f,1.f);
         // v * yaw rate is lateral acceleration. Ease off while actually turning
         // even when the routing layer has no streamed nodes for this road.
-        if(lastTune && yaw>.08f*dt && speed>5.f)
+        if(lastTune && yaw>.08f*dt && speed>10.f)
             limit(std::sqrt(4.4f*speed*dt/yaw),"turn");
         const auto at=position(car);
         if(vh::runtime.exists(0x34DBCCABDC3002B3ull)) {
@@ -101,22 +101,20 @@ struct FlightDrive {
                 limit(safe,"traffic");
             } else if(local.y<speed*2.f+18.f)limit(lead+15.f,"passing");
         }
-        // Keep a dynamic acceleration margin on open straights. The vehicle's
-        // own handling determines the maximum, including in mission 8.
-        goal=(std::min)(escapeSpeed,(std::max)(goal,4.f));
-        slowing=goal<escapeSpeed && goal<=speed+2.f;
-        const float ramp=lastTune?requested+dt*6.f:speed+9.f;
-        requested=(std::min)({goal,speed+9.f,ramp});
+        // Brake on approach but leave the native escape task enough throttle
+        // to pass a queue. Never re-enable StopForCars as the driver slows.
+        goal=(std::min)(escapeSpeed,(std::max)(goal,queueAhead?10.f:8.f));
+        requested=lastTune?(std::min)(goal,requested+dt*8.f):goal;
         lastTune=now;nextTune=now+240;
     }
     void tune(Ped ped) const {
-        vh::invoke<void>(setStyle,ped,avoidTraffic|(queueAhead?1:0));
+        vh::invoke<void>(setStyle,ped,avoidTraffic);
         vh::invoke<void>(setMaxCruise,ped,requested);
         vh::invoke<void>(setCruise,ped,requested);
     }
     static constexpr uint64_t indicator=0x1561A233A564614Aull,brake=0x3B1668EF6E41AE51ull;
     static constexpr uint64_t driveable=0xF09D8C864792D64Eull;
-    ULONGLONG lastMotion=0,disabledSince=0;
+    ULONGLONG disabledSince=0;
     bool takingExit=false;
     unsigned pendingObservation=0;
     Ped officer{};
@@ -138,61 +136,24 @@ struct FlightDrive {
             vh::invoke<void>(0x10C943219A6BD81Full,ped,car,cruiser,8,requested,avoidTraffic,0.f,0.f,FALSE);
         else vh::invoke<void>(0x0EA29A856BABAD72ull,ped,car,officer,8,requested,avoidTraffic,0.f,0.f,FALSE);
     }
-    // Keep the road task ahead of the car. A point projected straight away
-    // from the officer can end up behind the suspect after a turn or overtake.
-    bool extendRoute(Ped ped,Vehicle car,float speed) {
-        if(!vh::runtime.exists(0x34DBCCABDC3002B3ull)) return false;
-        const auto at=position(car),pursuer=position(officer);
-        const float currentGap=distance(at,pursuer);
-        const float lead=std::clamp(speed*10.f,360.f,760.f);
-        const auto forward=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car,{0,1,0,0});
-        const float fx=forward.x-at.x,fy=forward.y-at.y;
-        float best=-1.f;
-        Vector3 next{};
-        // Fan out on bends and try nearer nodes if distant roads haven't streamed.
-        for(const float span:{lead,lead*.6f,renewalDistance(speed)+speed*1.6f+22.f}) {
-            for(const float side:{0.f,-.7f,.7f}) {
-                const auto probe=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car,{span*side,span,0,0});
-                alignas(16) Vector3 road{};
-                alignas(16) float lane=0;
-                if(!GET_CLOSEST_VEHICLE_NODE_WITH_HEADING(probe,reinterpret_cast<Any>(&road),
-                    reinterpret_cast<Any>(&lane),1,3.f,FALSE)) continue;
-                const float dx=road.x-at.x,dy=road.y-at.y;
-                const float ahead=dx*fx+dy*fy;
-                const float error=distance(road,probe);
-                if(ahead<span*.65f || error>span*.36f || std::abs(road.z-at.z)>span*.2f ||
-                   distance(at,road)<renewalDistance(speed)+speed*1.5f) continue;
-                const float separation=distance(road,pursuer)-currentGap;
-                const float score=ahead+.45f*separation-error-.65f*std::abs(dx*fy-dy*fx);
-                if(score>best){best=score;next=road;}
-            }
-            if(best>0.f) break;
-        }
-        if(best<=0.f) return false;
-        routeGoal=next;
-        TASK_VEHICLE_DRIVE_TO_COORD(ped,car,next,requested,0,GET_ENTITY_MODEL(car),avoidTraffic,4.f,0.f);
-        ++routeChanges;
-        return true;
-    }
-    static float renewalDistance(float speed) {
-        // Include one second of travel plus braking distance at road speed.
-        return std::clamp(speed+speed*speed/14.f,75.f,230.f);
+    void orderFlight(Ped ped,Vehicle car,ULONGLONG now) {
+        // Mission 8 can choose its own path. A drive-to waypoint across a
+        // median made the driver double back to reach a different carriageway.
+        releaseControls(car);
+        fleeFromOfficer(ped,car);
+        tune(ped);lastOrder=now;
     }
     void start(Ped ped,Vehicle car,Ped pursuer,ULONGLONG now,unsigned evidenceMask) {
-        lastMotion=now;disabledSince=0;takingExit=false;
-        officer=pursuer;pendingObservation=evidenceMask;followingRoute=false;
-        lastTune=0;knownTop=false;escapeSpeed=0;routeChanges=0;nextSample=now+2000;
+        *this={};
+        officer=pursuer;pendingObservation=evidenceMask;
+        progressPoint=position(car);progressAt=now;nextSample=now+2000;
         vh::invoke<void>(ability,ped,1.f);
-        vh::invoke<void>(aggression,ped,.57f);
+        vh::invoke<void>(aggression,ped,.78f);
         keep(ped,true);
-        releaseControls(car);
-        previousSpeed=GET_ENTITY_SPEED(car);
-        if(!std::isfinite(previousSpeed))previousSpeed=0.f;
+        const float speed=GET_ENTITY_SPEED(car);
         previousHeading=GET_ENTITY_HEADING(car);
-        plan(ped,car,previousSpeed,0.f,now);
-        followingRoute=extendRoute(ped,car,previousSpeed);
-        if(!followingRoute) fleeFromOfficer(ped,car);
-        tune(ped);
+        plan(ped,car,std::isfinite(speed)?speed:0.f,0.f,now);
+        orderFlight(ped,car,now);
     }
     void update(Ped ped,Vehicle car,ULONGLONG now) {
         if(takingExit) return;
@@ -202,15 +163,20 @@ struct FlightDrive {
         const auto heading=GET_ENTITY_HEADING(car);
         const float yaw=std::abs(std::remainder(heading-previousHeading,6.283185307f));
         if(now>=nextTune) {
+            const float before=requested;
             plan(ped,car,speed,yaw,now);
-            tune(ped);
+            previousHeading=heading;
+            if(std::abs(requested-before)>.15f || now>=nextSample)tune(ped);
+        }
+        if(distance(at,progressPoint)>7.f) {
+            progressPoint=at;progressAt=now;triedEscape=false;
         }
         if(now>=nextSample) {
             const auto mission=vh::invoke<int>(missionType,car);
             char sample[180];
-            sprintf_s(sample,"Pursuit AI / %.0f mph / target %.0f mph / %s / traffic %u / vehicle mission %d / %s / routes %u / %.0f m to goal",
-                      speed*2.23694f,requested*2.23694f,reason,trafficCount,mission,followingRoute?"road":"flight",routeChanges,
-                      followingRoute?distance(at,routeGoal):0.f);
+            sprintf_s(sample,"Pursuit AI / %.0f mph / target %.0f mph / %s / traffic %u / vehicle mission %d / %.1f s since progress",
+                      speed*2.23694f,requested*2.23694f,reason,trafficCount,mission,float(now-progressAt)*.001f);
+            if(mission!=8 && !triedEscape && now-lastOrder>=4000)orderFlight(ped,car,now);
             {std::lock_guard<std::mutex> lock(gate); pursuitSample=sample;}
             nextSample=now+2000;
         }
@@ -218,26 +184,18 @@ struct FlightDrive {
            HAS_ENTITY_CLEAR_LOS_TO_ENTITY(officer,car,TRUE,FALSE)){
             witnessed(ped,pendingObservation);pendingObservation=0;
         }
-        const bool nearGoal=followingRoute && distance(at,routeGoal)<renewalDistance(speed);
-        const bool turning=speed>2.f && yaw>.05235988f;
-        const bool accelerating=speed>previousSpeed+.55f;
-        previousHeading=heading;previousSpeed=speed;
-        if((speed>=escapeSpeed*.80f || turning || accelerating || (speed>2.f && slowing)) && !nearGoal) {
-            lastMotion=now;disabledSince=0;return;
-        }
         if(speed<.5f && vh::runtime.exists(driveable) && !vh::invoke<bool>(driveable,car,FALSE,FALSE)) {
-            if(!disabledSince) disabledSince=now;
-            if(now-disabledSince>=3500) {TASK_LEAVE_VEHICLE(ped,car,0,{},0,0);takingExit=true;}
+            if(!disabledSince)disabledSince=now;
+        } else disabledSince=0;
+        const auto stalled=now-progressAt;
+        if((disabledSince && now-disabledSince>=3500) || (stalled>=12000 && speed<1.5f)) {
+            TASK_LEAVE_VEHICLE(ped,car,0,{},0,0);
+            takingExit=true;
             return;
         }
-        disabledSince=0;
-        if(!nearGoal && now-lastMotion<4000) return;
-        // Replace a slow cruise with a new forward route. Reserve the escape
-        // mission for a blocked car or an area with no usable road nodes.
-        releaseControls(car);
-        const bool blocked=followingRoute && !nearGoal && speed<2.f;
-        followingRoute=!blocked && extendRoute(ped,car,speed);
-        if(!followingRoute) fleeFromOfficer(ped,car);
-        tune(ped);lastMotion=now;
+        if(!triedEscape && !disabledSince && stalled>=3500 && speed<2.f) {
+            triedEscape=true;
+            if(now-lastOrder>=3000)orderFlight(ped,car,now);
+        }
     }
 };

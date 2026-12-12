@@ -1210,15 +1210,17 @@ void scanTraffic(Ped me,bool duty,unsigned generation,bool (*plateReader)(Vehicl
 std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasAppearance) {
     if(!sameShift(r.shift)) return L"Go on duty first.";
     if(!exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE)) return L"Player unavailable. Retry in free roam.";
-    if(r.fromWorld || (r.fromField && !isAssistance(r.action))){
-        if(r.fromWorld) {
+    if(r.fromWorld || (r.fromField && (r.action==Action::MarkTowVehicle || !isAssistance(r.action)))){
+        bool nativeAtDoor=false;
+        if(r.fromWorld || r.action==Action::MarkTowVehicle) {
             std::lock_guard<std::mutex> lock(gate);
             if(!fieldInteractionsAllowed)return {};
+            nativeAtDoor=r.action==Action::MarkTowVehicle && nativeTowEnabled;
         }
         const bool needsCar=r.action==Action::SearchVehicle || r.action==Action::MarkTowVehicle;
         auto fresh=resolveField(me,r.shift,needsCar?recoveryUnit.markCandidate(me):Vehicle{});
         if(!fresh.label || fresh.action!=r.action || fresh.ped!=r.target || fresh.car!=r.doorCar ||
-           (r.fromWorld && !fresh.native))
+           (r.fromWorld && !fresh.native && !nativeAtDoor))
             return L"Field target changed. Face the person or vehicle and try again.";
     }
     switch(r.action) {
@@ -1384,14 +1386,12 @@ void run() {
                 std::lock_guard<std::mutex> lock(gate);
                 if(fieldInteractionsAllowed && !busy && desired.duty && currentFieldHint.generation==shift)
                     worldTarget=currentFieldHint;
-                // The game's standalone interaction shares its input with vehicle
-                // entry. Only grant that interaction when the player opts into F.
-                if(worldTarget.action==Action::MarkTowVehicle && !nativeTowEnabled)worldTarget={};
+                if(worldTarget.action==Action::MarkTowVehicle && nativeTowEnabled)worldTarget.native=true;
             }
             if(auto pressed=interaction.poll(worldTarget,GetTickCount64())) {
                 std::lock_guard<std::mutex> lock(gate);
                 if(fieldInteractionsAllowed && !busy && desired.duty && pressed->generation==shift &&
-                   (pressed->action!=Action::MarkTowVehicle || nativeTowEnabled))
+                   (pressed->action!=Action::MarkTowVehicle || currentFieldHint.native || nativeTowEnabled))
                     enqueueLocked({pressed->action,0,shift,pressed->ped,true,pressed->car,{},true,true});
             }
             if(GetTickCount64()>=nextAim) {
@@ -1632,7 +1632,7 @@ void sendField(FieldHint shown){
     }
     const bool tow=shown.action==Action::MarkTowVehicle;
     if(tow && (!fieldInteractionsAllowed || busy || currentFieldHint.screenX<0))return;
-    enqueueLocked(Request{shown.action,0,shift,shown.ped,true,shown.car,{},true,tow});
+    enqueueLocked(Request{shown.action,0,shift,shown.ped,true,shown.car,{},true,false});
 }
 TargetPrompt towMarkOption(){
     std::lock_guard<std::mutex> lock(gate);

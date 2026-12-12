@@ -71,7 +71,7 @@ static void startControlEdit(int id){
     if(id>=0 && id<Count) {
         editingControl=Control(id);
         showBindingPrompt(controlLabels[id],keys[id]);
-        if(id==MarkTowKey)positionNote=L"F uses the native entry button for tow. Num 9 keeps entry separate. Esc cancels.";
+        if(id==MarkTowKey)positionNote=L"Target a car for native tow. Num 9 is a shortcut. Binding F also enables tow at the doors.";
     } else if(id>=Count && id<Count+255 && rowBindings[id-Count]) {
         editingRow=rowBindings[id-Count];
         showBindingPrompt(editingRow->label,id-Count);

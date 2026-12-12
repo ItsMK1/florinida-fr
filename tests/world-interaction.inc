@@ -41,5 +41,5 @@ void exerciseWorldInteraction() {
     prompt.poll(driver,3600,[](int,const char*){return false;});
     expect(!live && !prompt.id && !granted);
     vh::runtime.call=original;
-    puts("Native driver and opt-in tow interactions: entity, caption, press edge, retarget, invalidation and cleanup passed.");
+    puts("Native driver and tow interactions: entity, caption, press edge, retarget, invalidation and cleanup passed.");
 }

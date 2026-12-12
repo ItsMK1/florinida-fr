@@ -40,10 +40,15 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar){
         if(!direct && !HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,p,TRUE,FALSE))return {};
         return {Action::AskID,p,{},L"Ask this person for ID",generation};
     };
-    auto tow=[&]()->FieldHint{
+    auto tow=[&](bool targeted)->FieldHint{
         if(!towCar.valid() || !recoveryUnit.emptyVehicle(towCar))return {};
-        if(recoveryUnit.markedShift!=generation || recoveryUnit.marked!=towCar)
-            return {Action::MarkTowVehicle,{},towCar,L"Mark vehicle for tow",generation,true};
+        if(recoveryUnit.markedShift!=generation || recoveryUnit.marked!=towCar) {
+            // Keep ordinary entry available at the doors. A deliberate target
+            // or standing behind the car grants the game's interaction.
+            const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(towCar,position(me));
+            const bool rear=local.y< -1.8f && std::abs(local.x)<1.25f && local.y> -5.f;
+            return {Action::MarkTowVehicle,{},towCar,L"Mark vehicle for tow",generation,targeted || rear};
+        }
         if(recoveryUnit.phase==RecoveryUnit::Phase::Idle &&
            vh::runtime.exists(RecoveryUnit::attached) && !vh::invoke<bool>(RecoveryUnit::attached,towCar))
             return {Action::Tow,{},towCar,L"Dispatch tow for marked vehicle",generation};
@@ -56,7 +61,7 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar){
             if(!vh::runtime.exists(native) || !vh::invoke<bool>(native,player,&aimed) || !exists(aimed))continue;
             if(IS_ENTITY_A_PED(aimed))return person(aimed,true);
             if(vh::runtime.exists(RecoveryUnit::isVehicle) && vh::invoke<bool>(RecoveryUnit::isVehicle,aimed)){
-                const auto recovery=aimed==towCar?tow():FieldHint{};
+                const auto recovery=aimed==towCar?tow(true):FieldHint{};
                 if(recovery.label)return recovery;
                 if(aimed==trafficStop.vehicle && trafficStop.canInspectVehicle(me)) {
                     auto driver=person(trafficStop.driver,false);
@@ -81,5 +86,5 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar){
             if(found.action==Action::RequestEMS || found.action==Action::Coroner)return found;
         }
     }
-    return tow();
+    return tow(false);
 }
