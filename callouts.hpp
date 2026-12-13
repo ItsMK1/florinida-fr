@@ -46,7 +46,7 @@ inline constexpr TownCall keyLentoCalls[]{
      L"A stolen Buffalo was last seen heading along Route 1 by Arrow Gas.",L"Locate the Buffalo on Route 1. Keep visual contact when it flees.",
      L"Stop the fleeing driver.",L"Transmit disposition",L"Vehicle pursuit concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Pursuit},
     {"KL-ALARM","Dispatch - robbery in progress",{-2003.62f,-5352.98f},L"24/7 Supermarket",
-     L"Store alarm. The clerk reports two robbers inside the 24/7.",L"Approach the entrance on foot and look inside for the robbers.",
+     L"Store alarm. The clerk reports two robbers at the 24/7.",L"Approach on foot and check the storefront for both suspects.",
      L"Account for both marked robbers.",L"Transmit disposition",L"Store alarm response concluded.",nullptr,nullptr,nullptr,nullptr,Incident::StoreAlarm},
     {"KL-FUEL", "Dispatch - fuel theft", {-2151.5f,-5219.0f}, L"Arrow Gas / Route 1", L"Fuel theft. The clerk reports a driver left without paying.",
      L"Meet the reporting clerk at the station entrance on Route 1.",

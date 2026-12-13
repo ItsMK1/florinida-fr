@@ -591,8 +591,10 @@ void braking() {
     rigAt.x+=2;tick(u);verify(brakeOrders==1 && !carrier.valid());
 }
 }
+#include "field-tow.inc"
 int main() {
     try {
+        recovery_test::fieldTow();
         recovery_test::serviceCars();recovery_test::countyVan();recovery_test::serviceBody();
         recovery_test::cancellations();recovery_test::vicinity();recovery_test::substitutions();
         recovery_test::markedTargets();recovery_test::roadFallbacks();recovery_test::braking();

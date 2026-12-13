@@ -43,16 +43,26 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasual
     auto tow=[&]()->FieldHint{
         if(!towCar.valid() || !recoveryUnit.emptyVehicle(towCar))return {};
         if(recoveryUnit.markedShift!=generation || recoveryUnit.marked!=towCar) {
-            // Aim does not reserve the entry key at an ordinary door.
-            // The native interaction is still available at either end.
+            // VODKA maps the standalone interaction and normal entry to F.
+            // Only offer it beside a door when the car is actually locked
+            // or overturned. Num 9 remains available regardless of lock.
             const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(towCar,position(me));
             const bool atDoor=std::abs(local.x)>.65f && std::abs(local.x)<2.2f && std::abs(local.y)<1.35f;
-            const bool lockedByStop=towCar==trafficStop.vehicle && trafficStop.originalLock>=0;
+            const bool locked=atDoor && vh::runtime.exists(TrafficStop::readLock) &&
+                vh::invoke<int>(TrafficStop::readLock,towCar)==2;
             constexpr uint64_t upsideDown=0xBE5526B5EF621C25ull;
             const bool flipped=vh::runtime.exists(upsideDown) && vh::invoke<bool>(upsideDown,towCar);
-            const float end=std::abs(local.y)<1.35f?0.f:(local.y>0.f?1.55f:-1.55f);
+            // A fixed 1.55 m anchor sits well inside the cargo area of a
+            // delivery van. Put it just outside the approached bumper or
+            // above the roof for a side interaction, stable as we walk.
+            Vector3 lo{},hi{};
+            const bool measured=vh::runtime.exists(RecoveryUnit::bounds) &&
+                RecoveryUnit::dimensions(towCar,lo,hi);
+            const bool side=std::abs(local.y)<1.35f;
+            const float end=side?0.f:local.y>0.f?(measured?hi.y+.1f:1.55f):(measured?lo.y-.1f:-1.55f);
+            const float height=flipped?-.65f:side && measured?hi.z+.15f:.75f;
             return {Action::MarkTowVehicle,{},towCar,L"Mark vehicle for tow",generation,
-                    !atDoor || lockedByStop || flipped,end,flipped?-.65f:.75f};
+                    !atDoor || locked || flipped,end,height};
         }
         if(recoveryUnit.phase==RecoveryUnit::Phase::Idle &&
            vh::runtime.exists(RecoveryUnit::attached) && !vh::invoke<bool>(RecoveryUnit::attached,towCar))

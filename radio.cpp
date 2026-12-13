@@ -125,7 +125,7 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
     static const std::vector<Choice> assistance{
         action(L"Patrol backup",A::RequestGround),action(L"Airship",A::RequestAir),
         action(L"EMS",A::RequestEMS),action(L"Fire department",A::RequestFire),
-        action(L"Mark vehicle for tow",A::MarkTowVehicle),action(L"Tow truck",A::Tow),action(L"Flatbed",A::Flatbed),action(L"Coroner",A::Coroner),
+        action(L"Mark vehicle for tow",A::MarkTowVehicle),action(L"Rear tow (flatbed)",A::Tow),action(L"Load onto flatbed",A::Flatbed),action(L"Coroner",A::Coroner),
         link(L"Radio traffic",Page::Transmissions),action(L"Dismiss responding units",A::DismissResponders),
         action(L"Cancel recovery",A::CancelRecovery)};
     if(menu==Page::Requests) return assistance;
@@ -1269,7 +1269,7 @@ static DWORD WINAPI run(void* module) {
     const auto volume=binding(L"Audio",L"Volume",70,100);
     if(!radioAudio.start(volume,binding(L"Audio",L"DispatchChime",1,1)!=0,binding(L"Audio",L"DispatchVoice",1,1)!=0,
                          binding(L"Audio",L"DialogueVoice",1,1)!=0)) record("Windows speech unavailable / text and dispatch chime available");
-    record("Florinida FR 0.1.2-dev / test 22 / factory fleet / OFF DUTY / D3D12 menu");
+    record("Florinida FR 0.1.2-dev / test 23 / storefront response / OFF DUTY / D3D12 menu");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }
     keyboardHook=SetWindowsHookExW(WH_KEYBOARD_LL,keyInput,(HMODULE)module,0);
     bool needsMouse=(selectAlt && selectAlt<=VK_XBUTTON2) || (selectMouse && selectMouse<=VK_XBUTTON2);

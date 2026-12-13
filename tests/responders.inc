@@ -5,6 +5,9 @@ int patientHealth=35,sceneFires=1;
 int patientMaximum=100;
 bool rising=false;
 unsigned recoverySteps=0;
+unsigned recoveryResets=0,recoveryWalks=0,supportWalks=0,supportTurns=0;
+std::optional<Vector3> partnerPosition;
+Ped supportFocus{};
 bool aboard=false,refuseSeat=false,playerAboard=false;
 bool blockedRoad=false,blockSouth=false;
 int spawnChecks=0,fireWalks=0;bool remoteFire=false;Vector3 firefighter{};
@@ -32,6 +35,9 @@ std::optional<Vector3> exitPoint;
 uint64_t* invoke() {
     std::fill(std::begin(ret),std::end(ret),0);
     using R=patrol::Responders;
+    if(partnerPosition && current==0x6C660BB25792A0F9ull && args[0]==partner.a){
+        memcpy(ret,&*partnerPosition,sizeof(Vector3));return ret;
+    }
     if(missingExitRoad){
         if(current==0x34DBCCABDC3002B3ull || current==patrol::TrafficStop::roadSide || current==R::onRoad)return ret;
     }
@@ -69,9 +75,26 @@ uint64_t* invoke() {
             ret[0]=args.at(0)==civilian.a?patientHealth:100;return ret;
         case 0x0D0FF113D58B1E2Aull:ret[0]=rising && args[0]==civilian.a;return ret;
         case R::approach:
+            if(args[0]==partner.a && args[4]==9000){
+                expect(args.size()==7 && (!supportFocus.valid() || args[2]==supportFocus.a));
+                ++supportWalks;return ret;
+            }
             if(args[0]!=civilian.a)return call();
             expect(args.size()==7 && args[2]==unitDriver.a && args[4]==5000);
             ++recoverySteps;return ret;
+        case 0xEEACAC53A52DC2BFull:
+            if(args[0]==partner.a){
+                expect(args.size()==8 && (!supportFocus.valid() || args[2]==supportFocus.a));
+                ++supportTurns;return ret;
+            }
+            return call();
+        case patrol::Escort::clearNow:
+            expect(args.size()==4 && args[0]==civilian.a && !args[2] && !args[3] &&
+                   prone && !rising && !dying && !cuffs && patientHealth==patientMaximum);
+            ++recoveryResets;return ret;
+        case 0xD8B095E444631F88ull:
+            expect(args[0]==civilian.a && recoveryResets>recoveryWalks);
+            ++recoveryWalks;return ret;
         case R::groundChase:
             expect(args.size()==5 && args[0]==unitDriver.a && args[2]==civilian.a && args[4]==0);
             ++chaseOrders;return ret;
@@ -230,11 +253,34 @@ static void exerciseResponders() {
         cuffs=false;
         assessPatient();assessPatient();
         expect(recoverySteps==1 && !patient.aided && revived==1);
+        expect(!recoveryResets && !recoveryWalks && patient.recoveryCheck);
+        patient.recoveryCheck=1;
+        rising=true;assessPatient();rising=false;
+        cuffs=true;assessPatient();cuffs=false;
+        suspect=civilian;assessPatient();suspect={};
+        officerCar=car;assessPatient();officerCar={};
+        expect(!recoveryResets && !recoveryWalks && !patient.aided);
+        assessPatient();assessPatient();
+        expect(recoveryResets==1 && recoveryWalks==1 && !patient.recoveryCheck &&
+               !patient.aided && revived==1 && recoverySteps==1);
+        expect(!service.needsCare(civilian)); // No general dispatch to healthy bystanders.
+        auto expired=patient;
+        expired.phase=Responders::Phase::Working;expired.shiftId=shift;
+        expired.partner=partner;expired.car=car;expired.kind=2;expired.markings=true;
+        service.tick(expired,Responders::types[2],player,expired.assessment+30001);
+        expect(!expired.aided && expired.phase==Responders::Phase::Boarding && service.needsCare(civilian));
+        aboard=false;partnerSeat=-2;boardOrders=0;
+        auto retry=Responders::Unit{};
+        retry.focus=civilian;retry.crew=unitDriver;retry.scene=position(civilian);
+        Responders::work(retry,Action::RequestEMS,player);
+        Responders::work(retry,Action::RequestEMS,player);
+        expect(!retry.aided && retry.recoveryStep && revived==1 && recoveryResets==1 && recoverySteps==2);
         prone=false;
-        assessPatient();expect(patient.aided && revived==1 && recoverySteps==1);
+        assessPatient();expect(patient.aided && revived==1 && !service.needsCare(civilian));
+        service.unconfirmed.clear();
         patientMaximum=100;patientHealth=35;revived=0;recoverySteps=0;
         suspect=prevSuspect;officerCar=prevVehicle;cuffs=prevCuffs;
-        puts("EMS waited for get-up, avoided full-health revive loops and requested one recovery step.");
+        puts("EMS waited for get-up, reset a failed ambient step once and allowed a prone retry without reviving twice.");
     }
     {
         const auto oldAim=aimed,oldSuspect=suspect,oldDriver=trafficStop.driver;
@@ -256,7 +302,21 @@ static void exerciseResponders() {
         service.collectGroundPatients(pair,player,roster);
         const auto other=pair.focus==civilian?crashPassenger:civilian;
         expect(pair.additionalPatients.size()==1 && pair.additionalPatients.front()==other);
+        pair.partner=partner;pair.crew=unitDriver;supportFocus=other;
+        partnerPosition=position(other);partnerPosition->x+=8.f;
+        const auto supportAt=GetTickCount64();
+        service.supportPatient(pair,player,supportAt);
+        service.supportPatient(pair,player,supportAt+500);
+        expect(supportWalks==1 && !supportTurns && !pair.aided);
+        partnerPosition=position(other);
+        service.supportPatient(pair,player,supportAt+9500);
+        service.supportPatient(pair,player,supportAt+12000);
+        expect(supportWalks==1 && supportTurns==1 && !pair.aided);
+        pair.recoveryStep=true;pair.recoveryCheck=100;pair.nextRevive=100;
         expect(Responders::nextPatient(pair,player,GetTickCount64()) && pair.focus==other);
+        expect(!pair.recoveryStep && !pair.recoveryCheck && !pair.nextRevive && !pair.supportTarget.valid() &&
+               !pair.nextSupport && !pair.supportFacing);
+        partnerPosition.reset();supportFocus={};
         expect(ambientPedQueries==probes);
         patientRoster[2]=513;
         std::vector<Ped> invalid{civilian};

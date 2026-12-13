@@ -149,7 +149,7 @@ struct RecoveryUnit {
         return item.valid() && item==medicalScene.patient && medicalScene.assignment &&
             medicalScene.assignmentFor(medicalScene.generation)==medicalScene.assignment;
     }
-    const wchar_t* name() const {return medical()?L"Coroner":service==Action::Tow?L"Tow truck":L"Flatbed";}
+    const wchar_t* name() const {return medical()?L"Coroner":service==Action::Tow?L"Rear tow":L"Flatbed";}
     static bool emptyVehicle(Vehicle v) {
         if(!exists(v) || !vh::invoke<bool>(isVehicle,v)) return false;
         const int count=GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(v);
@@ -205,7 +205,7 @@ struct RecoveryUnit {
         const auto pick=contextual?pinned:markCandidate(me);
         if(!exists(pick) || !closeTo(me,pick,15.f) || !towable(pick,me,true))return L"Stand beside or aim at a stationary civilian car or light truck.";
         marked=pick;markedShift=shiftId;
-        return emptyVehicle(marked)?L"Vehicle marked. Request Tow or Flatbed for this vehicle.":L"Vehicle marked. Have all occupants exit before requesting recovery.";
+        return emptyVehicle(marked)?L"Vehicle marked. Choose rear tow or load onto flatbed.":L"Vehicle marked. Have all occupants exit before requesting recovery.";
     }
     bool bodyAllowed(Entity item,Ped me) const {
         if(!exists(item) || item==unit || item==me || item==storyPed || item==pickupPassenger || !IS_ENTITY_A_PED(item) ||
@@ -550,7 +550,7 @@ struct RecoveryUnit {
     }
     bool measureDeck(Ped me,Vector3 carLow,Vector3 truckLow,Vector3 truckHigh,ULONGLONG now) {
         if(!deckDeadline)deckDeadline=now+3000;
-        if(now>=deckDeadline){retryLoad(me,now,L"No level flatbed confirmed. Vehicle left in place. Request Tow Truck.");return false;}
+        if(now>=deckDeadline){retryLoad(me,now,L"No level flatbed confirmed. Vehicle left in place. Request rear tow.");return false;}
         const float y=truckLow.y*.45f;
         // Check both runners near both axles. Preserve in-flight probes
         // across ticks and limit synchronous work to one four-point pass.
@@ -573,7 +573,7 @@ struct RecoveryUnit {
             if(result==2 && !hit){
                 deckContacts=0;
                 if(++deckMisses>=3)
-                    retryLoad(me,now,L"No flatbed surface detected. Vehicle left in place. Request Tow Truck.");
+                    retryLoad(me,now,L"No flatbed surface detected. Vehicle left in place. Request rear tow.");
                 return false;
             }
             deckMisses=0;
@@ -663,7 +663,7 @@ struct RecoveryUnit {
         if(!exists(me) || !exists(unit) || !exists(driver) || !exists(target) || IS_PED_DEAD_OR_DYING(driver,FALSE) ||
            IS_ENTITY_DEAD(unit) || now>=deadline) {finish(phase==Phase::Depart && exists(unit) && GET_ENTITY_SPEED(unit)>1.f);reportUnit(L"Recovery ended without a confirmed removal.");return;}
         if(medical() && phase!=Phase::Depart)checkVan(now);
-        if(mapAvailable) marker.update(medical()?"Coroner":service==Action::Tow?"Tow truck":"Flatbed",position(unit),"blip_style_mission",false,"blip_car",true);
+        if(mapAvailable) marker.update(medical()?"Coroner":service==Action::Tow?"Rear tow":"Flatbed",position(unit),"blip_style_mission",false,"blip_car",true);
         if(phase==Phase::Depart) {
             if(medical() && std::any_of(collected.begin(),collected.end(),[&](Ped body){
                 return !exists(body) || !IS_ENTITY_DEAD(body) || !IS_ENTITY_ATTACHED_TO_ENTITY(body,unit);
@@ -798,7 +798,7 @@ struct RecoveryUnit {
                 if(!attachTo(unit,initialOffset,{0,0,initialYaw,0})){finish();reportUnit(L"Winch could not secure the target.");return;}
                 phase=Phase::Winching;winchTime=now;winchLength=ULONGLONG(std::clamp(distance(initialOffset,loadOffset)*550.f,1100.f,7000.f));
                 nextCheck=now+33;deadline=now+winchLength+4000;
-                reportUnit(service==Action::Tow?L"Operator connecting vehicle behind tow truck.":L"Recovery operator winching the vehicle aboard.");return;
+                reportUnit(service==Action::Tow?L"Operator connecting vehicle behind flatbed.":L"Recovery operator winching the vehicle aboard.");return;
             }
         }
         // Seat release, feet on the ground and the streamed outfit can become ready on different frames.

@@ -80,6 +80,11 @@ struct PriorityScene {
     static constexpr unsigned bananaPlan=3;
     ULONGLONG revealUntil=0;
     bool forecourtShop() const {return call && isArrowRobbery(call->id);}
+    // A streamed room does not guarantee entry. Use the indexed 24/7 street
+    // approach unless the officer is already inside. Choose once per dispatch.
+    bool streetShop=false;
+    static constexpr Vector3 storefront{-2003.62f,-5352.98f,5.17f,0};
+    bool outdoorShop() const {return streetShop || forecourtShop();}
     bool bananaShop() const {return call && call->incident==Incident::StoreAlarm && storePlan==bananaPlan;}
     static unsigned selectStore(unsigned roll,unsigned& previous) {
         // Independent draw. The no-repeat rule applies only to ordinary plans.
@@ -133,14 +138,14 @@ struct PriorityScene {
                     revealUntil=now+1900;
                     TASK_TURN_PED_TO_FACE_ENTITY(ped,me,1500,0.f,0.f,0.f);
                     instruction=exists(clerk)?L"Clerk reports a banana. Check both suspects.":
-                        forecourtShop()?L"Dispatch reports a banana by the pumps.":L"Dispatch reports a banana at the counter.";
+                        streetShop?L"Dispatch reports a banana outside the 24/7.":forecourtShop()?L"Dispatch reports a banana by the pumps.":L"Dispatch reports a banana at the counter.";
                     reportShop(instruction);
                     return;
                 }
                 if(now<revealUntil)return;
                 loot.drop();
                 instruction=exists(clerk)?L"Surrender requested. Interview the clerk.":
-                    forecourtShop()?L"Surrender requested. Check the forecourt.":L"Surrender requested. Check the counter.";
+                    streetShop?L"Surrender requested. Check the storefront.":forecourtShop()?L"Surrender requested. Check the forecourt.":L"Surrender requested. Check the counter.";
             }
             sceneCompliance[i].start(ped,me,now);
             surrenderMask|=bit;
@@ -178,7 +183,7 @@ struct PriorityScene {
                 FootFlight::run(ped,me);
             }
             runnerMask|=bit;retryFlight[i]=now+3500;
-            if(!sent)reportShop(forecourtShop()?L"Runner leaving the forecourt.":L"Watch the shop exit for the runner.");
+            if(!sent)reportShop(streetShop?L"Runner leaving the storefront.":forecourtShop()?L"Runner leaving the forecourt.":L"Watch the shop exit for the runner.");
             return;
         }
         if((surrenderMask|armedMask)&bit)return;
@@ -187,7 +192,7 @@ struct PriorityScene {
         if(storePlan==2 && IS_PED_ARMED(ped,4)){
             CLEAR_PED_TASKS(ped,TRUE,FALSE);
             TASK_COMBAT_PED(ped,me,0,0,0,0);armedMask|=bit;
-            instruction=forecourtShop()?L"Armed accomplice by the pumps.":L"Armed accomplice at the counter.";
+            instruction=streetShop?L"Armed accomplice outside the 24/7.":forecourtShop()?L"Armed accomplice by the pumps.":L"Armed accomplice at the counter.";
         } else {
             sceneCompliance[i].start(ped,me,GetTickCount64());surrenderMask|=bit;
             instruction=L"Surrender order given to the accomplice.";
@@ -244,7 +249,7 @@ struct PriorityScene {
         sceneCompliance={};shopRetries=0;bagObserved=false;revealUntil=0;
         loot.clear();shopExit.reset();routingOut=false;lootAttempts=0;nextLootAttempt=nextRunnerCheck=0;
         if(driverWaiting && exists(vehicle) && vh::runtime.exists(handbrake)) vh::invoke<void>(handbrake,vehicle,FALSE);
-        shopAlarm.stop();counter.reset();nextLookout=0;clerkApproach=false;
+        streetShop=false;shopAlarm.stop();counter.reset();nextLookout=0;clerkApproach=false;
         seatMissingSince=0;driverWaiting=false; shopContact=false; checkStoreEnclosure=false; retryFlight={};
         releaseModels();storePlan=0;documentedCombat=0;
         for(size_t i=0;i<incidentPeds.size();++i) {
@@ -448,7 +453,7 @@ struct PriorityScene {
             modelsRequested=true;
         }
         requestSceneCollision(anchor);
-        if(call->incident!=Incident::StoreAlarm || forecourtShop() || pinnedRoom || !vh::runtime.exists(pinRoom) || !vh::runtime.exists(unpinRoom)) return;
+        if(call->incident!=Incident::StoreAlarm || outdoorShop() || pinnedRoom || !vh::runtime.exists(pinRoom) || !vh::runtime.exists(unpinRoom)) return;
         for(float x:storeOffsets) for(float y:storeOffsets) {
             auto room=GET_INTERIOR_AT_COORDS({anchor.x+x,anchor.y+y,anchor.z+1.f,0});
             if(!room) room=GET_INTERIOR_AT_COORDS({anchor.x+x,anchor.y+y,anchor.z,0});
@@ -503,19 +508,35 @@ struct PriorityScene {
     // The dispatch pin sits near the shop. Use the surveyed forecourt elevation
     // and an actual outdoor navmesh point so locked doors and roof heights don't matter.
     bool forecourtFloor(Vector3 sample,Vector3 anchor,Vector3& spot) const {
-        sample.z=arrowForecourt.z;
-        if(!safeFloor(sample,spot,0) || std::abs(spot.z-arrowForecourt.z)>1.5f ||
+        sample.z=anchor.z;
+        if(!safeFloor(sample,spot,0) || std::abs(spot.z-anchor.z)>1.5f ||
            std::hypot(spot.x-anchor.x,spot.y-anchor.y)>8.f || distance(sample,spot)>3.f)return false;
         auto chest=spot;chest.z+=1.f;
-        return !GET_INTERIOR_AT_COORDS(chest) && clearForBuffalo(spot,1.f);
+        if(GET_INTERIOR_AT_COORDS(chest) || !clearForBuffalo(spot,1.f))return false;
+        Vector3 floor{};
+        return !streetShop || coveredAisle(spot,floor)!=ShopProbe::Enclosed;
     }
     bool onForecourt(Ped actor,Vector3 anchor) const {
         auto p=position(actor);
-        if(!(std::abs(p.z-arrowForecourt.z)<=1.5f && std::hypot(p.x-anchor.x,p.y-anchor.y)<=8.f))return false;
+        if(!(std::abs(p.z-anchor.z)<=1.5f && std::hypot(p.x-anchor.x,p.y-anchor.y)<=8.f))return false;
         p.z+=.8f;
         return !GET_INTERIOR_FROM_ENTITY(actor) && !GET_INTERIOR_AT_COORDS(p);
     }
     bool forecourtSuspect(Vector3 anchor,Vector3 here,size_t slot,Vector3& spot) const {
+        if(streetShop){
+            // Series X ambient standing points d9fb3c93, 65591abb, 219b88d6
+            // and their adjacent pavement. Never use the GPS roof elevation.
+            constexpr Vector3 samples[]{{-2008.38f,-5359.30f},{-2007.44f,-5357.69f},
+                {-2011.27f,-5351.69f},{-2007.13f,-5358.68f},{-2009.f,-5355.f},
+                {-2010.f,-5356.f},{-2010.f,-5353.f},{-2008.f,-5352.f}};
+            for(auto sample:samples){
+                if(!forecourtFloor(sample,anchor,spot) || distance(spot,here)<1.6f)continue;
+                if(!slot)return true;
+                const auto gap=distance(position(incidentPeds[0]),spot);
+                if(gap>2.f && gap<7.f)return true;
+            }
+            return false;
+        }
         constexpr Vector3 offsets[]{{0,0},{3,-2},{-3,-2},{2,2},{-2,2},{4,-4},{-4,3},{0,-5},{5,0},{-5,0}};
         for(auto offset:offsets){
             const Vector3 sample{anchor.x+offset.x,anchor.y+offset.y,arrowForecourt.z,0};
@@ -531,7 +552,7 @@ struct PriorityScene {
         if(range>50.f)return false;
         anchor.z=storeFloorZ[0];
         const auto runner=incidentPeds[runnerSlot()];
-        const bool outside=forecourtShop();
+        const bool outside=outdoorShop();
         if(outside && (shopContact || !exists(runner) || IS_PED_DEAD_OR_DYING(runner,FALSE) ||
            hasCustodyRestraint(runner) || runner==suspect || GET_INTERIOR_FROM_ENTITY(runner)))return false;
         // Set the scene before the officer walks in. Use the verified suspect
@@ -616,7 +637,7 @@ struct PriorityScene {
             report(instruction);return;
         }
         if(call->incident==Incident::StoreAlarm) {
-            const bool outside=forecourtShop();
+            const bool outside=outdoorShop();
             const int inside=GET_INTERIOR_FROM_ENTITY(me);
             const bool officerInStore=!outside && inside && IS_PED_ON_FOOT(me) && std::hypot(here.x-anchor.x,here.y-anchor.y)<=20.f &&
                 shopFloor(here,anchor,inside) && (!storeInterior || storeInterior==inside);
@@ -632,7 +653,7 @@ struct PriorityScene {
                     if(nearOfficer) coveredStoreFloor[i]=false;
                     if(outside){
                         if(!forecourtSuspect(anchor,here,i,spot)){
-                            instruction=L"Waiting for clear walkable ground near the Arrow Gas pumps.";return;
+                            instruction=streetShop?L"Waiting for clear pavement outside the 24/7.":L"Waiting for clear walkable ground near the Arrow Gas pumps.";return;
                         }
                         coveredStoreFloor[i]=false;
                     }else if(!nearOfficer && !storeFloor(anchor,here,i,spot)) return;
@@ -669,14 +690,15 @@ struct PriorityScene {
             const auto runner=incidentPeds[runnerSlot()];
             const auto accomplice=incidentPeds[1-runnerSlot()];
             // Keep the alarm fixed at the verified forecourt, even if the runner moves.
-            counter=position(outside?incidentPeds[0]:runner);
+            counter=streetShop?storefront:position(outside?incidentPeds[0]:runner);
             nextLookout=GetTickCount64()+2600;
             TASK_TURN_PED_TO_FACE_ENTITY(accomplice,runner,2500,0.f,0.f,0.f);
             if(storePlan==2 && !IS_PED_ARMED(accomplice,4))gps::queueWeapon(accomplice,0x5875b5dcu,24);
             loot.give(runner,bananaShop());nextLootAttempt=GetTickCount64()+1000;
             if(!current()){loot.clear();return;}
             const bool witness=tryStoreClerk(me,here,anchor);
-            if(outside)instruction=witness?L"Clerk and two suspects outside at Arrow Gas.":L"Two suspects by the pumps. Approach on foot.";
+            if(streetShop)instruction=witness?L"Clerk and two suspects outside the 24/7.":L"Two suspects outside the 24/7. Approach on foot.";
+            else if(outside)instruction=witness?L"Clerk and two suspects outside at Arrow Gas.":L"Two suspects by the pumps. Approach on foot.";
             else instruction=witness?L"The clerk is inside. Locate both robbers.":L"Two robbers inside. Approach the shop entrance on foot.";
             reportShop(instruction);
             return;
@@ -804,6 +826,14 @@ struct PriorityScene {
         if(next!=call || generation!=shiftId || assignment!=job.assignment) {
             finish(); call=next; generation=shiftId; assignment=job.assignment;
             if(call && call->incident==Incident::StoreAlarm) {
+                if(!isArrowRobbery(call->id) && std::hypot(job.point.x-storefront.x,job.point.y-storefront.y)<1.f){
+                    streetShop=true;
+                    if(exists(me) && IS_PED_ON_FOOT(me)){
+                        const auto p=position(me);
+                        if(distance(p,storefront)<10.f && shopFloor(p,storefront,GET_INTERIOR_FROM_ENTITY(me)))streetShop=false;
+                    }
+                    reportShop(streetShop?L"24/7 exterior assigned. No entry required.":L"Officer inside the 24/7. Interior assigned.");
+                }
                 static std::mt19937 shopRng(std::random_device{}());
                 static unsigned previousStore=3;
                 storePlan=selectStore(std::uniform_int_distribution<unsigned>(0,9)(shopRng),previousStore);
@@ -815,13 +845,13 @@ struct PriorityScene {
         if(!call || !exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE)) {shopAlarm.stop(); return;}
         const auto here=position(me);
         Vector3 origin{job.point.x,job.point.y,here.z,0};
-        const bool outsideShop=forecourtShop();
-        if(outsideShop)origin.z=arrowForecourt.z;
+        const bool outsideShop=outdoorShop();
+        if(outsideShop)origin.z=streetShop?storefront.z:arrowForecourt.z;
         if(call->incident==Incident::StoreAlarm && !outsideShop && !shopContact && IS_PED_ON_FOOT(me)){
             const float d=std::hypot(origin.x-here.x,origin.y-here.y);
             if(d>=7.f && d<=22.f && !GET_INTERIOR_FROM_ENTITY(me))shopExit=here;
         }
-        if(call->incident==Incident::StoreAlarm && !outsideShop)playAlarm(origin,here);
+        if(call->incident==Incident::StoreAlarm && !forecourtShop())playAlarm(origin,here);
         if(!started) {
             const auto range=std::hypot(here.x-origin.x,here.y-origin.y);
             const auto now=GetTickCount64();
@@ -872,10 +902,10 @@ struct PriorityScene {
         }
         if(!started) { publish(instruction); return; }
         if(!current()) return;
-        if(outsideShop)playAlarm(origin,here);
+        if(forecourtShop())playAlarm(origin,here);
         if(call->incident==Incident::StoreAlarm && tryStoreClerk(me,here,origin)) {
             releaseModels();
-            reportShop(outsideShop?L"Arrow Gas clerk located by the pumps. Ask about the alarm.":
+            reportShop(streetShop?L"24/7 clerk located outside. Ask about the alarm.":outsideShop?L"Arrow Gas clerk located by the pumps. Ask about the alarm.":
                 L"The clerk is inside the store. Approach to ask about the alarm.");
         }
         if(call->incident==Incident::StoreAlarm){

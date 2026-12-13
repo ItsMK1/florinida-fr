@@ -32,7 +32,10 @@ struct Responders {
         float bestWalk=10000.f,nearestScene=10000.f,startDistance=0;
         Phase phase=Phase::EnRoute;
         int beforeAid=-1; bool treatedDown=false,recoveryStep=false,recoveryLogged=false;
-        ULONGLONG nextRevive=0,assessment=0;
+        ULONGLONG nextRevive=0,assessment=0,recoveryCheck=0;
+        Ped supportTarget{};
+        ULONGLONG nextSupport=0;
+        bool supportFacing=false;
         ULONGLONG checkMarkingsAt=0;
         bool aided=false,markings=false;unsigned trimRetries=0;ULONGLONG nextTrim=0,nextPartnerExit=0;
         bool driverIsPartner=false,reportedContact=false,visual=false,forecourtRoute=false;
@@ -46,6 +49,17 @@ struct Responders {
     };
     // First four slots retain their service index. Reuse vacated overflow slots.
     std::deque<Unit> units{std::size(types)};
+    // Permit an explicit second request after an unconfirmed recovery without
+    // inspecting every healthy pedestrian's skeleton or treating sleepers.
+    struct RecentPatient {Ped person;unsigned generation;ULONGLONG until;};
+    std::deque<RecentPatient> unconfirmed;
+    bool needsCare(Ped p) const {
+        if(injured(p))return true;
+        for(const auto& recent:unconfirmed)if(p==recent.person && sameShift(recent.generation) &&
+           GetTickCount64()<recent.until && exists(p) && !IS_ENTITY_DEAD(p) && IS_PED_ON_FOOT(p))
+            return lyingDown(p);
+        return false;
+    }
     bool treating(Ped p) const {
         for(const auto& u:units)if(u.car.valid() && u.kind==2 && !u.aided &&
            u.phase!=Phase::Boarding && u.phase!=Phase::Departing &&
@@ -416,7 +430,7 @@ struct Responders {
                 if(!u.focus.valid()) return L"Aim at an injured person or stand beside them before requesting EMS.";
             }
             if(pinned.valid()){
-                if((u.medicalAssignment && u.focus!=pinned) || !patientAllowed(pinned,me) || !injured(pinned) || crewMember(pinned) || !closeTo(me,pinned,15.f))return L"Selected patient changed or is outside treatment range.";
+                if((u.medicalAssignment && u.focus!=pinned) || !patientAllowed(pinned,me) || treating(pinned) || !needsCare(pinned) || crewMember(pinned) || !closeTo(me,pinned,15.f))return L"Selected patient changed or is outside treatment range.";
                 u.focus=pinned;
             }
             u.scene=position(u.focus);
@@ -620,7 +634,7 @@ struct Responders {
         auto add=[&](Ped p){
             if(p==me || p==u.focus || !patientAllowed(p,me) || crewMember(p) || treating(p) ||
                std::find(u.additionalPatients.begin(),u.additionalPatients.end(),p)!=u.additionalPatients.end() ||
-               distance(position(p),u.scene)>10.f || GET_VEHICLE_PED_IS_USING(p,FALSE).valid() || !injured(p))return false;
+               distance(position(p),u.scene)>10.f || GET_VEHICLE_PED_IS_USING(p,FALSE).valid() || !needsCare(p))return false;
             u.additionalPatients.push_back(p);
             return false; // complete both sweep directions
         };
@@ -632,13 +646,15 @@ struct Responders {
     static bool nextPatient(Unit& u,Ped me,ULONGLONG now){
         while(!u.medicalAssignment && !u.additionalPatients.empty()){
             const auto other=u.additionalPatients.back();u.additionalPatients.pop_back();
-            if(!patientAllowed(other,me) || !injured(other) || distance(position(other),u.scene)>12.f)continue;
+            if(!patientAllowed(other,me) || distance(position(other),u.scene)>12.f ||
+               (!injured(other) && !(IS_PED_ON_FOOT(other) && lyingDown(other))))continue;
             if(!seatedIn(other,u.accidentCar)){
                 if(GET_VEHICLE_PED_IS_USING(other,FALSE).valid())continue;
                 // Retain the original crash car for any remaining passengers.
             }else if(GET_ENTITY_SPEED(u.accidentCar)>1.f)continue;
             u.focus=other;u.aided=false;u.treatedDown=false;u.recoveryStep=false;u.recoveryLogged=false;
-            u.beforeAid=-1;u.nextRevive=0;u.assessment=0;
+            u.beforeAid=-1;u.nextRevive=0;u.assessment=0;u.recoveryCheck=0;
+            u.supportTarget={};u.nextSupport=0;u.supportFacing=false;
             u.exitRequested=0;u.bestWalk=10000.f;u.lastFootProgress=now;u.nextTask=0;u.expires=now+90000;
             reportUnit(L"EMS moving to the next patient.");return true;
         }
@@ -646,7 +662,7 @@ struct Responders {
     }
     Ped selectPatient(Ped me,const std::vector<Ped>& roster,bool listed) const {
         auto candidate=[&](Ped p,float range){return !treating(p) && patientAllowed(p,me) && !crewMember(p) &&
-            closeTo(me,p,range) && injured(p);};
+            closeTo(me,p,range) && needsCare(p);};
         constexpr uint64_t playerIndex=0x26A8372BB81C7A4Full;
         if(vh::runtime.exists(playerIndex)) {
             const int player=vh::invoke<int>(playerIndex);
@@ -690,6 +706,31 @@ struct Responders {
                 (!best.valid() || distance(here,position(hit))<distance(here,position(best))))best=hit;
             return best.valid();});
         return best;
+    }
+    void supportPatient(Unit& u,Ped me,ULONGLONG now)const{
+        // Only the primary medic writes patient state. The second attends the
+        // next queued casualty while waiting for the primary to finish.
+        if(now<u.nextSupport || u.aided)return;
+        u.nextSupport=now+1500;
+        auto target=u.focus;
+        if(!u.additionalPatients.empty()){
+            const auto other=u.additionalPatients.back();
+            if(patientAllowed(other,me) && distance(position(other),u.scene)<=12.f &&
+               IS_PED_ON_FOOT(other) && needsCare(other))target=other;
+        }
+        if(!patientAllowed(target,me) || IS_ENTITY_DEAD(target) ||
+           distance(position(target),u.scene)>12.f || GET_VEHICLE_PED_IS_USING(target,FALSE).valid()){
+            if(u.supportTarget.valid())CLEAR_PED_TASKS(u.partner,TRUE,FALSE);
+            u.supportTarget={};u.supportFacing=false;return;
+        }
+        if(u.supportTarget!=target){u.supportTarget=target;u.supportFacing=false;}
+        if(!closeTo(u.partner,target,3.f)){
+            vh::invoke<void>(approach,u.partner,target,9000,2.3f,1.8f);
+            u.nextSupport=now+9000;u.supportFacing=false;
+        }else if(!u.supportFacing){
+            TASK_TURN_PED_TO_FACE_ENTITY(u.partner,target,3000,0.f,0.f,0.f);
+            u.supportFacing=true;
+        }
     }
     static void returnMedics(Unit& u,ULONGLONG now){
         // Stop the approach task before issuing the seat orders. A crew on its
@@ -816,6 +857,10 @@ struct Responders {
         if(maximum<=0 || IS_ENTITY_DEAD(patient))return;
         const bool inSeat=u.accidentCar.valid() && seatedIn(patient,u.accidentCar);
         if(inSeat && GET_ENTITY_SPEED(u.accidentCar)>1.f)return;
+        // A retry on an already healed but still prone patient needs a task
+        // change, not another health write.
+        if(down && !u.nextRevive && previous>=maximum && !inSeat && !downOnGround(patient))
+            u.nextRevive=GetTickCount64();
         if(down && u.nextRevive && previous>=maximum && !inSeat){
             // A successful health write is not evidence that the patient got
             // up. Avoid interrupting the recovery window with another revive.
@@ -831,12 +876,25 @@ struct Responders {
                     int(IS_PED_ON_FOOT(patient)),int(hasCustodyRestraint(patient)));
                 fleetSample(note);u.recoveryLogged=true;
             }
-            if(!u.recoveryStep && patient!=me && patient!=suspect &&
-               !hasCustodyRestraint(patient) && !GET_VEHICLE_PED_IS_USING(patient,FALSE).valid() &&
-               !downOnGround(patient) && vh::runtime.exists(approach)){
-                u.recoveryStep=true;
+            if(patient==me || patient==suspect || hasCustodyRestraint(patient) ||
+               !IS_PED_ON_FOOT(patient) || GET_VEHICLE_PED_IS_USING(patient,FALSE).valid() ||
+               downOnGround(patient) || Escort::occupiedElsewhere(patient))return;
+            if(!u.recoveryStep && vh::runtime.exists(approach)){
+                u.recoveryStep=true;u.recoveryCheck=GetTickCount64()+6000;
                 vh::invoke<void>(approach,patient,u.crew,5000,.8f,1.f);
                 fleetSample("EMS / health restored but prone / requested one step toward medic");
+            }else if(u.recoveryCheck && GetTickCount64()>=u.recoveryCheck &&
+                     !IS_ENTITY_A_MISSION_ENTITY(patient) && vh::runtime.exists(gettingUp) &&
+                     vh::runtime.exists(Escort::clearNow) && vh::runtime.exists(0xD8B095E444631F88ull) &&
+                     !rising() && lyingDown(patient)){
+                // Graceful clear + a step left both Test 21 casualties prone.
+                // Escalate once for ambient patients, then wait for pose proof.
+                u.recoveryCheck=0;
+                vh::invoke<void>(Escort::clearNow,patient,FALSE,FALSE);
+                if(exists(patient) && !IS_ENTITY_DEAD(patient) && !rising() && !downOnGround(patient) &&
+                   IS_PED_ON_FOOT(patient) && lyingDown(patient))
+                    TASK_WANDER_STANDARD(patient,1.f,0);
+                fleetSample("EMS / still prone after step / reset ambient patient task once");
             }
             return;
         }
@@ -937,6 +995,10 @@ struct Responders {
                 if(u.phase==Phase::EnRoute){finish(u);return;}
                 returnMedics(u,now);
             }else if(u.phase==Phase::Working && u.assessment && now>u.assessment && now-u.assessment>30000){
+                if(u.recoveryStep){
+                    if(unconfirmed.size()>=16)unconfirmed.pop_front();
+                    unconfirmed.push_back({u.focus,u.shiftId,now+90000});
+                }
                 reportUnit(L"EMS could not confirm recovery after treatment. Check the patient.");
                 if(nextPatient(u,me,now))return;
                 returnMedics(u,now);
@@ -973,8 +1035,9 @@ struct Responders {
         }
         if(twoPerson(s.action) && u.phase==Phase::Working){
             u.contactMarker.update(s.action==Action::RequestEMS?"Paramedic":"Firefighter",position(u.crew),"blip_style_objective",false,nullptr,true);
-            // The driver/engineer waits at the parked unit while the marked responder goes to work.
-            if(!IS_PED_ON_FOOT(u.partner) && GET_ENTITY_SPEED(u.car)<1.f && now>=u.nextPartnerExit){
+            if(IS_PED_ON_FOOT(u.partner)){
+                if(s.action==Action::RequestEMS)supportPatient(u,me,now);
+            }else if(GET_ENTITY_SPEED(u.car)<1.f && now>=u.nextPartnerExit){
                 TASK_LEAVE_VEHICLE(u.partner,u.car,0,{},0,0);u.nextPartnerExit=now+4000;
             }
         }

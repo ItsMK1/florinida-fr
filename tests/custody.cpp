@@ -1986,7 +1986,7 @@ int main(){
             vh::runtime.call=[]()->uint64_t*{
                 if(current==0x75BE663549E37178ull && !noWalkablePoint){
                     Vector3 floorPoint{};memcpy(&floorPoint,args.data(),sizeof(floorPoint));
-                    expect(floorPoint.z==PriorityScene::arrowForecourt.z);
+                    expect(floorPoint.z==PriorityScene::arrowForecourt.z || floorPoint.z==PriorityScene::storefront.z);
                     *reinterpret_cast<Vector3*>(args[3])=floorPoint;
                     ret[0]=1;return ret;
                 }
@@ -2024,6 +2024,27 @@ int main(){
             sync(false,nullptr,{});incident.update(desired,shift,player);
             monitorTalk(player,desired,shift,{},0,false);
             expect(!incident.counter && !incident.clerk.valid() && !incidentPeds[0].valid() && !incidentPeds[1].valid());
+            const auto* market=townStopById("KL-ALARM");
+            const auto entrance=PriorityScene::storefront;
+            officerPosition=entrance;officerPosition.x+=34.f;
+            createdActors.clear();interior=17;officerOutside=true;
+            sync(true,market->id,market->destination,true);incident.update(desired,shift,player);
+            expect(incident.streetShop && !incident.started && createdActors.empty() && roomPins==pins);
+            interior=0;padOccupied=true;incident.retry=0;incident.update(desired,shift,player);
+            expect(!incident.started && createdActors.empty());
+            padOccupied=false;incident.retry=0;incident.update(desired,shift,player);
+            expect(incident.started && createdActors.size()==3 && incident.clerkPlaced && !incident.pinnedRoom);
+            expect(incident.counter && distance(*incident.counter,entrance)<.01f && !incident.shopExit);
+            for(auto p:{actorSpots[0],actorSpots[1],clerkSpot})expect(distance(p,entrance)<8.2f && p.z==entrance.z);
+            expect(distance(actorSpots[0],actorSpots[1])>2.f);
+            sync(false,nullptr,{});incident.update(desired,shift,player);
+            expect(!incident.streetShop && !incident.counter && !incident.clerk.valid());
+            officerOutside=false;officerPosition=entrance;interior=17;createdActors.clear();noWalkablePoint=true;
+            sync(true,market->id,market->destination,true);incident.update(desired,shift,player);
+            expect(!incident.streetShop && incident.pinnedRoom);
+            sync(false,nullptr,{});incident.update(desired,shift,player);
+            noWalkablePoint=false;interior=0;
+            puts("24/7 placed two suspects and clerk on clear exterior pavement, preserved indoor assignment and released scene.");
             vh::runtime.call=previousCall;vh::runtime.spawnPed=previousSpawn;noRoad=false;
             puts("Arrow Gas robbery rejects unavailable, interior or occupied ground, stages outside and holds a fixed alarm source.");
         }
