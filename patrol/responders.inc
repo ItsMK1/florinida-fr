@@ -246,11 +246,12 @@ struct Responders {
         return false;
     }
     static bool serviceTrim(Vehicle car,Action a){
+        // The trainer spawns polmav as a complete vehicle, without an extra decal.
+        if(a==Action::RequestAir)return true;
         if(!vh::runtime.exists(getPart) || !vh::runtime.exists(installPart))return false;
         // vehicle variations + livery sticker catalog: texture-bearing items for the actual
         // Ambulance (11 stickers) and Pumper (27 stickers, factory configuration 0).
-        const unsigned part=a==Action::RequestEMS?0xf2ab3402u:a==Action::RequestFire?0xcdd37f04u:
-            a==Action::RequestAir?0xc93c64b8u: ::fleet::marked[0].livery;
+        const unsigned part=a==Action::RequestEMS?0xf2ab3402u:a==Action::RequestFire?0xcdd37f04u : ::fleet::marked[0].livery;
         auto fit=[&](unsigned slot,unsigned id){
             const auto current=fittedSlot(car,slot);
             if(current==id)return true;
@@ -433,9 +434,9 @@ struct Responders {
             if(action==Action::RequestGround){
                 // Supplied wheels are irrelevant to a backup request. Keep this officer responding if the full fleet
                 // configuration is still streaming. Retry the two emergency parts when the car gets closer.
-                // Prefer the station kit when unambiguous. Otherwise use the
-                // other Key Lento factory variant, retaining the old fallback.
-                const unsigned preset=stationPreset?stationPreset : ::fleet::alternateLowline;
+                // Match a known station car. With no sample use the same
+                // Key Lento preset as the motor pool and trainer's first Lowline.
+                const unsigned preset=stationPreset?stationPreset : ::fleet::marked[0].preset;
                 try{u.markings=fitMarkedTrim(u.car,::fleet::marked[0],appearanceReady,preset);}catch(const vh::Missing&){}
                 if(!exists(u.car)){finish(u);return L"Patrol car no longer available.";}
                 char detail[120];
@@ -456,7 +457,8 @@ struct Responders {
                     }
                     checkBackupPaint(u,GetTickCount64());
                 }
-            }else if(appearanceReady(u.car))u.markings=serviceTrim(u.car,action);
+            }else if(action==Action::RequestAir)u.markings=true;
+            else if(appearanceReady(u.car))u.markings=serviceTrim(u.car,action);
             if(action!=Action::RequestAir)u.checkMarkingsAt=GetTickCount64()+5000;
             if(parkedMedical){
                 if(distance(position(u.car),start)>8.f || !IS_VEHICLE_SEAT_FREE(u.car,-1)){

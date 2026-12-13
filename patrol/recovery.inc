@@ -22,11 +22,13 @@ struct RecoveryUnit {
     float lastProgressRange=100000.f,initialYaw=0;
     ULONGLONG lastProgress=0,winchTime=0,winchLength=0,nextPathCheck=0;
     Vector3 initialOffset{},loadOffset{};
-    int deckRay=0,deckProbe=0;
+    int deckRay=0,deckProbe=0,deckMisses=0;
     ULONGLONG deckDeadline=0;
-    // vehicles.json, towtruck root asset (slot d418625e). Only the flatbed uses a deck.
+    // The trainer exposes one towtruck model. Flatbed is a loading mode,
+    // available only when the spawned truck actually has a measurable bed.
     static constexpr uint64_t wrecker=0x3f0d910b190db6fcull;
-    static constexpr uint64_t vehicleCarrier=0x37bbc46694970469ull, ambulance=0x3b0670bea7102573ull, operatorModel=0x70831d2253db2ca9ull;
+    static constexpr uint64_t ambulance=0x3b0670bea7102573ull;
+    static constexpr uint64_t operatorModel=0x4a2710a23af0756aull; // s_m_x_aa_towtruckdriver_00
     static constexpr uint64_t isVehicle=0xA03313B33C26950Bull,bounds=0x2FAB58182347222Aull,
         attached=0x40A63F48119529C5ull,walkTo=0x14F2E77D95F8EDBAull,releaseEntity=0xE9D4698BB68E2D07ull;
     bool medical() const {return service==Action::Coroner;}
@@ -213,7 +215,7 @@ struct RecoveryUnit {
     }
     void alignForLoad(Vector3 bay,float heading,ULONGLONG now) {
         approach=bay;bayHeading=heading;redirected=true;parking=false;
-        deckDeadline=0;deckRay=deckProbe=0;nextBrake=0;
+        deckDeadline=0;deckRay=deckProbe=deckMisses=0;nextBrake=0;
         nearestApproach=lastProgressRange=10000.f;lastProgress=now;
         if(vh::runtime.exists(0x0225E7D183F9CCF4ull))vh::invoke<void>(0x0225E7D183F9CCF4ull,unit);
         if(vh::runtime.exists(PriorityScene::handbrake))vh::invoke<void>(PriorityScene::handbrake,unit,FALSE);
@@ -273,7 +275,7 @@ struct RecoveryUnit {
         if(vh::invoke<bool>(attached,item))return L"The recovery target is already attached to another entity.";
         origin=position(item);
         float heading=0;
-        const auto model=medical()?ambulance:action==Action::Tow?wrecker:vehicleCarrier;
+        const auto model=medical()?ambulance:wrecker;
         const auto workerKey=medical()?Responders::types[2].crew:operatorModel;
         if(!vh::invoke<bool>(0xD21824F5CAB09D98ull,model) || !vh::invoke<bool>(0x292E82253C0F6216ull,workerKey)) return L"The service vehicle or crew model is unavailable in this build.";
         FleetModel truck(model),worker(workerKey);
@@ -367,11 +369,19 @@ struct RecoveryUnit {
             auto bottom=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,{x,y,truckLow.z,0});
             deckRay=vh::invoke<int>(0x5CE1AA79C886F927ull,top,bottom,2,target,7);
         }
-        if(!deckRay)return false;
+        if(!deckRay){deckMisses=0;return false;}
         alignas(16) uint64_t hit=0;alignas(16) Entity object{};alignas(16) std::array<float,8> at{},normal{};
         const auto result=vh::invoke<unsigned>(0xAEF704E212175383ull,deckRay,&hit,at.data(),normal.data(),&object,FALSE);
         if(result==1)return false;
         deckRay=0;
+        if(result!=2 || hit)deckMisses=0;
+        else if(++deckMisses>=3){
+            // Three probes span the center and both runners. Keep the same truck
+            // and use the normal rear tow path only after a clear miss.
+            service=Action::Tow;
+            reportUnit(L"No flat deck detected. Switching to a rear tow.");
+            return false;
+        }
         if(result!=2 || !hit || object!=unit)return false;
         for(int stride:{1,2}){
             if(!(normal[2*stride]>.85f && normal[2*stride]<=1.01f))continue;

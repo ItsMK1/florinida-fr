@@ -98,6 +98,7 @@ uint64_t* invoke() {
         case patrol::removePart:
             if(args[2]==0x123abc){serviceLivery=0;return ret;}return call();
         case patrol::installPart:
+            expect(spawnedModel!=0x58fc7079f9a30abaull);
             if(args[2]==0x123abc){serviceLivery=0x123abc;return ret;}
             if(args[2]==0xf2ab3402u && (serviceLivery || blockedPart==args[2]))return ret;
             if(spawnedModel==R::types[2].model)for(unsigned i=0;i<std::size(fittings);++i)
@@ -257,7 +258,7 @@ static void exerciseResponders() {
         expect(dispatched.find(L"dispatched")!=std::wstring::npos);
         expect(spawnedModel==spec.model && unit.car==car && unit.crew==unitDriver && aboard);
         if(spec.action==Action::RequestGround){
-            expect(kitPresets.back()==::fleet::alternateLowline);
+            expect(spawnedModel==0xe72c86983fef4c16ull && kitPresets.back()==0x25a217e7u);
             Responders::checkBackupPaint(unit,unit.nextPaint);
             carPaint=2;
             Responders::checkBackupPaint(unit,unit.nextPaint);
@@ -267,7 +268,10 @@ static void exerciseResponders() {
             expect(unit.paint.preferred==1);
             Responders::checkBackupPaint(unit,unit.nextPaint);
             expect(carPaint==1);
+            rejectFirstLowline=true;presetCount=0;
             expect(service.request(spec.action,player,shift,appearanceReady).find(L"dispatched")!=std::wstring::npos);
+            expect(kitPresets.back()==0xf8c7de61u && presetCount==2);
+            rejectFirstLowline=false;
             expect(service.units.size()==5 && service.units.back().car.valid() && unit.car.valid());
             service.units.pop_back(); // Fixture reuses the same native car and driver handles.
         }
@@ -313,7 +317,7 @@ static void exerciseResponders() {
         if(spec.action==Action::RequestAir) {
             padPosition={0,0,50,0};service.nextTick=0;service.update(player,true,shift);
             expect(airOrders>0 && unit.phase==Responders::Phase::Working);
-            expect(spec.model==0x58fc7079f9a30abaull);
+            expect(spec.model==0x58fc7079f9a30abaull && unit.markings && !unit.trimRetries);
             const bool oldCuffs=cuffs;const auto originalActor=incidentPeds[0];cuffs=false;
             incidentPeds[0]=civilian;hasSight=true;service.tick(unit,spec,player,GetTickCount64());
             expect(unit.visual && unit.focus==civilian);

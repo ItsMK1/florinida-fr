@@ -1113,7 +1113,12 @@ void observeStationLowline(Vehicle car){
     fleetSample(note);
 }
 bool fitMarkedTrim(Vehicle car,const ::fleet::Trim& trim,bool (*appearanceReady)(Vehicle),unsigned preferredPreset=0) {
-    if(!vh::runtime.exists(applyFactoryPreset) || !vh::runtime.exists(possiblePresets) || !vh::runtime.exists(muteVehicleSirens))
+    if(!vh::runtime.exists(applyFactoryPreset) || !vh::runtime.exists(muteVehicleSirens) ||
+       !exists(car) || vh::invoke<uint64_t>(modelOf,car)!=trim.model) return false;
+    // Match the trainer's spawn sequence. The initial model can be readable
+    // while the engine is still replacing its default parts.
+    for(int i=0;i<3 && exists(car);++i)vh::runtime.wait(0);
+    if(!exists(car) || vh::invoke<uint64_t>(modelOf,car)!=trim.model)
         return false;
     for(int frame=0;frame<30 && exists(car);++frame) {
         if(appearanceReady(car)) {
@@ -1121,21 +1126,24 @@ bool fitMarkedTrim(Vehicle car,const ::fleet::Trim& trim,bool (*appearanceReady)
                 if(!exists(car))return false;
                 vh::invoke<void>(applyFactoryPreset,car,uint64_t(preset));
                 for(int attempt=0;attempt<30 && exists(car);++attempt) {
-                    if(currentKitIncludes(car,preset) && appearanceReady(car)){
+                    if(appearanceReady(car)){
+                        // Actual installed Lowline identifiers outrank a stale list of compatible presets.
                         const auto active=trim.model==::fleet::marked[0].model?fittedLowlineKit(car):0;
-                        if(!active || active==preset)return true;
+                        if(active==preset)return true;
+                        if(!active && vh::runtime.exists(possiblePresets) && currentKitIncludes(car,preset))return true;
+                        if(trim.model==::fleet::montagne.model &&
+                           fittedSlot(car,liverySlot)==trim.livery && fittedSlot(car,roofSlot)==trim.bar &&
+                           fittedSlot(car,rimSlot)==::fleet::stockRim(trim))return true;
                     }
                     vh::runtime.wait(0);
                 }
                 return false;
             };
-            const bool alternative=trim.model==::fleet::marked[0].model && preferredPreset==::fleet::alternateLowline;
-            if(!(alternative && selectKit(::fleet::alternateLowline)) && !selectKit(trim.preset)){
-                // Some builds expose only the base Montagne chassis. Fit the
-                // bar and markings individually only after the base kit reads back.
-                if(trim.model!=::fleet::montagne.model || !selectKit(::fleet::montagneBase))return false;
-                fleetSample("Motor pool / Montagne police kit unavailable, fitting base chassis");
-            }
+            const bool lowline=trim.model==::fleet::marked[0].model;
+            const bool alternateFirst=lowline && preferredPreset==::fleet::alternateLowline;
+            const unsigned first=alternateFirst?::fleet::alternateLowline:trim.preset;
+            const unsigned second=alternateFirst?trim.preset : ::fleet::alternateLowline;
+            if(!selectKit(first) && !(lowline && selectKit(second)))return false;
             const auto observed=observedFleetRim(trim);
             const auto catalogRim=::fleet::stockRim(trim);
             const auto expectedRim=observed?observed:catalogRim;

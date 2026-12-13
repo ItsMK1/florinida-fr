@@ -15,7 +15,7 @@ const Vector3 origin{20,30,2,0};
 Vector3 officerAt=origin;
 bool occupied=false,deceased=true,driving=false,allowAttach=true,roadClear=true;
 bool paddedBounds=false,spawnInView=false,onFootReady=true,workerVisible=true,workerRendered=true;
-bool wrongRoll=false,deckPending=false,wrongDeckOwner=false,winchPending=false,rejectCarrier=false;
+bool noDeck=false,wrongRoll=false,deckPending=false,wrongDeckOwner=false,winchPending=false,rejectCarrier=false;
 Vector3 deckTop{};
 float truckSpeed=0;
 float rigHeading=.15f,parkHeading=0;
@@ -100,6 +100,7 @@ uint64_t* run() {
                 *reinterpret_cast<uint64_t*>(args[1])=1;*reinterpret_cast<Entity*>(args[4])=collisionHit;
             }else if(args[0]==15){
                 if(deckPending){deckPending=false;cells[0]=1;break;}
+                if(noDeck){cells[0]=2;break;}
                 *reinterpret_cast<uint64_t*>(args[1])=1;
                 const int stride=paddedBounds?2:1;
                 auto at=reinterpret_cast<float*>(args[2]);auto normal=reinterpret_cast<float*>(args[3]);
@@ -177,7 +178,7 @@ void setup(Entity selected) {
     workerAt=rigAt={};routes=departures=walks=released=0;fleetKey=unavailableNative=truckSubstitution=crewSubstitution=0;paddedBounds=false;
     nodeOk=onRoad=true;shoulderOk=surfaceOk=false;shoulderHits=surfaceHits=roadQueries=0;
     truckSpeed=0;brakeOrders=slowOrders=0;rayBlocked=missionBody=pedProbe=false;ownedBody=samplePeds=true;
-    wrongRoll=deckPending=wrongDeckOwner=winchPending=rejectCarrier=false;
+    noDeck=wrongRoll=deckPending=wrongDeckOwner=winchPending=rejectCarrier=false;
     sweeps=0;collisionHit={};bodyInSeat=pendingCapsule=false;
     patrol::sites[Workshop]={};medicalScene={};patrol::desired={};
     patrol::desired.duty=true;patrol::shift=5;
@@ -196,7 +197,7 @@ void serviceCars() {
     for(auto action:{Action::Tow,Action::Flatbed}) {
         setup(car);RecoveryUnit u;paddedBounds=action==Action::Flatbed;
         u.request(action,me,5);verify(u.phase==RecoveryUnit::Phase::Approach && routes==1 && departures==0);
-        verify(fleetKey==(action==Action::Tow?0x3f0d910b190db6fcull:0x37bbc46694970469ull));
+        verify(fleetKey==0x3f0d910b190db6fcull && RecoveryUnit::operatorModel==0x4a2710a23af0756aull);
         tick(u); verify(!carrier.valid());
         rigAt=u.approach;tick(u);
         verify(u.phase==RecoveryUnit::Phase::Winching && !departures && carrier==rig);
@@ -269,6 +270,10 @@ void vicinity() {
 }
 void substitutions() {
     setup(car);RecoveryUnit u;
+    truckSubstitution=0x37bbc46694970469ull; // Wastelander
+    verify(u.request(Action::Flatbed,me,5)==L"Recovery vehicle model did not match the request.");
+    verify(released==1 && !driving && routes==0 && u.phase==RecoveryUnit::Phase::Idle);
+    setup(car);
     // A model from another variation can share its lower 32 bits.
     truckSubstitution=RecoveryUnit::wrecker^(1ull<<43);
     verify(u.request(Action::Tow,me,5)==L"Recovery vehicle model did not match the request.");
@@ -396,6 +401,11 @@ void verifyCarrierLoad() {
     tick(u);verify(u.phase==RecoveryUnit::Phase::Winching);
     u.winchTime-=u.winchLength;wrongRoll=true;tick(u);verify(u.phase==RecoveryUnit::Phase::VerifyLoad && !departures && carrier==rig);
     wrongRoll=false;tick(u);verify(u.phase==RecoveryUnit::Phase::Depart && departures==1);
+    setup(car);u={};u.request(Action::Flatbed,me,5);rigAt=u.approach;
+    noDeck=true;tick(u);tick(u);verify(u.service==Action::Flatbed && !carrier.valid());
+    tick(u);verify(u.service==Action::Tow && !carrier.valid());
+    tick(u);verify(u.phase==RecoveryUnit::Phase::Winching && u.loadOffset.y< -3.f && routes==1);
+    u.cancel();
     setup(car);u={};u.request(Action::Flatbed,me,5);rigAt=u.approach;
     wrongDeckOwner=true;tick(u);u.deckDeadline=1;tick(u);
     verify(!departures && !carrier.valid() && u.phase==RecoveryUnit::Phase::Idle);

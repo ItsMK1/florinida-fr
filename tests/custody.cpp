@@ -99,7 +99,8 @@ bool lockerTest=false;
 patrol::StoryState storyFlags{true,true,false};
 std::array<uint64_t,6> kitPresets{};
 bool acceptPreset=true,sirenMuted=true;
-bool rejectMontagnePolice=false;
+unsigned setupFrames=0,presetFrame=0,presetCount=0;
+bool rejectFirstLowline=false;
 int removedCars=0;
 bool appearanceReady(Vehicle target){return target==car;}
 int modelRequests=0,modelReleases=0;
@@ -388,8 +389,9 @@ uint64_t* call(){
         case 0x69182E8B867EFC85:
             expect(args.at(0)==civilian.a); cuffs=acceptCuffs; break;
         case patrol::applyFactoryPreset:
-            expect(args.at(0)==car.a && (args.at(2)==::fleet::marked[0].preset || args.at(2)==::fleet::alternateLowline || args.at(2)==0x38332f67u || args.at(2)==0xb6213fb3u));
-            kitPresets={0,0,1,0,0,acceptPreset && !(rejectMontagnePolice && args.at(2)==0x38332f67u)?args.at(2):0x1234u}; break;
+            expect(args.at(0)==car.a && (args.at(2)==::fleet::marked[0].preset || args.at(2)==::fleet::alternateLowline || args.at(2)==0xb6213fb3u));
+            presetFrame=setupFrames;++presetCount;
+            kitPresets={0,0,1,0,0,acceptPreset && !(rejectFirstLowline && args.at(2)==0x25a217e7u)?args.at(2):0x1234u}; break;
         case patrol::possiblePresets:
             *reinterpret_cast<uintptr_t*>(args.at(2))=reinterpret_cast<uintptr_t>(kitPresets.data()); break;
         case patrol::muteVehicleSirens: expect(args.at(0)==car.a); sirenMuted=args.at(2)!=0; break;
@@ -1280,12 +1282,16 @@ int main(){
         // Both standard models must retain the correct livery and rim when
         // issued with white paint. Never pause patrol logic to repair a late reset.
         occupied=-2;seated={};carPaint=0; // No initial PAINT1 item.
+        const auto beforeMontagne=vh::runtime.wait;
+        vh::runtime.wait=[](DWORD ms){if(!ms)++setupFrames;};
+        setupFrames=presetCount=0;
         expect(act({Action::Spawn,::fleet::montagne.model,shift},player,appearanceReady)==L"Vehicle ready. You are in the driver seat.");
         expect(installedLivery==::fleet::montagne.livery && installedRim==::fleet::stockRim(::fleet::montagne) && carPaint==5);
-        expect(kitPresets.back()==0x38332f67u);
-        rejectMontagnePolice=true;
-        expect(fitMarkedTrim(car,::fleet::montagne,appearanceReady) && kitPresets.back()==0xb6213fb3u);
-        rejectMontagnePolice=false;
+        expect(spawnedModel==0xab8a9425d879b1c4ull && kitPresets.back()==0xb6213fb3u);
+        expect(presetCount==1 && presetFrame>=3);
+        expect(!fitMarkedTrim(car,::fleet::marked[0],appearanceReady) && presetCount==1);
+        vh::runtime.wait=beforeMontagne;
+        puts("Trainer Montagne used only B6213FB3 after initial setup and rejected a mismatched model.");
         auto previousWait=vh::runtime.wait;
         vh::runtime.wait=[](DWORD){throw std::runtime_error("A delivery check blocked the patrol script");};
         issued=keyDeliveries.front().issued;
