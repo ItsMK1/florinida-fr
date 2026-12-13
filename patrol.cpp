@@ -1123,17 +1123,21 @@ bool fitMarkedTrim(Vehicle car,const ::fleet::Trim& trim,bool (*appearanceReady)
     for(int frame=0;frame<30 && exists(car);++frame) {
         if(appearanceReady(car)) {
             auto selectKit=[&](unsigned preset){
-                if(!exists(car))return false;
+                if(!exists(car) || vh::invoke<uint64_t>(modelOf,car)!=trim.model)return false;
                 vh::invoke<void>(applyFactoryPreset,car,uint64_t(preset));
+                // A compatible preset can be listed before its parts have been installed.
+                // Give the stock kit a chance to finish before any individual part repairs.
+                for(int i=0;i<3 && exists(car);++i)vh::runtime.wait(0);
+                if(!exists(car) || vh::invoke<uint64_t>(modelOf,car)!=trim.model)return false;
                 for(int attempt=0;attempt<30 && exists(car);++attempt) {
                     if(appearanceReady(car)){
+                        // Montagne B6213FB3 is a base kit. The police decal and
+                        // bar may only become available after fitting them below.
+                        if(trim.model==::fleet::montagne.model)return true;
                         // Actual installed Lowline identifiers outrank a stale list of compatible presets.
                         const auto active=trim.model==::fleet::marked[0].model?fittedLowlineKit(car):0;
                         if(active==preset)return true;
                         if(!active && vh::runtime.exists(possiblePresets) && currentKitIncludes(car,preset))return true;
-                        if(trim.model==::fleet::montagne.model &&
-                           fittedSlot(car,liverySlot)==trim.livery && fittedSlot(car,roofSlot)==trim.bar &&
-                           fittedSlot(car,rimSlot)==::fleet::stockRim(trim))return true;
                     }
                     vh::runtime.wait(0);
                 }
@@ -1144,6 +1148,7 @@ bool fitMarkedTrim(Vehicle car,const ::fleet::Trim& trim,bool (*appearanceReady)
             const unsigned first=alternateFirst?::fleet::alternateLowline:trim.preset;
             const unsigned second=alternateFirst?trim.preset : ::fleet::alternateLowline;
             if(!selectKit(first) && !(lowline && selectKit(second)))return false;
+            if(!exists(car) || vh::invoke<uint64_t>(modelOf,car)!=trim.model)return false;
             const auto observed=observedFleetRim(trim);
             const auto catalogRim=::fleet::stockRim(trim);
             const auto expectedRim=observed?observed:catalogRim;
@@ -1172,6 +1177,57 @@ bool fitMarkedTrim(Vehicle car,const ::fleet::Trim& trim,bool (*appearanceReady)
     }
     return false;
 }
+// Both ground backup and prisoner pickup use the marked station Lowline.
+// Keep independent paint retries so one late kit cannot repaint another unit.
+struct PatrolUnitPaint {
+    ULONGLONG nextPaint=0;
+    unsigned paintChecks=0;
+    KeyDelivery paint{};
+    std::array<unsigned,4> whiteItems{};
+    void begin(Vehicle car){
+        *this={};
+        if(!vh::runtime.exists(installPart) || !vh::runtime.exists(getPart))return;
+        if(fleetPalette[0].empty())readFleetPalette(true);
+        if(fleetPalette[0].empty())readFleetPalette(false);
+        if(!exists(car))return;
+        paint.car=car;
+        size_t count=0;
+        if(stationWhite)whiteItems[count++]=stationWhite;
+        for(const auto& choice:fleetPalette[0]){
+            if(count==whiteItems.size())break;
+            if(choice.item!=stationWhite)whiteItems[count++]=choice.item;
+        }
+        check(GetTickCount64());
+    }
+    void check(ULONGLONG now){
+        // Do not stall an active pursuit waiting for a paint readback.
+        const bool paintPending=paint.checkAfter!=0;
+        if(!paintPending)++paintChecks;
+        const unsigned before=installedPaint(paint.car);
+        if(isPatrolWhite(before)){
+            paint.preferred=before;
+            paint.checkAfter=0;
+            fleetSample("Patrol unit / patrol white confirmed");
+        }else{
+            if(!paintPending && !paint.preferred)paint.preferred=whiteItems[0];
+            verifyUnitPaint(paint,now,false);
+            if(paintPending){
+                const auto rejected=paint.preferred;
+                for(auto& candidate:whiteItems)if(candidate==rejected)candidate=0;
+                paint.preferred=0;
+                for(auto candidate:whiteItems)if(candidate){paint.preferred=candidate;break;}
+                char detail[125];
+                sprintf_s(detail,"Patrol unit / rejected white %08X / observed %08X / next %08X",rejected,before,paint.preferred);
+                fleetSample(detail);
+                if(!paint.preferred){nextPaint=0;return;}
+            }
+        }
+        nextPaint=paint.checkAfter?paint.checkAfter:(paintChecks<4?now+1800:0);
+    }
+    void update(ULONGLONG now){
+        if(nextPaint && now>=nextPaint && exists(paint.car))check(now);
+    }
+};
 #include "patrol/pickup.inc"
 Escort& transportEscort(){return transportUnit.escort;}
 Vehicle scannerCar{}, lastScannedCar{}, lastRearCar{};
@@ -1613,7 +1669,7 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
         if(distance(position(me),pad)<2.f || vehicleAtPoint(pad,1.2f)) return L"Vehicle pad occupied.";
         Vehicle car{};
         if(trim) {
-            for(auto native:{installPart,getPart,applyFactoryPreset,possiblePresets,muteVehicleSirens,0x73B58F071DF56F62ull,0xF7D1A79123E63D77ull})
+            for(auto native:{installPart,getPart,applyFactoryPreset,muteVehicleSirens,0x73B58F071DF56F62ull,0xF7D1A79123E63D77ull})
                 if(!vh::runtime.exists(native)) return L"Marked vehicle equipment unavailable in this build.";
         }
         // Align with the closest parked car in this row, independent of the
@@ -1633,7 +1689,7 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
         if(!clearFleetPad(r.key,pad,heading))return L"Vehicle pad blocked. Clear the front and rear of the parking space.";
         if(!vh::runtime.spawn(r.key,pad,heading,&car) || !exists(car))
             return L"The game declined this vehicle model.";
-        if(trim && !fitMarkedTrim(car,*trim,appearanceReady)) {
+        if(trim && !fitMarkedTrim(car,*trim,appearanceReady,stationPreset)) {
             if(exists(car)) {
                 vh::invoke<void>(0xF7D1A79123E63D77ull,car,TRUE,TRUE);
                 auto ownedCar=car;
@@ -1645,7 +1701,9 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
         unsigned whiteItem=0;
         // A missing initial PAINT1 does not establish white. Fit a validated
         // white item to spawned units. Parked station cars bypass this path.
-        const bool stockPaint=!trim || fitFleetPaint(car,0,&whiteItem);
+        if(trim==&::fleet::marked[0] && stationWhite && !isPatrolWhite(installedPaint(car)) &&
+           vh::runtime.exists(removePart) && fitPrimaryPaintItem(car,stationWhite))whiteItem=stationWhite;
+        const bool stockPaint=!trim || whiteItem || fitFleetPaint(car,0,&whiteItem);
         if(!sameShift(r.shift) || PLAYER_PED_ID()!=me || !exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE) || !exists(car))
             return L"Vehicle on pad. Officer unavailable for pickup.";
         constexpr int driver=-1;

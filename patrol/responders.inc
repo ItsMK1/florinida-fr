@@ -22,10 +22,7 @@ struct Responders {
         Vehicle car{};
         Vehicle pursuitCar{};
         bool followingVehicle=false,needsCurb=false;
-        ULONGLONG nextPaint=0;
-        unsigned paintChecks=0;
-        KeyDelivery paint{};
-        std::array<unsigned,4> whiteItems{};
+        PatrolUnitPaint finishPaint{};
         ULONGLONG chaseCheck=0;
         Ped crew{},partner{},focus{};
         Marker marker,contactMarker;
@@ -444,19 +441,8 @@ struct Responders {
                           preset,fittedLowlineKit(u.car),int(u.markings));
                 fleetSample(detail);
                 if(!u.markings && appearanceReady(u.car))u.markings=serviceTrim(u.car,action);
-                if(vh::runtime.exists(installPart) && vh::runtime.exists(getPart)){
-                    if(fleetPalette[0].empty())readFleetPalette(true);
-                    if(fleetPalette[0].empty())readFleetPalette(false);
-                    if(!exists(u.car)){finish(u);return L"Patrol car no longer available.";}
-                    u.paint.car=u.car;
-                    size_t count=0;
-                    if(stationWhite)u.whiteItems[count++]=stationWhite;
-                    for(const auto& choice:fleetPalette[0]){
-                        if(count==u.whiteItems.size())break;
-                        if(choice.item!=stationWhite)u.whiteItems[count++]=choice.item;
-                    }
-                    checkBackupPaint(u,GetTickCount64());
-                }
+                u.finishPaint.begin(u.car);
+                if(!exists(u.car)){finish(u);return L"Patrol car no longer available.";}
             }else if(action==Action::RequestAir)u.markings=true;
             else if(appearanceReady(u.car))u.markings=serviceTrim(u.car,action);
             if(action!=Action::RequestAir)u.checkMarkingsAt=GetTickCount64()+5000;
@@ -578,31 +564,6 @@ struct Responders {
             if(other!=me && other!=u.focus && patientAllowed(other,me) && !crewMember(other) && injured(other))
                 u.additionalPatients.push_back(other);
         }
-    }
-    static void checkBackupPaint(Unit& u,ULONGLONG now){
-        // Do not stall an active pursuit waiting for a paint readback.
-        const bool paintPending=u.paint.checkAfter!=0;
-        if(!paintPending)++u.paintChecks;
-        const unsigned before=installedPaint(u.car);
-        if(isPatrolWhite(before)){
-            u.paint.preferred=before;
-            u.paint.checkAfter=0;
-            fleetSample("Backup / patrol white confirmed");
-        }else{
-            if(!paintPending && !u.paint.preferred)u.paint.preferred=u.whiteItems[0];
-            verifyUnitPaint(u.paint,now,false);
-            if(paintPending){
-                const auto rejected=u.paint.preferred;
-                for(auto& candidate:u.whiteItems)if(candidate==rejected)candidate=0;
-                u.paint.preferred=0;
-                for(auto candidate:u.whiteItems)if(candidate){u.paint.preferred=candidate;break;}
-                char detail[125];
-                sprintf_s(detail,"Backup / rejected white %08X / observed %08X / next %08X",rejected,before,u.paint.preferred);
-                fleetSample(detail);
-                if(!u.paint.preferred){u.nextPaint=0;return;}
-            }
-        }
-        u.nextPaint=u.paint.checkAfter?u.paint.checkAfter:(u.paintChecks<4?now+1800:0);
     }
     // Copy the title-owned handle array before any further native calls.
     // As in Kerosene's nearby-ped query, a valid empty list is conclusive
@@ -931,8 +892,7 @@ struct Responders {
                 returnMedics(u,now);
             }
         }
-        if(s.action==Action::RequestGround && u.nextPaint && now>=u.nextPaint && exists(u.car))
-            checkBackupPaint(u,now);
+        if(s.action==Action::RequestGround)u.finishPaint.update(now);
         // A preset can finish streaming after the initial successful fit.
         if(u.checkMarkingsAt && now>=u.checkMarkingsAt && u.markings && closeTo(me,u.car,180.f)){
             u.checkMarkingsAt=0;

@@ -1,6 +1,7 @@
 // Created and advanced on the script fiber. The player keeps custody until seat readback.
 struct PickupUnit {
     Intake intake{};
+    PatrolUnitPaint finishPaint{};
     Escort escort;
     ULONGLONG nextIntakeTry=0;
     Vehicle car{};
@@ -49,7 +50,7 @@ struct PickupUnit {
         }
         if(exists(car)) SET_VEHICLE_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&car));
         pickupSubject={}; pickupPassenger={}; car={}; driver={}; stopped=false; passengerFlag=false; passengerSeat=-2;
-        intake={}; nextIntakeTry=0;nextBrake=stillSince=0;initialRange=0;brakeHeld=false;
+        finishPaint={};intake={}; nextIntakeTry=0;nextBrake=stillSince=0;initialRange=0;brakeHeld=false;
     }
     std::wstring request(Ped me,unsigned generation,bool (*appearanceReady)(Vehicle)) {
         if(car.valid()) return pickupPassenger.valid()?L"Transport is taking a prisoner to intake.":L"Transport already assigned. Meet the car at the curb.";
@@ -75,10 +76,11 @@ struct PickupUnit {
            !vh::runtime.spawn(trim.model,start,heading,&car) || !exists(car)) {finish();return L"Transport vehicle unavailable. Retry pickup.";}
         if(vh::invoke<uint64_t>(modelOf,car)!=trim.model){finish();return L"Transport vehicle model could not be confirmed. You retain custody.";}
         auto side=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car,{-2.f,0,0,0});
-        if(!fitMarkedTrim(car,trim,appearanceReady) && !(vh::runtime.exists(getPart) &&
+        if(!fitMarkedTrim(car,trim,appearanceReady,stationPreset) && !(vh::runtime.exists(getPart) &&
            vh::invoke<unsigned>(getPart,car,liverySlot)==trim.livery && vh::invoke<unsigned>(getPart,car,roofSlot)==trim.bar)){
             finish();return L"Transport vehicle markings unavailable. You retain custody.";}
-        if(!IS_VEHICLE_SEAT_FREE(car,-1)){finish();return L"Transport driver seat occupied. You retain custody.";}
+        finishPaint.begin(car);
+        if(!exists(car) || !IS_VEHICLE_SEAT_FREE(car,-1)){finish();return L"Transport driver seat unavailable. You retain custody.";}
         if(!vh::runtime.spawnPed(crew,side,heading,&driver) || !exists(driver) || vh::invoke<uint64_t>(modelOf,driver)!=crew){
             finish();return L"Transport officer could not be placed. You retain custody.";}
         if(vh::runtime.exists(blockAmbientEvents))vh::invoke<void>(blockAmbientEvents,driver,TRUE);
@@ -105,6 +107,7 @@ struct PickupUnit {
            (!carrying && (suspect!=pickupSubject || stage==Custody::Seated || !hasCustodyRestraint(suspect)))) {
             finish(); report(carrying?L"Transport tracking ended. Intake unconfirmed.":L"Pickup cancelled. No prisoner transferred."); return;
         }
+        finishPaint.update(GetTickCount64());
         marker.update("Prisoner transport",position(car),"blip_style_mission",false,"blip_car",true);
         if(carrying) {
             if(!exists(pickupPassenger) || GET_PED_IN_VEHICLE_SEAT(car,passengerSeat)!=pickupPassenger) {

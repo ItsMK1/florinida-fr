@@ -22,7 +22,8 @@ struct RecoveryUnit {
     float lastProgressRange=100000.f,initialYaw=0;
     ULONGLONG lastProgress=0,winchTime=0,winchLength=0,nextPathCheck=0;
     Vector3 initialOffset{},loadOffset{};
-    int deckRay=0,deckProbe=0,deckMisses=0;
+    int deckRay=0,deckProbe=0,deckMisses=0,deckContacts=0;
+    float deckHeight=0;
     ULONGLONG deckDeadline=0;
     // The trainer exposes one towtruck model. Flatbed is a loading mode,
     // available only when the spawned truck actually has a measurable bed.
@@ -31,6 +32,31 @@ struct RecoveryUnit {
     static constexpr uint64_t operatorModel=0x4a2710a23af0756aull; // s_m_x_aa_towtruckdriver_00
     static constexpr uint64_t isVehicle=0xA03313B33C26950Bull,bounds=0x2FAB58182347222Aull,
         attached=0x40A63F48119529C5ull,walkTo=0x14F2E77D95F8EDBAull,releaseEntity=0xE9D4698BB68E2D07ull;
+    // The Yankee's factory variant at ordinal 2 pairs the recovery
+    // operator's livery with a distinct truckbed. Keep the trainer model when
+    // the live kit doesn't advertise this variant. A part ID cannot prove that
+    // a car will fit, so loading still depends on collision checks at the scene.
+    bool configureWrecker(){
+        constexpr unsigned preset=0x689467feu,bedSlot=0x1c9dd6feu,bed=0xe5ad64b7u;
+        if(!vh::runtime.exists(possiblePresets) || !vh::runtime.exists(applyFactoryPreset) ||
+           !vh::runtime.exists(getPart))return true;
+        for(int i=0;i<3 && exists(unit);++i)vh::runtime.wait(0);
+        if(!exists(unit) || vh::invoke<uint64_t>(modelOf,unit)!=wrecker)return false;
+        auto fitted=[&]{return vh::invoke<unsigned>(getPart,unit,bedSlot)==bed;};
+        if(fitted())return true;
+        if(!currentKitIncludes(unit,preset)){
+            fleetSample("Recovery / trainer towtruck / stock setup");
+            return true;
+        }
+        vh::invoke<void>(applyFactoryPreset,unit,uint64_t(preset));
+        for(int i=0;i<12 && exists(unit);++i){
+            vh::runtime.wait(0);
+            if(!exists(unit) || vh::invoke<uint64_t>(modelOf,unit)!=wrecker)return false;
+            if(fitted()){fleetSample("Recovery / Yankee 689467FE / truckbed E5AD64B7 confirmed");return true;}
+        }
+        fleetSample("Recovery / Yankee 689467FE / truckbed unconfirmed");
+        return exists(unit);
+    }
     bool medical() const {return service==Action::Coroner;}
     bool assignedPatient(Entity item) const {
         return item.valid() && item==medicalScene.patient && medicalScene.assignment &&
@@ -215,7 +241,7 @@ struct RecoveryUnit {
     }
     void alignForLoad(Vector3 bay,float heading,ULONGLONG now) {
         approach=bay;bayHeading=heading;redirected=true;parking=false;
-        deckDeadline=0;deckRay=deckProbe=deckMisses=0;nextBrake=0;
+        deckDeadline=0;deckRay=deckProbe=deckMisses=deckContacts=0;nextBrake=0;
         nearestApproach=lastProgressRange=10000.f;lastProgress=now;
         if(vh::runtime.exists(0x0225E7D183F9CCF4ull))vh::invoke<void>(0x0225E7D183F9CCF4ull,unit);
         if(vh::runtime.exists(PriorityScene::handbrake))vh::invoke<void>(PriorityScene::handbrake,unit,FALSE);
@@ -305,6 +331,10 @@ struct RecoveryUnit {
         if(!vh::runtime.spawn(model,start,heading,&unit) || !exists(unit) || distance(position(unit),start)>9.f ||
            !IS_VEHICLE_SEAT_FREE(unit,-1)) {finish();return L"Service vehicle could not reach the approach road.";}
         if(vh::invoke<uint64_t>(modelOf,unit)!=model) {finish();return L"Recovery vehicle model did not match the request.";}
+        if(!medical() && (!configureWrecker() || !sameShift(shiftId) || PLAYER_PED_ID()!=me ||
+           !authorizedTarget(item,me) || !IS_VEHICLE_SEAT_FREE(unit,-1))){
+            finish();return L"Recovery conditions changed during truck setup. Request cancelled.";
+        }
         if(!vh::runtime.spawnPed(workerKey,GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,{-2,0,0,0}),heading,&driver) || !exists(driver)) {
             finish();return L"Recovery operator unavailable.";
         }
@@ -361,34 +391,49 @@ struct RecoveryUnit {
         if(!deckDeadline)deckDeadline=now+3000;
         if(now>=deckDeadline){finish();reportUnit(L"Carrier deck could not be confirmed. Vehicle left at the scene.");return false;}
         const float y=truckLow.y*.45f;
-        if(!deckRay){
-            // An open carrier can have two runners with air between them.
-            constexpr float lanes[]{0.f,-.65f,.65f};
-            const float x=lanes[deckProbe++%3];
-            auto top=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,{x,y,truckHigh.z+.5f,0});
-            auto bottom=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,{x,y,truckLow.z,0});
-            deckRay=vh::invoke<int>(0x5CE1AA79C886F927ull,top,bottom,2,target,7);
-        }
-        if(!deckRay){deckMisses=0;return false;}
-        alignas(16) uint64_t hit=0;alignas(16) Entity object{};alignas(16) std::array<float,8> at{},normal{};
-        const auto result=vh::invoke<unsigned>(0xAEF704E212175383ull,deckRay,&hit,at.data(),normal.data(),&object,FALSE);
-        if(result==1)return false;
-        deckRay=0;
-        if(result!=2 || hit)deckMisses=0;
-        else if(++deckMisses>=3){
-            // Three probes span the center and both runners. Keep the same truck
-            // and use the normal rear tow path only after a clear miss.
-            service=Action::Tow;
-            reportUnit(L"No flat deck detected. Switching to a rear tow.");
-            return false;
-        }
-        if(result!=2 || !hit || object!=unit)return false;
-        for(int stride:{1,2}){
-            if(!(normal[2*stride]>.85f && normal[2*stride]<=1.01f))continue;
-            const auto deck=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(unit,{at[0],at[stride],at[2*stride],0});
-            if(!(std::abs(deck.y-y)<.5f && std::abs(deck.x)<1.f && deck.z>truckLow.z && deck.z<=truckHigh.z+.1f))continue;
-            loadOffset={0,y,deck.z-carLow.z+.03f,0};
-            return true;
+        // Check both runners near both axles. Preserve in-flight probes
+        // across ticks and limit synchronous work to one four-point pass.
+        const float dx=std::clamp(-carLow.x*.65f,.4f,.85f);
+        const float dy=std::clamp(-carLow.y*.55f,.7f,1.7f);
+        for(int sample=0;sample<4;++sample){
+            const float x=(deckProbe&1)?dx:-dx;
+            const float row=y+((deckProbe&2)?dy:-dy);
+            if(!deckRay){
+                const auto top=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,{x,row,truckHigh.z+.5f,0});
+                const auto bottom=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,{x,row,truckLow.z,0});
+                deckRay=vh::invoke<int>(0x5CE1AA79C886F927ull,top,bottom,2,target,7);
+            }
+            if(!deckRay){deckContacts=deckMisses=0;return false;}
+            alignas(16) uint64_t hit=0;alignas(16) Entity object{};alignas(16) std::array<float,8> at{},normal{};
+            const auto result=vh::invoke<unsigned>(0xAEF704E212175383ull,deckRay,&hit,at.data(),normal.data(),&object,FALSE);
+            if(result==1)return false;
+            deckRay=0;
+            deckProbe=(deckProbe+1)%4;
+            if(result==2 && !hit){
+                deckContacts=0;
+                if(++deckMisses>=3){
+                    service=Action::Tow;
+                    reportUnit(L"No flat deck detected. Switching to a rear tow.");
+                }
+                return false;
+            }
+            deckMisses=0;
+            if(result!=2 || object!=unit){deckContacts=0;return false;}
+            bool supported=false;
+            for(int stride:{1,2}){
+                if(!(normal[2*stride]>.85f && normal[2*stride]<=1.01f))continue;
+                const auto deck=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(unit,{at[0],at[stride],at[2*stride],0});
+                if(!(std::abs(deck.y-row)<.35f && std::abs(deck.x-x)<.25f &&
+                     deck.z>truckLow.z && deck.z<truckHigh.z-.25f))continue;
+                if(deckContacts && !(std::abs(deck.z-deckHeight)<.15f))continue;
+                deckHeight=deckContacts?(std::max)(deckHeight,deck.z):deck.z;
+                supported=true;break;
+            }
+            if(!supported){deckContacts=0;return false;}
+            if(++deckContacts==4){
+                loadOffset={0,y,deckHeight-carLow.z+.03f,0};
+                return true;
+            }
         }
         return false;
     }

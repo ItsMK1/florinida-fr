@@ -17,6 +17,9 @@ bool occupied=false,deceased=true,driving=false,allowAttach=true,roadClear=true;
 bool paddedBounds=false,spawnInView=false,onFootReady=true,workerVisible=true,workerRendered=true;
 bool noDeck=false,wrongRoll=false,deckPending=false,wrongDeckOwner=false,winchPending=false,rejectCarrier=false;
 Vector3 deckTop{};
+bool offerTowKit=true,boxRoof=false;
+unsigned requestedKit=0,deckHits=0;
+std::array<uint64_t,6> truckKits{0,0,1,0,0,0x689467feu};
 float truckSpeed=0;
 float rigHeading=.15f,parkHeading=0;
 Vector3 parkBay{};
@@ -62,6 +65,14 @@ template<class T> void put(T v) {memcpy(cells,&v,sizeof(v));}
 uint64_t* run() {
     std::fill(std::begin(cells),std::end(cells),0);
     switch(native) {
+        case possiblePresets:
+            verify(args[0]==rig.a);
+            if(offerTowKit)*reinterpret_cast<uintptr_t*>(args[2])=reinterpret_cast<uintptr_t>(truckKits.data());
+            break;
+        case applyFactoryPreset:
+            verify(args[0]==rig.a && args[2]==0x689467feu);requestedKit=unsigned(args[2]);break;
+        case getPart:
+            verify(args[0]==rig.a && args[2]==0x1c9dd6feu);cells[0]=requestedKit?0xe5ad64b7u:0x1f527e9au;break;
         case 0xD1F0E9882BD42914: cells[0]=(args[0]>=me.a && args[0]<=worker.a) || (twoCasualties && args[0]==secondBody.a);break;
         case 0x6471F11FF69D8A77: put(me);break;
         case 0x6637598F5199C222: *reinterpret_cast<Entity*>(args[1])=aimed;cells[0]=aimed.valid();break;
@@ -104,7 +115,7 @@ uint64_t* run() {
                 *reinterpret_cast<uint64_t*>(args[1])=1;
                 const int stride=paddedBounds?2:1;
                 auto at=reinterpret_cast<float*>(args[2]);auto normal=reinterpret_cast<float*>(args[3]);
-                at[0]=deckTop.x;at[stride]=deckTop.y;at[2*stride]=rigAt.z+.82f;normal[2*stride]=1.f;
+                at[0]=deckTop.x;at[stride]=deckTop.y;at[2*stride]=rigAt.z+(boxRoof?1.28f:.82f);++deckHits;normal[2*stride]=1.f;
                 *reinterpret_cast<Entity*>(args[4])=wrongDeckOwner?car:rig;
             }else if(winchPending){winchPending=false;cells[0]=1;break;}
             else *reinterpret_cast<uint64_t*>(args[1])=rayBlocked;
@@ -178,7 +189,7 @@ void setup(Entity selected) {
     workerAt=rigAt={};routes=departures=walks=released=0;fleetKey=unavailableNative=truckSubstitution=crewSubstitution=0;paddedBounds=false;
     nodeOk=onRoad=true;shoulderOk=surfaceOk=false;shoulderHits=surfaceHits=roadQueries=0;
     truckSpeed=0;brakeOrders=slowOrders=0;rayBlocked=missionBody=pedProbe=false;ownedBody=samplePeds=true;
-    noDeck=wrongRoll=deckPending=wrongDeckOwner=winchPending=rejectCarrier=false;
+    offerTowKit=true;requestedKit=deckHits=0;boxRoof=noDeck=wrongRoll=deckPending=wrongDeckOwner=winchPending=rejectCarrier=false;
     sweeps=0;collisionHit={};bodyInSeat=pendingCapsule=false;
     patrol::sites[Workshop]={};medicalScene={};patrol::desired={};
     patrol::desired.duty=true;patrol::shift=5;
@@ -197,10 +208,12 @@ void serviceCars() {
     for(auto action:{Action::Tow,Action::Flatbed}) {
         setup(car);RecoveryUnit u;paddedBounds=action==Action::Flatbed;
         u.request(action,me,5);verify(u.phase==RecoveryUnit::Phase::Approach && routes==1 && departures==0);
+        verify(requestedKit==0x689467feu);
         verify(fleetKey==0x3f0d910b190db6fcull && RecoveryUnit::operatorModel==0x4a2710a23af0756aull);
         tick(u); verify(!carrier.valid());
         rigAt=u.approach;tick(u);
         verify(u.phase==RecoveryUnit::Phase::Winching && !departures && carrier==rig);
+        verify(deckHits==(action==Action::Flatbed?4u:0u));
         const auto first=rigOffset;
         u.winchTime-=u.winchLength/2;tick(u);
         verify(!departures && distance(first,rigOffset)>.1f && distance(u.loadOffset,rigOffset)>.1f);
@@ -402,6 +415,9 @@ void verifyCarrierLoad() {
     u.winchTime-=u.winchLength;wrongRoll=true;tick(u);verify(u.phase==RecoveryUnit::Phase::VerifyLoad && !departures && carrier==rig);
     wrongRoll=false;tick(u);verify(u.phase==RecoveryUnit::Phase::Depart && departures==1);
     setup(car);u={};u.request(Action::Flatbed,me,5);rigAt=u.approach;
+    boxRoof=true;tick(u);verify(!carrier.valid() && !departures);u.cancel();
+    setup(car);u={};offerTowKit=false;u.request(Action::Flatbed,me,5);rigAt=u.approach;
+    verify(!requestedKit && fleetKey==0x3f0d910b190db6fcull);
     noDeck=true;tick(u);tick(u);verify(u.service==Action::Flatbed && !carrier.valid());
     tick(u);verify(u.service==Action::Tow && !carrier.valid());
     tick(u);verify(u.phase==RecoveryUnit::Phase::Winching && u.loadOffset.y< -3.f && routes==1);

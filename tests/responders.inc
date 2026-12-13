@@ -259,14 +259,14 @@ static void exerciseResponders() {
         expect(spawnedModel==spec.model && unit.car==car && unit.crew==unitDriver && aboard);
         if(spec.action==Action::RequestGround){
             expect(spawnedModel==0xe72c86983fef4c16ull && kitPresets.back()==0x25a217e7u);
-            Responders::checkBackupPaint(unit,unit.nextPaint);
+            unit.finishPaint.update(unit.finishPaint.nextPaint);
             carPaint=2;
-            Responders::checkBackupPaint(unit,unit.nextPaint);
-            expect(carPaint==5 && unit.paint.checkAfter);
+            unit.finishPaint.update(unit.finishPaint.nextPaint);
+            expect(carPaint==5 && unit.finishPaint.paint.checkAfter);
             carPaint=2; // The first finish did not stick. Try another eligible white.
-            Responders::checkBackupPaint(unit,unit.nextPaint);
-            expect(unit.paint.preferred==1);
-            Responders::checkBackupPaint(unit,unit.nextPaint);
+            unit.finishPaint.update(unit.finishPaint.nextPaint);
+            expect(unit.finishPaint.paint.preferred==1);
+            unit.finishPaint.update(unit.finishPaint.nextPaint);
             expect(carPaint==1);
             rejectFirstLowline=true;presetCount=0;
             expect(service.request(spec.action,player,shift,appearanceReady).find(L"dispatched")!=std::wstring::npos);

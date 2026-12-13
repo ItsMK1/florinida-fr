@@ -1283,14 +1283,28 @@ int main(){
         // issued with white paint. Never pause patrol logic to repair a late reset.
         occupied=-2;seated={};carPaint=0; // No initial PAINT1 item.
         const auto beforeMontagne=vh::runtime.wait;
-        vh::runtime.wait=[](DWORD ms){if(!ms)++setupFrames;};
+        const auto beforeKitQuery=vh::runtime.exists;
+        vh::runtime.exists=[](uint64_t id)->BOOL{return id!=patrol::possiblePresets;};
+        vh::runtime.wait=[](DWORD ms){
+            if(!ms)++setupFrames;
+            if(presetCount==1 && setupFrames==presetFrame+3){
+                installedLivery=0x95751f71;installedRoof=0xb7ec0dd7;installedRim=0xad78e3e0;
+            }
+        };
         setupFrames=presetCount=0;
         expect(act({Action::Spawn,::fleet::montagne.model,shift},player,appearanceReady)==L"Vehicle ready. You are in the driver seat.");
         expect(installedLivery==::fleet::montagne.livery && installedRim==::fleet::stockRim(::fleet::montagne) && carPaint==5);
         expect(spawnedModel==0xab8a9425d879b1c4ull && kitPresets.back()==0xb6213fb3u);
-        expect(presetCount==1 && presetFrame>=3);
+        expect(presetCount==1 && presetFrame>=3 && setupFrames>=presetFrame+3);
         expect(!fitMarkedTrim(car,::fleet::marked[0],appearanceReady) && presetCount==1);
         vh::runtime.wait=beforeMontagne;
+        installedLivery=installedRoof=installedRim=0;
+        expect(fitMarkedTrim(car,::fleet::montagne,appearanceReady));
+        expect(installedLivery==0x95751f71 && installedRoof==0xb7ec0dd7 && installedRim==0xad78e3e0);
+        installedRoof=0;acceptRoof=false;
+        expect(!fitMarkedTrim(car,::fleet::montagne,appearanceReady));
+        acceptRoof=true;installedRoof=::fleet::roofBar;
+        vh::runtime.exists=beforeKitQuery;
         puts("Trainer Montagne used only B6213FB3 after initial setup and rejected a mismatched model.");
         auto previousWait=vh::runtime.wait;
         vh::runtime.wait=[](DWORD){throw std::runtime_error("A delivery check blocked the patrol script");};
@@ -1800,9 +1814,15 @@ int main(){
         expect(act({Action::Pickup,0,shift,civilian,false,{},form},player,appearanceReady).find(L"could not be loaded")!=std::wstring::npos);
         expect(stage==Custody::Cuffed && !transportUnit.car.valid() && !pickupPassenger.valid());
         crewLoaded=true;
+        carPaint=2;stationPreset=0xf8c7de61u;stationWhite=5;
         auto oldClosestReads=closestVehicleReads;
         expect(act({Action::Pickup,0,shift,civilian,false,{},form},player,appearanceReady).find(L"dispatched")!=std::wstring::npos);
         expect(oldClosestReads==closestVehicleReads);
+        expect(kitPresets.back()==0xf8c7de61u && carPaint==5);
+        transportUnit.finishPaint.update(transportUnit.finishPaint.nextPaint);
+        carPaint=2;transportUnit.finishPaint.nextPaint=1;
+        transportUnit.update(player,true,shift);
+        expect(carPaint==5 && transportUnit.finishPaint.paint.checkAfter);
         expect(distance(padPosition,officerPosition)<=70.f && distance(transportUnit.curb,officerPosition)<=28.f);
         expect(pickupSubject==civilian && stage==Custody::Cuffed && unitRouteCount==1);
         transportUnit.update(player,true,shift); expect(stage==Custody::Cuffed);
