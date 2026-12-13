@@ -1,7 +1,7 @@
 # Local VODKA 0.7.0 Series X launcher, Windows PowerShell 5.1 or PowerShell 7.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Main','Test','Test16','Test17','Test18','Test19','Test20','Test21','Test22')][string]$Channel,
+    [Parameter(Mandatory)][ValidateSet('Main','Test','Test16','Test17','Test18','Test19','Test20','Test21','Test22','Test23')][string]$Channel,
     [switch]$CheckOnly
 )
 $ErrorActionPreference='Stop'
@@ -118,9 +118,13 @@ $result=[ordered]@{
     pickupRequests=@($events -match 'Escort / native injured pickup requested').Count
     confirmedAttachments=@($events -match 'Escort / injured passenger attached to officer').Count
     emsTreatmentAttempts=@($events -match 'EMS / native treatment /').Count
-    recoveryDispatches=@($events -match 'Police services / (Tow truck|Flatbed) dispatched\.').Count
+    storeExteriorAssignments=@($events -match '24/7 exterior assigned').Count
+    emsProneResets=@($events -match 'EMS / still prone after step').Count
+    emsUnconfirmed=@($events -match 'EMS could not confirm recovery after treatment').Count
+    emsRevived=@($events -match 'EMS revived the patient').Count
+    recoveryDispatches=@($events -match 'Police services / (Tow truck|Rear tow|Flatbed) dispatched\.').Count
     recoveryParkTimeouts=@($events -match 'Recovery / park timed out /').Count
-    recoveryDepartures=@($events -match 'Police services / (Tow truck|Flatbed) cleared the scene with the load\.').Count
+    recoveryDepartures=@($events -match 'Police services / (Tow truck|Rear tow|Flatbed) cleared the scene with the load\.').Count
     raisedHandsObserved=@($events -match 'Custody / both hands observed raised').Count
     escortTimeouts=@($events -match 'Escort / catch-up timed out').Count
     pursuitSamples=$mph.Count;peakMph=($mph | Measure-Object -Maximum).Maximum
