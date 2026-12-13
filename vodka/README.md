@@ -1,13 +1,14 @@
 # Florinida FR on VODKA 0.7.0
 
-Use the two command files inside **VODKA 0.7.0 - FFR**. Close the game before switching.
+Use the command files inside **VODKA 0.7.0 - FFR**. Close the game before switching.
 
 - **Start FFR Main.cmd** runs 0.1.1 with the Vodka input and GPS changes.
 - **Start FFR Test 15.cmd** runs 0.1.2-dev Test 15. The native escape request uses the vehicle's estimated maximum speed. An invalid estimate falls back to 40 m/s.
+- **Start FFR Test 16.cmd** runs [Test 16](../tests/test16.md) in its own directory. It inherits Test 15's pursuit settings.
 - Add `-CheckOnly` to either command from a terminal for a preflight without gameplay.
 - The regular Vodka launcher does not select an FFR profile. Keep FR out of the shared mods folder.
 
-The FFR copy has its own executable, ViceHook 0.3.3, Kerosene, bindings, shader cache and settings. Both profiles read the same external game files. Each profile gets a one-time copy of its prior LARP saves, storage, controls, station settings and MDT records. New progress stays under `FFR/Main` or `FFR/Test`. Test 15 reads its local alarm WAV from the research library. No XYZ plugin is needed. Session logs and a summary go under the selected profile's logs directory on exit. They stay on this PC.
+The FFR copy has its own executable, ViceHook 0.3.3, Kerosene, bindings, shader cache and settings. All profiles read the same external game files. Each profile gets a one-time copy of its prior LARP saves, storage, controls, station settings and MDT records. New progress stays under `FFR/Main`, `FFR/Test` or `FFR/Test16`. Each test profile reads its local alarm WAV from the research library. No XYZ plugin is needed. Session logs and a summary go under the selected profile's logs directory on exit. They stay on this PC.
 
 The shortcuts use PowerShell 7. If the original PowerShell path changes they look for the current Codex runtime or pwsh on PATH. The input adapter polls ViceHook's getPadState on its script thread and calls blockGameInput for controller menu navigation. The existing FR keyboard handler still handles T. GPS recognizes the local Vodka game window title.
 
@@ -21,6 +22,13 @@ foreach ($channel in 'Main','Test') {
     .\vodka\Build-Vodka.ps1 -Channel $channel -BuildRoot out\vodka-new -Vodka $copy
 }
 .\vodka\Install-Profiles.ps1 -BuildRoot out\vodka-new -Vodka $copy
+```
+
+To add Test 16 to the existing copy after Test 15 is closed, run
+
+```powershell
+.\vodka\Build-Vodka.ps1 -Channel Test16 -BuildRoot out\vodka-new -Vodka $copy
+.\vodka\Install-Profiles.ps1 -BuildRoot out\vodka-new -Vodka $copy -Test16Only
 ```
 
 The installer refuses occupied destinations. The build exports pinned Git revisions into the output directory. Only those snapshots receive the adapter and the adjusted GPS test. Offline checks use the copied runtime image without entering gameplay, plus simulated patrol, radio, input and HUD checks. In-game loading, T, controller input, GPS, saving and the pursuit still need live confirmation. This is a local build only.

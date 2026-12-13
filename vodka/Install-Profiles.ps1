@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$BuildRoot,
-    [Parameter(Mandatory)][string]$Vodka
+    [Parameter(Mandatory)][string]$Vodka,
+    [switch]$Test16Only
 )
 $ErrorActionPreference='Stop'
 $shell=(Get-Command pwsh.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
@@ -19,7 +20,17 @@ $profiles=@(
     @{Channel='Main';Version='0.1.1';Source='Florinida FR Playtest';Shortcut='Start FFR Main.cmd'}
     @{Channel='Test';Version='0.1.2-dev Test 15';Source='Florinida FR Pursuit Test\out\Series X';Shortcut='Start FFR Test 15.cmd'}
 )
-foreach($name in 'FFR',$profiles[0].Shortcut,$profiles[1].Shortcut){
+$installed=Join-Path $Vodka 'FFR'
+$launcherFile='Start-FR.ps1'
+$targets=@('FFR',$profiles[0].Shortcut,$profiles[1].Shortcut)
+if($Test16Only){
+    $launcherFile='Start-Test16.ps1'
+    $profiles=@(@{Channel='Test16';Version='0.1.2-dev Test 16';Source='VODKA 0.7.0 - FFR\FFR\Test';Shortcut='Start FFR Test 16.cmd'})
+    $targets=@('FFR\Test16','FFR\Start-Test16.ps1',$profiles[0].Shortcut)
+    if(!(Test-Path -LiteralPath $installed) -or (Get-Item -LiteralPath $installed).LinkType){throw 'Expected the isolated FFR directory.'}
+    $settings=Join-Path $installed 'Test\data\7952987A\settings.ini'
+}
+foreach($name in $targets){
     $target=Join-Path $Vodka $name
     if(Test-Path -LiteralPath $target){throw "Already installed or destination occupied: $target"}
 }
@@ -31,6 +42,7 @@ foreach($profile in $profiles){
     $binaries=Join-Path $BuildRoot ($profile.Channel+'\out')
     $profile.Revision=(Get-Content -LiteralPath (Join-Path $binaries 'verified-commit.txt') -Raw).Trim()
     $expected=if($profile.Channel -eq 'Main'){'89697bb663cbf6ae707b0a3206882b2040fd73ac'}else{'f4346a1115c38ef551779cfd28b118c725c0b063'}
+    if($Test16Only){$expected='dc3453c5d4ce1350ece30a0bcd8bde0f2c327a05'}
     if($profile.Revision -ne $expected){throw "Unexpected or unverified build in $binaries"}
     foreach($file in 'Florinida FR.dll','FlorinidaHud.renderer'){
         if(!(Test-Path -LiteralPath (Join-Path $binaries $file) -PathType Leaf)){throw "Missing $file in $binaries"}
@@ -49,7 +61,7 @@ foreach($profile in $profiles){
 # destinations even if another installer starts after the preflight checks.
 $stage=Join-Path $Vodka ('.ffr-stage-'+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
-Copy-Item -LiteralPath $launcher -Destination $stage
+Copy-Item -LiteralPath $launcher -Destination (Join-Path $stage $launcherFile)
 foreach($profile in $profiles){
     $channel=$profile.Channel
     $source=Join-Path $workspace $profile.Source
@@ -102,14 +114,21 @@ foreach($profile in $profiles){
         ('set "shell='+$shell+'"')
         'if not exist "%shell%" for /f "delims=" %%P in (''powershell.exe -NoProfile -Command "(Get-AppxPackage -Name OpenAI.CodexPrimaryRuntime*).InstallLocation"'') do if exist "%%P\dependencies\native\powershell\pwsh.exe" set "shell=%%P\dependencies\native\powershell\pwsh.exe"'
         'if not exist "%shell%" set "shell=pwsh.exe"'
-        ('"%shell%" -NoProfile -File "%~dp0FFR\Start-FR.ps1" -Channel '+$channel+' %check%')
+        ('"%shell%" -NoProfile -File "%~dp0FFR\'+$launcherFile+'" -Channel '+$channel+' %check%')
         'set "ffrExit=%errorlevel%"'
         'if not "%ffrExit%"=="0" pause'
         'exit /b %ffrExit%'
     )
     [IO.File]::WriteAllLines((Join-Path $stage $profile.Shortcut),$command,[Text.Encoding]::ASCII)
 }
-$installed=Join-Path $Vodka 'FFR'
+if($Test16Only){
+    [IO.Directory]::Move((Join-Path $stage 'Test16'),(Join-Path $installed 'Test16'))
+    [IO.File]::Move((Join-Path $stage $launcherFile),(Join-Path $installed $launcherFile))
+    [IO.File]::Move((Join-Path $stage $profiles[0].Shortcut),(Join-Path $Vodka $profiles[0].Shortcut))
+    [IO.Directory]::Delete($stage,$false)
+    Write-Host "Added Test 16 in $installed."
+    return
+}
 [IO.Directory]::Move($stage,$installed)
 foreach($profile in $profiles){
     [IO.File]::Move((Join-Path $installed $profile.Shortcut),(Join-Path $Vodka $profile.Shortcut))
