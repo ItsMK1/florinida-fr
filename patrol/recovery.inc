@@ -212,7 +212,7 @@ struct RecoveryUnit {
                     if(!ground(tyre,floor) || std::abs(floor-center.z)>.55f){clear=false;break;}
                 }
                 cross.z+=1.3f;
-                if(distance(cross,officerPos)<2.1f || vh::invoke<BOOL>(Responders::occupiedAt,cross,width+.35f,FALSE,TRUE,TRUE,TRUE,FALSE,Entity{},FALSE))clear=false;
+                if(distance(cross,officerPos)<2.1f || vh::invoke<bool>(Responders::occupiedAt,cross,width+.35f,FALSE,TRUE,TRUE,TRUE,FALSE,Entity{},FALSE))clear=false;
             }
             if(!clear)continue;
             heading=vh::invoke<float>(Responders::headingFromVector,axis.x,axis.y);

@@ -229,6 +229,7 @@ struct PriorityScene {
         }
     }
     void finish() {
+        flight.leaveSprint();
         medicalScene.finish();
         sceneCompliance={};shopRetries=0;bagObserved=false;revealUntil=0;
         loot.clear();shopExit.reset();routingOut=false;lootAttempts=0;nextLootAttempt=nextRunnerCheck=0;
@@ -364,11 +365,15 @@ struct PriorityScene {
     static constexpr Vector3 arrowForecourt{-2143.64f,-5226.41f,3.51f,0};
     bool clearRoad(Vector3 anchor,Vector3 here,Vector3& road,float& heading,bool requireRoad=false) const {
         constexpr Vector3 probes[]{{},{12.f,0,0,0},{-12.f,0,0,0},{0,12.f,0,0},{0,-12.f,0,0},
-                                   {24.f,0,0,0},{-24.f,0,0,0},{0,24.f,0,0},{0,-24.f,0,0}};
+                                   {24.f,0,0,0},{-24.f,0,0,0},{0,24.f,0,0},{0,-24.f,0,0},
+                                   {25.f,25.f,0,0},{-25.f,25.f,0,0},{25.f,-25.f,0,0},{-25.f,-25.f,0,0},
+                                   {39.f,0,0,0},{-39.f,0,0,0},{0,39.f,0,0},{0,-39.f,0,0},
+                                   {64.f,0,0,0},{-64.f,0,0,0},{0,64.f,0,0},{0,-64.f,0,0}};
         for(auto offset:probes) {
+            if(!requireRoad && (std::abs(offset.x)>24.f || std::abs(offset.y)>24.f))break;
             Vector3 sample{anchor.x+offset.x,anchor.y+offset.y,anchor.z,0};
             if(GET_CLOSEST_VEHICLE_NODE_WITH_HEADING(sample,reinterpret_cast<Any>(&road),reinterpret_cast<Any>(&heading),1,3.f,FALSE) &&
-               gps::validDestination({road.x,road.y,road.z}) && std::hypot(anchor.x-road.x,anchor.y-road.y)<=45.f &&
+               gps::validDestination({road.x,road.y,road.z}) && std::hypot(anchor.x-road.x,anchor.y-road.y)<=(requireRoad?75.f:45.f) &&
                distance(here,road)>=4.f && !vehicleAtPoint(road,3.5f) &&
                (!requireRoad || vh::invoke<bool>(0x03AC94F6EDA40B54ull,road,Vehicle{}))) return true;
         }
@@ -600,7 +605,11 @@ struct PriorityScene {
                         instruction=L"Waiting for space on Route 1 or the Arrow Gas forecourt."; return;
                     }
                     road=arrowForecourt; heading=GET_ENTITY_HEADING(me);
+                    fleetSample("Buffalo / forecourt spawn selected");
                 }
+                char spawnInfo[130];
+                sprintf_s(spawnInfo,"Buffalo / clear location %.1f %.1f %.1f / officer %.1f m away",road.x,road.y,road.z,distance(here,road));
+                fleetSample(spawnInfo);
                 if(!vh::runtime.spawn(::fleet::marked[2].model,road,heading,&vehicle) || !exists(vehicle)) {
                     instruction=L"Suspect vehicle still loading. Dispatch will retry."; return;
                 }
@@ -880,6 +889,7 @@ struct PriorityScene {
             if(call->incident==Incident::Pursuit && driveIssued &&
                (!exists(vehicle) || GET_PED_IN_VEHICLE_SEAT(vehicle,-1)!=ped) && IS_PED_ON_FOOT(ped)) {
                 driveIssued=false;buffaloLocator.vehicle={};
+                flight.leaveSprint();
                 FlightDrive::keep(ped,false);
                 if(driverSurrenders) {
                     sceneCompliance[i].start(ped,me,GetTickCount64()); surrenderMask|=1u<<i;

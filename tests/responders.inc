@@ -203,17 +203,25 @@ static void exerciseResponders() {
     }
     for(size_t i=0;i<std::size(Responders::types);++i) {
         const auto& spec=Responders::types[i];auto& unit=service.units[i];
-        if(spec.action==Action::RequestGround)carPaint=2;
+        if(spec.action==Action::RequestGround){
+            carPaint=2;stationPreset=stationWhite=0;rejectWhite=false;
+        }
         const auto dispatched=service.request(spec.action,player,shift,appearanceReady);
         if(spec.action==Action::RequestGround)expect(carPaint==5);
         if(dispatched.find(L"dispatched")==std::wstring::npos)fwprintf(stderr,L"%ls: %ls\n",spec.name,dispatched.c_str());
         expect(dispatched.find(L"dispatched")!=std::wstring::npos);
         expect(spawnedModel==spec.model && unit.car==car && unit.crew==unitDriver && aboard);
         if(spec.action==Action::RequestGround){
+            expect(kitPresets.back()==::fleet::alternateLowline);
             Responders::checkBackupPaint(unit,unit.nextPaint);
             carPaint=2;
             Responders::checkBackupPaint(unit,unit.nextPaint);
             expect(carPaint==5 && unit.paint.checkAfter);
+            carPaint=2; // The first finish did not stick. Try another eligible white.
+            Responders::checkBackupPaint(unit,unit.nextPaint);
+            expect(unit.paint.preferred==1);
+            Responders::checkBackupPaint(unit,unit.nextPaint);
+            expect(carPaint==1);
             expect(service.request(spec.action,player,shift,appearanceReady).find(L"dispatched")!=std::wstring::npos);
             expect(service.units.size()==5 && service.units.back().car.valid() && unit.car.valid());
             service.units.pop_back(); // Fixture reuses the same native car and driver handles.

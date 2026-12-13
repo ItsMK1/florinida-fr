@@ -31,6 +31,8 @@ int holdOrders=0;
 int parkingOrders=0,alignOrders=0;
 int simulatedMission=8;
 bool nativeFlight=false;
+int raceOn=0,raceOff=0;
+int ambientPedQueries=0;
 int cruiseCaps=0,driveOverrides=0,arrests=0,subjectClears=0,wristChecks=0;
 bool officerArrestPlaying=false;
 int busyTask=-1;
@@ -239,7 +241,14 @@ uint64_t* call(){
     switch(current) {
         case patrol::FootFlight::fleeing:ret[0]=nativeFlight;break;
         case patrol::FlightDrive::missionType:ret[0]=simulatedMission;break;
-        case 0x827750982531E41C: case 0x82CE26F7A3647B42: ++driveOverrides;break;
+        case patrol::FlightDrive::racingModifier:{
+            float value;memcpy(&value,&args[2],sizeof(value));
+            expect(args.size()==3 && (value==0 || value==1));
+            if(value==1)++raceOn;else ++raceOff;
+            break;
+        }
+        case 0x827750982531E41C: expect(args[2]==patrol::FlightDrive::raceStyle || args[2]==patrol::FlightDrive::escapeStyle);break;
+        case 0x82CE26F7A3647B42: ++driveOverrides;break;
         case 0x91D0AAF83DCF226A:if((priorityTest || testingStop) && args[0]==car.a)memcpy(ret,&testHeading,sizeof(testHeading));break;
         case patrol::FlightDrive::estimatedTopSpeed:{memcpy(ret,&testTopSpeed,sizeof(testTopSpeed));break;}
         case patrol::FlightDrive::setMaxCruise:{
@@ -359,7 +368,7 @@ uint64_t* call(){
         case 0x69182E8B867EFC85:
             expect(args.at(0)==civilian.a); cuffs=acceptCuffs; break;
         case patrol::applyFactoryPreset:
-            expect(args.at(0)==car.a && (args.at(2)==::fleet::marked[0].preset || args.at(2)==0x38332f67u || args.at(2)==0xb6213fb3u));
+            expect(args.at(0)==car.a && (args.at(2)==::fleet::marked[0].preset || args.at(2)==::fleet::alternateLowline || args.at(2)==0x38332f67u || args.at(2)==0xb6213fb3u));
             kitPresets={0,0,1,0,0,acceptPreset && !(rejectMontagnePolice && args.at(2)==0x38332f67u)?args.at(2):0x1234u}; break;
         case patrol::possiblePresets:
             *reinterpret_cast<uintptr_t*>(args.at(2))=reinterpret_cast<uintptr_t>(kitPresets.data()); break;
@@ -422,7 +431,8 @@ uint64_t* call(){
         }
         case patrol::Responders::occupiedAt: {
             Vector3 probe{};memcpy(&probe,args.data(),sizeof(probe));
-            ret[0]=padOccupied || (padBlocker.z>0 && patrol::distance(probe,padBlocker)<1.2f);break;
+            // Only the low byte of the returned bool is defined.
+            ret[0]=0x123400u | static_cast<unsigned>(padOccupied || (padBlocker.z>0 && patrol::distance(probe,padBlocker)<1.2f));break;
         }
         case 0xC9BAE7E4AD0BA2FC: ++closestVehicleReads; if(padOccupied) memcpy(ret,&car,sizeof(car)); break;
         case 0x09692FFDAAB262AC:
@@ -447,7 +457,7 @@ uint64_t* call(){
         case 0x341ECCCD9DD4E67F:ret[0]=args[0]==civilian.a;break;
         case 0xB24B442EEC7E6F09: ret[0]=mission; break;
         case 0xD1F0E9882BD42914: ret[0]=args[0] && (args[0]!=20 || alive); break;
-        case 0x58807E9B3CC54789: *reinterpret_cast<Ped*>(args[5])=civilian; ret[0]=1; break;
+        case 0x58807E9B3CC54789: ++ambientPedQueries; *reinterpret_cast<Ped*>(args[5])=civilian; ret[0]=1; break;
         case 0xD225B15A307E896E: case 0x566D8862467FF9E2: ret[0]=1; break;
         case 0x4C80A64DFE011982: ret[0]=!(shopOfficerInCar && args[0]==player.a) &&
             !((wounded || attached || (occupied>=-1 && seated==civilian)) && args[0]==civilian.a); break;
@@ -502,7 +512,7 @@ int main(){
     vh::runtime.exists=[](uint64_t id)->BOOL{return id!=patrol::Escort::requestCarry || liftSupported;};
     try {
         wchar_t reference[MAX_PATH]{};
-        if(const auto length=GetEnvironmentVariableW(L"FLORINIDA_TEST11_ALARM",reference,MAX_PATH)){
+        if(const auto length=GetEnvironmentVariableW(L"FLORINIDA_TEST13_ALARM",reference,MAX_PATH)){
             expect(length<MAX_PATH && BusinessAlarm::load(reference) && BusinessAlarm::recording.size()==108000);
             const auto loop=BusinessAlarm::loopBuffer();
             expect(loop.AudioBytes==216000 && !loop.LoopBegin && !loop.PlayBegin && loop.PlayLength==108000 &&
@@ -1092,6 +1102,9 @@ int main(){
         auto request=Request{Action::Spawn,vehicles().at(0).key,shift};
         officerPosition=pad;
         act(request,player); expect(!spawnedModel);
+        const int queries=ambientPedQueries;
+        for(int i=0;i<6;++i)resolveField(player,shift,{});
+        expect(ambientPedQueries==queries);
         officerPosition=pickup; padOccupied=true;
         act(request,player); expect(!spawnedModel);
         padOccupied=false; occupied=-2;
@@ -1344,6 +1357,30 @@ int main(){
         launch.plan(civilian,car,0.f,t+250);
         expect(launch.queueAhead && launch.requested==9.f);
         nearbyList={};
+        {
+            // Test 12 Landstalker plateau: 22 mph at a 133 mph requested target.
+            FlightDrive replay;
+            const auto originalSpeed=trafficSpeed,originalTop=testTopSpeed;
+            trafficSpeed=9.835f;testTopSpeed=59.46f;
+            replay.start(civilian,car,player,t,0);
+            const int beforeRace=raceOn,beforeReset=raceOff,issuedBeforeReplay=driveOrders;
+            for(int i=1;i<=44;++i)replay.update(civilian,car,t+i*250);
+            expect(replay.raceDriver==civilian && raceOn==beforeRace+1 && driveOrders==issuedBeforeReplay);
+            nearbyList={0,0,1,0,0,queuedCar.a,queuedCar.b};queuedAt={0,5.f,0,0};
+            replay.update(civilian,car,t+11250);
+            expect(!replay.raceDriver.valid() && raceOff==beforeReset+1 && replay.requested<trafficSpeed);
+            replay.leaveSprint();expect(raceOff==beforeReset+1);
+            nearbyList={};
+            for(int i=46;i<=58;++i)replay.update(civilian,car,t+i*250);
+            expect(replay.raceDriver==civilian);
+            const float savedHeading=testHeading;
+            testHeading+=.3f;
+            replay.update(civilian,car,t+14750);
+            expect(!replay.raceDriver.valid() && raceOff==beforeReset+2);
+            testHeading=savedHeading;
+            nearbyList={};trafficSpeed=originalSpeed;testTopSpeed=originalTop;
+            puts("Test 12 plateau triggered one driver change, preserved mission and cancelled on traffic.");
+        }
         const int capsBefore=cruiseCaps,overridesBefore=driveOverrides;
         fallback.start(civilian,car,player,t,0);
         expect(fallback.requested==testTopSpeed && fallback.lastCeiling==testTopSpeed);

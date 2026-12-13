@@ -302,7 +302,7 @@ void rememberDriver(Ped me) {
 // Placement only needs occupancy. Never ask the engine for a closest car handle.
 bool vehicleAtPoint(Vector3 point,float radius){
     constexpr uint64_t occupied=0xBC7CEFEA7DA35C12ull;
-    return !vh::runtime.exists(occupied) || vh::invoke<BOOL>(occupied,point,radius,FALSE,TRUE,FALSE,FALSE,FALSE,Entity{},FALSE);
+    return !vh::runtime.exists(occupied) || vh::invoke<bool>(occupied,point,radius,FALSE,TRUE,FALSE,FALSE,FALSE,Entity{},FALSE);
 }
 bool readNearbyVehicles(Ped me,std::vector<Vehicle>& cars) {
     // ViceHook 0.3.2 GET_PED_NEARBY_VEHICLES. Kerosene 0.8.1 src/game.cpp documents the
@@ -1032,7 +1032,21 @@ bool currentKitIncludes(Vehicle car,unsigned preset) {
     return ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<void*>(out[0]+sizeof(header)),presets.data(),bytes,&copied) &&
         copied==bytes && std::find(presets.begin(),presets.end(),preset)!=presets.end();
 }
-bool fitMarkedTrim(Vehicle car,const ::fleet::Trim& trim,bool (*appearanceReady)(Vehicle)) {
+unsigned stationPreset=0,stationWhite=0;
+void observeStationLowline(Vehicle car){
+    stationPreset=stationWhite=0;
+    if(vh::runtime.exists(possiblePresets)){
+        const bool first=currentKitIncludes(car,::fleet::marked[0].preset);
+        const bool second=currentKitIncludes(car,::fleet::alternateLowline);
+        if(first!=second)stationPreset=first?::fleet::marked[0].preset : ::fleet::alternateLowline;
+    }
+    const unsigned paint=installedPaint(car);
+    if(isPatrolWhite(paint))stationWhite=paint;
+    char note[120];
+    sprintf_s(note,"Fleet / station Lowline / distinct preset %08X / paint %08X / white %d",stationPreset,paint,int(stationWhite!=0));
+    fleetSample(note);
+}
+bool fitMarkedTrim(Vehicle car,const ::fleet::Trim& trim,bool (*appearanceReady)(Vehicle),unsigned preferredPreset=0) {
     if(!vh::runtime.exists(applyFactoryPreset) || !vh::runtime.exists(possiblePresets) || !vh::runtime.exists(muteVehicleSirens))
         return false;
     for(int frame=0;frame<30 && exists(car);++frame) {
@@ -1046,7 +1060,8 @@ bool fitMarkedTrim(Vehicle car,const ::fleet::Trim& trim,bool (*appearanceReady)
                 }
                 return false;
             };
-            if(!selectKit(trim.preset)){
+            const bool alternative=trim.model==::fleet::marked[0].model && preferredPreset==::fleet::alternateLowline;
+            if(!(alternative && selectKit(::fleet::alternateLowline)) && !selectKit(trim.preset)){
                 // Some builds expose only the base Montagne chassis. Fit the
                 // bar and markings individually only after the base kit reads back.
                 if(trim.model!=::fleet::montagne.model || !selectKit(::fleet::montagneBase))return false;
@@ -1180,7 +1195,7 @@ std::optional<Vector3> subjectHead(Ped who) {
     return point;
 }
 Ped currentIDClerk();
-Ped selectIDSubject(Ped me,Ped pinned) {
+Ped selectIDSubject(Ped me,Ped pinned,bool searchAmbient=true) {
     if(pinned.valid()) return idEligible(me,pinned)?pinned:Ped{};
     const int player=vh::invoke<int>(0x26A8372BB81C7A4Full);
     for(auto id:{0x6637598F5199C222ull,0xF47CF152597E83EEull}) {
@@ -1209,6 +1224,7 @@ Ped selectIDSubject(Ped me,Ped pinned) {
     if(idEligible(me,medicalScene.patient)) return medicalScene.patient;
     const auto clerk=currentIDClerk();
     if(idEligible(me,clerk) && HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,clerk,TRUE,FALSE)) return clerk;
+    if(!searchAmbient)return idEligible(me,contact)?contact:Ped{};
     auto candidate=nearby(me,3.5f);
     return idEligible(me,candidate)?candidate:Ped{};
 }
@@ -1365,7 +1381,7 @@ bool clearFleetPad(uint64_t model,Vector3 point,float heading) {
     for(float offset:{-rear+.35f,0.f,front-.35f}){
         auto probe=point;
         probe.x+=dx*offset;probe.y+=dy*offset;
-        if(vh::invoke<BOOL>(Responders::occupiedAt,probe,width+.03f,FALSE,TRUE,TRUE,FALSE,FALSE,Entity{},FALSE))return false;
+        if(vh::invoke<bool>(Responders::occupiedAt,probe,width+.03f,FALSE,TRUE,TRUE,FALSE,FALSE,Entity{},FALSE))return false;
     }
     return true;
 }
@@ -1489,6 +1505,7 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
                 SET_PED_INTO_VEHICLE(me,parked,-1);
                 for(int frame=0;frame<30 && exists(parked);++frame){
                     if(GET_PED_IN_VEHICLE_SEAT(parked,-1)==me){
+                        if(trim->model==::fleet::marked[0].model)observeStationLowline(parked);
                         lastFleetCar=parked;
                         keyDeliveries.push_back({parked,GetTickCount64(),0,r.shift,false});
                         fleetSample("Fleet / issued parked Key Lento unit / native kit retained");
@@ -1729,7 +1746,7 @@ void init(HMODULE module,const std::wstring& directory) {
     StoreAlarm::volume=(std::min)(100u,GetPrivateProfileIntW(L"Audio",L"StoreAlarmVolume",70,config.c_str()));
     // Only the isolated profile has a local reference path. No filesystem discovery.
     wchar_t sample[MAX_PATH]{};
-    auto length=GetEnvironmentVariableW(L"FLORINIDA_TEST11_ALARM",sample,MAX_PATH);
+    auto length=GetEnvironmentVariableW(L"FLORINIDA_TEST13_ALARM",sample,MAX_PATH);
     if(!length)length=GetPrivateProfileStringW(L"Audio",L"BusinessAlarmWav",L"",sample,MAX_PATH,config.c_str());
     if(length && length<MAX_PATH && BusinessAlarm::load(sample))
         fleetSample("Store / loaded local business alarm 0f4ca07f");

@@ -246,6 +246,7 @@ struct TrafficStop {
             if(exists(ped) && !(ped==suspect && stage==Custody::Seated) && ped!=pickupPassenger)
                 vh::invoke<void>(blockAmbientEvents,ped,FALSE);
         };
+        flight.leaveSprint();
         if(pursuit && exists(driver)) FlightDrive::keep(driver,false);
         if(!observeUntil) unblock(driver);
         for(auto ped:orderedOut) if(exists(ped) && ped!=suspect && ped!=pickupPassenger) {
@@ -280,6 +281,7 @@ struct TrafficStop {
             if(sameDriver() && driver!=suspect) flight.update(driver,vehicle,now);
             if(!sameDriver() && !leftVehicle && driver!=suspect && IS_PED_ON_FOOT(driver)) {
                 FlightDrive::keep(driver,false);
+                flight.leaveSprint();
                 flight.foot.begin(driver,me,now); leftVehicle=true;trafficLocator.vehicle={};
             }
             if(leftVehicle)flight.foot.update(driver,me,now);

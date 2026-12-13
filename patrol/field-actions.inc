@@ -94,15 +94,9 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasual
         auto recovery=tow(false);
         if(recovery.action==Action::MarkTowVehicle)return recovery;
     }
-    auto candidate=selectIDSubject(me,{});
-    auto offered=person(candidate,false);
+    // No nearest-ped scans in the 180 ms poll. Aimed and tracked actors
+    // remain available above. Unknown casualties require aim or the radio.
+    auto offered=person(selectIDSubject(me,{},false),false);
     if(offered.label)return offered;
-    if(vh::runtime.exists(0x58807E9B3CC54789ull)){
-        alignas(16) Ped local{};
-        if(GET_CLOSEST_PED(position(me),4.5f,FALSE,TRUE,reinterpret_cast<Any>(&local),FALSE,FALSE,FALSE,FALSE)){
-            auto found=person(local,false);
-            if(found.action==Action::RequestEMS || found.action==Action::Coroner)return found;
-        }
-    }
     return tow(false);
 }

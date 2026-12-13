@@ -19,6 +19,9 @@ inline const Trim marked[]{
         {0xb1044309,0xd50a2e64,0x00d34c67,0x9f2e474b,0x56544852,0xcc3b7d09,0x888559ca,0xa20f4fc3,
          0xbae6a806,0x454727a6,0xb7ec0dd7,0x6a19498d}}
 };
+// Series X Lowline variant 5 has the same Key Lento decal and light bar as
+// variant 2 with a different factory parts set. Test 12 spawned variant 2 black.
+inline constexpr unsigned alternateLowline=0xf8c7de61u;
 inline constexpr unsigned roofBar=0xb7ec0dd7;
 // Title catalog, montagne_police configuration 2 on the Montagne chassis.
 inline constexpr unsigned montagneBase=0xb6213fb3;

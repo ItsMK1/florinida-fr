@@ -55,6 +55,15 @@ struct FlightDrive {
     static constexpr int escapeStyle=0x00100014;
     static constexpr uint64_t estimatedTopSpeed=0x6EAD60F401AD0CBBull;
     float escapeSpeed=0,requested=0,previousHeading=0,missionSpeed=0;
+    // Exit 8 (e27526d0 / 21c43) sets these on the same driver. Keep
+    // mission 8 as the route owner. Only change its driving parameters
+    // when a clear-road acceleration request isn't being followed.
+    static constexpr uint64_t setStyle=0x827750982531E41Cull,racingModifier=0xF15B4D68212A50A5ull;
+    static constexpr unsigned raceStyle=0x1018330cu;
+    Ped raceDriver{};
+    ULONGLONG clearSince=0,reassertAt=0;
+    float baselineSpeed=0;
+    bool straight=false;
     float lastCeiling=0;
     unsigned trafficCount=0;
     bool queueAhead=false;
@@ -150,6 +159,7 @@ struct FlightDrive {
             reason="turn";
         }
         const float gap=barrierDistance(car,speed);
+        straight=!turning && gap<=0 && yaw<.06f;
         if(gap>0){
             const float safe=std::sqrt(25.f+10.f*(std::max)(0.f,gap-5.f-.85f*speed));
             if(safe<goal){goal=safe;reason="barrier";}
@@ -210,7 +220,41 @@ struct FlightDrive {
         const auto cruiser=GET_VEHICLE_PED_IS_USING(officer,FALSE);
         return cruiser!=car && exists(cruiser)?cruiser:Vehicle{};
     }
+    void leaveSprint(bool stillDriving=false){
+        clearSince=reassertAt=0;
+        if(!raceDriver.valid())return;
+        if(exists(raceDriver) && !IS_ENTITY_DEAD(raceDriver)){
+            if(stillDriving)vh::invoke<void>(setStyle,raceDriver,escapeStyle);
+            vh::invoke<void>(racingModifier,raceDriver,0.f);
+            vh::invoke<void>(aggression,raceDriver,.35f);
+        }
+        raceDriver={};
+        lastCeiling=0;
+    }
+    bool tuneStraight(Ped ped,Vehicle car,float speed,ULONGLONG now){
+        if(!straight || queueAhead || trafficCount || limitedAt || requested<escapeSpeed || speed<2.f ||
+           !knownTop || !vh::runtime.exists(setStyle) || !vh::runtime.exists(racingModifier)){
+            const bool changed=raceDriver.valid();
+            leaveSprint(true);
+            return changed;
+        }
+        if(!raceDriver.valid()){
+            if(!clearSince || std::abs(speed-baselineSpeed)>3.f || speed>=escapeSpeed*.75f){
+                clearSince=now;baselineSpeed=speed;return false;
+            }
+            if(now-clearSince<2000 || vh::invoke<int>(missionType,car)!=8)return false;
+            raceDriver=ped;
+            vh::invoke<void>(setStyle,ped,raceStyle);
+            vh::invoke<void>(racingModifier,ped,1.f);
+            vh::invoke<void>(aggression,ped,1.f);
+            fleetSample("Pursuit / under-speed on clear stretch / Exit 8 driver settings");
+        }else if(now<reassertAt || speed>=escapeSpeed*.75f)return false;
+        reassertAt=now+1500;
+        lastCeiling=0;
+        return true;
+    }
     void orderFlight(Ped ped,Vehicle car,ULONGLONG now) {
+        leaveSprint();
         releaseControls(car);
         threat=currentThreat(car);candidateSince=0;
         // Start at the planned speed too. On a restart the car may be
@@ -231,6 +275,7 @@ struct FlightDrive {
         vh::invoke<void>(0x82CE26F7A3647B42ull,ped,requested);
     }
     void start(Ped ped,Vehicle car,Ped pursuer,ULONGLONG now,unsigned evidenceMask) {
+        leaveSprint();
         *this={};
         officer=pursuer;pendingObservation=evidenceMask;
         progressPoint=position(car);progressAt=now;nextSample=now+2000;
@@ -251,6 +296,7 @@ struct FlightDrive {
         if(vh::runtime.exists(upsideDown) && vh::invoke<bool>(upsideDown,car)){
             // A transient roll may land back on the wheels. Do not re-task
             // the driver or accelerate during the roll.
+            leaveSprint(true);
             if(!overturnedSince)overturnedSince=now;
             if(speed<1.5f && now-overturnedSince>=3000){
                 TASK_LEAVE_VEHICLE(ped,car,0,{},0,0);takingExit=true;
@@ -269,7 +315,8 @@ struct FlightDrive {
             else {
                 // Vehicle handling can stream in after the initial order.
                 // Raising the ceiling alone cannot raise a low startup cruise.
-                if(std::abs(escapeSpeed-missionSpeed)>=1.f || requested!=before){
+                const bool retune=tuneStraight(ped,car,speed,now);
+                if(retune || std::abs(escapeSpeed-missionSpeed)>=1.f || requested!=before){
                     applySpeed(ped);missionSpeed=escapeSpeed;
                 }
             }
@@ -281,9 +328,9 @@ struct FlightDrive {
             const auto mission=vh::invoke<int>(missionType,car);
             const bool fleeing=FootFlight::active(ped);
             char sample[220];
-            sprintf_s(sample,"Pursuit AI / %.0f mph / target %.0f mph / %s / traffic %u / vehicle mission %d / fleeing %d / %.1f s since progress / %s %.0f mph",
+            sprintf_s(sample,"Pursuit AI / %.0f mph / target %.0f mph / %s / traffic %u / vehicle mission %d / fleeing %d / %.1f s since progress / %s %.0f mph / %s",
                       speed*2.23694f,requested*2.23694f,reason,trafficCount,mission,int(fleeing),float(now-progressAt)*.001f,
-                      knownTop?"handling":"estimate",escapeSpeed*2.23694f);
+                      knownTop?"handling":"estimate",escapeSpeed*2.23694f,raceDriver.valid()?"Exit 8":"escape");
             if(mission!=8 && !taskRunning(ped,227) && !(fleeing && speed>1.5f) && !triedEscape && now-lastOrder>=4000)orderFlight(ped,car,now);
             {std::lock_guard<std::mutex> lock(gate); pursuitSample=sample;}
             nextSample=now+2000;

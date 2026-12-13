@@ -25,6 +25,7 @@ struct Responders {
         ULONGLONG nextPaint=0;
         unsigned paintChecks=0;
         KeyDelivery paint{};
+        std::array<unsigned,4> whiteItems{};
         ULONGLONG chaseCheck=0;
         Ped crew{},partner{},focus{};
         Marker marker,contactMarker;
@@ -76,7 +77,7 @@ struct Responders {
         u={};
     }
     static bool clearSpawn(Vector3 point,float radius) {
-        return !vh::invoke<BOOL>(occupiedAt,point,radius,FALSE,TRUE,TRUE,FALSE,FALSE,Entity{},FALSE);
+        return !vh::invoke<bool>(occupiedAt,point,radius,FALSE,TRUE,TRUE,FALSE,FALSE,Entity{},FALSE);
     }
     static bool roadPoint(Vector3 probe,Vector3& road,float& heading,float radius,bool* laneHeading=nullptr) {
         if(laneHeading) *laneHeading=false;
@@ -417,13 +418,25 @@ struct Responders {
             if(action==Action::RequestGround){
                 // Supplied wheels are irrelevant to a backup request. Keep this officer responding if the full fleet
                 // configuration is still streaming. Retry the two emergency parts when the car gets closer.
-                try{u.markings=fitMarkedTrim(u.car,::fleet::marked[0],appearanceReady);}catch(const vh::Missing&){}
+                // Prefer the station kit when unambiguous. Otherwise use the
+                // other Key Lento factory variant, retaining the old fallback.
+                const unsigned preset=stationPreset?stationPreset : ::fleet::alternateLowline;
+                try{u.markings=fitMarkedTrim(u.car,::fleet::marked[0],appearanceReady,preset);}catch(const vh::Missing&){}
+                char detail[100];
+                sprintf_s(detail,"Backup / requested kit %08X / markings confirmed %d",preset,int(u.markings));
+                fleetSample(detail);
                 if(!u.markings && appearanceReady(u.car))u.markings=serviceTrim(u.car,action);
                 if(vh::runtime.exists(installPart) && vh::runtime.exists(getPart)){
                     if(fleetPalette[0].empty())readFleetPalette(true);
                     if(fleetPalette[0].empty())readFleetPalette(false);
                     if(!exists(u.car)){finish(u);return L"Patrol car no longer available.";}
                     u.paint.car=u.car;
+                    size_t count=0;
+                    if(stationWhite)u.whiteItems[count++]=stationWhite;
+                    for(const auto& choice:fleetPalette[0]){
+                        if(count==u.whiteItems.size())break;
+                        if(choice.item!=stationWhite)u.whiteItems[count++]=choice.item;
+                    }
                     checkBackupPaint(u,GetTickCount64());
                 }
             }else if(appearanceReady(u.car))u.markings=serviceTrim(u.car,action);
@@ -544,8 +557,27 @@ struct Responders {
     }
     static void checkBackupPaint(Unit& u,ULONGLONG now){
         // Do not stall an active pursuit waiting for a paint readback.
-        if(!u.paint.checkAfter)++u.paintChecks;
-        verifyUnitPaint(u.paint,now,false);
+        const bool paintPending=u.paint.checkAfter!=0;
+        if(!paintPending)++u.paintChecks;
+        const unsigned before=installedPaint(u.car);
+        if(isPatrolWhite(before)){
+            u.paint.preferred=before;
+            u.paint.checkAfter=0;
+            fleetSample("Backup / patrol white confirmed");
+        }else{
+            if(!paintPending && !u.paint.preferred)u.paint.preferred=u.whiteItems[0];
+            verifyUnitPaint(u.paint,now,false);
+            if(paintPending){
+                const auto rejected=u.paint.preferred;
+                for(auto& candidate:u.whiteItems)if(candidate==rejected)candidate=0;
+                u.paint.preferred=0;
+                for(auto candidate:u.whiteItems)if(candidate){u.paint.preferred=candidate;break;}
+                char detail[125];
+                sprintf_s(detail,"Backup / rejected white %08X / observed %08X / next %08X",rejected,before,u.paint.preferred);
+                fleetSample(detail);
+                if(!u.paint.preferred){u.nextPaint=0;return;}
+            }
+        }
         u.nextPaint=u.paint.checkAfter?u.paint.checkAfter:(u.paintChecks<4?now+1800:0);
     }
     void collectGroundPatients(Unit& u,Ped me)const{

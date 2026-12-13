@@ -12,6 +12,8 @@ Next isolate nearby casualty detection and eligibility updates from dispatch. Co
 
 ## Driving
 
+Player follow-up confirmed both visits to the call location had no Buffalo. Traffic-stop escapes still felt unconvincing. Both responding Lowlines visibly arrived black, confirming the paint failure. The session ended in a crash. See [Test 13](test13.md) for the isolated changes and live checks.
+
 Both KL-PURSUIT calls at 18:05:51 and 18:06:54 waited for road or forecourt space and were cleared. Neither produced speed samples. Two Montagne requests also returned pad blocked. A parked Lowline was issued successfully.
 
 | Traffic stop | Time | Samples | Peak sampled speed | Highest requested | Outcome |
