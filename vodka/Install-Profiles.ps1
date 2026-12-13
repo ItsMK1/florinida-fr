@@ -7,7 +7,8 @@ param(
     [switch]$Test17Only,
     [switch]$Test18Only,
     [switch]$Test19Only,
-    [switch]$Test20Only
+    [switch]$Test20Only,
+    [switch]$Test21Only
 )
 $ErrorActionPreference='Stop'
 $shell=(Get-Command pwsh.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
@@ -28,7 +29,7 @@ $installed=Join-Path $Vodka 'FFR'
 $launcherFile='Start-FR.ps1'
 $targets=@('FFR',$profiles[0].Shortcut,$profiles[1].Shortcut)
 $builds=Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'Builds.psd1')
-$selected=@(if($Test16Only){16};if($Test17Only){17};if($Test18Only){18};if($Test19Only){19};if($Test20Only){20})
+$selected=@(if($Test16Only){16};if($Test17Only){17};if($Test18Only){18};if($Test19Only){19};if($Test20Only){20};if($Test21Only){21})
 if($selected.Count -gt 1){throw 'Choose one test profile to add.'}
 $single=$selected.Count -eq 1
 if($single){
