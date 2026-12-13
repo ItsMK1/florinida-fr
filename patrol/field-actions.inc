@@ -9,7 +9,7 @@ bool besideDriverWindow(Ped me,Ped driver,Vehicle car) {
     return officerLocal.x*(driverLocal.x>0.f?1.f:-1.f)>.4f &&
         std::hypot(seat.x-feet.x,seat.y-feet.y)<2.f && std::abs(seat.z-feet.z)<2.5f;
 }
-FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasualty=false){
+FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasualty=false,std::optional<Entity> focus={}){
     if(!exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE))return {};
     if(!IS_PED_ON_FOOT(me)){
         if(trafficStop.driver.valid())return {};
@@ -27,7 +27,7 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasual
         const auto assignment=medicalScene.assignmentFor(generation);
         if(!responders.treating(p) && (!assignment || medicalScene.targetFor(assignment,generation)==p) &&
            vh::runtime.exists(Responders::health) && vh::runtime.exists(Responders::maxHealth) &&
-           Responders::patientAllowed(p,me) && Responders::injured(p))
+           Responders::patientAllowed(p,me) && Responders::injured(p,false))
             return {Action::RequestEMS,p,{},L"Call EMS for this person",generation};
         if(!idEligible(me,p))return {};
         if(atStopWindow(p,me)) {
@@ -59,31 +59,27 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasual
             return {Action::Tow,{},towCar,L"Dispatch tow for marked vehicle",generation};
         return {};
     };
-    if(vh::runtime.exists(0x26A8372BB81C7A4Full)){
-        const int player=vh::invoke<int>(0x26A8372BB81C7A4Full);
-        for(auto native:{0x6637598F5199C222ull,0xF47CF152597E83EEull}){
-            alignas(16) Entity aimed{};
-            if(!vh::runtime.exists(native) || !vh::invoke<bool>(native,player,&aimed) || !exists(aimed))continue;
-            if(IS_ENTITY_A_PED(aimed))return person(aimed,true);
-            if(vh::runtime.exists(RecoveryUnit::isVehicle) && vh::invoke<bool>(RecoveryUnit::isVehicle,aimed)){
-                const auto recovery=aimed==towCar?tow(true):FieldHint{};
-                if(recovery.label)return recovery;
-                if(aimed==trafficStop.vehicle && trafficStop.canInspectVehicle(me)) {
-                    auto driver=person(trafficStop.driver,false);
-                    if(driver.native)return driver;
-                    return {Action::SearchVehicle,{},aimed,L"Search stopped vehicle",generation};
-                }
-                return recovery;
+    const auto aimed=focus?*focus:fieldTarget();
+    if(aimed.valid()){
+        if(!exists(aimed))return {};
+        if(IS_ENTITY_A_PED(aimed))return person(aimed,true);
+        if(vh::runtime.exists(RecoveryUnit::isVehicle) && vh::invoke<bool>(RecoveryUnit::isVehicle,aimed)){
+            const auto recovery=aimed==towCar?tow(true):FieldHint{};
+            if(recovery.label)return recovery;
+            if(aimed==trafficStop.vehicle && trafficStop.canInspectVehicle(me)){
+                auto driver=person(trafficStop.driver,false);
+                if(driver.native || driver.action==Action::RequestEMS || driver.action==Action::Coroner)return driver;
+                return {Action::SearchVehicle,{},aimed,L"Search stopped vehicle",generation};
             }
+            return recovery;
         }
     }
     // Deliberate targeting was handled above. Skip broad searches near
     // downed incident actors while the engine changes their state.
     if(nearCasualty)return {};
-    if(trafficStop.canInspectVehicle(me) && exists(trafficStop.driver) &&
-       besideDriverWindow(me,trafficStop.driver,trafficStop.vehicle)){
-        const auto license=person(trafficStop.driver,false);
-        if(license.native)return license;
+    if(trafficStop.canInspectVehicle(me)){
+        auto hint=person(trafficStop.driver,false);
+        if(hint.native || hint.action==Action::RequestEMS || hint.action==Action::Coroner)return hint;
     }
     for(auto p:{suspect,medicalScene.patient,incidentPeds[0],incidentPeds[1]}){
         auto result=person(p,false);
@@ -100,3 +96,24 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasual
     if(offered.label)return offered;
     return tow(false);
 }
+struct CasualtyGuard {
+    ULONGLONG quietUntil=0;
+    bool wasFocused=false;
+    FieldHint sample(Ped me,unsigned generation,Vehicle& found,bool nearbyBody,ULONGLONG now){
+        found={};
+        if(!exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE))return {};
+        if(!IS_PED_ON_FOOT(me))return resolveField(me,generation,{});
+        const Entity target=fieldTarget();
+        const bool person=target.valid() && IS_ENTITY_A_PED(target);
+        // Lock-on flickers during a fall. Don't sweep nearby cars or switch
+        // to an unrelated ID during the gap. Never retain the old action.
+        const bool quiet=nearbyBody || now<quietUntil;
+        if(!person && (target.valid() || !quiet))found=recoveryUnit.markCandidate(me,quiet,target);
+        const auto hint=resolveField(me,generation,found,nearbyBody || (wasFocused && now<quietUntil),target);
+        if(hint.action==Action::RequestEMS || hint.action==Action::Coroner){
+            if(now>=quietUntil)fleetSample(person?"Field / focused casualty":"Field / tracked casualty");
+            wasFocused=person;quietUntil=now+1250;
+        }
+        return hint;
+    }
+};

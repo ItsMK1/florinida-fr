@@ -330,14 +330,16 @@ bool readNearbyVehicles(Ped me,std::vector<Vehicle>& cars) {
 std::vector<Vehicle> transportCandidates(Ped me,Vector3 here,bool refresh=false) {
     // Only script references are retained. The title owns the returned array and may replace it on the next native call.
     static Ped scannedPlayer{};
+    static Vehicle scannedFrom{};
+    const Vehicle current=exists(me)?GET_VEHICLE_PED_IS_USING(me,FALSE):Vehicle{};
     static Vector3 scannedAt{};
     static ULONGLONG nextScan=0;
     static std::vector<Vehicle> scanned;
     const auto now=GetTickCount64();
-    if(refresh || now>=nextScan || scannedPlayer!=me || distance(here,scannedAt)>2.f) {
+    if(refresh || now>=nextScan || scannedPlayer!=me || scannedFrom!=current || distance(here,scannedAt)>2.f) {
         scanned.clear();
         if(exists(me))readNearbyVehicles(me,scanned);
-        nextScan=now+250; scannedPlayer=me; scannedAt=here;
+        nextScan=now+250; scannedPlayer=me; scannedFrom=current; scannedAt=here;
     }
     std::vector<Vehicle> cars;
     auto add=[&](Vehicle car) {
@@ -771,7 +773,7 @@ std::wstring wear(Ped me,uint64_t model) {
     vh::invoke<void>(visible,next,TRUE);
     const bool first=!uniformPed.valid();
     StoryState before{};
-    if(first) before={vh::invoke<BOOL>(readVisible,me)!=FALSE,vh::invoke<BOOL>(collisionOff,me)==FALSE,vh::invoke<BOOL>(frozen,me)!=FALSE};
+    if(first) before={vh::invoke<bool>(readVisible,me)!=FALSE,vh::invoke<bool>(collisionOff,me)==FALSE,vh::invoke<bool>(frozen,me)!=FALSE};
     if(PLAYER_PED_ID()!=me || !controlPed(next)) {discardUniform(next);return L"Game declined the police model switch.";}
     if(first) {
         storyPed=me; storyRecord=record; parkedStory=before;
@@ -885,7 +887,7 @@ void serviceTeleportGround() {
     // The title returns its ground and surface normal into aligned vector cells.
     alignas(16) float height[4]{},normal[4]{};
     probe.z=gps::landingProbeHeight(*requested);
-    if(vh::invoke<BOOL>(lookup,probe,reinterpret_cast<Any>(height),reinterpret_cast<Any>(normal)))
+    if(vh::invoke<bool>(lookup,probe,reinterpret_cast<Any>(height),reinterpret_cast<Any>(normal)))
         gps::confirmStreamFloor(*requested,height[0]);
 }
 struct CallScene {
@@ -1033,9 +1035,23 @@ bool currentKitIncludes(Vehicle car,unsigned preset) {
         copied==bytes && std::find(presets.begin(),presets.end(),preset)!=presets.end();
 }
 unsigned stationPreset=0,stationWhite=0;
+// The possible-presets list describes compatible kits. Read the actual parts
+// instead. In Vehicle-options.csv these two slots independently distinguish
+// the two Key Lento Lowlines (model 57a536c6, factory configurations 2 and 5).
+unsigned fittedLowlineKit(Vehicle car){
+    if(!exists(car) || !vh::runtime.exists(getPart) ||
+       vh::invoke<unsigned>(getPart,car,liverySlot)!=::fleet::marked[0].livery)return 0;
+    const auto a=vh::invoke<unsigned>(getPart,car,0xee6777a4u);
+    const auto b=vh::invoke<unsigned>(getPart,car,0x07be9004u);
+    if(a==0x102e7e4eu && b==0xc1bac4f5u)return ::fleet::marked[0].preset;
+    if(a==0x6a19498du && b==0xd68406e6u)return ::fleet::alternateLowline;
+    return 0;
+}
 void observeStationLowline(Vehicle car){
-    stationPreset=stationWhite=0;
-    if(vh::runtime.exists(possiblePresets)){
+    stationWhite=0;
+    stationPreset=fittedLowlineKit(car);
+    const bool identifiedByParts=stationPreset!=0;
+    if(!stationPreset && vh::runtime.exists(possiblePresets)){
         const bool first=currentKitIncludes(car,::fleet::marked[0].preset);
         const bool second=currentKitIncludes(car,::fleet::alternateLowline);
         if(first!=second)stationPreset=first?::fleet::marked[0].preset : ::fleet::alternateLowline;
@@ -1043,7 +1059,7 @@ void observeStationLowline(Vehicle car){
     const unsigned paint=installedPaint(car);
     if(isPatrolWhite(paint))stationWhite=paint;
     char note[120];
-    sprintf_s(note,"Fleet / station Lowline / distinct preset %08X / paint %08X / white %d",stationPreset,paint,int(stationWhite!=0));
+    sprintf_s(note,"Fleet / station Lowline / preset %08X / matched parts %d / paint %08X / white %d",stationPreset,int(identifiedByParts),paint,int(stationWhite!=0));
     fleetSample(note);
 }
 bool fitMarkedTrim(Vehicle car,const ::fleet::Trim& trim,bool (*appearanceReady)(Vehicle),unsigned preferredPreset=0) {
@@ -1055,7 +1071,10 @@ bool fitMarkedTrim(Vehicle car,const ::fleet::Trim& trim,bool (*appearanceReady)
                 if(!exists(car))return false;
                 vh::invoke<void>(applyFactoryPreset,car,uint64_t(preset));
                 for(int attempt=0;attempt<30 && exists(car);++attempt) {
-                    if(currentKitIncludes(car,preset) && appearanceReady(car))return true;
+                    if(currentKitIncludes(car,preset) && appearanceReady(car)){
+                        const auto active=trim.model==::fleet::marked[0].model?fittedLowlineKit(car):0;
+                        if(!active || active==preset)return true;
+                    }
                     vh::runtime.wait(0);
                 }
                 return false;
@@ -1161,6 +1180,17 @@ bool PickupUnit::locateApproach(Ped me,Vector3& curbPoint,Vector3& start,float& 
         Responders::roadApproach(me,curbPoint,start,heading,true);
 }
 bool PickupUnit::clearApproach(Vector3 point){return Responders::clearSpawn(point,6.f);}
+// A lock can change as an injured actor falls. Resolve it once per field
+// sample, then share that same result with towing, ID and medical prompts.
+Entity fieldTarget(){
+    if(!vh::runtime.exists(0x26A8372BB81C7A4Full))return {};
+    const int player=vh::invoke<int>(0x26A8372BB81C7A4Full);
+    for(auto id:{0x6637598F5199C222ull,0xF47CF152597E83EEull}){
+        alignas(16) Entity target{};
+        if(vh::runtime.exists(id) && vh::invoke<bool>(id,player,&target) && exists(target))return target;
+    }
+    return {};
+}
 #include "patrol/recovery.inc"
 RecoveryUnit recoveryUnit;
 Vehicle towHintCar{};unsigned towHintShift=0;
@@ -1197,11 +1227,9 @@ std::optional<Vector3> subjectHead(Ped who) {
 Ped currentIDClerk();
 Ped selectIDSubject(Ped me,Ped pinned,bool searchAmbient=true) {
     if(pinned.valid()) return idEligible(me,pinned)?pinned:Ped{};
-    const int player=vh::invoke<int>(0x26A8372BB81C7A4Full);
-    for(auto id:{0x6637598F5199C222ull,0xF47CF152597E83EEull}) {
-        alignas(16) Entity aimedAt{};
-        if(vh::runtime.exists(id) && vh::invoke<bool>(id,player,&aimedAt) && exists(aimedAt) && IS_ENTITY_A_PED(aimedAt))
-            return idEligible(me,aimedAt)?aimedAt:Ped{};
+    if(searchAmbient){
+        const auto target=fieldTarget();
+        if(target.valid() && IS_ENTITY_A_PED(target))return idEligible(me,target)?target:Ped{};
     }
     if(trafficStop.parked && exists(trafficStop.vehicle) && closeTo(me,trafficStop.vehicle,5.f)) {
         const int seats=GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(trafficStop.vehicle);
@@ -1601,14 +1629,15 @@ void run() {
             monitor(me);
 
             static ULONGLONG nextTowHint=0;
+            static CasualtyGuard guard;
+            if(shiftChanged || !now.duty)guard={};
             if(GetTickCount64()>=nextTowHint){
                 nextTowHint=GetTickCount64()+180;
                 Vehicle found{},driverCar{};
                 try{if(now.duty)driverCar=radarCarFor(me);}catch(const vh::Missing&){}
-                const bool nearCasualty=now.duty && priority.nearCasualty(me);
-                try{if(now.duty)found=recoveryUnit.markCandidate(me,nearCasualty);}catch(const vh::Missing&){}
                 FieldHint hint{};
-                try{if(now.duty)hint=resolveField(me,generation,found,nearCasualty);}catch(const vh::Missing&){}
+                try{if(now.duty)hint=guard.sample(me,generation,found,priority.nearCasualty(me),GetTickCount64());}
+                catch(const vh::Missing&){found={};}
                 std::lock_guard<std::mutex> lock(gate);towHintCar=found;towHintShift=generation;currentFieldHint=hint;
                 if(generation==shift)radarDriver=driverCar;
             }
@@ -1746,7 +1775,7 @@ void init(HMODULE module,const std::wstring& directory) {
     StoreAlarm::volume=(std::min)(100u,GetPrivateProfileIntW(L"Audio",L"StoreAlarmVolume",70,config.c_str()));
     // Only the isolated profile has a local reference path. No filesystem discovery.
     wchar_t sample[MAX_PATH]{};
-    auto length=GetEnvironmentVariableW(L"FLORINIDA_TEST13_ALARM",sample,MAX_PATH);
+    auto length=GetEnvironmentVariableW(L"FLORINIDA_TEST14_ALARM",sample,MAX_PATH);
     if(!length)length=GetPrivateProfileStringW(L"Audio",L"BusinessAlarmWav",L"",sample,MAX_PATH,config.c_str());
     if(length && length<MAX_PATH && BusinessAlarm::load(sample))
         fleetSample("Store / loaded local business alarm 0f4ca07f");

@@ -17,11 +17,13 @@ struct WorldInteraction {
         if(id && (!same(shown,target) || !vh::invoke<bool>(valid,id))) clear();
         const bool tow=target.action==Action::MarkTowVehicle;
         if(!target.native || (!tow && target.action!=Action::AskID))return {};
+        // The field snapshot can outlive the actor between script frames.
+        // Never create, poll completion or re-grant on a vanished anchor.
+        const Entity anchor=tow?target.car:target.ped;
+        if(!exists(anchor)){clear();return {};}
         if(!id) {
             if(now<retryAt)return {};
             retryAt=now+300;
-            const Entity anchor=tow?target.car:target.ped;
-            if(!anchor.valid())return {};
             // The definition is the game's single-press standalone interaction.
             id=vh::invoke<int>(create,0x86466347u,Vector3{},anchor,Vector3{0,target.anchorY,tow?target.anchorZ:.35f,0},TRUE,FALSE,0,FALSE);
             if(!id){

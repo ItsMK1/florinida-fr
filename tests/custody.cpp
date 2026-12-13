@@ -22,7 +22,7 @@ unsigned pursuitIndicatorsOff=0;
 bool parkingBrake=false,crewLoaded=true;
 unsigned parkingBrakeApplications=0;
 float trafficSpeed=0,testTopSpeed=68.f,testHeading=0;
-bool pursuitRoad=false;
+bool pursuitRoad=false,rejectRoadSurface=false;
 Vector3 queuedAt{};
 bool leadProbe=false;
 unsigned pendingLeadReads=0,leadRayCount=0;
@@ -31,7 +31,7 @@ int holdOrders=0;
 int parkingOrders=0,alignOrders=0;
 int simulatedMission=8;
 bool nativeFlight=false;
-int raceOn=0,raceOff=0;
+int styleWrites=0;
 int ambientPedQueries=0;
 int cruiseCaps=0,driveOverrides=0,arrests=0,subjectClears=0,wristChecks=0;
 bool officerArrestPlaying=false;
@@ -78,6 +78,7 @@ Vector3 padBlocker{};
 bool modelLoaded=true,acceptRoof=true,unitTest=false,hasSight=true;
 Ped unitDriver{45,1};
 int unitRouteCount=0,flightOrders=0,standOrders=0;
+unsigned lowlinePartA=0,lowlinePartB=0;
 unsigned installedLivery=0,installedRoof=0;
 unsigned installedRim=0,locks=0,keysA=0,keysB=0;
 bool wheelTest=false;
@@ -102,6 +103,7 @@ const Object bagFixture{202,1};
 Ped activePlayer=player;
 std::vector<Ped> immune;
 Ped aimed{},seated{};
+unsigned focusReads=0,nearCarReads=0;
 int passengers=3,occupied=-1,orders=0;
 void check(bool v,int line){ if(!v) throw std::runtime_error("custody regression at line "+std::to_string(line)); }
 #define expect(...) check((__VA_ARGS__),__LINE__)
@@ -241,17 +243,12 @@ uint64_t* call(){
     switch(current) {
         case patrol::FootFlight::fleeing:ret[0]=nativeFlight;break;
         case patrol::FlightDrive::missionType:ret[0]=simulatedMission;break;
-        case patrol::FlightDrive::racingModifier:{
-            float value;memcpy(&value,&args[2],sizeof(value));
-            expect(args.size()==3 && (value==0 || value==1));
-            if(value==1)++raceOn;else ++raceOff;
-            break;
-        }
-        case 0x827750982531E41C: expect(args[2]==patrol::FlightDrive::raceStyle || args[2]==patrol::FlightDrive::escapeStyle);break;
+        case 0xF15B4D68212A50A5:
+        case 0x827750982531E41C: ++styleWrites;break;
         case 0x82CE26F7A3647B42: ++driveOverrides;break;
         case 0x91D0AAF83DCF226A:if((priorityTest || testingStop) && args[0]==car.a)memcpy(ret,&testHeading,sizeof(testHeading));break;
         case patrol::FlightDrive::estimatedTopSpeed:{memcpy(ret,&testTopSpeed,sizeof(testTopSpeed));break;}
-        case patrol::FlightDrive::setMaxCruise:{
+        case 0x460F48B9BFB5A556:{
             ++cruiseCaps;
             float target=0;memcpy(&target,&args[2],sizeof(target));expect(target>0 && target<=testTopSpeed);break;
         }
@@ -309,7 +306,7 @@ uint64_t* call(){
         }
         case 0x03AC94F6EDA40B54: {
             Vector3 point{};memcpy(&point,args.data(),sizeof(point));
-            ret[0]=!noRoad && (!roadEndsAt || point.y<roadEndsAt) && (!testingStop || point.x-padPosition.x<5.f);break;
+            ret[0]=!noRoad && !rejectRoadSurface && (!roadEndsAt || point.y<roadEndsAt) && (!testingStop || point.x-padPosition.x<5.f);break;
         }
         case 0x272487E09EC3EA2A: ret[0]=hasSight;break;
         case 0xD2DC5E5303200848: ret[0]=hasSight && (!occludedShopPed.valid() || args[2]!=occludedShopPed.a);break;
@@ -337,12 +334,12 @@ uint64_t* call(){
             break;
         case 0x10C943219A6BD81F:
             expect(args.size()==12 && args[0]==civilian.a && args[2]==car.a && args[4]==officerCar.a);
-            expect(args[6]==8 && args[8]==0x00100014);
+            expect(args[6]==8 && unsigned(args[7])==0x42200000u && args[8]==0x00100014);
             expect(unsigned(args[9])==0xbf800000u && unsigned(args[10])==0xbf800000u && args[11]==1);
             ++driveOrders;break;
         case 0x0EA29A856BABAD72:
             expect(args.size()==12 && args[0]==civilian.a && args[2]==car.a && args[4]==player.a);
-            expect(args[6]==8 && args[8]==0x00100014);
+            expect(args[6]==8 && unsigned(args[7])==0x42200000u && args[8]==0x00100014);
             expect(unsigned(args[9])==0xbf800000u && unsigned(args[10])==0xbf800000u && args[11]==1);
             ++driveOrders; break;
         case 0x7736AFC7CCE82124: ret[0]=(down.valid() && args[0]==down.a) || (wounded && args[0]==civilian.a); break;
@@ -354,9 +351,9 @@ uint64_t* call(){
         case 0xEE189281A02E1E0F: expect(args.at(2)==42); reserve=int(args.at(3)); break;
         case 0xAA86B93EC62DDFCE: ret[0]=reserve; break;
         case 0x6637598F5199C222:
-            *reinterpret_cast<Ped*>(args.at(1))=aimed; ret[0]=aimed.valid(); break;
+            ++focusReads;*reinterpret_cast<Ped*>(args.at(1))=aimed; ret[0]=aimed.valid(); break;
         case 0x05DEF27D30079634:
-            *reinterpret_cast<uintptr_t*>(args.at(2))=reinterpret_cast<uintptr_t>(nearbyList.data()); break;
+            ++nearCarReads;*reinterpret_cast<uintptr_t*>(args.at(2))=reinterpret_cast<uintptr_t>(nearbyList.data()); break;
         case 0xA03313B33C26950B: ret[0]=args.at(0)==car.a || args.at(0)==queuedCar.a; break;
         case patrol::blockAmbientEvents:
             if(unitTest && args[0]==unitDriver.a)break;
@@ -402,6 +399,8 @@ uint64_t* call(){
             break;
         case patrol::getPart:
             if(args.at(2)==patrol::primaryPaintSlot){ret[0]=carPaint;break;}
+            if(args.at(2)==0xee6777a4u){ret[0]=lowlinePartA;break;}
+            if(args.at(2)==0x07be9004u){ret[0]=lowlinePartB;break;}
             ret[0]=args.at(2)==patrol::rimSlot?installedRim:args.at(2)==patrol::liverySlot?installedLivery:installedRoof; break;
         case 0x73B58F071DF56F62:
             expect(*reinterpret_cast<Vehicle*>(args.at(0))==car); ++removedCars; break;
@@ -511,8 +510,25 @@ int main(){
     vh::runtime.begin=begin; vh::runtime.push=push; vh::runtime.call=call;
     vh::runtime.exists=[](uint64_t id)->BOOL{return id!=patrol::Escort::requestCarry || liftSupported;};
     try {
+        {
+            const auto original=vh::runtime.call;
+            static uint64_t response[2]{0xDEADFE00ull,0};
+            vh::runtime.call=[]()->uint64_t*{return response;};
+            auto verifyNativeResult=[](bool expected){
+                expect(exists(civilian)==expected);
+                expect((IS_ENTITY_A_PED(civilian)!=FALSE)==expected);
+                expect((IS_PED_HUMAN(civilian)!=FALSE)==expected);
+                expect((IS_VEHICLE_SEAT_FREE(car,-1)!=FALSE)==expected);
+                expect((GET_CLOSEST_VEHICLE_NODE_WITH_HEADING({},0,0,1,3.f,FALSE)!=FALSE)==expected);
+                expect((DOES_BLIP_EXIST(1)!=FALSE)==expected);
+                expect(vehicleAtPoint({},3.5f)==expected);
+            };
+            verifyNativeResult(false); response[0]|=1; verifyNativeResult(true);
+            vh::runtime.call=original;
+            puts("Native checks ignored stale upper bytes for missing and valid targets, roads and seats.");
+        }
         wchar_t reference[MAX_PATH]{};
-        if(const auto length=GetEnvironmentVariableW(L"FLORINIDA_TEST13_ALARM",reference,MAX_PATH)){
+        if(const auto length=GetEnvironmentVariableW(L"FLORINIDA_TEST14_ALARM",reference,MAX_PATH)){
             expect(length<MAX_PATH && BusinessAlarm::load(reference) && BusinessAlarm::recording.size()==108000);
             const auto loop=BusinessAlarm::loopBuffer();
             expect(loop.AudioBytes==216000 && !loop.LoopBegin && !loop.PlayBegin && loop.PlayLength==108000 &&
@@ -570,6 +586,24 @@ int main(){
             insideStop=true;expect(!resolveField(player,shift,car).native);insideStop=false;
             aimed=civilian;injuredFieldSubject=true;
             expect(resolveField(player,shift,{}).action==Action::RequestEMS);
+            {
+                CasualtyGuard guard;
+                Vehicle found=car;
+                const auto reads=nearCarReads,queries=focusReads;
+                for(unsigned step=0;step<6;++step){
+                    aimed=(step%2==0)?civilian:Ped{};
+                    auto hint=guard.sample(player,shift,found,false,1000+step*180);
+                    if(aimed.valid())expect(hint.action==Action::RequestEMS && hint.ped==civilian);
+                    else expect(!hint.label);
+                    expect(!found.valid() && nearCarReads==reads && focusReads==queries+step+1);
+                }
+                expect(guard.sample(player,shift,found,false,3500).action==Action::RequestEMS);
+                expect(guard.sample(player,shift,found,false,3680).action==Action::RequestEMS);
+                aimed=passenger;
+                expect(guard.sample(player,shift,found,false,3860).ped==passenger);
+                aimed=civilian;
+                puts("Three casualty focus losses cleared stale actions, skipped vehicle scans and kept tracked EMS available.");
+            }
             injuredFieldSubject=false;deadSubject=true;
             auto priorCar=officerCar;officerCar={};
             expect(resolveField(player,shift,{}).action==Action::Coroner);
@@ -583,7 +617,10 @@ int main(){
             officerPosition={10.f,0,0,0};askID(player,passenger,shift);expect(!takePresentedSubject());
             aimed={};suspect={};insideStop=true;trafficStop.parked=true;trafficStop.vehicle=car;officerPosition={1.4f,1.f,0,0};
             trafficStop.driver=civilian;
-            aimed=car;auto searchCar=resolveField(player,shift,car);
+            aimed=car;injuredFieldSubject=true;
+            expect(resolveField(player,shift,car).action==Action::RequestEMS);
+            injuredFieldSubject=false;
+            auto searchCar=resolveField(player,shift,car);
             expect(searchCar.action==Action::SearchVehicle && searchCar.car==car);
             trafficSpeed=.5f;
             expect(resolveField(player,shift,{}).action!=Action::SearchVehicle && !atStopWindow(passenger,player));
@@ -1142,6 +1179,14 @@ int main(){
         expect(act(request,player,appearanceReady).find(L"Station patrol")==0);
         expect(modelRequests==2 && paintInstalls==writes && occupied==-1 && seated==player);
         expect(!stationVehicle(player,pad,::fleet::marked[0]).valid());
+        // The list still reports kit 2. Fitted kit 5 must take priority.
+        lowlinePartA=0x6a19498du; lowlinePartB=0xd68406e6u;
+        observeStationLowline(car);expect(stationPreset==::fleet::alternateLowline);
+        lowlinePartA=0x102e7e4eu;expect(!fittedLowlineKit(car));
+        lowlinePartB=0xc1bac4f5u;observeStationLowline(car);
+        expect(stationPreset==::fleet::marked[0].preset && paintInstalls==writes);
+        lowlinePartA=lowlinePartB=0;
+        puts("Station Lowline matched two installed parts over a conflicting preset list without repainting.");
         nearbyList={};keyDeliveries.clear();
         padBlocker=pad;padBlocker.y+=2.3f;
         expect(!clearFleetPad(request.key,pad,0.f) && clearFleetPad(request.key,pad,1.57079633f));
@@ -1322,13 +1367,13 @@ int main(){
         // nor streaming another road node should replace the active flight task.
         padPosition.x=2400;actorSpots[0].x=2400;trafficSpeed=18.f;
         incident.update(desired,shift,player);
-        expect(incident.hadVisual && incident.flight.escapeSpeed==68.f);
+        expect(incident.hadVisual && incident.flight.missionSpeed==40.f);
         pursuitRoad=true;testTopSpeed=74.f;
         const auto t=GetTickCount64();
         const auto beforeRoutes=unitRouteCount;
         const auto initialCruiseWrites=driveOverrides;
         incident.flight.update(civilian,car,t+5000);
-        expect(incident.flight.escapeSpeed==74.f && incident.flight.missionSpeed==74.f && driveOverrides==initialCruiseWrites+1);
+        expect(incident.flight.missionSpeed==40.f && driveOverrides==initialCruiseWrites);
         testHeading+=.4363323f;trafficSpeed=12;
         incident.flight.update(civilian,car,t+5500);
         officerPosition=padPosition;officerPosition.y+=40.f;trafficSpeed=65;
@@ -1338,124 +1383,39 @@ int main(){
         }
         expect(unitRouteCount==beforeRoutes && driveOrders==1 && !incident.flight.takingExit);
         officerPosition={};padPosition.y=0;
-        // Reproduce both recordings: no routable nodes, then a stopped queue.
-        noRoad=true;trafficSpeed=41.f;padPosition={0,0,0,0};
-        FlightDrive obstacle;
-        wallAhead=true;obstacle.plan(civilian,car,15.f,t);
-        obstacle.plan(civilian,car,15.f,t+250);
-        expect(obstacle.requested==5.f && std::string(obstacle.reason)=="barrier");
-        wallAhead=false;
-        noRoad=false;roadEndsAt=24.f;
-        FlightDrive lot;lot.plan(civilian,car,22.f,t);
-        expect(lot.requested==testTopSpeed && std::string(lot.reason)=="clear");
-        noRoad=true;roadEndsAt=0;
-        FlightDrive fallback;
-        FlightDrive launch;
-        launch.plan(civilian,car,0.f,t);
-        expect(launch.requested==testTopSpeed);
-        nearbyList={0,0,1,0,0,queuedCar.a,queuedCar.b};queuedAt={0,16.f,0,0};
-        launch.plan(civilian,car,0.f,t+250);
-        expect(launch.queueAhead && launch.requested==9.f);
-        nearbyList={};
-        {
-            // Test 12 Landstalker plateau: 22 mph at a 133 mph requested target.
-            FlightDrive replay;
-            const auto originalSpeed=trafficSpeed,originalTop=testTopSpeed;
-            trafficSpeed=9.835f;testTopSpeed=59.46f;
-            replay.start(civilian,car,player,t,0);
-            const int beforeRace=raceOn,beforeReset=raceOff,issuedBeforeReplay=driveOrders;
-            for(int i=1;i<=44;++i)replay.update(civilian,car,t+i*250);
-            expect(replay.raceDriver==civilian && raceOn==beforeRace+1 && driveOrders==issuedBeforeReplay);
-            nearbyList={0,0,1,0,0,queuedCar.a,queuedCar.b};queuedAt={0,5.f,0,0};
-            replay.update(civilian,car,t+11250);
-            expect(!replay.raceDriver.valid() && raceOff==beforeReset+1 && replay.requested<trafficSpeed);
-            replay.leaveSprint();expect(raceOff==beforeReset+1);
-            nearbyList={};
-            for(int i=46;i<=58;++i)replay.update(civilian,car,t+i*250);
-            expect(replay.raceDriver==civilian);
-            const float savedHeading=testHeading;
-            testHeading+=.3f;
-            replay.update(civilian,car,t+14750);
-            expect(!replay.raceDriver.valid() && raceOff==beforeReset+2);
-            testHeading=savedHeading;
-            nearbyList={};trafficSpeed=originalSpeed;testTopSpeed=originalTop;
-            puts("Test 12 plateau triggered one driver change, preserved mission and cancelled on traffic.");
+        // Test 12 plateau with a slow lead, turn and several kilometres of
+        // travel. No FR task replacement, racing settings or speed writes.
+        const int caps=cruiseCaps,styles=styleWrites;
+        const auto reads=nearCarReads;
+        nearbyList={0,0,1,0,0,queuedCar.a,queuedCar.b};queuedAt={0,5.f,0,0};
+        trafficSpeed=9.835f;
+        for(unsigned i=1;i<=44;++i){
+            testHeading+=.13f;
+            padPosition.y+=2.46f;
+            incident.flight.update(civilian,car,t+80000+i*250);
         }
-        const int capsBefore=cruiseCaps,overridesBefore=driveOverrides;
-        fallback.start(civilian,car,player,t,0);
-        expect(fallback.requested==testTopSpeed && fallback.lastCeiling==testTopSpeed);
-        nearbyList={0,0,1,0,0,queuedCar.a,queuedCar.b};queuedAt={0,80.f,0,0};
-        fallback.update(civilian,car,t+500);
-        expect(fallback.trafficCount==1 && fallback.queueAhead && fallback.requested<22.f);
-        expect(cruiseCaps==capsBefore+2);
-        queuedAt.y=-15.f;
-        fallback.update(civilian,car,t+1000);
-        expect(!fallback.queueAhead && fallback.trafficCount==0 && fallback.requested<25.f);
-        // A stopped car one lane over used to hold the driver at 34 mph.
-        queuedAt={3.3f,15.f,0,0};trafficSpeed=68.f;
-        for(int i=3;i<=25;++i)fallback.update(civilian,car,t+i*500);
-        printf("Clear road %.1f m/s (%.1f), ceiling writes %d, requests %d\n",fallback.requested,testTopSpeed,cruiseCaps-capsBefore,driveOverrides-overridesBefore);
-        // Opening cruise, queue braking and a single return to full cruise.
-        expect(fallback.requested==testTopSpeed && cruiseCaps==capsBefore+3 && driveOverrides==overridesBefore+3);
-        nearbyList={};
-        testHeading+=.2f;fallback.update(civilian,car,t+13000);
-        expect(fallback.requested<35.f);
-        leadProbe=true;queuedAt={0,105.f,0,0};
-        {
-            FlightDrive delayed;
-            pendingLeadReads=2;leadRayCount=0;
-            delayed.plan(civilian,car,41.f,t+13000);
-            delayed.plan(civilian,car,41.f,t+13250);
-            expect(leadRayCount==1 && !delayed.queueAhead);
-            delayed.plan(civilian,car,41.f,t+13500);
-            expect(leadRayCount==1 && delayed.queueAhead && delayed.trafficCount==1);
-            // An old result no longer in our lane must not cause phantom braking.
-            pendingLeadReads=1;
-            delayed.plan(civilian,car,41.f,t+13750);
-            queuedAt.x=3.4f;
-            delayed.plan(civilian,car,41.f,t+14000);
-            expect(!delayed.queueAhead && leadRayCount==2);
-            queuedAt.x=0;
-        }
-        fallback.update(civilian,car,t+13500);
-        expect(fallback.queueAhead && fallback.trafficCount==1 && fallback.requested<22.f);
-        leadProbe=false;
-        const int beforeSwap=driveOrders;
-        officerCar=fullCar;fallback.update(civilian,car,t+14000);
-        officerCar={};fallback.update(civilian,car,t+14500);
+        expect(nearCarReads==reads && driveOverrides==initialCruiseWrites && cruiseCaps==caps && styleWrites==styles);
+        expect(driveOrders==1 && unitRouteCount==beforeRoutes);
+        const auto beforeSwap=driveOrders;
+        officerCar=fullCar;incident.flight.update(civilian,car,t+91500);
+        officerCar={};incident.flight.update(civilian,car,t+92000);
         expect(driveOrders==beforeSwap);
         officerCar=fullCar;
-        for(int i=30;i<=40;++i)fallback.update(civilian,car,t+i*500);
-        expect(driveOrders==beforeSwap+1 && fallback.threat==fullCar);
-        officerCar={};
-        for(int i=41;i<=45;++i)fallback.update(civilian,car,t+i*500);
-        expect(driveOrders==beforeSwap+2 && !fallback.threat.valid());
-        trafficSpeed=30.f;nearbyList={0,0,1,0,0,queuedCar.a,queuedCar.b};queuedAt={0,14.f,0,0};
-        fallback.update(civilian,car,t+23000);
-        const auto slowCaps=cruiseCaps;
-        trafficSpeed=10.f;
-        for(int i=47;i<=52;++i)fallback.update(civilian,car,t+i*500);
-        expect(fallback.queueAhead && fallback.requested==2.5f && cruiseCaps==slowCaps);
-        queuedAt.x=3.f;
-        fallback.update(civilian,car,t+27000);
-        expect(!fallback.queueAhead && fallback.requested==testTopSpeed && fallback.lastCeiling==testTopSpeed);
+        incident.flight.update(civilian,car,t+92500);incident.flight.update(civilian,car,t+93500);
+        expect(driveOrders==beforeSwap+1);
         officerCar=car;
-        puts("Native flight retained through passes and transient seat changes. Stable pursuer changes retarget once.");
-        noRoad=false;
-        // A close, stationary queue gets a crawl request. No alternate route task.
-        nearbyList={0,0,1,0,0,queuedCar.a,queuedCar.b};queuedAt={0,5.f,0,0};
+        puts("Native mission 8 only. No custom steering, traffic probes, cruise, race or style changes in the plateau replay.");
         const auto initialOrders=driveOrders;
         trafficSpeed=0;
         FlightDrive boxed;
         boxed.start(civilian,car,player,t,0);
-        expect(boxed.lastCeiling==2.5f);
         for(unsigned dt=500;dt<=14500;dt+=500) {
             boxed.update(civilian,car,t+dt);
-            expect(boxed.queueAhead && boxed.requested==2.5f && unitRouteCount==beforeRoutes);
+            expect(unitRouteCount==beforeRoutes && driveOverrides==initialCruiseWrites);
         }
         expect(driveOrders==initialOrders+2 && boxed.takingExit && passengerExits==exitsBefore+1);
         nearbyList={};
-        puts("Fallback flight: queue braking, clear-road acceleration, full handling speed and cornering passed.");
+        puts("Native flight: stationary recovery and boxed-in exit passed.");
         pursuitRoad=false;testTopSpeed=68.f;testHeading=0;
         trafficSpeed=0;trafficCarDriveable=false;incident.flight.disabledSince=GetTickCount64()-4000;incident.update(desired,shift,player);
         expect(incident.flight.takingExit && passengerExits==exitsBefore+2);trafficCarDriveable=true;
@@ -1521,6 +1481,24 @@ int main(){
         expect(incidentStatus("KL-PURSUIT").finished);
         sync(false,nullptr,{}); incident.update(desired,shift,player);
         hasSight=true;
+        for(float z:{14.03f,7.90f})
+            expect(PriorityScene::pursuitAnchor({-2151.5f,-5219.f,z,0}).z==PriorityScene::arrowForecourt.z);
+        expect(PriorityScene::pursuitAnchor({0,0,8.f,0}).z==8.f);
+        // Test 12: no car despite visiting Arrow Gas twice. Simulate a blocked
+        // forecourt with a valid lane that the separate point test rejects.
+        officerPosition={-2143.64f,-5140.f,3.51f,0};
+        pursuitRoad=true; rejectRoadSurface=true; padOccupied=true;
+        createdActors.clear();
+        sync(true,"KL-PURSUIT",{-2151.5f,-5219.f},true);incident.update(desired,shift,player);
+        expect(!incident.started && createdActors.empty() && incident.buffaloAttempts==1);
+        padOccupied=false; padBlocker=PriorityScene::arrowForecourt; incident.retry=0;
+        incident.update(desired,shift,player);
+        expect(incident.started && incident.driverWaiting && seated==civilian);
+        expect(distance(padPosition,padBlocker)>4.5f && distance(padPosition,officerPosition)>=8.f);
+        sync(false,nullptr,{});incident.update(desired,shift,player);
+        expect(incident.buffaloAttempts==0);
+        padBlocker={};rejectRoadSurface=false;pursuitRoad=false;
+        puts("Buffalo waited for real obstructions, then seated a driver on a valid lane beside a blocked forecourt.");
         // A missing road node beside the measured forecourt must not leave the call empty.
         officerPosition={-2143.64f,-5140.f,3.51f,0}; noRoad=true; createdActors.clear();
         sync(true,"KL-PURSUIT",{-2151.5f,-5219.f},true); incident.update(desired,shift,player);

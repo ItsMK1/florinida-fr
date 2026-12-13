@@ -98,7 +98,7 @@ struct Responders {
         alignas(16) float height[4]{},normal[4]{};
         auto above=probe;above.z+=3.f;
         if(!vh::runtime.exists(onRoad))return false;
-        if(vh::runtime.exists(0x9CE61954D5D63565ull) && vh::invoke<BOOL>(0x9CE61954D5D63565ull,above,height,normal)) {
+        if(vh::runtime.exists(0x9CE61954D5D63565ull) && vh::invoke<bool>(0x9CE61954D5D63565ull,above,height,normal)) {
             if(!(normal[2]>.80f))return false;
         } else if(!gps::collisionFloor({above.x,above.y,above.z},height[0])) return false;
         if(!std::isfinite(height[0]) || std::abs(height[0]-probe.z)>4.f)return false;
@@ -131,7 +131,7 @@ struct Responders {
             if(!roadPoint(roadOffset(curb,dir,metres),candidate,lane,26.f,&directional))continue;
             const float dx=curb.x-candidate.x,dy=curb.y-candidate.y,r=std::hypot(dx,dy);
             const float separation=outOfView?40.f:20.f;
-            if(outOfView && vh::invoke<BOOL>(0x05D67639D16BE4A0ull,candidate,6.f))continue;
+            if(outOfView && vh::invoke<bool>(0x05D67639D16BE4A0ull,candidate,6.f))continue;
             if(r<separation || std::abs(candidate.z-curb.z)>3.f+.12f*r || distance(here,candidate)<separation ||
                !clearSpawn(candidate,6.f)) continue;
             const float toward=vh::invoke<float>(headingFromVector,dx,dy);
@@ -422,8 +422,10 @@ struct Responders {
                 // other Key Lento factory variant, retaining the old fallback.
                 const unsigned preset=stationPreset?stationPreset : ::fleet::alternateLowline;
                 try{u.markings=fitMarkedTrim(u.car,::fleet::marked[0],appearanceReady,preset);}catch(const vh::Missing&){}
-                char detail[100];
-                sprintf_s(detail,"Backup / requested kit %08X / markings confirmed %d",preset,int(u.markings));
+                if(!exists(u.car)){finish(u);return L"Patrol car no longer available.";}
+                char detail[120];
+                sprintf_s(detail,"Backup / requested kit %08X / fitted %08X / markings confirmed %d",
+                          preset,fittedLowlineKit(u.car),int(u.markings));
                 fleetSample(detail);
                 if(!u.markings && appearanceReady(u.car))u.markings=serviceTrim(u.car,action);
                 if(vh::runtime.exists(installPart) && vh::runtime.exists(getPart)){
@@ -523,11 +525,15 @@ struct Responders {
         const auto h=GET_WORLD_POSITION_OF_ENTITY_BONE(patient,head),f=GET_WORLD_POSITION_OF_ENTITY_BONE(patient,foot);
         return std::hypot(h.x-f.x,h.y-f.y)>.85f && std::abs(h.z-f.z)<.48f;
     }
-    static bool injured(Ped patient) {
+    static bool injured(Ped patient,bool inspectPose=true) {
         if(!exists(patient) || IS_ENTITY_DEAD(patient) || !IS_PED_HUMAN(patient)) return false;
         const int current=vh::invoke<int>(health,patient),maximum=vh::invoke<int>(maxHealth,patient,FALSE);
-        const bool down=downOnGround(patient) || (current<=0 && lyingDown(patient));
-        return maximum>0 && ((current>0 && current<maximum) || (down && vh::runtime.exists(revive)));
+        // A passive field hint must never inspect a transitioning skeleton.
+        // Explicit medical assessment can still check the pose when needed.
+        if(maximum<=0)return false;
+        if(current>0 && current<maximum)return true;
+        const bool down=downOnGround(patient) || (inspectPose && current<=0 && lyingDown(patient));
+        return down && vh::runtime.exists(revive);
     }
     static bool patientAllowed(Ped p,Ped me) {
         if(!exists(p) || !IS_ENTITY_A_PED(p) || serviceCrew(p) || p==pickupPassenger) return false;

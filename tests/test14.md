@@ -1,0 +1,16 @@
+# Series X 0.1.2-dev Test 14
+
+Local test only. Run `out/test14/Start-Test14.ps1` using PowerShell 7. It verifies the local DLL and alarm sample, accepts Test 12 or 13, saves the replaced DLL and settings, and runs the existing Series X profile. No XYZ or new loader. GitHub and the public release are unchanged.
+
+## Live checks
+
+1. Accept Stolen Buffalo twice at Arrow Gas. Confirm the seated car and the marker before approaching. Previously the location was empty twice. The two recorded waypoint elevations (14.03 and 7.90) now use the measured forecourt height (3.51) for both streaming and placement. A lane returned by navigation can be used even if a separate road-surface test disagrees. Occupied points, excessive vertical offsets and points within 8 m of the officer are excluded. Failed placements rotate through candidates. Compare the logged lane rejections with the final driver seat confirmation.
+2. Compare a traffic-stop escape and Buffalo on clear road, in traffic and through turns. Both send the game's mission 8 escape command from program 3dbf3026, routine 70fa against a vehicle or 779c against a person. All five recorded calls used 40 m/s (about 89 mph), style 0x00100014 and trailing -1, -1, true. This is a requested speed. There is no separate FR cruise cap, racing modifier, hazard speed controller, steering override or fixed route. FR still manages task loss, stable changes in pursuer, stalled or disabled cars, foot flight, markers and outcomes. Compare actual speeds with Test 12's sustained 22 mph. This is a scripted escape reference. It has not been identified as the green Elegy event.
+3. Take the station Lowline and request two backup units. Compare paint, light bar and doors after 10 seconds. The two installed parts at slots ee6777a4 and 07be9004 distinguish Key Lento configurations 2 and 5 in Vehicle-options.csv. Logs differentiate requested and observed kits. Zero means no reliable match. A correct kit alone cannot verify the visible paint.
+4. Approach an injured person, briefly target them, look away and return three times before requesting EMS. Check the prompt for an injured driver and then request treatment for two people. Test 12 crashed after three EMS hint cycles with no dispatch recorded. The recurring game fault at +0x62569d is unresolved. Prompt checks now share one focus result, drop stale interactions and avoid checking a casualty's skeleton for a passive EMS hint. Manual assessment still has its own checks.
+
+## Evidence
+
+The launcher saves a local session folder under out/test14 on exit. summary.json, the current test log, pursuits.csv when sampled, log tails and new crash reports stay local. No issue is submitted. A missing test header or missing speed samples do not count as a pass.
+
+The offline suite passed with 218/218 identifiers resolved, including mocked placement, both pursuit targets, stale native result bytes, actor loss, responder kit selection and a seated patient. The separate offline comparison with a speed controller is excluded from the packaged build. The launcher staged twice on a disposable profile, preserved the old DLL and collected a simulated exit. A replay of Test 12 matched 216 lines, 52 speed samples, two Buffalo waits, three EMS hints and one crash. No live playtest of Test 14 has been performed.

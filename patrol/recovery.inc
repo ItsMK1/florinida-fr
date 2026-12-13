@@ -64,14 +64,13 @@ struct RecoveryUnit {
         Vector3 lo{},hi{};
         return dimensions(item,lo,hi) && hi.y-lo.y<=6.5f && hi.x-lo.x<=3.f && hi.z-lo.z<=3.2f;
     }
-    Vehicle markCandidate(Ped me,bool targetedOnly=false) const {
+    Vehicle markCandidate(Ped me,bool targetedOnly=false,std::optional<Entity> focus={}) const {
         if(phase!=Phase::Idle || !exists(me) || !IS_PED_ON_FOOT(me) || GET_INTERIOR_FROM_ENTITY(me) ||
            !vh::runtime.exists(bounds) || !vh::runtime.exists(isVehicle))return {};
-        const auto player=vh::invoke<int>(0x26A8372BB81C7A4Full);
-        for(auto id:{0x6637598F5199C222ull,0xF47CF152597E83EEull}){
-            alignas(16) Entity p{};
-            if(vh::runtime.exists(id) && vh::invoke<bool>(id,player,&p) && exists(p) && vh::invoke<bool>(isVehicle,p))
-                return closeTo(me,p,15.f) && towable(p,me,true)?p:Entity{};
+        const auto p=focus?*focus:fieldTarget();
+        if(p.valid()){
+            if(!exists(p) || !vh::invoke<bool>(isVehicle,p))return {};
+            return closeTo(me,p,15.f) && towable(p,me,true)?p:Entity{};
         }
         if(targetedOnly)return {};
         if(exists(trafficStop.vehicle) && closeTo(me,trafficStop.vehicle,8.f) && towable(trafficStop.vehicle,me,true))return trafficStop.vehicle;
@@ -97,7 +96,7 @@ struct RecoveryUnit {
         if(IS_ENTITY_A_MISSION_ENTITY(item) && ((!assignedPatient(item) && item!=suspect &&
            std::find(incidentPeds.begin(),incidentPeds.end(),item)==incidentPeds.end()) ||
            !vh::invoke<bool>(0x341ECCCD9DD4E67Full,item)))return false;
-        if(vh::runtime.exists(0xE2DA35F466854298ull) && vh::invoke<BOOL>(0xE2DA35F466854298ull,item,FALSE,FALSE,FALSE))return false;
+        if(vh::runtime.exists(0xE2DA35F466854298ull) && vh::invoke<bool>(0xE2DA35F466854298ull,item,FALSE,FALSE,FALSE))return false;
         return !exists(GET_VEHICLE_PED_IS_USING(item,FALSE));
     }
     bool authorizedTarget(Entity item,Ped me) const {return medical()?bodyAllowed(item,me):towable(item,me);}
@@ -187,7 +186,7 @@ struct RecoveryUnit {
     static bool ground(Vector3 probe,float& z) {
         auto above=probe;above.z+=2.5f;
         alignas(16) float height[8]{},normal[8]{};
-        if(vh::runtime.exists(0x9CE61954D5D63565ull) && vh::invoke<BOOL>(0x9CE61954D5D63565ull,above,height,normal) &&
+        if(vh::runtime.exists(0x9CE61954D5D63565ull) && vh::invoke<bool>(0x9CE61954D5D63565ull,above,height,normal) &&
            normal[2]>.82f && std::abs(height[0]-probe.z)<2.1f){z=height[0];return true;}
         auto below=probe;below.z-=2.3f;Vector3 at{},surface{};
         if(!PriorityScene::shopRay(above,below,at,surface) || surface.z<=.82f || std::abs(at.z-probe.z)>2.1f)return false;
@@ -577,7 +576,7 @@ struct RecoveryUnit {
         const auto feet=position(driver);
         float floor=0;
         if(ground(feet,floor) && feet.z<floor-.2f && vh::runtime.exists(0x6188D2D66A786EC4ull)){
-            vh::invoke<BOOL>(0x6188D2D66A786EC4ull,driver,TRUE);
+            vh::invoke<bool>(0x6188D2D66A786EC4ull,driver,TRUE);
             walkIssued=false;lastProgress=0;return;
         }
         if(phase==Phase::WalkToBody) {

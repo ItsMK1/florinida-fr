@@ -229,7 +229,6 @@ struct PriorityScene {
         }
     }
     void finish() {
-        flight.leaveSprint();
         medicalScene.finish();
         sceneCompliance={};shopRetries=0;bagObserved=false;revealUntil=0;
         loot.clear();shopExit.reset();routingOut=false;lootAttempts=0;nextLootAttempt=nextRunnerCheck=0;
@@ -261,7 +260,7 @@ struct PriorityScene {
         vehicle={}; incidentVehicle={}; started=false; driveIssued=false; combatIssued=false; weaponRequested=false; pistolRequested=false;
         runnerMask=surrenderMask=armedMask=shopSightings=0; shopContactSince=0; flight={}; buffaloLocator={}; hadVisual=true; sightTime=0; street=0; streetUpdate=0;
         if(pinnedRoom) vh::invoke<void>(unpinRoom,pinnedRoom);
-        pinnedRoom=0; nextStream=0; retry=0; spawnMetres=-1; walked.reset(); storeInterior=0; closeCasualties=0; results={}; nextModel={0,1};
+        pinnedRoom=0; nextStream=0; retry=0; buffaloAttempts=0; spawnMetres=-1; walked.reset(); storeInterior=0; closeCasualties=0; results={}; nextModel={0,1};
         shopTracked=shopStreamReached=shopPlacementReached=false; lastShopWait={};
         instruction=L"Approach the assigned location.";
         std::lock_guard<std::mutex> lock(gate);
@@ -363,19 +362,50 @@ struct PriorityScene {
         return walls>=3?ShopProbe::Enclosed:ShopProbe::OpenSides;
     }
     static constexpr Vector3 arrowForecourt{-2143.64f,-5226.41f,3.51f,0};
-    bool clearRoad(Vector3 anchor,Vector3 here,Vector3& road,float& heading,bool requireRoad=false) const {
+    static Vector3 pursuitAnchor(Vector3 source){
+        if(std::hypot(source.x-arrowForecourt.x,source.y-arrowForecourt.y)<25.f)source.z=arrowForecourt.z;
+        return source;
+    }
+    unsigned buffaloAttempts=0;
+    static bool clearForBuffalo(Vector3 point,float radius){
+        constexpr uint64_t occupied=0xBC7CEFEA7DA35C12ull;
+        // Check people as well as traffic. Never move or delete ambient entities.
+        return vh::runtime.exists(occupied) &&
+               !vh::invoke<bool>(occupied,point,radius,FALSE,TRUE,TRUE,FALSE,FALSE,Entity{},FALSE);
+    }
+    bool clearRoad(Vector3 anchor,Vector3 here,Vector3& road,float& heading,bool requireRoad=false) {
         constexpr Vector3 probes[]{{},{12.f,0,0,0},{-12.f,0,0,0},{0,12.f,0,0},{0,-12.f,0,0},
                                    {24.f,0,0,0},{-24.f,0,0,0},{0,24.f,0,0},{0,-24.f,0,0},
                                    {25.f,25.f,0,0},{-25.f,25.f,0,0},{25.f,-25.f,0,0},{-25.f,-25.f,0,0},
                                    {39.f,0,0,0},{-39.f,0,0,0},{0,39.f,0,0},{0,-39.f,0,0},
                                    {64.f,0,0,0},{-64.f,0,0,0},{0,64.f,0,0},{0,-64.f,0,0}};
-        for(auto offset:probes) {
-            if(!requireRoad && (std::abs(offset.x)>24.f || std::abs(offset.y)>24.f))break;
+        unsigned invalid=0,tooClose=0,blocked=0;
+        if(requireRoad)++buffaloAttempts;
+        const size_t count=requireRoad?std::size(probes):9;
+        // On a failed creation or bad placement, don't keep picking exactly
+        // the same node. Prefer the closest probes on the first attempt.
+        const auto start=requireRoad?(buffaloAttempts-1)%count:0;
+        for(size_t i=0;i<count;++i) {
+            const auto offset=probes[(start+i)%count];
             Vector3 sample{anchor.x+offset.x,anchor.y+offset.y,anchor.z,0};
-            if(GET_CLOSEST_VEHICLE_NODE_WITH_HEADING(sample,reinterpret_cast<Any>(&road),reinterpret_cast<Any>(&heading),1,3.f,FALSE) &&
-               gps::validDestination({road.x,road.y,road.z}) && std::hypot(anchor.x-road.x,anchor.y-road.y)<=(requireRoad?75.f:45.f) &&
-               distance(here,road)>=4.f && !vehicleAtPoint(road,3.5f) &&
-               (!requireRoad || vh::invoke<bool>(0x03AC94F6EDA40B54ull,road,Vehicle{}))) return true;
+            alignas(16) Vector3 candidate{};
+            alignas(16) float direction[4]{};
+            // As with responder dispatch, a returned lane node is authoritative.
+            // IS_POINT_ON_ROAD separately rejects lanes at forecourt boundaries.
+            if(!GET_CLOSEST_VEHICLE_NODE_WITH_HEADING(sample,reinterpret_cast<Any>(&candidate),
+                    reinterpret_cast<Any>(direction),1,3.f,FALSE) ||
+               !gps::validDestination({candidate.x,candidate.y,candidate.z}) || !std::isfinite(direction[0]) ||
+               std::hypot(anchor.x-candidate.x,anchor.y-candidate.y)>(requireRoad?75.f:45.f) ||
+               (requireRoad && std::abs(candidate.z-anchor.z)>5.f)){++invalid;continue;}
+            if(distance(here,candidate)<(requireRoad?8.f:4.f)){++tooClose;continue;}
+            if(requireRoad?!clearForBuffalo(candidate,3.5f):vehicleAtPoint(candidate,3.5f)){++blocked;continue;}
+            road=candidate;heading=direction[0];return true;
+        }
+        if(requireRoad && buffaloAttempts%10==1){
+            char detail[128];
+            sprintf_s(detail,"Buffalo / lane probes %zu / invalid %u / near officer %u / occupied %u / attempt %u",
+                      count,invalid,tooClose,blocked,buffaloAttempts);
+            fleetSample(detail);
         }
         return false;
     }
@@ -598,10 +628,11 @@ struct PriorityScene {
             alignas(16) Vector3 road{};
             alignas(16) float heading=0;
             if(!exists(vehicle)) {
-                if(std::hypot(anchor.x-arrowForecourt.x,anchor.y-arrowForecourt.y)<25.f) anchor.z=arrowForecourt.z;
+                anchor=pursuitAnchor(anchor);
                 if(!clearRoad(anchor,here,road,heading,true)) {
                     if(std::hypot(anchor.x-arrowForecourt.x,anchor.y-arrowForecourt.y)>=25.f ||
-                       distance(here,arrowForecourt)<5.f || vehicleAtPoint(arrowForecourt,4.5f)) {
+                       distance(here,arrowForecourt)<8.f || !clearForBuffalo(arrowForecourt,4.5f)) {
+                        if(buffaloAttempts%10==1)fleetSample("Buffalo / no safe forecourt, retrying");
                         instruction=L"Waiting for space on Route 1 or the Arrow Gas forecourt."; return;
                     }
                     road=arrowForecourt; heading=GET_ENTITY_HEADING(me);
@@ -633,6 +664,10 @@ struct PriorityScene {
                 const auto side=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(vehicle,{-2.f,0,0,0});
                 if(!spawn(0,side,GET_ENTITY_HEADING(vehicle))) return;
             }
+            // Actor streaming can yield several frames after vehicle creation.
+            if(!exists(vehicle) || !exists(incidentPeds[0])){
+                instruction=L"Suspect vehicle or driver unavailable. Dispatch will retry.";return;
+            }
             auto driver=incidentPeds[0];
             if(GET_PED_IN_VEHICLE_SEAT(vehicle,-1)!=driver) {
                 if(!IS_VEHICLE_SEAT_FREE(vehicle,-1)) { instruction=L"Suspect vehicle occupied. Request relief."; return; }
@@ -647,6 +682,7 @@ struct PriorityScene {
             driverSurrenders=nextPlan(previousDriver,2)==0;
             sightTime=GetTickCount64(); lastSeen=position(driver);
             driverWaiting=true; started=true;
+            fleetSample("Buffalo / vehicle and driver seat confirmed");
             instruction=L"Occupied stolen Buffalo located. Approach the vehicle marker.";
             report(instruction);
             return;
@@ -743,6 +779,9 @@ struct PriorityScene {
             const bool place=range<=suspectSpawnRadius && now>=retry;
             if(stream || place) {
                 origin=sceneAnchor(job.point,here.z);
+                // Both Test 12 waypoint heights were above the actual road.
+                // Stream collision at the same height used by placement.
+                if(call->incident==Incident::Pursuit)origin=pursuitAnchor(origin);
                 checkStoreEnclosure=false;
                 if(call->incident==Incident::StoreAlarm && !shopStreetLevel(origin)) {
                     // A map pin may report the roof while local roads are still streaming.
@@ -889,7 +928,6 @@ struct PriorityScene {
             if(call->incident==Incident::Pursuit && driveIssued &&
                (!exists(vehicle) || GET_PED_IN_VEHICLE_SEAT(vehicle,-1)!=ped) && IS_PED_ON_FOOT(ped)) {
                 driveIssued=false;buffaloLocator.vehicle={};
-                flight.leaveSprint();
                 FlightDrive::keep(ped,false);
                 if(driverSurrenders) {
                     sceneCompliance[i].start(ped,me,GetTickCount64()); surrenderMask|=1u<<i;
