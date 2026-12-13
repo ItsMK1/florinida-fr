@@ -1,5 +1,6 @@
 #include "../patrol.cpp"
 #include <stdexcept>
+#include <limits>
 #include <cstdio>
 
 // Exercise the patrol commands through the same typed calls as a ViceHook fiber.
@@ -22,6 +23,9 @@ unsigned pursuitIndicatorsOff=0;
 bool parkingBrake=false,crewLoaded=true;
 unsigned parkingBrakeApplications=0;
 float trafficSpeed=0,testTopSpeed=68.f,testHeading=0;
+float lastMissionArgument=0;
+unsigned estimateReads=0;
+Vehicle estimatedCar{};
 bool pursuitRoad=false,rejectRoadSurface=false;
 Vector3 queuedAt{};
 bool leadProbe=false;
@@ -247,7 +251,10 @@ uint64_t* call(){
         case 0x827750982531E41C: ++styleWrites;break;
         case 0x82CE26F7A3647B42: ++driveOverrides;break;
         case 0x91D0AAF83DCF226A:if((priorityTest || testingStop) && args[0]==car.a)memcpy(ret,&testHeading,sizeof(testHeading));break;
-        case patrol::FlightDrive::estimatedTopSpeed:{memcpy(ret,&testTopSpeed,sizeof(testTopSpeed));break;}
+        case patrol::FlightDrive::estimatedTopSpeed:{
+            ++estimateReads;memcpy(&estimatedCar,args.data(),sizeof(estimatedCar));
+            memcpy(ret,&testTopSpeed,sizeof(testTopSpeed));break;
+        }
         case 0x460F48B9BFB5A556:{
             ++cruiseCaps;
             float target=0;memcpy(&target,&args[2],sizeof(target));expect(target>0 && target<=testTopSpeed);break;
@@ -334,12 +341,14 @@ uint64_t* call(){
             break;
         case 0x10C943219A6BD81F:
             expect(args.size()==12 && args[0]==civilian.a && args[2]==car.a && args[4]==officerCar.a);
-            expect(args[6]==8 && unsigned(args[7])==0x42200000u && args[8]==0x00100014);
+            memcpy(&lastMissionArgument,&args[7],sizeof(lastMissionArgument));
+            expect(args[6]==8 && estimatedCar==car && args[8]==0x00100014);
             expect(unsigned(args[9])==0xbf800000u && unsigned(args[10])==0xbf800000u && args[11]==1);
             ++driveOrders;break;
         case 0x0EA29A856BABAD72:
             expect(args.size()==12 && args[0]==civilian.a && args[2]==car.a && args[4]==player.a);
-            expect(args[6]==8 && unsigned(args[7])==0x42200000u && args[8]==0x00100014);
+            memcpy(&lastMissionArgument,&args[7],sizeof(lastMissionArgument));
+            expect(args[6]==8 && estimatedCar==car && args[8]==0x00100014);
             expect(unsigned(args[9])==0xbf800000u && unsigned(args[10])==0xbf800000u && args[11]==1);
             ++driveOrders; break;
         case 0x7736AFC7CCE82124: ret[0]=(down.valid() && args[0]==down.a) || (wounded && args[0]==civilian.a); break;
@@ -528,7 +537,7 @@ int main(){
             puts("Native checks ignored stale upper bytes for missing and valid targets, roads and seats.");
         }
         wchar_t reference[MAX_PATH]{};
-        if(const auto length=GetEnvironmentVariableW(L"FLORINIDA_TEST14_ALARM",reference,MAX_PATH)){
+        if(const auto length=GetEnvironmentVariableW(L"FLORINIDA_TEST15_ALARM",reference,MAX_PATH)){
             expect(length<MAX_PATH && BusinessAlarm::load(reference) && BusinessAlarm::recording.size()==108000);
             const auto loop=BusinessAlarm::loopBuffer();
             expect(loop.AudioBytes==216000 && !loop.LoopBegin && !loop.PlayBegin && loop.PlayLength==108000 &&
@@ -866,7 +875,10 @@ int main(){
                 yield.end();padPosition={0,15.f,0,0};
                 puts("Lights: ambient yield, cancellation, in-lane stop and scripted fallback passed.");
             }
+            testTopSpeed=59.46f;
             stop.start(player,4,[]{++stopRolls;return true;});
+            expect(lastMissionArgument==59.46f && stop.flight.missionSpeed==59.46f);
+            testTopSpeed=68.f;
             signalLights=fieldDriving=false;expect(!stop.observeUntil);
             expect(stopRolls==2 && stop.pursuit && trafficPursuit() && stop.driver==civilian && stop.vehicle==car);
             const auto fleeOrders=driveOrders; const auto startFlight=trafficLocator.until-5000;
@@ -1367,13 +1379,14 @@ int main(){
         // nor streaming another road node should replace the active flight task.
         padPosition.x=2400;actorSpots[0].x=2400;trafficSpeed=18.f;
         incident.update(desired,shift,player);
-        expect(incident.hadVisual && incident.flight.missionSpeed==40.f);
+        expect(incident.hadVisual && incident.flight.missionSpeed==68.f && lastMissionArgument==68.f);
+        const unsigned readsAtStart=estimateReads;
         pursuitRoad=true;testTopSpeed=74.f;
         const auto t=GetTickCount64();
         const auto beforeRoutes=unitRouteCount;
         const auto initialCruiseWrites=driveOverrides;
         incident.flight.update(civilian,car,t+5000);
-        expect(incident.flight.missionSpeed==40.f && driveOverrides==initialCruiseWrites);
+        expect(incident.flight.missionSpeed==68.f && driveOverrides==initialCruiseWrites);
         testHeading+=.4363323f;trafficSpeed=12;
         incident.flight.update(civilian,car,t+5500);
         officerPosition=padPosition;officerPosition.y+=40.f;trafficSpeed=65;
@@ -1396,13 +1409,14 @@ int main(){
         }
         expect(nearCarReads==reads && driveOverrides==initialCruiseWrites && cruiseCaps==caps && styleWrites==styles);
         expect(driveOrders==1 && unitRouteCount==beforeRoutes);
+        expect(estimateReads==readsAtStart);
         const auto beforeSwap=driveOrders;
         officerCar=fullCar;incident.flight.update(civilian,car,t+91500);
         officerCar={};incident.flight.update(civilian,car,t+92000);
         expect(driveOrders==beforeSwap);
         officerCar=fullCar;
         incident.flight.update(civilian,car,t+92500);incident.flight.update(civilian,car,t+93500);
-        expect(driveOrders==beforeSwap+1);
+        expect(driveOrders==beforeSwap+1 && lastMissionArgument==74.f && estimateReads==readsAtStart+1);
         officerCar=car;
         puts("Native mission 8 only. No custom steering, traffic probes, cruise, race or style changes in the plateau replay.");
         const auto initialOrders=driveOrders;
@@ -1416,6 +1430,20 @@ int main(){
         expect(driveOrders==initialOrders+2 && boxed.takingExit && passengerExits==exitsBefore+1);
         nearbyList={};
         puts("Native flight: stationary recovery and boxed-in exit passed.");
+        {
+            FlightDrive trial;
+            trial.officer=player;officerCar={};
+            for(float invalid:{0.f,-1.f,std::numeric_limits<float>::infinity(),std::numeric_limits<float>::quiet_NaN()}){
+                testTopSpeed=invalid;
+                trial.orderFlight(civilian,car,t);
+                expect(!trial.threat.valid() && trial.missionSpeed==40.f && lastMissionArgument==40.f);
+            }
+            testTopSpeed=32.25f;
+            trial.orderFlight(civilian,car,t);
+            expect(lastMissionArgument==32.25f);
+            officerCar=car;
+            puts("Native escape speed: stop 59.46, Buffalo 68, retarget 74, slow car 32.25 m/s. Invalid readings used 40.");
+        }
         pursuitRoad=false;testTopSpeed=68.f;testHeading=0;
         trafficSpeed=0;trafficCarDriveable=false;incident.flight.disabledSince=GetTickCount64()-4000;incident.update(desired,shift,player);
         expect(incident.flight.takingExit && passengerExits==exitsBefore+2);trafficCarDriveable=true;

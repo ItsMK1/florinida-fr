@@ -1775,7 +1775,7 @@ void init(HMODULE module,const std::wstring& directory) {
     StoreAlarm::volume=(std::min)(100u,GetPrivateProfileIntW(L"Audio",L"StoreAlarmVolume",70,config.c_str()));
     // Only the isolated profile has a local reference path. No filesystem discovery.
     wchar_t sample[MAX_PATH]{};
-    auto length=GetEnvironmentVariableW(L"FLORINIDA_TEST14_ALARM",sample,MAX_PATH);
+    auto length=GetEnvironmentVariableW(L"FLORINIDA_TEST15_ALARM",sample,MAX_PATH);
     if(!length)length=GetPrivateProfileStringW(L"Audio",L"BusinessAlarmWav",L"",sample,MAX_PATH,config.c_str());
     if(length && length<MAX_PATH && BusinessAlarm::load(sample))
         fleetSample("Store / loaded local business alarm 0f4ca07f");

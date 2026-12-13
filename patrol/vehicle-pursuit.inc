@@ -60,9 +60,9 @@ struct FlightDrive {
     Vector3 progressPoint{};
     ULONGLONG progressAt=0,lastOrder=0;
     bool triedEscape=false;
-    // The speed argument from all five native escape calls in 3dbf3026.
-    // No separate cruise ceiling or per-frame driving overrides.
-    static constexpr float missionSpeed=40.f;
+    // Preserve the script's speed only if the car's handling isn't readable.
+    static constexpr float scriptSpeed=40.f;
+    float missionSpeed=scriptSpeed;
     static constexpr uint64_t indicator=0x1561A233A564614Aull,brake=0x3B1668EF6E41AE51ull;
     static constexpr uint64_t driveable=0xF09D8C864792D64Eull;
     ULONGLONG disabledSince=0,overturnedSince=0;
@@ -88,11 +88,20 @@ struct FlightDrive {
     void orderFlight(Ped ped,Vehicle car,ULONGLONG now) {
         releaseControls(car);
         threat=currentThreat(car);candidateSince=0;
+        // Read the suspect vehicle only when issuing an escape task. Let
+        // the native driver own throttle, braking and route choice after that.
+        const float top=vh::runtime.exists(estimatedTopSpeed)?vh::invoke<float>(estimatedTopSpeed,car):0.f;
+        const bool estimated=std::isfinite(top) && top>0.f;
+        missionSpeed=estimated?top:scriptSpeed;
         if(threat.valid())
             vh::invoke<void>(0x10C943219A6BD81Full,ped,car,threat,8,missionSpeed,escapeStyle,-1.f,-1.f,TRUE);
         else vh::invoke<void>(0x0EA29A856BABAD72ull,ped,car,officer,8,missionSpeed,escapeStyle,-1.f,-1.f,TRUE);
         lastOrder=now;
-        fleetSample(threat.valid()?"Pursuit / native escape 70fa / vehicle":"Pursuit / native escape 779c / pedestrian");
+        char order[160];
+        snprintf(order,sizeof(order),"Pursuit / native escape %s / %s %.2f m/s (%.0f mph)",
+                 threat.valid()?"70fa / vehicle":"779c / pedestrian",
+                 estimated?"vehicle estimate":"script fallback",missionSpeed,missionSpeed*2.23694f);
+        fleetSample(order);
     }
     void start(Ped ped,Vehicle car,Ped pursuer,ULONGLONG now,unsigned evidenceMask) {
         *this={};
