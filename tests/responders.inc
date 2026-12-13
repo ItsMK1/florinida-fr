@@ -84,7 +84,7 @@ uint64_t* invoke() {
         case patrol::installPart:
             if(spawnedModel==R::types[2].model)for(unsigned i=0;i<std::size(fittings);++i)
                 if(args[2]==fittings[i][1]){if(args[2]!=blockedPart)fitted|=1u<<i;return ret;}
-            if(args[2]==0x02ac36d3u || args[2]==0xcdd37f04u){serviceLivery=static_cast<unsigned>(args[2]);return ret;}return call();
+            if(args[2]==0xf2ab3402u || args[2]==0xcdd37f04u){serviceLivery=static_cast<unsigned>(args[2]);return ret;}return call();
         case patrol::getPart:
             if(spawnedModel==R::types[2].model)for(unsigned i=0;i<std::size(fittings);++i)
                 if(args[2]==fittings[i][0]){if(fitted&(1u<<i))ret[0]=fittings[i][1];return ret;}
@@ -92,6 +92,7 @@ uint64_t* invoke() {
         case patrol::blockAmbientEvents: if(args.at(0)==unitDriver.a || args.at(0)==partner.a)return ret;return call();
         case R::occupiedAt: {
             Vector3 probe{};memcpy(&probe,args.data(),sizeof(probe));
+            if(!args[5])return call(); // Vehicle-only placement query
             expect(args.size()==11 && !args[3] && args[4] && args[5] && !args[6] && !args[7]);
             ++spawnChecks;ret[0]=blockedRoad || (blockSouth && probe.y<officerPosition.y);
             return ret;
@@ -187,15 +188,32 @@ static void exerciseResponders() {
         }
         expect(patientHealth==100 && passengerHealth==100);
         twoInCar=false;patientHealth=35;
+        const bool previouslyWounded=wounded;
+        wounded=true; // A downed person in the base fixture has no vehicle.
+        Responders::Unit pair;
+        pair.focus=crashPassenger;pair.scene=position(civilian);
+        const auto previousPeds=incidentPeds;
+        incidentPeds={civilian,civilian};
+        service.collectGroundPatients(pair,player);
+        expect(pair.additionalPatients.size()==1 && pair.additionalPatients.front()==civilian);
+        expect(Responders::nextPatient(pair,player,GetTickCount64()) && pair.focus==civilian);
+        incidentPeds=previousPeds;wounded=previouslyWounded;
+        puts("EMS queued a second ground patient once across duplicate observations.");
         puts("EMS checked both injured occupants and waited for seat exits before clearance.");
     }
     for(size_t i=0;i<std::size(Responders::types);++i) {
         const auto& spec=Responders::types[i];auto& unit=service.units[i];
+        if(spec.action==Action::RequestGround)carPaint=2;
         const auto dispatched=service.request(spec.action,player,shift,appearanceReady);
+        if(spec.action==Action::RequestGround)expect(carPaint==5);
         if(dispatched.find(L"dispatched")==std::wstring::npos)fwprintf(stderr,L"%ls: %ls\n",spec.name,dispatched.c_str());
         expect(dispatched.find(L"dispatched")!=std::wstring::npos);
         expect(spawnedModel==spec.model && unit.car==car && unit.crew==unitDriver && aboard);
         if(spec.action==Action::RequestGround){
+            Responders::checkBackupPaint(unit,unit.nextPaint);
+            carPaint=2;
+            Responders::checkBackupPaint(unit,unit.nextPaint);
+            expect(carPaint==5 && unit.paint.checkAfter);
             expect(service.request(spec.action,player,shift,appearanceReady).find(L"dispatched")!=std::wstring::npos);
             expect(service.units.size()==5 && service.units.back().car.valid() && unit.car.valid());
             service.units.pop_back(); // Fixture reuses the same native car and driver handles.
@@ -205,6 +223,7 @@ static void exerciseResponders() {
             fitted=0;blockedPart=fittings[3][1];expect(!Responders::serviceTrim(unit.car,spec.action));
             blockedPart=0;expect(Responders::serviceTrim(unit.car,spec.action));
         }
+        if(spec.action==Action::RequestEMS)expect(serviceLivery==0xf2ab3402u);
         if(Responders::twoPerson(spec.action))expect(unit.partner==partner && partnerSeat==0 && unit.markings && serviceLivery!=0);
         if(spec.action==Action::RequestGround) {
             const bool wasCuffed=cuffs;cuffs=false;

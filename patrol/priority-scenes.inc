@@ -369,7 +369,7 @@ struct PriorityScene {
             Vector3 sample{anchor.x+offset.x,anchor.y+offset.y,anchor.z,0};
             if(GET_CLOSEST_VEHICLE_NODE_WITH_HEADING(sample,reinterpret_cast<Any>(&road),reinterpret_cast<Any>(&heading),1,3.f,FALSE) &&
                gps::validDestination({road.x,road.y,road.z}) && std::hypot(anchor.x-road.x,anchor.y-road.y)<=45.f &&
-               distance(here,road)>=4.f && !exists(GET_CLOSEST_VEHICLE(road,3.5f,0,70)) &&
+               distance(here,road)>=4.f && !vehicleAtPoint(road,3.5f) &&
                (!requireRoad || vh::invoke<bool>(0x03AC94F6EDA40B54ull,road,Vehicle{}))) return true;
         }
         return false;
@@ -455,23 +455,27 @@ struct PriorityScene {
         const auto now=GetTickCount64();
         if(clerkPlaced || now<nextClerkSearch || !vh::runtime.spawnPed) return false;
         const float range=std::hypot(here.x-anchor.x,here.y-anchor.y);
-        if(range>35.f)return false;
+        if(range>50.f)return false;
         anchor.z=storeFloorZ[0];
         const auto runner=incidentPeds[runnerSlot()];
         // Set the scene before the officer walks in. Use the verified suspect
         // interior even when the officer is still driving past the front door.
-        const bool staged=!shopContact && storeInterior && exists(runner) && runner!=suspect &&
-            !IS_PED_DEAD_OR_DYING(runner,FALSE) && GET_INTERIOR_FROM_ENTITY(runner)==storeInterior &&
-            shopFloor(position(runner),anchor,storeInterior);
+        const bool enclosed=coveredStoreFloor[0] && coveredStoreFloor[1];
+        const bool staged=!shopContact && exists(runner) && runner!=suspect &&
+            !IS_PED_DEAD_OR_DYING(runner,FALSE) && !hasCustodyRestraint(runner) &&
+            (storeInterior ? (GET_INTERIOR_FROM_ENTITY(runner)==storeInterior &&
+                              shopFloor(position(runner),anchor,storeInterior)) :
+                              (enclosed && std::abs(position(runner).z-anchor.z)<=1.8f));
         if(!staged && (range>16.f || !IS_PED_ON_FOOT(me)))return false;
         const int room=staged?storeInterior:GET_INTERIOR_FROM_ENTITY(me);
         Vector3 floor{};
         if(room) {
             if(!staged && ((storeInterior && storeInterior!=room) || !shopFloor(here,anchor,room)))return false;
-        } else if(storeInterior || !coveredStoreFloor[0] || !coveredStoreFloor[1] ||
-                  std::abs(here.z-anchor.z)>1.8f || coveredAisle(here,floor)!=ShopProbe::Enclosed) return false;
+        } else if(storeInterior || !enclosed || (!staged &&
+                  (std::abs(here.z-anchor.z)>1.8f || coveredAisle(here,floor)!=ShopProbe::Enclosed))) return false;
         nextClerkSearch=now+1500;
-        constexpr Vector3 offsets[]{{0,2.f,0,0},{2.f,1.f,0,0},{-2.f,1.f,0,0}};
+        constexpr Vector3 offsets[]{{0,2.f,0,0},{2.f,1.f,0,0},{-2.f,1.f,0,0},
+            {0,-2.f,0,0},{2.f,-1.f,0,0},{-2.f,-1.f,0,0},{0,3.f,0,0},{0,-3.f,0,0}};
         for(auto offset:offsets) {
             auto sample=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(staged?runner:me,offset);
             Vector3 spot{};
@@ -511,7 +515,7 @@ struct PriorityScene {
                 if(!vh::runtime.exists(id)) {instruction=L"Patient health interface unavailable on this build. Request relief."; return;}
             if(!exists(medicalScene.patient)) {
                 Vector3 spot=arrowForecourt;
-                auto clear=[&](Vector3 p){return distance(here,p)>1.6f && !exists(GET_CLOSEST_VEHICLE(p,2.5f,0,70));};
+                auto clear=[&](Vector3 p){return distance(here,p)>1.6f && !vehicleAtPoint(p,2.5f);};
                 if(!clear(spot)) {
                     bool found=false;
                     constexpr Vector3 offsets[]{{4,0,0,0},{-4,0,0,0},{0,4,0,0},{0,-4,0,0}};
@@ -592,7 +596,7 @@ struct PriorityScene {
                 if(std::hypot(anchor.x-arrowForecourt.x,anchor.y-arrowForecourt.y)<25.f) anchor.z=arrowForecourt.z;
                 if(!clearRoad(anchor,here,road,heading,true)) {
                     if(std::hypot(anchor.x-arrowForecourt.x,anchor.y-arrowForecourt.y)>=25.f ||
-                       distance(here,arrowForecourt)<5.f || exists(GET_CLOSEST_VEHICLE(arrowForecourt,4.5f,0,70))) {
+                       distance(here,arrowForecourt)<5.f || vehicleAtPoint(arrowForecourt,4.5f)) {
                         instruction=L"Waiting for space on Route 1 or the Arrow Gas forecourt."; return;
                     }
                     road=arrowForecourt; heading=GET_ENTITY_HEADING(me);
@@ -640,7 +644,7 @@ struct PriorityScene {
         }
         Vector3 spot{};
         auto clearSpot=[&](Vector3 p) {
-            return distance(here,p)>=3.f && !exists(GET_CLOSEST_VEHICLE(p,2.5f,0,70));
+            return distance(here,p)>=3.f && !vehicleAtPoint(p,2.5f);
         };
         bool found=false;
         constexpr Vector3 offsets[]{{},{7,0,0,0},{-7,0,0,0},{0,7,0,0},{0,-7,0,0}};

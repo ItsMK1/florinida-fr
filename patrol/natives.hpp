@@ -54,7 +54,7 @@ namespace api {
 	static inline void TASK_LEAVE_VEHICLE(Entity p0, Entity p1, int p2, Entity p3, Any p4, int p5) { vh::invoke<void>(0x5B6F41FD2C24319Eull, p0, p1, p2, p3, p4, p5); }
 	static inline void TASK_WANDER_STANDARD(Entity p0, float p1, int p2) { vh::invoke<void>(0xD8B095E444631F88ull, p0, p1, p2); }
 	static inline void UNCUFF_PED(Entity p0) { vh::invoke<void>(0x707803B098BF90D3ull, p0); }
-	static inline Entity GET_CLOSEST_VEHICLE(Vector3 p0, float p1, Hash p2, int p3) { return vh::invoke<Entity>(0xC9BAE7E4AD0BA2FCull, p0, p1, p2, p3); }
+
 	static inline Entity GET_PED_IN_VEHICLE_SEAT(Entity p0, int p1) { return vh::invoke<Entity>(0x8F49AC9944BF22DDull, p0, p1); }
 	static inline int GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(Entity p0) { return vh::invoke<int>(0xEA19D1F9563AA0E3ull, p0); }
 	static inline BOOL IS_VEHICLE_SEAT_FREE(Entity p0, int p1) { return vh::invoke<BOOL>(0x355B131B1FAD3E4Eull, p0, p1); }

@@ -1,6 +1,10 @@
 #pragma once
 #include <windows.h>
 #include <mmsystem.h>
+#include <xaudio2.h>
+#include <objbase.h>
+#pragma comment(lib,"ole32.lib")
+#pragma comment(lib,"xaudio2.lib")
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -69,14 +73,18 @@ public:
 };
 
 // Test profile only. Read the locally auditioned 0f4ca07f PCM reference in
-// place. Queue short stereo buffers so changing direction and stopping are
-// responsive, even when a fiber suspends. No game audio in the package.
+// place. Submit one entire mono recording. XAudio2 owns the loop clock,
+// so a paused script fiber cannot starve or restart the sound.
 class BusinessAlarm {
-    static constexpr unsigned frames=2400,rate=48000;
-    struct Chunk { WAVEHDR header{}; std::array<short,frames*2> data{}; };
-    std::array<Chunk,4> queue{};
-    HWAVEOUT device{};
-    size_t cursor=0,slot=0;
+    static constexpr unsigned rate=48000;
+    IXAudio2* engine=nullptr;
+    IXAudio2MasteringVoice* output=nullptr;
+    IXAudio2SourceVoice* voice=nullptr;
+    bool paused=false;
+    DWORD comOwner=0;
+public:
+    HRESULT result=S_OK;
+private:
     ULONGLONG retry=0;
     StoreAlarm fallback;
 public:
@@ -110,48 +118,57 @@ public:
     BusinessAlarm()=default;
     BusinessAlarm(const BusinessAlarm&)=delete;
     ~BusinessAlarm(){stop();}
-    // Render one interleaved block, including a loop boundary inside the block.
-    static void render(short* output,size_t count,size_t& offset,Gain gain){
-        if(recording.empty()){std::fill_n(output,count*2,short{});offset=0;return;}
-        if(offset>=recording.size())offset=0;
-        for(size_t i=0;i<count;++i){
-            const float sample=static_cast<float>(recording[offset]);
-            if(++offset==recording.size())offset=0;
-            output[2*i]=static_cast<short>(sample*gain.left);
-            output[2*i+1]=static_cast<short>(sample*gain.right);
-        }
+    static XAUDIO2_BUFFER loopBuffer(){
+        XAUDIO2_BUFFER buffer{};
+        buffer.pAudioData=reinterpret_cast<const BYTE*>(recording.data());
+        buffer.AudioBytes=static_cast<UINT32>(recording.size()*sizeof(short));
+        buffer.PlayLength=buffer.LoopLength=static_cast<UINT32>(recording.size());
+        buffer.LoopCount=XAUDIO2_LOOP_INFINITE;
+        return buffer;
     }
     void stop(){
         fallback.stop();
-        if(device){
-            waveOutReset(device);
-            for(auto& q:queue)if(q.header.dwFlags&WHDR_PREPARED)waveOutUnprepareHeader(device,&q.header,sizeof(q.header));
-            waveOutClose(device);device=nullptr;
+        if(voice){voice->DestroyVoice();voice=nullptr;}
+        if(output){output->DestroyVoice();output=nullptr;}
+        if(engine){engine->Release();engine=nullptr;}
+        if(comOwner==GetCurrentThreadId())CoUninitialize();
+        comOwner=0;
+        paused=false;
+    }
+    bool play(Gain gain){
+        const float matrix[]{gain.left,gain.right};
+        if(!voice){
+            WAVEFORMATEX format{WAVE_FORMAT_PCM,1,rate,rate*2,2,16,0};
+            const auto buffer=loopBuffer();
+            if(SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED)))comOwner=GetCurrentThreadId();
+            if(recording.empty() || FAILED(result=XAudio2Create(&engine)) ||
+               FAILED(result=engine->CreateMasteringVoice(&output,2,rate)) ||
+               FAILED(result=engine->CreateSourceVoice(&voice,&format)) ||
+               FAILED(result=voice->SubmitSourceBuffer(&buffer))){stop();return false;}
+            paused=true;
         }
-        cursor=slot=0;
+        if(FAILED(result=voice->SetOutputMatrix(output,1,2,matrix)) || (paused && FAILED(result=voice->Start()))){
+            stop();return false;
+        }
+        paused=false;
+        return true;
+    }
+    UINT64 played()const{
+        XAUDIO2_VOICE_STATE state{};
+        if(voice)voice->GetState(&state);
+        return state.SamplesPlayed;
     }
     void update(float metres,float side,bool active){
         if(recording.empty()){fallback.update(metres,active);return;}
+        if(!active){stop();return;}
         DWORD windowProcess=0;
         GetWindowThreadProcessId(GetForegroundWindow(),&windowProcess);
         const auto gain=mix(metres,side,StoreAlarm::volume);
-        if(!active || !(gain.left+gain.right>0.f) || windowProcess!=GetCurrentProcessId()){stop();return;}
+        if(!(gain.left+gain.right>0.f) || windowProcess!=GetCurrentProcessId()){
+            if(voice && !paused){voice->Stop();paused=true;}
+            return;
+        }
         const auto now=GetTickCount64();
-        if(now<retry)return;
-        if(!device){
-            WAVEFORMATEX format{WAVE_FORMAT_PCM,2,rate,rate*4,4,16,0};
-            if(waveOutOpen(&device,WAVE_MAPPER,&format,0,0,CALLBACK_NULL)!=MMSYSERR_NOERROR){device=nullptr;retry=now+3000;return;}
-            for(auto& q:queue){
-                q.header={};q.header.lpData=reinterpret_cast<char*>(q.data.data());q.header.dwBufferLength=sizeof(q.data);
-                if(waveOutPrepareHeader(device,&q.header,sizeof(q.header))!=MMSYSERR_NOERROR){stop();retry=now+3000;return;}
-            }
-        }
-        for(size_t n=0;n<queue.size();++n){
-            auto& q=queue[slot];
-            if(q.header.dwFlags&WHDR_INQUEUE)break;
-            render(q.data.data(),frames,cursor,gain);
-            if(waveOutWrite(device,&q.header,sizeof(q.header))!=MMSYSERR_NOERROR){stop();retry=now+3000;return;}
-            slot=(slot+1)%queue.size();
-        }
+        if(now>=retry && !play(gain))retry=now+3000;
     }
 };

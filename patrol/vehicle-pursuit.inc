@@ -124,49 +124,30 @@ struct FlightDrive {
         }
         return gap;
     }
-    // Predict a road end before the steering angle changes. Require two
-    // misses beyond a known road point to tolerate a single node gap.
-    static float roadEnd(Vehicle car,float speed) {
-        constexpr uint64_t onRoad=0x03AC94F6EDA40B54ull;
-        if(speed<6.f || !vh::runtime.exists(onRoad))return 0.f;
-        auto road=[&](float offset){
-            auto probe=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car,{0,offset,0,0});
-            return vh::invoke<bool>(onRoad,probe,car);
-        };
-        if(!road(0.f))return 0.f;
-        const float horizon=std::clamp(speed*.85f+speed*speed/10.f,20.f,145.f);
-        const float step=horizon/5.f;
-        for(int n=1;n<=5;++n)
-            if(!road(n*step) && !road(n*step+6.f))return n*step;
-        return 0.f;
-    }
-    static float progressiveCruise(float ceiling,float speed) {
-        // Ask for the next few seconds of acceleration. No fixed speed cap.
-        return (std::min)(ceiling,(std::max)(10.f,speed+6.f));
-    }
+    float previousYaw=0;
+    // Road queries along a tangent routinely miss a curved or divided road.
+    // Let mode 8 follow the actual route. Only slow for a measured hazard.
     void plan(Ped ped,Vehicle car,float speed,ULONGLONG now) {
         const auto top=vh::invoke<float>(estimatedTopSpeed,car);
         if(std::isfinite(top) && top>0){escapeSpeed=top;knownTop=true;}
-        else if(!knownTop)escapeSpeed=(std::max)(speed+6.f,18.f);
+        else if(!knownTop)escapeSpeed=(std::max)(speed+6.f,40.f);
 
         const auto heading=GET_ENTITY_HEADING(car);
         const float dt=float(now-lastTune)*.001f;
-        const float yaw=std::abs(std::remainder(heading-previousHeading,6.283185307f));
+        const float delta=std::remainder(heading-previousHeading,6.283185307f);
+        const float yaw=std::abs(delta);
         previousHeading=heading;lastTune=now;nextTune=now+240;
         const bool braking=queueAhead;
         reason="clear";queueAhead=false;trafficCount=0;
         float goal=escapeSpeed;
         // Use measured lateral acceleration. Nearest nodes can belong to a
         // crossing road, and a small steering correction isn't a corner.
-        const bool turning=dt>0 && dt<=1.f && yaw*speed>4.4f*dt;
+        const bool sustained=delta*previousYaw>0.f && std::abs(previousYaw)>.035f;
+        const bool turning=dt>0 && dt<=1.f && yaw*speed>4.4f*dt && (yaw>.15f || (yaw>.035f && sustained));
+        previousYaw=dt>0 && dt<=1.f?delta:0.f;
         if(turning) {
             goal=(std::min)(goal,std::sqrt(4.4f*speed*dt/yaw));
             reason="turn";
-        }
-        const auto end=roadEnd(car,speed);
-        if(end>0.f){
-            const auto corner=std::sqrt(49.f+9.f*(std::max)(0.f,end-6.f-speed*.85f));
-            if(corner<goal){goal=corner;reason="road end";}
         }
         const float gap=barrierDistance(car,speed);
         if(gap>0){
@@ -197,22 +178,15 @@ struct FlightDrive {
         }
         // Only constrain the ceiling during a real hazard. Bridge short gaps
         // between probes, then give the mission full throttle again.
-        const float minimum=queueAhead?2.5f:gap>0?5.f:((end>0.f || turning)?6.5f:10.f);
+        const float minimum=queueAhead?2.5f:gap>0?5.f:(turning?6.5f:10.f);
         goal=(std::min)(escapeSpeed,(std::max)(goal,minimum));
         if(goal<escapeSpeed)limitedAt=now;
-        else if(limitedAt && now-limitedAt<700 && requested<escapeSpeed && requested<=progressiveCruise(escapeSpeed,speed)) {
-            reason="clearing";return;
-        }
-        // Use the stock mission's starting request on unobstructed roads.
-        // After a hazard, ease back into acceleration instead of immediately
-        // restoring top speed when a single probe misses a vehicle.
-        float progressive=(std::max)((std::min)(40.f,escapeSpeed),progressiveCruise(escapeSpeed,speed));
-        if(limitedAt && requested && goal>requested){
-            const float room=4.f*std::clamp(dt,0.f,1.f);
-            progressive=(std::min)(progressive,(std::max)(requested,speed)+room);
-        }
-        if(goal>progressive){goal=progressive;reason="accelerating";}
-        if(goal==escapeSpeed || goal<requested || goal-requested>=.5f || !requested)requested=goal;
+        else if(limitedAt && now-limitedAt<550 && requested<escapeSpeed) {
+            reason="clearing";return; // One missed sample is not a clear lane.
+        }else limitedAt=0;
+        // The native driver controls throttle. Never bind its open-road goal
+        // to current speed or to the previous corner's cruise setting.
+        requested=goal;
     }
     static constexpr uint64_t indicator=0x1561A233A564614Aull,brake=0x3B1668EF6E41AE51ull;
     static constexpr uint64_t driveable=0xF09D8C864792D64Eull;
@@ -245,21 +219,14 @@ struct FlightDrive {
             vh::invoke<void>(0x10C943219A6BD81Full,ped,car,threat,8,requested,escapeStyle,-1.f,-1.f,TRUE);
         else vh::invoke<void>(0x0EA29A856BABAD72ull,ped,car,officer,8,requested,escapeStyle,-1.f,-1.f,TRUE);
         missionSpeed=escapeSpeed;
-        // A change of pursuit target can replace the mission during braking.
-        // Restore a stale cap or reapply the current one on the replacement.
-        if(lastCeiling || (limitedAt && now-limitedAt<700)){
-            lastCeiling=limitedAt && now-limitedAt<700?requested:escapeSpeed;
-            vh::invoke<void>(setMaxCruise,ped,lastCeiling);
-        }
+        lastCeiling=0;
+        applySpeed(ped);
         lastOrder=now;
     }
     void applySpeed(Ped ped) {
-        // Leave a clear-road mission alone. A temporary ceiling protects a
-        // braking approach. Release it once, independently of cruise changes.
-        const float ceiling=limitedAt && lastTune-limitedAt<700?requested:escapeSpeed;
-        if((lastCeiling && lastCeiling!=ceiling) || (!lastCeiling && ceiling<escapeSpeed)){
-            vh::invoke<void>(setMaxCruise,ped,ceiling);
-            lastCeiling=ceiling;
+        if(lastCeiling!=requested){
+            vh::invoke<void>(setMaxCruise,ped,requested);
+            lastCeiling=requested;
         }
         vh::invoke<void>(0x82CE26F7A3647B42ull,ped,requested);
     }
@@ -302,8 +269,7 @@ struct FlightDrive {
             else {
                 // Vehicle handling can stream in after the initial order.
                 // Raising the ceiling alone cannot raise a low startup cruise.
-                if(std::abs(escapeSpeed-missionSpeed)>=1.f || requested!=before ||
-                   (lastCeiling && lastCeiling<escapeSpeed && now-limitedAt>=700)){
+                if(std::abs(escapeSpeed-missionSpeed)>=1.f || requested!=before){
                     applySpeed(ped);missionSpeed=escapeSpeed;
                 }
             }
@@ -314,9 +280,10 @@ struct FlightDrive {
         if(now>=nextSample) {
             const auto mission=vh::invoke<int>(missionType,car);
             const bool fleeing=FootFlight::active(ped);
-            char sample[180];
-            sprintf_s(sample,"Pursuit AI / %.0f mph / target %.0f mph / %s / traffic %u / vehicle mission %d / fleeing %d / %.1f s since progress",
-                      speed*2.23694f,requested*2.23694f,reason,trafficCount,mission,int(fleeing),float(now-progressAt)*.001f);
+            char sample[220];
+            sprintf_s(sample,"Pursuit AI / %.0f mph / target %.0f mph / %s / traffic %u / vehicle mission %d / fleeing %d / %.1f s since progress / %s %.0f mph",
+                      speed*2.23694f,requested*2.23694f,reason,trafficCount,mission,int(fleeing),float(now-progressAt)*.001f,
+                      knownTop?"handling":"estimate",escapeSpeed*2.23694f);
             if(mission!=8 && !taskRunning(ped,227) && !(fleeing && speed>1.5f) && !triedEscape && now-lastOrder>=4000)orderFlight(ped,car,now);
             {std::lock_guard<std::mutex> lock(gate); pursuitSample=sample;}
             nextSample=now+2000;

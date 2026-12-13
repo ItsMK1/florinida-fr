@@ -22,6 +22,9 @@ struct Responders {
         Vehicle car{};
         Vehicle pursuitCar{};
         bool followingVehicle=false,needsCurb=false;
+        ULONGLONG nextPaint=0;
+        unsigned paintChecks=0;
+        KeyDelivery paint{};
         ULONGLONG chaseCheck=0;
         Ped crew{},partner{},focus{};
         Marker marker,contactMarker;
@@ -243,15 +246,15 @@ struct Responders {
         if(!vh::runtime.exists(getPart) || !vh::runtime.exists(installPart))return false;
         // vehicle variations + livery sticker catalog: texture-bearing items for the actual
         // Ambulance (11 stickers) and Pumper (27 stickers, factory configuration 0).
-        const unsigned part=a==Action::RequestEMS?0x02ac36d3u:a==Action::RequestFire?0xcdd37f04u:
+        const unsigned part=a==Action::RequestEMS?0xf2ab3402u:a==Action::RequestFire?0xcdd37f04u:
             a==Action::RequestAir?0xc93c64b8u: ::fleet::marked[0].livery;
         auto fit=[&](unsigned slot,unsigned id){
             if(vh::invoke<unsigned>(getPart,car,slot)!=id)vh::invoke<void>(installPart,car,id,FALSE);
             return vh::invoke<unsigned>(getPart,car,slot)==id;
         };
         if(a==Action::RequestEMS){
-            // Ambulance configuration 3 in the local vehicle catalog includes
-            // the additional lamp pattern cd8cb25b. A decal alone adds no lamps.
+            // 02ac36d3 belongs to chassis d418625e. Only the f2ab3402
+            // decal belongs in the ambulance's livery slot 805d8f10.
             constexpr unsigned equipment[][2]={{0x659da09b,0x019debe8},{0xe7a4b1f5,0x2a264b7c},
                 {0xf6d94904,0x70635e91},{0x15c4ca9b,0x06498244},{0x32418394,0xeae097db},
                 {0x8d48fd33,0xfd0a6811},{0xf7df3bd4,0xbda35db4}};
@@ -381,7 +384,10 @@ struct Responders {
                 u.focus=pinned;
             }
             u.scene=position(u.focus);
-            if(!u.medicalAssignment)collectOccupants(u,me);
+            if(!u.medicalAssignment){
+                collectOccupants(u,me);
+                collectGroundPatients(u,me);
+            }
         }
         if(action==Action::RequestAir) {
             size_t airborne=0; // Separate multiple requested aircraft.
@@ -413,6 +419,13 @@ struct Responders {
                 // configuration is still streaming. Retry the two emergency parts when the car gets closer.
                 try{u.markings=fitMarkedTrim(u.car,::fleet::marked[0],appearanceReady);}catch(const vh::Missing&){}
                 if(!u.markings && appearanceReady(u.car))u.markings=serviceTrim(u.car,action);
+                if(vh::runtime.exists(installPart) && vh::runtime.exists(getPart)){
+                    if(fleetPalette[0].empty())readFleetPalette(true);
+                    if(fleetPalette[0].empty())readFleetPalette(false);
+                    if(!exists(u.car)){finish(u);return L"Patrol car no longer available.";}
+                    u.paint.car=u.car;
+                    checkBackupPaint(u,GetTickCount64());
+                }
             }else if(appearanceReady(u.car))u.markings=serviceTrim(u.car,action);
             if(parkedMedical){
                 if(distance(position(u.car),start)>8.f || !IS_VEHICLE_SEAT_FREE(u.car,-1)){
@@ -529,13 +542,37 @@ struct Responders {
                 u.additionalPatients.push_back(other);
         }
     }
+    static void checkBackupPaint(Unit& u,ULONGLONG now){
+        // Do not stall an active pursuit waiting for a paint readback.
+        if(!u.paint.checkAfter)++u.paintChecks;
+        verifyUnitPaint(u.paint,now,false);
+        u.nextPaint=u.paint.checkAfter?u.paint.checkAfter:(u.paintChecks<4?now+1800:0);
+    }
+    void collectGroundPatients(Unit& u,Ped me)const{
+        // Snapshot a small scene once at dispatch. Do not follow new unrelated
+        // injuries, requeue the first patient, or steal another crew's patient.
+        auto add=[&](Ped p){
+            if(p==me || p==u.focus || !patientAllowed(p,me) || crewMember(p) || treating(p) ||
+               std::find(u.additionalPatients.begin(),u.additionalPatients.end(),p)!=u.additionalPatients.end() ||
+               distance(position(p),u.scene)>10.f || GET_VEHICLE_PED_IS_USING(p,FALSE).valid() || !injured(p))return false;
+            u.additionalPatients.push_back(p);
+            return false; // complete both sweep directions
+        };
+        for(auto p:{incidentPeds[0],incidentPeds[1],trafficStop.driver,suspect})add(p);
+        casualty_query::scan(me,u.scene,add);
+        char note[96];sprintf_s(note,"EMS / patients at dispatch %zu",u.additionalPatients.size()+1);fleetSample(note);
+    }
     static bool nextPatient(Unit& u,Ped me,ULONGLONG now){
         while(!u.medicalAssignment && !u.additionalPatients.empty()){
             const auto other=u.additionalPatients.back();u.additionalPatients.pop_back();
             if(!patientAllowed(other,me) || !injured(other) || distance(position(other),u.scene)>12.f)continue;
+            if(!seatedIn(other,u.accidentCar)){
+                if(GET_VEHICLE_PED_IS_USING(other,FALSE).valid())continue;
+                // Retain the original crash car for any remaining passengers.
+            }else if(GET_ENTITY_SPEED(u.accidentCar)>1.f)continue;
             u.focus=other;u.aided=false;u.treatedDown=false;u.beforeAid=-1;u.nextRevive=0;u.assessment=0;
             u.exitRequested=0;u.bestWalk=10000.f;u.lastFootProgress=now;u.nextTask=0;u.expires=now+90000;
-            reportUnit(L"EMS moving to the next injured occupant.");return true;
+            reportUnit(L"EMS moving to the next patient.");return true;
         }
         return false;
     }
@@ -704,8 +741,16 @@ struct Responders {
                 if(vh::runtime.exists(0x31DD415D8CC3782Bull))vh::invoke<void>(0x31DD415D8CC3782Bull,patient);
             }
             if(IS_ENTITY_DEAD(patient))return;
-            vh::invoke<void>(heal,patient,maximum,Entity{},FALSE,FALSE);
+            // Revive while the game still sees an injured subject. A full
+            // health bar alone did not clear the prone state on Test 11.
             vh::invoke<void>(revive,patient);
+            if(!exists(patient) || IS_ENTITY_DEAD(patient))return;
+            if(vh::invoke<int>(health,patient)<maximum)vh::invoke<void>(heal,patient,maximum,Entity{},FALSE,FALSE);
+            if(!firstAid && !inSeat && patient!=me && patient!=suspect && !hasCustodyRestraint(patient) &&
+               lyingDown(patient) && !IS_PED_DEAD_OR_DYING(patient,FALSE)){
+                CLEAR_PED_TASKS(patient,TRUE,FALSE);
+                TASK_TURN_PED_TO_FACE_ENTITY(patient,u.crew,2500,0.f,0.f,0.f);
+            }
             char aid[130];
             sprintf_s(aid,"EMS / native treatment / health %d -> %d of %d / seated %d",previous,vh::invoke<int>(health,patient),maximum,int(inSeat));
             fleetSample(aid);
@@ -790,6 +835,8 @@ struct Responders {
             if(!medicalScene.assignmentFor(u.shiftId) && nextPatient(u,me,now))return;
             finish(u); reportUnit(L"EMS request cleared. The original patient is no longer available."); return;
         }
+        if(s.action==Action::RequestGround && u.nextPaint && now>=u.nextPaint && exists(u.car))
+            checkBackupPaint(u,now);
         if(!u.markings && u.trimRetries<5 && now>=u.nextTrim && closeTo(me,u.car,180.f)){
             u.nextTrim=now+2500;++u.trimRetries;
             if(::fleet::hasAppearance(u.car))u.markings=serviceTrim(u.car,s.action);

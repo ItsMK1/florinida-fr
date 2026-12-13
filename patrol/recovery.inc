@@ -81,15 +81,7 @@ struct RecoveryUnit {
             const float d=distance(position(me),position(car));
             if(d<limit && towable(car,me,true)){best=car;limit=d;}
         }
-        if(limit<3.f)return best;
-        // The streamed traffic list can omit vacant cars. Ask the engine for
-        // the closest vehicle as well, using the same ownership and speed checks.
-        if(vh::runtime.exists(0xC9BAE7E4AD0BA2FCull) && vh::runtime.exists(0xAD4630A3414E9FF6ull) &&
-           vh::runtime.exists(0x23CEEE22A1E33D17ull) && vh::invoke<BOOL>(0xAD4630A3414E9FF6ull,me) &&
-           !vh::invoke<BOOL>(0x23CEEE22A1E33D17ull,me)){
-            const auto nearby=GET_CLOSEST_VEHICLE(position(me),limit,0,70);
-            if(towable(nearby,me,true))best=nearby;
-        }
+        // Only use confirmed handles. The old vacant-car lookup faulted in Test 11.
         return best;
     }
     std::wstring mark(Ped me,unsigned shiftId,Vehicle pinned={},bool contextual=false){

@@ -41,10 +41,9 @@ bool taskRunning(Ped actor,unsigned task) {
 struct Surrender {
     ULONGLONG next=0;
     unsigned retries=0;
-    bool confirmed=false,reported=false;
+    bool confirmed=false,reported=false,resetPending=false,lowWhileRunning=false;
     static void request(Ped p,Ped me){
         // The three guarded hands-up sites use the final flag 0.
-        CLEAR_PED_TASKS(p,TRUE,FALSE);
         TASK_HANDS_UP(p,-1,me,-1,0);
     }
     void start(Ped p,Ped me,ULONGLONG now){
@@ -63,23 +62,36 @@ struct Surrender {
         if(IS_PED_DEAD_OR_DYING(p,FALSE) || !IS_PED_ON_FOOT(p) || IS_PED_CUFFED(p))return;
         const auto pose=handPose(p);
         if(pose==HandPose::Raised){
+            resetPending=lowWhileRunning=false;
             if(!confirmed)fleetSample("Custody / both hands observed raised");
             confirmed=true;
             return;
         }
         confirmed=false;
-        if(taskRunning(p,97))return;
+        if(taskRunning(p,97)){
+            // Never interrupt an entering pose on the first low sample.
+            if(pose!=HandPose::Low){lowWhileRunning=false;return;}
+            if(!lowWhileRunning){lowWhileRunning=true;return;}
+        }
+        if(resetPending){
+            resetPending=lowWhileRunning=false;
+            ++retries;next=now+5600;
+            TASK_HANDS_UP(p,60000,me,-1,0);
+            fleetSample("Custody / retry timed hands up");
+            return;
+        }
         if(retries>=2){
             if(!reported){reported=true;fleetSample("Custody / no raised hands after two retries");}
             return;
         }
-        ++retries;next=now+5600;
-        request(p,me);
-        fleetSample("Custody / retry hands up");
+        // Let a failed task drain before starting a new one on a later tick.
+        CLEAR_PED_TASKS(p,TRUE,FALSE);
+        resetPending=true;next=now+250;
     }
 };
 Surrender compliance;
 bool arrestObserved=false;
+ULONGLONG retryArrestAt=0;
 bool arrestActive(Ped arresting,Ped subject){
     return (vh::runtime.exists(0xBA0129776F5F60C5ull) && IS_PED_BEING_ARRESTED(subject)) ||
         (vh::runtime.exists(0x2AD242DA563387A9ull) && vh::invoke<bool>(0x2AD242DA563387A9ull,arresting)) ||
@@ -169,12 +181,23 @@ struct Escort {
                 if(lift!=Lift::Held)fleetSample("Escort / injured passenger attached to officer");
                 lift=Lift::Held;return true;
             }
-            return lift==Lift::Pickup && now<liftDeadline && closeTo(leader,person,4.f);
+            if(lift!=Lift::Pickup || !closeTo(leader,person,4.f))return false;
+            if(now<liftDeadline)return true;
+            // Never attach over an active native pickup. A failed, idle pickup
+            // can still use the existing downed drag at arm's reach.
+            if(!closeTo(leader,person,1.6f) || vh::invoke<int>(carryState,person)!=0 ||
+               (IS_PED_ON_FOOT(person) && !IS_PED_DEAD_OR_DYING(person,FALSE)))return false;
+            CLEAR_PED_TASKS(person,TRUE,FALSE);
+            ATTACH_ENTITY_TO_ENTITY(person,leader,-1,{-.44f,.22f,0,0},{},FALSE,FALSE,FALSE,TRUE,2);
+            if(!IS_ENTITY_ATTACHED_TO_ENTITY(person,leader))return false;
+            lift=Lift::None;
+            fleetSample("Escort / native pickup timed out / downed drag fallback");
+            return true;
         }
         if(carried)return IS_ENTITY_ATTACHED_TO_ENTITY(person,leader);
         const auto gap=distance(position(leader),position(person));
         if(!(gap<9.f) || IS_PED_DEAD_OR_DYING(person,FALSE) || !IS_PED_ON_FOOT(person))return false;
-        if(gap<1.45f)reachForWrist(leader,person);
+        // The follow task owns locomotion. Repeated short IK targets snap the officer arm.
         if(now<sampleAt)return true;
         sampleAt=now+500;
         const bool steps=vh::runtime.exists(0xD464F8E521B3E7B4ull) && vh::invoke<bool>(0xD464F8E521B3E7B4ull,person);

@@ -196,11 +196,7 @@ struct KeyDelivery {
     unsigned original=0;
 };
 std::vector<KeyDelivery> keyDeliveries;
-void checkDeliveryPaint(KeyDelivery& delivery,ULONGLONG now,bool finalCheck){
-    if(!delivery.verifyWhite || delivery.car!=lastFleetCar || !sameShift(delivery.generation)){
-        delivery.checkAfter=0;
-        return;
-    }
+void verifyUnitPaint(KeyDelivery& delivery,ULONGLONG now,bool finalCheck){
     const auto car=delivery.car;
     const auto item=installedPaint(car);
     const bool white=isPatrolWhite(item);
@@ -223,6 +219,13 @@ void checkDeliveryPaint(KeyDelivery& delivery,ULONGLONG now,bool finalCheck){
     }
     fleetSample("Fleet / delivery / white unconfirmed");
     if(finalCheck)report(L"Patrol white unavailable. Try a workshop respray.");
+}
+void checkDeliveryPaint(KeyDelivery& delivery,ULONGLONG now,bool finalCheck){
+    if(!delivery.verifyWhite || delivery.car!=lastFleetCar || !sameShift(delivery.generation)){
+        delivery.checkAfter=0;
+        return;
+    }
+    verifyUnitPaint(delivery,now,finalCheck);
 }
 void finishFleetKeys(ULONGLONG now) {
     for(auto it=keyDeliveries.begin();it!=keyDeliveries.end();) {
