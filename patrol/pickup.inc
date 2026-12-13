@@ -176,7 +176,11 @@ struct PickupUnit {
                 if(now>=nextWalk){vh::invoke<void>(0x14F2E77D95F8EDBAull,driver,suspect,12000,1.2f,1.8f);nextWalk=now+12000;}
                 return;
             }
-            if(stage==Custody::Dragging){playerEscort.stop();stage=Custody::Cuffed;}
+            if(stage==Custody::Dragging){
+                if(playerEscort.lifting())return;
+                playerEscort.stop();stage=Custody::Cuffed;
+            }
+            if(playerEscort.releasing(suspect) || Escort::busy(suspect))return;
             if(!escort.begin(driver,suspect))return;
             handoff=Handoff::Escorting;nextWalk=0;
         }
