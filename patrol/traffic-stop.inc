@@ -270,10 +270,11 @@ struct TrafficStop {
         if(haltIssued && exists(vehicle) && vh::runtime.exists(stopHalt))vh::invoke<void>(stopHalt,vehicle);
         if(brakeHeld && exists(vehicle))vh::invoke<void>(handbrake,vehicle,FALSE);
         auto unblock=[](Ped ped){
-            if(exists(ped) && !(ped==suspect && stage==Custody::Seated) && ped!=pickupPassenger)
+            if(exists(ped) && ped!=suspect && ped!=pickupPassenger)
                 vh::invoke<void>(blockAmbientEvents,ped,FALSE);
         };
-        if(pursuit && exists(driver)) FlightDrive::keep(driver,false);
+        // Custody owns ambient suppression from Freeze through handoff.
+        if(pursuit && driver!=suspect && driver!=pickupPassenger && exists(driver)) FlightDrive::keep(driver,false);
         if(!observeUntil) unblock(driver);
         for(auto ped:orderedOut) if(exists(ped) && ped!=suspect && ped!=pickupPassenger) {
             FlightDrive::keep(ped,false);

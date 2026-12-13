@@ -6,6 +6,21 @@
 // checks the actual runtime layout and request delivery without executing title code.
 int wmain(int argc, wchar_t** argv) {
     if(argc!=2) return 2;
+    {
+        BYTE component[0x310]{},a[0x28]{},b[0x28]{},meta[0x10]{};
+        const BYTE* items[]{a,b};
+        auto put=[](BYTE* dest,auto value){std::memcpy(dest,&value,sizeof(value));};
+        put(component+0x308,items);put(component+0x304,1u);
+        put(a+0x10,meta);put(a+0x20,0x07446f7bu);a[0x19]=1;
+        put(meta+0xc,0xfdb508cbu);
+        auto read=[&]{return fittedFactoryItem(component,0xfdb508cbu);};
+        if(read()!=0x07446f7bu || fittedFactoryItem(component,0x96853611u))return 71;
+        std::memcpy(b,a,sizeof(b));put(b+0x20,0x7607d92bu);put(component+0x304,2u);
+        if(read())return 72;
+        put(component+0x304,1025u);
+        if(read())return 73;
+        puts("Factory paint list read, mismatched slots, pending changes and bad counts passed.");
+    }
     const auto pad=gps::stationLanding({-2767.3f,-6233.2f,580.f});
     if(!pad || std::abs(pad->z-3.661f)>.001f || gps::stationLanding({-2700.f,-6233.f,3.f})) return 19;
     gps::streamPosition=gps::Position{1,2,3.6f};

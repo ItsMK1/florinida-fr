@@ -523,6 +523,44 @@ bool fleet::hasAppearance(Vehicle car) {
     return accessible(comp,784);
 }
 
+// Series X vehicle mod component. The ordinary slot query sometimes returns
+// zero for factory items. Cross-check the actual fitted list (Kerosene
+// vehmods.cpp, Gamen0ut). Never keep a game pointer across a script tick.
+static unsigned fittedFactoryItem(const BYTE* component,unsigned slot){
+    using namespace gps;
+    __try {
+        if(!accessible(component,0x310))return 0;
+        const auto count=load<unsigned>(component+0x304);
+        if(!count || count>1024)return 0;
+        const auto items=load<const BYTE* const*>(component+0x308);
+        if(!accessible(items,count*sizeof(*items)))return 0;
+        unsigned found=0;
+        for(unsigned i=0;i<count;++i){
+            const auto def=items[i];
+            if(!def || def[0x19]!=1)continue;
+            const auto meta=load<const BYTE*>(def+0x10);
+            if(!meta || load<unsigned>(meta+0xc)!=slot)continue;
+            const auto id=load<unsigned>(def+0x20);
+            // Pending replacements can coexist for a frame.
+            if(!id || id==slot || (found && found!=id))return 0;
+            found=id;
+        }
+        return found;
+    } __except(EXCEPTION_EXECUTE_HANDLER){return 0;}
+}
+unsigned fleet::factoryColour(Vehicle car){
+    using namespace gps;
+    if(!car.valid() || !hasAppearance(car))return 0;
+    const auto base=retailImage();
+    if(!base)return 0;
+    __try {
+        const auto entity=fromHandle(base,car);
+        if(!accessible(entity,0xa0))return 0;
+        const auto comp=reinterpret_cast<const BYTE*(*)(unsigned)>(base+0x4e68150)(load<unsigned>(entity+0x9c));
+        return fittedFactoryItem(comp,0xfdb508cbu);
+    } __except(EXCEPTION_EXECUTE_HANDLER){return 0;}
+}
+
 // The Scarlett item database uses relative offsets. Take a bounded read-only
 // snapshot of candidate item IDs; ViceHook confirms slot and RGB on its fiber.
 // Layout documented in Kerosene's src/vehmods.cpp for this title image.

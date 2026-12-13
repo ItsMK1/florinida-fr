@@ -458,7 +458,7 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
     if(action==Action::Freeze) {
         if(stage==Custody::Stopped && freezeOwnsTasks && compliance.reported && officer==me &&
            (!aimed || target==suspect) && closeTo(me,suspect,7.f) && canStandForArrest(suspect) && !IS_PED_CUFFED(suspect)){
-            compliance.start(suspect,me,GetTickCount64());
+            compliance.start(suspect,me,GetTickCount64(),true);
             return L"Freeze order repeated.";
         }
         if(stage!=Custody::None) return L"A subject is already selected. Release them to start a new stop.";
@@ -469,7 +469,7 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
         bool repeat=false;
         for(size_t i=0;i<incidentPeds.size();++i)
             if(p==incidentPeds[i] && (surrenderMask&(1u<<i)) && !releasedFromStop[i])repeat=true;
-        compliance.start(p,me,GetTickCount64());freezeOwnsTasks=true;
+        compliance.start(p,me,GetTickCount64(),true);freezeOwnsTasks=true;
         suspect=p;officer=me;stage=Custody::Stopped;
         return repeat?L"Freeze order repeated. Approach to cuff.":L"Freeze order issued.";
     }
@@ -718,7 +718,7 @@ void monitor(Ped me) {
                 return;
             }
             retryArrestAt=0;
-            TASK_ARREST_PED(me,suspect);
+            retryPairedArrest(me,suspect);
             fleetSample("Custody / paired arrest never started / retry once");
         }
         else if(now<cuffAfter || !closeTo(me,suspect,2.5f) || !IS_PED_ON_FOOT(me) || !subjectOnGround(suspect)) return;
@@ -1161,6 +1161,20 @@ bool fitMarkedTrim(Vehicle car,const ::fleet::Trim& trim,bool (*appearanceReady)
             const unsigned second=alternateFirst?trim.preset : ::fleet::alternateLowline;
             if(!selectKit(first) && !(lowline && selectKit(second)))return false;
             if(!exists(car) || vh::invoke<uint64_t>(modelOf,car)!=trim.model)return false;
+            if(trim.model==::fleet::montagne.model && vh::runtime.exists(possiblePresets)){
+                // Both variants use kit 3EB95635. Only try the complete KL
+                // configuration if this particular vehicle offers it.
+                constexpr unsigned county=0x38332f67u;
+                const bool offered=currentKitIncludes(car,county);
+                if(offered && selectKit(county) &&
+                   vh::invoke<unsigned>(getPart,car,liverySlot)==trim.livery &&
+                   vh::invoke<unsigned>(getPart,car,roofSlot)==trim.bar){
+                    fleetSample("Fleet / Montagne / confirmed factory KL preset 38332F67");
+                }else{
+                    if(offered && !selectKit(trim.preset))return false;
+                    fleetSample("Fleet / Montagne / trainer base B6213FB3 / fitting KL equipment");
+                }
+            }
             const auto observed=observedFleetRim(trim);
             const auto catalogRim=::fleet::stockRim(trim);
             const auto expectedRim=observed?observed:catalogRim;
@@ -1747,14 +1761,29 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
         // white item to spawned units. Parked station cars bypass this path.
         if(trim==&::fleet::marked[0] && stationWhite && !isPatrolWhite(installedPaint(car)) &&
            vh::runtime.exists(removePart) && fitPrimaryPaintItem(car,stationWhite))whiteItem=stationWhite;
-        const bool stockPaint=!trim || whiteItem || fitFleetPaint(car,0,&whiteItem);
+        // Both KL kits and the trainer base list the same primary item.
+        // On Test 21 a slot-only read returned zero and we fitted two
+        // unrelated whites before trying that item, all before driver entry.
+        const bool montagne=trim==&::fleet::montagne;
+        constexpr unsigned klWhite=0x07446f7bu;
+        const bool factoryWhite=montagne && vh::runtime.exists(itemSlot) &&
+            vh::invoke<unsigned>(itemSlot,klWhite)==primaryPaintSlot && isPatrolWhite(klWhite);
+        if(factoryWhite){
+            const auto current=installedPaint(car);
+            const auto factory=::fleet::factoryColour(car);
+            char detail[128];
+            sprintf_s(detail,"Fleet / Montagne / primary %08X / equipped list %08X / expected %08X",current,factory,klWhite);
+            fleetSample(detail);
+            if(isPatrolWhite(current))whiteItem=current;
+        }
+        const bool stockPaint=!trim || whiteItem || (!factoryWhite && fitFleetPaint(car,0,&whiteItem));
         if(!sameShift(r.shift) || PLAYER_PED_ID()!=me || !exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE) || !exists(car))
             return L"Vehicle on pad. Officer unavailable for pickup.";
         constexpr int driver=-1;
         if(!IS_VEHICLE_SEAT_FREE(car,driver)) return L"Vehicle on pad. Driver seat occupied.";
         lastFleetCar=car;
         applyFleetKeys(car);
-        keyDeliveries.push_back({car,GetTickCount64(),0,r.shift,trim!=nullptr,whiteItem});
+        keyDeliveries.push_back({car,GetTickCount64(),0,r.shift,trim!=nullptr,factoryWhite?klWhite:whiteItem,0,0,factoryWhite});
         SET_PED_INTO_VEHICLE(me,car,driver);
         for(int frame=0;frame<30 && exists(car);++frame) {
             if(GET_PED_IN_VEHICLE_SEAT(car,driver)==me) return stockPaint?L"Vehicle ready. You are in the driver seat.":L"Vehicle issued. Rechecking patrol white.";

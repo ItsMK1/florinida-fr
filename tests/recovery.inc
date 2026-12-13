@@ -163,7 +163,9 @@ uint64_t* run() {
             *reinterpret_cast<float*>(args[2])=origin.z;reinterpret_cast<float*>(args[3])[2]=1.f;
             cells[0]=surfaceOk;if(surfaceOk)++surfaceHits;break;
         case 0x05D67639D16BE4A0: cells[0]=spawnInView;break;
-        case 0xBC7CEFEA7DA35C12: cells[0]=!roadClear;break;
+        case 0xBC7CEFEA7DA35C12:
+            if(driving && args[6])verify(get<Entity>(8)==rig);
+            cells[0]=!roadClear;break;
         case 0x03AC94F6EDA40B54: cells[0]=onRoad;++roadQueries;break;
         case 0xD21824F5CAB09D98: cells[0]=!rejectCarrier || args[0]!=RecoveryUnit::wrecker;break;
         case 0x292E82253C0F6216: case FleetModel::loaded: cells[0]=1;break;
@@ -217,7 +219,7 @@ uint64_t* run() {
     return cells;
 }
 void setup(Entity selected) {
-    rigHeading=.15f;parkOrders=0;parkBay={};parkHeading=0;
+    rigHeading=.15f;parkOrders=0;parkBay={};parkHeading=0;officerAt=origin;
     twoCasualties=false;firstLoaded=false;groundCorrections=0;spawnInView=false;onFootReady=workerVisible=workerRendered=true;
     aimed=selected;carrier={};load={};occupied=false;deceased=true;driving=false;allowAttach=true;roadClear=true;
     workerAt=rigAt={};routes=departures=walks=released=0;fleetKey=unavailableNative=truckSubstitution=crewSubstitution=0;paddedBounds=false;
@@ -462,8 +464,41 @@ void rotatedRecovery(){
     }
     setup(car);RecoveryUnit u;surfaceOk=true;u.request(Action::Tow,me,5);
     rigAt=u.approach;rigHeading=3.14159265f;tick(u);
-    verify(parkOrders==1);u.alignUntil=1;tick(u);
+    verify(parkOrders==1);const auto firstBay=parkBay;u.alignUntil=1;tick(u);
+    verify(parkOrders==2 && distance(firstBay,parkBay)>=3.f && !carrier.valid());
+    u.alignUntil=1;tick(u);
     verify(!carrier.valid() && !departures && released==2 && u.phase==RecoveryUnit::Phase::Idle);
+}
+void approachRecovery(){
+    for(auto action:{Action::Tow,Action::Flatbed}){
+        setup(car);RecoveryUnit u;surfaceOk=true;u.request(action,me,5);
+        const auto initial=u.approach;
+        tick(u);verify(routes==1 && u.stationarySince && distance(rigAt,origin)>32.f);
+        u.stationarySince=1;truckSpeed=3.f;tick(u);verify(routes==1 && !u.stationarySince);
+        truckSpeed=0;u.stationarySince=1;tick(u);verify(routes==2 && distance(initial,u.approach)>=3.f);
+        tick(u);verify(routes==2 && !parkOrders);
+        u.stationarySince=1;tick(u);verify(routes==3);
+        u.stationarySince=1;tick(u);verify(routes==3 && u.phase==RecoveryUnit::Phase::Idle && released==2 && !carrier.valid());
+
+        // Truck driving beside the van on an oblique street. The driver
+        // should continue past the van instead of slamming on the brakes.
+        setup(car);u={};surfaceOk=true;u.request(action,me,5);
+        rigHeading=.38f;truckSpeed=4.f;
+        const auto side=rotateXY({3.3f,0,0},rigHeading);
+        rigAt={origin.x+side.x,origin.y+side.y,origin.z};tick(u);
+        verify(parkOrders==1 && !brakeOrders && !carrier.valid());
+        verify(std::abs(parkHeading-rigHeading)<.01f);
+        const auto ahead=rotateXY({parkBay.x-origin.x,parkBay.y-origin.y,0},-rigHeading);
+        verify(std::abs(ahead.x)<.01f && ahead.y>8.f);
+        // A small heading error puts the load >2m off center even at the bay.
+        rigAt=parkBay;rigHeading=parkHeading+.30f;truckSpeed=0;tick(u);
+        verify(!carrier.valid() && u.alignUntil && parkOrders==1 && !deckHits);
+        // Conversely a safe pass-through can finish 3m beyond the GPS point.
+        const auto overshoot=rotateXY({0,3.f,0},parkHeading);
+        rigAt.x+=overshoot.x;rigAt.y+=overshoot.y;rigHeading=parkHeading;tick(u);
+        verify(carrier==rig && u.phase==RecoveryUnit::Phase::Winching && !brakeOrders);
+        u.winchTime-=u.winchLength;tick(u);verify(departures==1);
+    }
 }
 void verifyRecoveryKit(){
     for(auto action:{Action::Tow,Action::Flatbed}){
@@ -557,7 +592,13 @@ void braking() {
 }
 }
 int main() {
-    try {recovery_test::serviceCars();recovery_test::countyVan();recovery_test::serviceBody();recovery_test::cancellations();recovery_test::vicinity();recovery_test::substitutions();recovery_test::markedTargets();recovery_test::roadFallbacks();recovery_test::braking();recovery_test::parkedRecovery();recovery_test::rotatedRecovery();recovery_test::verifyCarrierLoad();recovery_test::coronerPatient();}
+    try {
+        recovery_test::serviceCars();recovery_test::countyVan();recovery_test::serviceBody();
+        recovery_test::cancellations();recovery_test::vicinity();recovery_test::substitutions();
+        recovery_test::markedTargets();recovery_test::roadFallbacks();recovery_test::braking();
+        recovery_test::parkedRecovery();recovery_test::rotatedRecovery();recovery_test::approachRecovery();
+        recovery_test::verifyCarrierLoad();recovery_test::coronerPatient();
+    }
     catch(const std::exception& err){std::fprintf(stderr,"%s\n",err.what());return 1;}
     std::puts("Tow, flatbed and coroner dispatch, loading, departure and cancellation simulations passed.");
     return 0;

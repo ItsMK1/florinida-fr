@@ -121,7 +121,9 @@ unsigned installedPaint(Vehicle car) {
     if(item && item!=primaryPaintSlot)return item;
     // The appearance component can still be streaming while the native slot is readable.
     const auto native=vh::invoke<unsigned>(getPart,car,primaryPaintSlot);
-    return native==primaryPaintSlot?0:native;
+    if(native && native!=primaryPaintSlot)return native;
+    const auto factory=::fleet::factoryColour(car);
+    return factory && vh::runtime.exists(itemSlot) && vh::invoke<unsigned>(itemSlot,factory)==primaryPaintSlot?factory:0;
 }
 bool isPatrolWhite(unsigned item){
     std::array<int,3> rgb{};
@@ -194,6 +196,7 @@ struct KeyDelivery {
     unsigned preferred=0;
     ULONGLONG checkAfter=0;
     unsigned original=0;
+    bool driverRequired=false;
 };
 std::vector<KeyDelivery> keyDeliveries;
 void verifyUnitPaint(KeyDelivery& delivery,ULONGLONG now,bool finalCheck){
@@ -218,12 +221,19 @@ void verifyUnitPaint(KeyDelivery& delivery,ULONGLONG now,bool finalCheck){
         return;
     }
     fleetSample("Fleet / delivery / white unconfirmed");
-    if(finalCheck)report(L"Patrol white unavailable. Try a workshop respray.");
+    if(finalCheck)report(L"Patrol white unconfirmed. Check the vehicle paint.");
 }
 void checkDeliveryPaint(KeyDelivery& delivery,ULONGLONG now,bool finalCheck){
     if(!delivery.verifyWhite || delivery.car!=lastFleetCar || !sameShift(delivery.generation)){
         delivery.checkAfter=0;
         return;
+    }
+    // A delivery can outlive the seating attempt. Do not repaint a car
+    // the officer left or never entered. Always finish an in-flight check
+    // so a rejected change can restore the original paint.
+    if(!delivery.checkAfter && delivery.driverRequired){
+        const auto me=PLAYER_PED_ID();
+        if(!me.valid() || GET_PED_IN_VEHICLE_SEAT(delivery.car,-1)!=me)return;
     }
     verifyUnitPaint(delivery,now,finalCheck);
 }

@@ -32,16 +32,17 @@ HandPose handPose(Ped p){
     return high==2?HandPose::Raised:low==2?HandPose::Low:HandPose::Unknown;
 }
 // Series X task_guards. These are task indices, not native function hashes.
+constexpr uint64_t custodyTaskStatus=0x79CD772A880E4147ull;
 bool taskRunning(Ped actor,unsigned task) {
-    constexpr uint64_t status=0x79CD772A880E4147ull;
-    if(!vh::runtime.exists(status))return false;
-    const int state=vh::invoke<int>(status,actor,task,FALSE);
+    if(!vh::runtime.exists(custodyTaskStatus))return false;
+    const int state=vh::invoke<int>(custodyTaskStatus,actor,task,FALSE);
     return state==0 || state==1;
 }
 struct Surrender {
     ULONGLONG next=0;
     unsigned retries=0;
-    bool confirmed=false,reported=false,resetPending=false,lowWhileRunning=false;
+    bool confirmed=false,reported=false,resetPending=false,lowWhileRunning=false,runner=false;
+    static bool interruptFlight(Ped subject,Ped actor);
     static constexpr uint64_t keep=0xF043FD1068E2C789ull;
     static constexpr uint64_t duration=0x876C37CB56703502ull;
     ULONGLONG extendAt=0;
@@ -50,19 +51,23 @@ struct Surrender {
     }
     void request(Ped p,Ped me,ULONGLONG now){
         // cf622c02:01fa80 guards the indefinite player-directed pose with
-        // task 97. Keep one finite trainer-style retry for incompatible actors.
+        // task 97. Use the timed trainer form first for a runner, otherwise on retry.
         passengerEvents(p,true);
         retain(p,true);
-        const bool finite=retries==1;
+        const bool finite=retries==(runner?0u:1u);
         TASK_HANDS_UP(p,finite?10000:-1,me,-1,retries==2?1:0);
         extendAt=finite && vh::runtime.exists(duration)?now+6000:0;
     }
-    void start(Ped p,Ped me,ULONGLONG now){
+    void start(Ped p,Ped me,ULONGLONG now,bool explicitFreeze=false){
         *this={};
         noteScenario(p,"before hands up");
         // Don't interrupt an existing surrender on a repeated command.
         confirmed=handPose(p)==HandPose::Raised;
-        if(!confirmed && !taskRunning(p,97))request(p,me,now);
+        if(!confirmed && !taskRunning(p,97)){
+            runner=explicitFreeze && interruptFlight(p,me);
+            if(runner && (!exists(p) || IS_PED_DEAD_OR_DYING(p,FALSE) || !IS_PED_ON_FOOT(p)))return;
+            request(p,me,now);
+        }
         else {
             passengerEvents(p,true);
             retain(p,true);
@@ -99,7 +104,8 @@ struct Surrender {
             resetPending=lowWhileRunning=false;
             ++retries;next=now+3000;
             request(p,me,now);
-            fleetSample(retries==1?"Custody / retry timed hands up":"Custody / retry alternate hands up");
+            fleetSample(retries==2?"Custody / retry alternate hands up":
+                runner?"Custody / retry indefinite hands up":"Custody / retry timed hands up");
             return;
         }
         if(retries>=2){
@@ -368,11 +374,14 @@ struct Escort {
         sampled=true;priorGoal=goal;priorPosition=current;
         if(catchingUp && (gap<1.5f || now>=catchUntil)){
             catchingUp=false;walk();stalledSince=0;
-            fleetSample("Escort / resumed walking alongside");
+            fleetSample(gap<1.5f?"Escort / catch-up confirmed within 1.5 m":
+                "Escort / catch-up timed out / follow reissued");
             return true;
         }
         if(catchingUp)return true;
-        if(error<.95f || closing){stalledSince=0;retries=0;return true;}
+        // A close follower can stand on either side during a turn, without
+        // needing a new path through the officer.
+        if((walkingWithPlayer && gap<1.5f) || error<.95f || closing){stalledSince=0;retries=0;return true;}
         if(!stalledSince)stalledSince=now;
         if(now-stalledSince>=2500){
             if(walkingWithPlayer && gap>1.5f && retries==1 && vh::runtime.exists(0x14F2E77D95F8EDBAull)){
@@ -388,3 +397,30 @@ struct Escort {
     }
 };
 Escort playerEscort;
+
+// Kerosene selftest.cpp clears a prior task immediately before hands up.
+// Limit that interruption to an explicit Freeze on a still-fleeing pedestrian.
+bool Surrender::interruptFlight(Ped subject,Ped actor){
+    constexpr uint64_t fleeing=0xC7E07B7D44331FF4ull;
+    if(!vh::runtime.exists(Escort::clearNow) || !vh::runtime.exists(custodyTaskStatus) ||
+       !((vh::runtime.exists(fleeing) && vh::invoke<bool>(fleeing,subject)) || taskRunning(subject,55)) ||
+       !IS_PED_ON_FOOT(subject) || IS_PED_DEAD_OR_DYING(subject,FALSE) || IS_PED_CUFFED(subject) ||
+       GET_VEHICLE_PED_IS_USING(subject,FALSE).valid() || Escort::busy(subject) ||
+       arrestActive(actor,subject) || arrestingSomeone(subject))return false;
+    vh::invoke<void>(Escort::clearNow,subject,FALSE,FALSE);
+    fleetSample("Custody / interrupted active foot flight for timed hands up");
+    return true;
+}
+
+constexpr uint64_t arrestLeadIn=0xE88E5D776CC533E5ull;
+void retryPairedArrest(Ped actor,Ped subject){
+    // Series X program 3401d520 at 02c74f..02c771 and four sibling sites.
+    // ViceHook eeibbbbb. The game discards the result and reverses the two
+    // actors for TASK_ARREST_PED. Only try this after the first idle request.
+    if(vh::runtime.exists(arrestLeadIn) && vh::runtime.exists(custodyTaskStatus) && !taskRunning(subject,97) &&
+       !Escort::busy(subject) && !Escort::busy(actor) && !arrestingSomeone(subject)){
+        vh::invoke<void>(arrestLeadIn,subject,actor,2,FALSE,FALSE,FALSE,FALSE,FALSE);
+        fleetSample("Custody / native intimidation requested before arrest retry");
+    }
+    TASK_ARREST_PED(actor,subject);
+}

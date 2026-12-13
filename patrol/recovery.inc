@@ -17,6 +17,8 @@ struct RecoveryUnit {
     ULONGLONG nextBrake=0,nextExit=0;
     float nearestApproach=100000.f;
     bool redirected=false,alignmentRetry=false;
+    unsigned approachRetries=0,parkAttempts=0;
+    ULONGLONG stationarySince=0;
     float bayHeading=0;
     ULONGLONG alignUntil=0;
     float lastProgressRange=100000.f,initialYaw=0;
@@ -301,11 +303,31 @@ struct RecoveryUnit {
         if(!vh::runtime.exists(bounds) || !modelDimensions(model,lo,hi))return false;
         const auto officerPos=position(me);
         const float width=(hi.x-lo.x)*.5f;
-        // Space the chassis from the target with its rear facing the load.
-        for(float gap:{4.0f,5.5f})for(auto axis:Responders::directions){
-            auto center=Responders::roadOffset(origin,axis,-lo.y+gap);
+        // Prefer a short move along the current lane, including streets at
+        // arbitrary angles. Validate candidates in order so a clear first
+        // choice costs just one ground/occupancy sweep.
+        const bool arriving=exists(unit);
+        const auto here=arriving?position(unit):origin;
+        const auto yaw=arriving?GET_ENTITY_HEADING(unit):0.f;
+        const Vector3 forward{-std::sin(yaw),std::cos(yaw),0};
+        struct Choice{Vector3 center,axis;float cost;};
+        std::array<Choice,2*(std::size(Responders::directions)+1)> choices{};size_t count=0;
+        auto consider=[&](Vector3 axis,float gap){
+            const auto center=Responders::roadOffset(origin,axis,-lo.y+gap);
+            if(parkAttempts && distance(center,approach)<3.f)return;
+            const float turn=1.f-(axis.x*forward.x+axis.y*forward.y);
+            const float cost=arriving?distance(center,here)+8.f*turn+(turn>.001f?4.f:0.f):float(count);
+            if(std::isfinite(cost))choices[count++]={center,axis,cost};
+        };
+        for(float gap:{4.f,5.5f}){
+            if(arriving)consider(forward,gap);
+            for(auto axis:Responders::directions)consider(axis,gap);
+        }
+        std::sort(choices.begin(),choices.begin()+count,[](const Choice& a,const Choice& b){return a.cost<b.cost;});
+        for(size_t index=0;index<count;++index){
+            auto center=choices[index].center;
+            const auto axis=choices[index].axis;
             if(distance(center,officerPos)<3.5f || !ground(center,center.z) || GET_INTERIOR_AT_COORDS(center))continue;
-            if(exists(unit) && distance(center,position(unit))<3.f)continue;
             bool clear=true;
             const Vector3 side{axis.y,-axis.x,0};
             for(float along=lo.y+.5f;along<hi.y && clear;along+=2.f){
@@ -315,7 +337,7 @@ struct RecoveryUnit {
                     if(!ground(tyre,floor) || std::abs(floor-center.z)>.55f){clear=false;break;}
                 }
                 cross.z+=1.3f;
-                if(distance(cross,officerPos)<2.1f || vh::invoke<bool>(Responders::occupiedAt,cross,width+.35f,FALSE,TRUE,TRUE,TRUE,FALSE,Entity{},FALSE))clear=false;
+                if(distance(cross,officerPos)<2.1f || vh::invoke<bool>(Responders::occupiedAt,cross,width+.35f,FALSE,TRUE,TRUE,TRUE,FALSE,unit,FALSE))clear=false;
             }
             if(!clear)continue;
             heading=vh::invoke<float>(Responders::headingFromVector,axis.x,axis.y);
@@ -324,15 +346,55 @@ struct RecoveryUnit {
         }
         return false;
     }
+    void logApproach(const char* reason) const {
+        const auto offset=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(unit,position(target));
+        char detail[196];
+        sprintf_s(detail,"Recovery / %s / route retries %u parks %u / target local %.1f %.1f %.1f / destination %.1fm / speed %.1f",
+                  reason,approachRetries,parkAttempts,offset.x,offset.y,offset.z,distance(position(unit),approach),GET_ENTITY_SPEED(unit));
+        fleetSample(detail);
+    }
+    void releaseBrakes() const {
+        if(vh::runtime.exists(0x0225E7D183F9CCF4ull))vh::invoke<void>(0x0225E7D183F9CCF4ull,unit);
+        if(vh::runtime.exists(PriorityScene::handbrake))vh::invoke<void>(PriorityScene::handbrake,unit,FALSE);
+    }
+    void retryApproach(ULONGLONG now) {
+        if(approachRetries>=2){
+            logApproach("approach stalled");
+            finish();reportUnit(L"Recovery truck blocked after two reroutes. Clear the approach road and request again.");return;
+        }
+        // Pick a fresh nearby road node. Reissue the original route only
+        // when no other node can be verified, never move the truck by hand.
+        const auto here=position(unit);
+        Vector3 best=approach;
+        float cost=100000.f;
+        for(auto axis:Responders::directions){
+            const auto probe=Responders::roadOffset(origin,axis,8.f);
+            Vector3 point{};float heading=0;
+            if(!Responders::roadPoint(probe,point,heading,8.f) || distance(point,approach)<3.f ||
+               distance(point,origin)<5.f || distance(point,origin)>12.f ||
+               std::abs(point.z-origin.z)>2.5f || !Responders::clearSpawn(point,2.1f))continue;
+            const float d=distance(point,here);
+            if(d<cost){best=point;cost=d;}
+        }
+        approach=best;++approachRetries;stationarySince=lastProgress=now;
+        lastProgressRange=nearestApproach=100000.f;slowed=false;
+        releaseBrakes();
+        TASK_VEHICLE_DRIVE_TO_COORD(driver,unit,approach,10.f,0,GET_ENTITY_MODEL(unit),786603,2.f,0.f);
+        logApproach(cost<100000.f?"alternate road":"restart route");
+    }
+    bool behindTruck(Vector3 offset,float rear) const {
+        return offset.y<=rear+.5f && std::abs(offset.x)<=2.f &&
+               distance(GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,offset),position(target))<=1.f;
+    }
     void alignForLoad(Vector3 bay,float heading,ULONGLONG now) {
         approach=bay;bayHeading=heading;redirected=true;parking=false;
         deckDeadline=0;deckRay=deckProbe=deckMisses=deckContacts=0;nextBrake=0;
         nearestApproach=lastProgressRange=10000.f;lastProgress=now;
-        if(vh::runtime.exists(0x0225E7D183F9CCF4ull))vh::invoke<void>(0x0225E7D183F9CCF4ull,unit);
-        if(vh::runtime.exists(PriorityScene::handbrake))vh::invoke<void>(PriorityScene::handbrake,unit,FALSE);
+        releaseBrakes();
+        ++parkAttempts;alignUntil=now+18000;
+        logApproach("parking rear to load");
         if(vh::runtime.exists(TrafficStop::park)){
             // The rear must face the load. A coordinate alone lets the truck stop nose-in.
-            alignUntil=now+18000;
             vh::invoke<void>(TrafficStop::park,driver,unit,approach,bayHeading,1,1.4f,TRUE);
         }else TASK_VEHICLE_DRIVE_TO_COORD(driver,unit,approach,3.f,0,GET_ENTITY_MODEL(unit),786603,1.5f,0.f);
     }
@@ -478,11 +540,12 @@ struct RecoveryUnit {
     }
     void retryLoad(Ped me,ULONGLONG now,const wchar_t* failure){
         Vector3 bay{};float heading=0;
-        if(!alignmentRetry && loadingSpot(me,wrecker,bay,heading)){
+        if(!alignmentRetry && parkAttempts<2 && loadingSpot(me,wrecker,bay,heading)){
             alignmentRetry=true;alignForLoad(bay,heading,now);
             reportUnit(std::wstring(name())+L" repositioning for a clear loading path.");
             return;
         }
+        logApproach(alignmentRetry || parkAttempts>=2?"loading retry exhausted":"no usable loading bay");
         finish();reportUnit(failure);
     }
     bool measureDeck(Ped me,Vector3 carLow,Vector3 truckLow,Vector3 truckHigh,ULONGLONG now) {
@@ -645,18 +708,41 @@ struct RecoveryUnit {
                 finish();reportUnit(L"Recovery truck lost its bed. Vehicle left in place. Request a new unit.");return;
             }
             const float range=distance(position(unit),position(target)),loadRange=medical()?16.f:10.f;
+            const float speed=GET_ENTITY_SPEED(unit);
+            const bool towing=!medical();
+            if(towing && !parking && !alignUntil && range>22.f && speed<.5f){
+                if(!stationarySince)stationarySince=now;
+                if(now-stationarySince>=10000){retryApproach(now);return;}
+            }else stationarySince=0;
+            Vector3 truckLow{},truckHigh{};
+            const bool checkAlignment=towing && (alignUntil || range<=14.f);
+            if(checkAlignment && !dimensions(unit,truckLow,truckHigh)){
+                finish();reportUnit(L"Recovery cannot verify the truck's size.");return;
+            }
+            // A truck can stop short of the exact waypoint and still have
+            // the load directly behind it. Conversely an apparently small
+            // heading error can place the load outside the bed's width.
+            const bool inLine=checkAlignment && range<=14.f &&
+                behindTruck(GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(unit,position(target)),truckLow.y);
             if(alignUntil){
-                // Let the native parking task complete its turn even inside the brake radius.
-                const auto error=std::abs(std::remainder(GET_ENTITY_HEADING(unit)-bayHeading,6.283185307f));
-                if(!(distance(position(unit),approach)<=2.5f && error<=.35f && GET_ENTITY_SPEED(unit)<=1.f)){
+                if(!inLine || speed>1.f){
                     if(now<alignUntil)return;
+                    logApproach("park timed out");
+                    Vector3 bay{};float heading=0;
+                    if(parkAttempts<2 && loadingSpot(me,wrecker,bay,heading)){
+                        alignForLoad(bay,heading,now);return;
+                    }
                     finish();reportUnit(L"Recovery driver could not align. Clear a straight approach and request again.");return;
                 }
-                alignUntil=0;
+                logApproach("rear aligned");
+                alignUntil=0;parking=true;
             }
             if(range<lastProgressRange-1.f){lastProgressRange=range;lastProgress=now;}
             const bool stalled=range<=32.f && now-lastProgress>=5500 && distance(position(unit),start)>=5.f;
-            if(stalled && !medical() && !redirected && !parking){
+            // Don't brake next to the target or nose-first. Give the driver
+            // a through destination while it can still steer into position.
+            const bool pullThrough=range<=14.f && speed>1.f && !inLine;
+            if((stalled || pullThrough) && towing && !redirected && !parking && !inLine){
                 Vector3 bay{};float heading=0;
                 if(loadingSpot(me,vh::invoke<uint64_t>(modelOf,unit),bay,heading)){
                     alignForLoad(bay,heading,now);
@@ -670,10 +756,8 @@ struct RecoveryUnit {
             const bool passed=nearestApproach<loadRange+4.f && range>nearestApproach+1.f && range<loadRange+10.f;
             const bool curbTransfer=stalled && (medical() || range<=22.f) &&
                 std::abs(position(unit).z-origin.z)<2.8f;
-            if(alignmentRetry && distance(position(unit),approach)>2.5f && now-lastProgress<13000)return;
-            if(range<=loadRange || passed || curbTransfer)parking=true;
+            if(range<=loadRange || passed || curbTransfer || inLine)parking=true;
             if(!parking)return;
-            const float speed=GET_ENTITY_SPEED(unit);
             if(speed>1.f) {
                 // Keep braking even if the truck crosses the loading radius between two samples.
                 if(now>=nextBrake){
@@ -682,7 +766,7 @@ struct RecoveryUnit {
                 }
                 return;
             }
-            if(range>loadRange && !curbTransfer){
+            if(range>loadRange && !curbTransfer && !inLine){
                 if(repositioned){finish();reportUnit(L"Recovery could not park beside the target.");return;}
                 repositioned=true;parking=false;nextBrake=0;nearestApproach=100000.f;
                 TASK_VEHICLE_DRIVE_TO_COORD(driver,unit,approach,3.f,0,GET_ENTITY_MODEL(unit),786603,1.5f,0.f);
@@ -693,14 +777,12 @@ struct RecoveryUnit {
                 TASK_LEAVE_VEHICLE(driver,unit,0,{},0,0);nextExit=now+6000;
                 phase=Phase::WalkToBody;deadline=now+45000;return;
             }
-            Vector3 low{},high{},truckLow{},truckHigh{};
-            if(!dimensions(target,low,high) || !dimensions(unit,truckLow,truckHigh)) {finish();reportUnit(L"Recovery cannot verify this vehicle's size.");return;}
+            Vector3 low{},high{};
+            if(!dimensions(target,low,high) || (!checkAlignment && !dimensions(unit,truckLow,truckHigh))) {finish();reportUnit(L"Recovery cannot verify this vehicle's size.");return;}
             // A head-on or side-on arrival can put the target under a probe.
             // Park rear-first before probing, and never winch across the cab.
             initialOffset=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(unit,position(target));
-            const auto projected=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,initialOffset);
-            if(!(distance(projected,position(target))<=1.f && initialOffset.y<=truckLow.y+.5f &&
-                 std::abs(initialOffset.x)<=2.f)){
+            if(!behindTruck(initialOffset,truckLow.y)){
                 retryLoad(me,now,L"Recovery needs a straight approach. Clear space behind the truck and request again.");return;
             }
             if(service==Action::Tow){

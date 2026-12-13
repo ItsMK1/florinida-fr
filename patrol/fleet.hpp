@@ -43,6 +43,7 @@ inline const Trim* trim(uint64_t model) {
     return nullptr;
 }
 bool hasAppearance(Vehicle car);
+unsigned factoryColour(Vehicle car);
 bool readSlot(Vehicle car,unsigned slot,unsigned& item);
 std::vector<unsigned> paintCandidates(bool primaryOnly=false);
 // "rims" slot in the vehicle catalog. The Lowline's captured list was its
