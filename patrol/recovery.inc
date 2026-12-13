@@ -92,30 +92,55 @@ struct RecoveryUnit {
         if(!fitCountyParts(!last) && last)
             reportUnit(L"Coroner responding in a Burrito. County markings unconfirmed.");
     }
-    // The Yankee's factory variant at ordinal 2 pairs the recovery
-    // operator's livery with a distinct truckbed. Keep the trainer model when
-    // the live kit doesn't advertise this variant. A part ID cannot prove that
-    // a car will fit, so loading still depends on collision checks at the scene.
+    // SixNG Yankee b12314e0, ordinal 2 is the only factory configuration
+    // with this truckbed and livery 08FD33B2. The chassis is shared with boxes.
+    static constexpr unsigned recoveryPreset=0x689467feu,bedSlot=0x1c9dd6feu,recoveryBed=0xe5ad64b7u;
+    bool correctWrecker() const {
+        return exists(unit) && vh::invoke<uint64_t>(modelOf,unit)==wrecker;
+    }
+    bool bedFitted() const {
+        return correctWrecker() && vh::runtime.exists(getPart) &&
+            vh::invoke<unsigned>(getPart,unit,bedSlot)==recoveryBed;
+    }
     bool configureWrecker(){
-        constexpr unsigned preset=0x689467feu,bedSlot=0x1c9dd6feu,bed=0xe5ad64b7u;
-        if(!vh::runtime.exists(possiblePresets) || !vh::runtime.exists(applyFactoryPreset) ||
-           !vh::runtime.exists(getPart))return true;
+        if(!vh::runtime.exists(getPart))return false;
         for(int i=0;i<3 && exists(unit);++i)vh::runtime.wait(0);
-        if(!exists(unit) || vh::invoke<uint64_t>(modelOf,unit)!=wrecker)return false;
-        auto fitted=[&]{return vh::invoke<unsigned>(getPart,unit,bedSlot)==bed;};
-        if(fitted())return true;
-        if(!currentKitIncludes(unit,preset)){
-            fleetSample("Recovery / trainer towtruck / stock setup");
-            return true;
+        if(!correctWrecker())return false;
+        // possiblePresets describes the *current* kit. The stock box kit
+        // omits this preset, so request the catalogued Yankee variant directly.
+        if(!bedFitted() && vh::runtime.exists(applyFactoryPreset))
+            vh::invoke<void>(applyFactoryPreset,unit,uint64_t(recoveryPreset));
+        auto settled=[&]{
+            unsigned consecutive=0;
+            for(int i=0;i<20;++i){
+                vh::runtime.wait(0);
+                if(!correctWrecker())return false;
+                if(vh::invoke<unsigned>(getPart,unit,bedSlot)!=recoveryBed)consecutive=0;
+                else if(++consecutive>=3)return true;
+            }
+            return false;
+        };
+        if(settled()){
+            fleetSample("Recovery / Yankee / truckbed E5AD64B7 verified");return true;
         }
-        vh::invoke<void>(applyFactoryPreset,unit,uint64_t(preset));
-        for(int i=0;i<12 && exists(unit);++i){
-            vh::runtime.wait(0);
-            if(!exists(unit) || vh::invoke<uint64_t>(modelOf,unit)!=wrecker)return false;
-            if(fitted()){fleetSample("Recovery / Yankee 689467FE / truckbed E5AD64B7 confirmed");return true;}
+        if(!correctWrecker())return false;
+        const auto old=vh::invoke<unsigned>(getPart,unit,bedSlot);
+        // Only change an identified stock bed on this newly created truck.
+        if((old==0x1f527e9au || old==0x68a0f7a2u) && vh::runtime.exists(itemSlot) &&
+           vh::runtime.exists(removePart) && vh::runtime.exists(installPart) &&
+           vh::invoke<unsigned>(itemSlot,old)==bedSlot && vh::invoke<unsigned>(itemSlot,recoveryBed)==bedSlot){
+            vh::invoke<void>(removePart,unit,old);
+            vh::invoke<void>(installPart,unit,recoveryBed,FALSE);
+            if(settled()){
+                fleetSample("Recovery / Yankee / replacement truckbed E5AD64B7 verified");return true;
+            }
+            if(correctWrecker() && !vh::invoke<unsigned>(getPart,unit,bedSlot))
+                vh::invoke<void>(installPart,unit,old,FALSE);
         }
-        fleetSample("Recovery / Yankee 689467FE / truckbed unconfirmed");
-        return exists(unit);
+        char detail[128];
+        sprintf_s(detail,"Recovery / Yankee / preset 689467FE / bed %08X / dispatch refused",old);
+        fleetSample(detail);
+        return false;
     }
     bool medical() const {return service==Action::Coroner;}
     bool assignedPatient(Entity item) const {
@@ -391,7 +416,10 @@ struct RecoveryUnit {
         if(!vh::runtime.spawn(model,start,heading,&unit) || !exists(unit) || distance(position(unit),start)>9.f ||
            !IS_VEHICLE_SEAT_FREE(unit,-1)) {finish();return L"Service vehicle could not reach the approach road.";}
         if(vh::invoke<uint64_t>(modelOf,unit)!=model) {finish();return L"Recovery vehicle model did not match the request.";}
-        if(!(medical()?configureVan():configureWrecker()) || !sameShift(shiftId) || PLAYER_PED_ID()!=me ||
+        if(!medical() && !configureWrecker()){
+            finish();return L"Recovery bed unavailable. No truck dispatched. Retry or include the log in a report.";
+        }
+        if((medical() && !configureVan()) || !sameShift(shiftId) || PLAYER_PED_ID()!=me ||
            !authorizedTarget(item,me) || !IS_VEHICLE_SEAT_FREE(unit,-1)){
             finish();return L"Recovery conditions changed during vehicle setup. Request cancelled.";
         }
@@ -405,6 +433,7 @@ struct RecoveryUnit {
         if(!sameShift(shiftId) || !exists(unit) || GET_PED_IN_VEHICLE_SEAT(unit,-1)!=driver || !authorizedTarget(item,me)) {
             finish();return L"Recovery dispatch unconfirmed.";
         }
+        if(!medical() && !bedFitted()){finish();return L"Recovery bed changed during setup. Request a new unit.";}
         target=item;officer=me;generation=shiftId;phase=Phase::Approach;deadline=GetTickCount64()+120000;
         mapAvailable=vh::runtime.exists(0x09692FFDAAB262ACull) && vh::runtime.exists(0xBF7F4C4E327D05E8ull) &&
             vh::runtime.exists(0xB8555AB50D3C3625ull) && vh::runtime.exists(0xF812ADA38B08B2CDull);
@@ -447,9 +476,18 @@ struct RecoveryUnit {
         }
         return false;
     }
-    bool measureDeck(Vector3 carLow,Vector3 truckLow,Vector3 truckHigh,ULONGLONG now) {
+    void retryLoad(Ped me,ULONGLONG now,const wchar_t* failure){
+        Vector3 bay{};float heading=0;
+        if(!alignmentRetry && loadingSpot(me,wrecker,bay,heading)){
+            alignmentRetry=true;alignForLoad(bay,heading,now);
+            reportUnit(std::wstring(name())+L" repositioning for a clear loading path.");
+            return;
+        }
+        finish();reportUnit(failure);
+    }
+    bool measureDeck(Ped me,Vector3 carLow,Vector3 truckLow,Vector3 truckHigh,ULONGLONG now) {
         if(!deckDeadline)deckDeadline=now+3000;
-        if(now>=deckDeadline){finish();reportUnit(L"Carrier deck could not be confirmed. Vehicle left at the scene.");return false;}
+        if(now>=deckDeadline){retryLoad(me,now,L"No level flatbed confirmed. Vehicle left in place. Request Tow Truck.");return false;}
         const float y=truckLow.y*.45f;
         // Check both runners near both axles. Preserve in-flight probes
         // across ticks and limit synchronous work to one four-point pass.
@@ -471,10 +509,8 @@ struct RecoveryUnit {
             deckProbe=(deckProbe+1)%4;
             if(result==2 && !hit){
                 deckContacts=0;
-                if(++deckMisses>=3){
-                    service=Action::Tow;
-                    reportUnit(L"No flat deck detected. Switching to a rear tow.");
-                }
+                if(++deckMisses>=3)
+                    retryLoad(me,now,L"No flatbed surface detected. Vehicle left in place. Request Tow Truck.");
                 return false;
             }
             deckMisses=0;
@@ -605,13 +641,16 @@ struct RecoveryUnit {
         if(phase==Phase::VerifyLoad){verifyLoad(now);return;}
         if(phase==Phase::Approach) {
             if(GET_PED_IN_VEHICLE_SEAT(unit,-1)!=driver) {finish();reportUnit(L"Recovery driver lost the vehicle.");return;}
+            if(!medical() && !bedFitted()){
+                finish();reportUnit(L"Recovery truck lost its bed. Vehicle left in place. Request a new unit.");return;
+            }
             const float range=distance(position(unit),position(target)),loadRange=medical()?16.f:10.f;
             if(alignUntil){
                 // Let the native parking task complete its turn even inside the brake radius.
                 const auto error=std::abs(std::remainder(GET_ENTITY_HEADING(unit)-bayHeading,6.283185307f));
                 if(!(distance(position(unit),approach)<=2.5f && error<=.35f && GET_ENTITY_SPEED(unit)<=1.f)){
                     if(now<alignUntil)return;
-                    finish();reportUnit(L"Recovery driver could not align with the loading bay.");return;
+                    finish();reportUnit(L"Recovery driver could not align. Clear a straight approach and request again.");return;
                 }
                 alignUntil=0;
             }
@@ -656,22 +695,22 @@ struct RecoveryUnit {
             }
             Vector3 low{},high{},truckLow{},truckHigh{};
             if(!dimensions(target,low,high) || !dimensions(unit,truckLow,truckHigh)) {finish();reportUnit(L"Recovery cannot verify this vehicle's size.");return;}
+            // A head-on or side-on arrival can put the target under a probe.
+            // Park rear-first before probing, and never winch across the cab.
+            initialOffset=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(unit,position(target));
+            const auto projected=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,initialOffset);
+            if(!(distance(projected,position(target))<=1.f && initialOffset.y<=truckLow.y+.5f &&
+                 std::abs(initialOffset.x)<=2.f)){
+                retryLoad(me,now,L"Recovery needs a straight approach. Clear space behind the truck and request again.");return;
+            }
             if(service==Action::Tow){
                 // Keep the towed car level just behind the wheel lift. Both offsets
                 // are local to the same truck, including on sloping roads.
                 loadOffset={0,truckLow.y-high.y-.35f,truckLow.z-low.z+.10f,0};
-            }else if(!measureDeck(low,truckLow,truckHigh,now))return;
+            }else if(!measureDeck(me,low,truckLow,truckHigh,now))return;
             {
-                initialOffset=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(unit,position(target));
-                const auto projected=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,initialOffset);
-                if(!(distance(projected,position(target))<=1.f && initialOffset.y<=0.f) ||
-                   !clearWinchPath(GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,loadOffset),.5f*(high.x-low.x))){
-                    Vector3 bay{};float heading=0;
-                    if(!alignmentRetry && loadingSpot(me,vh::invoke<uint64_t>(modelOf,unit),bay,heading)){
-                        alignmentRetry=true;alignForLoad(bay,heading,now);
-                        reportUnit(L"Winch path blocked. Operator moving to another loading position.");return;
-                    }
-                    finish();reportUnit(L"Winch path blocked. Clear the space behind the truck and request recovery again.");return;
+                if(!clearWinchPath(GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,loadOffset),.5f*(high.x-low.x))){
+                    retryLoad(me,now,L"Winch path blocked. Clear space behind the truck and request again.");return;
                 }
                 initialYaw=std::remainder(GET_ENTITY_HEADING(target)-GET_ENTITY_HEADING(unit),6.283185307f);
                 if(!attachTo(unit,initialOffset,{0,0,initialYaw,0})){finish();reportUnit(L"Winch could not secure the target.");return;}

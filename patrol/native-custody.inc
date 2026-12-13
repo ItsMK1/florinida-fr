@@ -49,13 +49,13 @@ struct Surrender {
         if(vh::runtime.exists(keep))vh::invoke<void>(keep,p,on?TRUE:FALSE);
     }
     void request(Ped p,Ped me,ULONGLONG now){
-        // Kerosene npc.cpp, Hands Up: lock ambient events and use a finite entry.
-        // Renew a confirmed task in place instead of replaying the entry animation.
+        // cf622c02:01fa80 guards the indefinite player-directed pose with
+        // task 97. Keep one finite trainer-style retry for incompatible actors.
         passengerEvents(p,true);
         retain(p,true);
-        const bool canExtend=vh::runtime.exists(duration);
-        TASK_HANDS_UP(p,canExtend?10000:60000,me,-1,0);
-        extendAt=canExtend?now+6000:0;
+        const bool finite=retries==1;
+        TASK_HANDS_UP(p,finite?10000:-1,me,-1,retries==2?1:0);
+        extendAt=finite && vh::runtime.exists(duration)?now+6000:0;
     }
     void start(Ped p,Ped me,ULONGLONG now){
         *this={};
@@ -68,7 +68,7 @@ struct Surrender {
             retain(p,true);
             extendAt=now+5600;
         }
-        next=now+5600;
+        next=now+2200;
         fleetSample("Custody / hands up requested");
     }
     void update(Ped p,Ped me,ULONGLONG now){
@@ -97,16 +97,20 @@ struct Surrender {
         }
         if(resetPending){
             resetPending=lowWhileRunning=false;
-            ++retries;next=now+5600;
+            ++retries;next=now+3000;
             request(p,me,now);
-            fleetSample("Custody / retry timed hands up");
+            fleetSample(retries==1?"Custody / retry timed hands up":"Custody / retry alternate hands up");
             return;
         }
         if(retries>=2){
             if(!reported){
                 reported=true;
                 fleetSample("Custody / no raised hands after two retries");
-                if(p==suspect)report(L"Hands up unconfirmed. Repeat Freeze or release the subject.");
+                if(p==suspect){
+                    if(!active && vh::runtime.exists(0x126CE6A66E641EC1ull))
+                        vh::invoke<void>(0x126CE6A66E641EC1ull,p,INT_MAX);
+                    report(L"Hands up unconfirmed. Repeat Freeze or release the subject.");
+                }
             }
             return;
         }
@@ -116,7 +120,7 @@ struct Surrender {
     }
 };
 Surrender compliance;
-bool arrestObserved=false;
+bool arrestObserved=false,arrestAligned=false;
 ULONGLONG retryArrestAt=0,lowerHandsUntil=0,settleUntil=0;
 unsigned reportedSignals=0;
 // Kerosene b1794606036 maps CanArrest to 13. Limit the change to this
@@ -153,7 +157,7 @@ bool detained(Ped p){
     return vh::runtime.exists(0xBA0129776F5F60C5ull) && IS_PED_BEING_ARRESTED(p);
 }
 void requestArrest(Ped actor,Ped subject,ULONGLONG now){
-    lowerHandsUntil=settleUntil=0;reportedSignals=0;
+    lowerHandsUntil=settleUntil=0;reportedSignals=0;arrestAligned=false;
     arrestRole.enable(actor);
     TASK_ARREST_PED(actor,subject);
     retryArrestAt=now+1800;
@@ -231,8 +235,8 @@ struct Escort {
         return true;
     }
     Ped leader{},person{};
-    bool carried=false,walking=false;
-    ULONGLONG sampleAt=0,stalledSince=0;
+    bool carried=false,walking=false,walkingWithPlayer=false,catchingUp=false;
+    ULONGLONG sampleAt=0,stalledSince=0,catchUntil=0;
     unsigned retries=0;
     bool active(Ped who,Ped p) const {return person.valid() && leader==who && person==p;}
     static bool occupiedElsewhere(Ped p){
@@ -268,6 +272,8 @@ struct Escort {
         }else if(!vh::runtime.exists(follow) || arrestActive(who,p))return false;
         leader=who;person=p;carried=down;
         if(!down){
+            walkingWithPlayer=playerControlled;
+            if(walkingWithPlayer)Surrender::retain(p,true);
             noteScenario(p,"before escort");
             passengerEvents(p,true);
             walk();
@@ -278,6 +284,7 @@ struct Escort {
     void stop(){
         if(lift==Lift::Releasing)return;
         if(exists(person)){
+            if(walkingWithPlayer)Surrender::retain(person,false);
             if(lift!=Lift::None){
                 if(lift!=Lift::Loading){
                     if(exists(leader) && (IS_ENTITY_ATTACHED_TO_ENTITY(person,leader) ||
@@ -346,7 +353,7 @@ struct Escort {
         if(carried)return IS_ENTITY_ATTACHED_TO_ENTITY(person,leader);
         const auto current=position(person);
         const auto gap=distance(position(leader),current);
-        if(!(gap<9.f) || busy(person) || IS_PED_DEAD_OR_DYING(person,FALSE) || !IS_PED_ON_FOOT(person))return false;
+        if(!(gap<(walkingWithPlayer?15.f:9.f)) || busy(person) || IS_PED_DEAD_OR_DYING(person,FALSE) || !IS_PED_ON_FOOT(person))return false;
         // The follow task owns locomotion. Repeated short IK targets snap the officer arm.
         if(now<sampleAt)return true;
         sampleAt=now+500;
@@ -359,9 +366,21 @@ struct Escort {
         const bool closing=sampled && (distance(priorPosition,priorGoal)-distance(current,priorGoal)>.10f ||
             distance(priorPosition,goal)-error>.10f);
         sampled=true;priorGoal=goal;priorPosition=current;
+        if(catchingUp && (gap<1.5f || now>=catchUntil)){
+            catchingUp=false;walk();stalledSince=0;
+            fleetSample("Escort / resumed walking alongside");
+            return true;
+        }
+        if(catchingUp)return true;
         if(error<.95f || closing){stalledSince=0;retries=0;return true;}
         if(!stalledSince)stalledSince=now;
         if(now-stalledSince>=2500){
+            if(walkingWithPlayer && gap>1.5f && retries==1 && vh::runtime.exists(0x14F2E77D95F8EDBAull)){
+                ++retries;catchingUp=true;catchUntil=now+5500;
+                vh::invoke<void>(0x14F2E77D95F8EDBAull,person,leader,5500,1.f,2.1f);
+                fleetSample("Escort / stalled follow / returning to officer");
+                return true;
+            }
             if(retries>=2)return false;
             ++retries;stalledSince=now;walk();fleetSample("Escort / retry stationary follower");
         }

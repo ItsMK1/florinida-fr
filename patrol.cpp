@@ -140,7 +140,7 @@ void reportUnit(std::wstring msg) {
 }
 void reportShop(std::wstring msg) {
     std::lock_guard<std::mutex> lock(gate);
-    sceneNotices.push_back(L"24/7 dispatch / "+msg);
+    sceneNotices.push_back((isArrowRobbery(desired.incident)?L"Arrow Gas dispatch / ":L"24/7 dispatch / ")+msg);
 }
 bool exists(Entity e) { return e.valid() && DOES_ENTITY_EXIST(e); }
 #include "patrol/staged-siren.inc"
@@ -708,6 +708,15 @@ void monitor(Ped me) {
         }
         else if(!cuffApplied && !arrestObserved && retryArrestAt && now>=retryArrestAt &&
                 now<cuffAfter && closeTo(me,suspect,2.5f) && IS_PED_ON_FOOT(me) && canStandForArrest(suspect)){
+            if(!arrestAligned && vh::runtime.exists(0xEEACAC53A52DC2BFull)){
+                // Reposition only after the first request was ignored. A late
+                // native grip or arrest takes priority on the next monitor tick.
+                arrestAligned=true;
+                TASK_TURN_PED_TO_FACE_ENTITY(me,suspect,650,0.f,0.f,0.f);
+                retryArrestAt=now+700;
+                fleetSample("Custody / facing subject for arrest retry");
+                return;
+            }
             retryArrestAt=0;
             TASK_ARREST_PED(me,suspect);
             fleetSample("Custody / paired arrest never started / retry once");
@@ -726,6 +735,9 @@ void monitor(Ped me) {
     } else if(stage==Custody::Fled && !closeTo(me,suspect,120.f)) { reset(); report(L"Subject escaped."); }
     else if(stage==Custody::Dragging && !playerEscort.tick(GetTickCount64())){
         playerEscort.stop();stage=Custody::Cuffed;
+        if(canStandForArrest(suspect) && IS_PED_CUFFED(suspect) && !Escort::busy(suspect) &&
+           !detained(suspect) && vh::runtime.exists(0x126CE6A66E641EC1ull))
+            vh::invoke<void>(0x126CE6A66E641EC1ull,suspect,INT_MAX);
         report(L"Escort interrupted. Return to the cuffed subject.");
     }
 }
@@ -1485,23 +1497,49 @@ void scanTraffic(Ped me,bool duty,unsigned generation,bool (*plateReader)(Vehicl
     lidarUpdated=GetTickCount64();
 }
 #include "patrol/dialogue.inc"
+// Police Montagne (9d45fc69, config 2) has no verified spawn asset in the
+// Series X catalog. Only it and the trainer Montagne list this exact decal.
+// Never apply a guessed preset to an unknown asset. Identify a parked unit
+// by all three installed parts and retain its original appearance.
+bool stationKitMatches(Vehicle car,uint64_t model,const ::fleet::Trim& trim){
+    if(trim.model!=::fleet::montagne.model)
+        return model==trim.model && vh::invoke<unsigned>(getPart,car,liverySlot)==trim.livery &&
+            vh::invoke<unsigned>(getPart,car,roofSlot)==trim.bar;
+    const bool alternate=model!=trim.model;
+    if(!model || (alternate && ::fleet::trim(model)))return false;
+    const auto part=[car](unsigned slot){
+        const auto fitted=fittedSlot(car,slot);
+        if(fitted && fitted!=slot)return fitted;
+        return vh::invoke<unsigned>(getPart,car,slot);
+    };
+    return part(liverySlot)==trim.livery && part(roofSlot)==trim.bar &&
+        (!alternate || part(rimSlot)==::fleet::stockRim(trim));
+}
 // Prefer the actual station car. Its authored paint and equipment need no
 // catalog writes. Never requisition a civilian, occupied or scripted unit.
-Vehicle stationVehicle(Ped me,Vector3 pad,const ::fleet::Trim& trim) {
+Vehicle stationVehicle(Ped me,Vector3 pad,const ::fleet::Trim& trim,bool (*appearanceReady)(Vehicle)=::fleet::hasAppearance) {
     std::vector<Vehicle> nearby;
     readNearbyVehicles(me,nearby);
     Vehicle best{};
+    const bool montagne=trim.model==::fleet::montagne.model;
+    const auto point=sites[MotorPool].p;
+    const Vector3 pickup{point.x,point.y,point.z,0};
     float range=16.f;
     for(const auto car:nearby){
         if(!exists(car) || car==reservedTransportCar() || car==recoveryUnit.unit ||
            car==recoveryUnit.marked || car==trafficStop.vehicle || IS_ENTITY_DEAD(car) ||
-           IS_ENTITY_A_MISSION_ENTITY(car) || GET_ENTITY_SPEED(car)>.25f ||
-           vh::invoke<uint64_t>(modelOf,car)!=trim.model)continue;
+           IS_ENTITY_A_MISSION_ENTITY(car) || GET_ENTITY_SPEED(car)>.25f)continue;
+        const auto model=vh::invoke<uint64_t>(modelOf,car);
+        if(!montagne && model!=trim.model)continue;
         const auto at=position(car);
-        const float d=distance(at,pad);
+        // The Key Lento desk is 18m from the spawn pad. Include the row
+        // beside the desk, without widening the search away from the lot.
+        float d=distance(at,pad);
+        if(montagne && sites[MotorPool].set && distance(pickup,pad)<24.f)
+            d=(std::min)(d,distance(at,pickup));
         if(!(d<range && std::abs(at.z-pad.z)<2.f) || !RecoveryUnit::emptyVehicle(car) ||
-           !IS_VEHICLE_SEAT_FREE(car,-1) || vh::invoke<unsigned>(getPart,car,liverySlot)!=trim.livery ||
-           vh::invoke<unsigned>(getPart,car,roofSlot)!=trim.bar)continue;
+           !IS_VEHICLE_SEAT_FREE(car,-1) || (model!=trim.model && !appearanceReady(car)) ||
+           !stationKitMatches(car,model,trim))continue;
         const auto paint=installedPaint(car);
         if(paint && vh::runtime.exists(paintRgb) && !isPatrolWhite(paint))continue;
         best=car;range=d;
@@ -1641,13 +1679,19 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
         Vector3 pad{p.x,p.y,p.z,0};
         auto trim=::fleet::trim(r.key);
         if(trim && vh::runtime.exists(getPart) && vh::runtime.exists(modelOf)){
-            const auto parked=stationVehicle(me,pad,*trim);
+            const auto parked=stationVehicle(me,pad,*trim,appearanceReady);
             if(parked.valid() && exists(parked) && sameShift(r.shift) && RecoveryUnit::emptyVehicle(parked)){
                 applyFleetKeys(parked);
                 SET_PED_INTO_VEHICLE(me,parked,-1);
                 for(int frame=0;frame<30 && exists(parked);++frame){
                     if(GET_PED_IN_VEHICLE_SEAT(parked,-1)==me){
                         if(trim->model==::fleet::marked[0].model)observeStationLowline(parked);
+                        if(trim->model==::fleet::montagne.model){
+                            char note[120];
+                            sprintf_s(note,"Fleet / station Montagne / asset %016llX / paint %08X / wheels %08X",
+                                vh::invoke<uint64_t>(modelOf,parked),installedPaint(parked),fittedSlot(parked,rimSlot));
+                            fleetSample(note);
+                        }
                         lastFleetCar=parked;
                         keyDeliveries.push_back({parked,GetTickCount64(),0,r.shift,false});
                         fleetSample("Fleet / issued parked Key Lento unit / native kit retained");

@@ -24,6 +24,8 @@ std::map<unsigned,unsigned> vanParts;
 bool rejectDecal=false;
 unsigned vanWrites=0;
 bool offerTowKit=true,boxRoof=false,steppedBed=false;
+bool rejectPreset=false,rejectBed=false,resetBedOnSeat=false;
+unsigned fittedBed=0,bedWrites=0;
 unsigned requestedKit=0,deckHits=0;
 std::array<uint64_t,6> truckKits{0,0,1,0,0,0x689467feu};
 float truckSpeed=0;
@@ -77,12 +79,22 @@ uint64_t* run() {
             else if(offerTowKit)*reinterpret_cast<uintptr_t*>(args[2])=reinterpret_cast<uintptr_t>(truckKits.data());
             break;
         case applyFactoryPreset:
-            verify(args[0]==rig.a && args[2]==(fleetKey==burrito?0x557b85f9u:0x689467feu));requestedKit=unsigned(args[2]);break;
+            verify(args[0]==rig.a && args[2]==(fleetKey==burrito?0x557b85f9u:0x689467feu));requestedKit=unsigned(args[2]);
+            if(fleetKey!=burrito && !rejectPreset)fittedBed=0xe5ad64b7u;
+            break;
         case itemSlot:
+            if(fleetKey!=burrito){verify(args[0]==fittedBed || args[0]==0xe5ad64b7u);cells[0]=0x1c9dd6feu;break;}
             verify(fleetKey==burrito);cells[0]=liverySlot;break;
         case removePart:
+            if(fleetKey!=burrito){verify(args[0]==rig.a && args[2]==fittedBed);fittedBed=0;break;}
             verify(fleetKey==burrito && args[0]==rig.a && vanParts[liverySlot]==args[2]);vanParts[liverySlot]=0;break;
         case installPart:{
+            if(fleetKey!=burrito){
+                verify(args[0]==rig.a && !fittedBed && !driving);
+                ++bedWrites;
+                if(!rejectBed || args[2]!=0xe5ad64b7u)fittedBed=unsigned(args[2]);
+                break;
+            }
             verify(fleetKey==burrito && args[0]==rig.a);++vanWrites;
             const auto id=unsigned(args[2]);
             if(id==0x995a7b57u && rejectDecal)break;
@@ -93,7 +105,8 @@ uint64_t* run() {
         }
         case getPart:
             if(fleetKey==burrito){verify(args[0]==rig.a);cells[0]=vanParts[unsigned(args[2])];break;}
-            verify(args[0]==rig.a && args[2]==0x1c9dd6feu);cells[0]=requestedKit?0xe5ad64b7u:0x1f527e9au;break;
+            verify(args[0]==rig.a && args[2]==0x1c9dd6feu);
+            cells[0]=resetBedOnSeat && driving?0x1f527e9au:fittedBed;break;
         case 0xD1F0E9882BD42914: cells[0]=(args[0]>=me.a && args[0]<=worker.a) || (twoCasualties && args[0]==secondBody.a);break;
         case 0x6471F11FF69D8A77: put(me);break;
         case 0x6637598F5199C222: *reinterpret_cast<Entity*>(args[1])=aimed;cells[0]=aimed.valid();break;
@@ -211,6 +224,7 @@ void setup(Entity selected) {
     nodeOk=onRoad=true;shoulderOk=surfaceOk=false;shoulderHits=surfaceHits=roadQueries=0;
     truckSpeed=0;brakeOrders=slowOrders=0;rayBlocked=missionBody=pedProbe=false;ownedBody=samplePeds=true;
     vanParts.clear();rejectDecal=false;vanWrites=0;
+    fittedBed=0x1f527e9au;bedWrites=0;rejectPreset=rejectBed=resetBedOnSeat=false;
     offerTowKit=true;requestedKit=deckHits=0;steppedBed=boxRoof=noDeck=wrongRoll=deckPending=wrongDeckOwner=winchPending=rejectCarrier=false;
     sweeps=0;collisionHit={};bodyInSeat=pendingCapsule=false;
     patrol::sites[Workshop]={};medicalScene={};patrol::desired={};
@@ -451,7 +465,29 @@ void rotatedRecovery(){
     verify(parkOrders==1);u.alignUntil=1;tick(u);
     verify(!carrier.valid() && !departures && released==2 && u.phase==RecoveryUnit::Phase::Idle);
 }
+void verifyRecoveryKit(){
+    for(auto action:{Action::Tow,Action::Flatbed}){
+        setup(car);RecoveryUnit u;offerTowKit=false;unavailableNative=possiblePresets;
+        u.request(action,me,5);verify(requestedKit==0x689467feu && fittedBed==0xe5ad64b7u && routes==1);
+        fittedBed=0x1f527e9au;rigAt=u.approach;tick(u);
+        verify(!carrier.valid() && !departures && u.phase==RecoveryUnit::Phase::Idle);
+        setup(car);u={};rejectPreset=true;fittedBed=0x68a0f7a2u;
+        u.request(action,me,5);verify(bedWrites==1 && fittedBed==0xe5ad64b7u && routes==1);
+        setup(car);u={};rejectPreset=rejectBed=true;
+        verify(u.request(action,me,5).find(L"bed unavailable")!=std::wstring::npos);
+        verify(bedWrites==2 && fittedBed==0x1f527e9au && !routes && !driving && released==1);
+        setup(car);u={};rejectPreset=true;fittedBed=0xabc12345u;
+        u.request(action,me,5);verify(!bedWrites && !routes && released==1);
+        setup(car);u={};unavailableNative=getPart;
+        u.request(action,me,5);verify(!requestedKit && !routes && !driving);
+        setup(car);u={};resetBedOnSeat=true;
+        u.request(action,me,5);verify(!routes && released==2);
+        setup(car);u={};fittedBed=0xe5ad64b7u;
+        u.request(action,me,5);verify(!requestedKit && !bedWrites && routes==1);
+    }
+}
 void verifyCarrierLoad() {
+    verifyRecoveryKit();
     setup(car);RecoveryUnit u;u.request(Action::Flatbed,me,5);rigAt=u.approach;deckPending=true;
     tick(u);verify(!departures && !carrier.valid() && u.deckRay==15);
     tick(u);verify(u.phase==RecoveryUnit::Phase::Winching);
@@ -462,12 +498,23 @@ void verifyCarrierLoad() {
     setup(car);u={};u.request(Action::Flatbed,me,5);rigAt=u.approach;
     // Local rises under 15 cm can accumulate into an unusable surface.
     steppedBed=true;tick(u);tick(u);verify(!carrier.valid() && !departures);u.cancel();
-    setup(car);u={};offerTowKit=false;u.request(Action::Flatbed,me,5);rigAt=u.approach;
-    verify(!requestedKit && fleetKey==0x3f0d910b190db6fcull);
-    noDeck=true;tick(u);tick(u);verify(u.service==Action::Flatbed && !carrier.valid());
-    tick(u);verify(u.service==Action::Tow && !carrier.valid());
-    tick(u);verify(u.phase==RecoveryUnit::Phase::Winching && u.loadOffset.y< -3.f && routes==1);
-    u.cancel();
+    for(bool persistent:{false,true}){
+        setup(car);u={};offerTowKit=false;surfaceOk=true;u.request(Action::Flatbed,me,5);rigAt=u.approach;
+        verify(requestedKit==0x689467feu && fleetKey==0x3f0d910b190db6fcull);
+        noDeck=true;tick(u);tick(u);tick(u);
+        verify(!carrier.valid() && u.service==Action::Flatbed && parkOrders==1 && u.alignmentRetry);
+        rigAt=parkBay;rigHeading=parkHeading;noDeck=persistent;
+        tick(u);
+        if(persistent){
+            tick(u);tick(u);verify(!carrier.valid() && !departures && released==2 && u.phase==RecoveryUnit::Phase::Idle);
+        }else{
+            verify(u.service==Action::Flatbed && u.phase==RecoveryUnit::Phase::Winching && deckHits==4);
+            u.winchTime-=u.winchLength;tick(u);verify(carrier==rig && departures==1 && rigOffset.z>1.f);
+        }
+    }
+    setup(car);u={};surfaceOk=true;u.request(Action::Flatbed,me,5);
+    rigAt=origin;rigAt.x+=7.f;tick(u);
+    verify(!deckHits && !carrier.valid() && parkOrders==1 && u.alignmentRetry);
     setup(car);u={};u.request(Action::Flatbed,me,5);rigAt=u.approach;
     wrongDeckOwner=true;tick(u);u.deckDeadline=1;tick(u);
     verify(!departures && !carrier.valid() && u.phase==RecoveryUnit::Phase::Idle);

@@ -8,6 +8,9 @@
 namespace {
 uint64_t current,ret[16];
 bool testingStop=false,hasCurb=true,passengerOnStop=false;
+bool claimedCar=false,claimedDriver=false;
+int stopHaltsReleased=0;
+float trafficCruise=0;
 bool signalLights=false;
 bool pickupOfficerOutside=false,simulateHandoff=false;
 Vector3 pickupOfficerPosition{},pickupPrisonerPosition{};
@@ -203,6 +206,22 @@ uint64_t* call(){
     if(testingStop) {
         Vector3 vec{};
         switch(current) {
+            case patrol::TrafficStop::claimTraffic:
+                expect(args[2] && !args[3] && (args[0]==civilian.a || args[0]==car.a));
+                (args[0]==civilian.a?claimedDriver:claimedCar)=true;return ret;
+            case 0xB24B442EEC7E6F09ull:
+            case patrol::TrafficStop::owned:
+                ret[0]=args[0]==civilian.a?claimedDriver:args[0]==car.a && claimedCar;return ret;
+            case patrol::TrafficStop::releaseTraffic:{
+                auto& handle=*reinterpret_cast<Entity*>(args[0]);
+                bool& retained=handle.a==car.a?claimedCar:claimedDriver;
+                expect(retained && (handle.a==car.a || handle.a==civilian.a));
+                retained=false;handle={};return ret;
+            }
+            case patrol::TrafficStop::stopHalt:
+                expect(args[0]==car.a);++stopHaltsReleased;return ret;
+            case patrol::TrafficStop::cruiseSpeed:
+                expect(args[0]==civilian.a);memcpy(&trafficCruise,&args[2],sizeof(float));++driveOverrides;return ret;
             case patrol::PatrolSiren::lights:ret[0]=signalLights;return ret;
             case 0x62CC82FFB7FEBD6A:
                 expect(args[0]==civilian.a && args[2]==car.a);
@@ -497,7 +516,7 @@ uint64_t* call(){
         case 0x865806EF0D154CE6:
             expect(args.size()==7);
             if(args[3]==player.a){
-                expect((int(args[2])==10000 || int(args[2])==60000) && int(args[5])==-1 && args[6]==0);
+                expect((int(args[2])==10000 || int(args[2])==-1) && int(args[5])==-1 && args[6]<=1);
             }
             ++orders; ++standOrders; break;
         case 0x9202831602BAE8A5:
@@ -885,7 +904,10 @@ int main(){
                 expect(reactionBlocked && yield.haltIssued && !yield.parked);
                 yield.update(player,true,4,now+3750);
                 expect(yield.parked && driveOrders==drives && parkingOrders==turns);
+                const auto haltsBefore=stopHaltsReleased,clearsBeforeRelease=subjectClears;
                 yield.end();
+                expect(stopHaltsReleased==haltsBefore+1 && !parkingBrake && !reactionBlocked &&
+                       subjectClears==clearsBeforeRelease+1 && driveOrders==drives+1);
                 // Already stopped beside the curb before the request.
                 padPosition={2.6f,15.f,0,0};
                 yield.start(player,4,[]{return false;});
@@ -910,17 +932,25 @@ int main(){
             testTopSpeed=68.f;
             signalLights=fieldDriving=false;expect(!stop.observeUntil);
             expect(stopRolls==2 && stop.pursuit && trafficPursuit() && stop.driver==civilian && stop.vehicle==car);
+            expect(claimedDriver && claimedCar);
             const auto fleeOrders=driveOrders; const auto startFlight=trafficLocator.until-5000;
+            const auto ambientCaps=cruiseCaps,ambientSpeeds=driveOverrides;
             trafficSpeed=16; stop.update(player,true,4,startFlight+50);
             expect(stop.pursuit && driveOrders==fleeOrders && reactionBlocked && !stop.pursuitMarker.label.empty());
             trafficSpeed=5.5f;padPosition.y+=24.f;stop.update(player,true,4,startFlight+3999);expect(driveOrders==fleeOrders);
+            expect(trafficCruise==59.46f && cruiseCaps==ambientCaps+1 && driveOverrides==ambientSpeeds+1);
             simulatedMission=0;
             stop.update(player,true,4,startFlight+4500);expect(driveOrders==fleeOrders);
             stop.update(player,true,4,startFlight+6250);expect(driveOrders==fleeOrders+1 && pursuitIndicatorsOff>=4);
             simulatedMission=8;
             expect(!stop.pursuitMarker.id);
             trafficSpeed=14;stop.update(player,true,4,startFlight+6500);expect(!stop.pursuitMarker.id);
+            expect(cruiseCaps==ambientCaps+1 && driveOverrides==ambientSpeeds+1);
+            alive=false;stop.update(player,true,4,startFlight+7000);
+            expect(stop.pursuit && claimedDriver && claimedCar);
+            alive=true;stop.update(player,true,4,startFlight+7500);expect(!stop.missingSince);
             cuffs=true; stop.nextCheck=0; stop.update(player,true,4); cuffs=false;
+            expect(!claimedDriver && !claimedCar);
             expect(!trafficPursuit() && takeTrafficOutcome()==L"Traffic pursuit ended. Driver in custody.");
             // Even if road nodes are available, do not route to an arbitrary coordinate.
             pursuitRoad=true;trafficSpeed=18.f;padPosition={0,15.f,0,0};
@@ -947,6 +977,22 @@ int main(){
             stop.update(player,true,4,beginFlight+19500);
             expect(stop.flight.takingExit && unitRouteCount==routesBeforeStop);
             stop.end();pursuitRoad=false;
+            expect(!claimedDriver && !claimedCar);
+            // Test 20 Blista stayed near 22 mph for ten seconds despite mission 8.
+            padPosition={0,15.f,0,0};trafficSpeed=9.835f;
+            stop.start(player,4,[]{return true;});
+            const auto blistaStart=stop.lastProgress;
+            const int capsBefore=cruiseCaps,requestsBefore=driveOrders,cruiseBefore=driveOverrides;
+            for(unsigned i=1;i<=44;++i){
+                padPosition.y+=2.46f;
+                stop.update(player,true,4,blistaStart+i*250);
+            }
+            expect(trafficCruise==stop.flight.missionSpeed && driveOrders==requestsBefore &&
+                   cruiseCaps==capsBefore+1 && driveOverrides==cruiseBefore+1);
+            driverOnStop=false;nativeFlight=true;
+            stop.update(player,true,4,blistaStart+11500);nativeFlight=false;
+            expect(stop.leftVehicle && !claimedDriver && !claimedCar);
+            stop.end();driverOnStop=true;
             expect(!trafficLocator.vehicle.valid() && !trafficPursuit());
             puts("Traffic pursuit: continuous flight, one recovery, boxed-in exit and stand-down passed.");
             passengerExits=0;
@@ -1026,6 +1072,9 @@ int main(){
             expect(playerEscort.tick(3300) && !playerEscort.stalledSince && !playerEscort.retries);
             followerPosition.x=2.5f;
             expect(playerEscort.tick(3900) && playerEscort.stalledSince);
+            expect(keepingCivilian && playerEscort.tick(6600) && playerEscort.tick(9300) && playerEscort.catchingUp);
+            followerPosition.x=1.f;
+            expect(playerEscort.tick(9900) && !playerEscort.catchingUp && escortOrders==initial+3);
             fakeSteps=false;followerPosition={};
             puts("Standing escort checks real movement even with a walking task.");
         }
@@ -1316,6 +1365,30 @@ int main(){
         std::swap(fleetPalette[0][0],fleetPalette[0][1]);
         expect(carPaint==5 && keyDeliveries.size()==1);
         finishFleetKeys(issued+4500);expect(keyDeliveries.empty());
+        {
+            const auto previousModel=spawnedModel;
+            const auto beforeStationWrites=paintInstalls;
+            const auto beforeStationKits=presetCount;
+            nearbyList={0,0,1,0,0,car.a,car.b};occupied=-2;seated={};carPaint=0;
+            padPosition=pickup;padPosition.y+=3.f;
+            expect(distance(padPosition,pad)>16.f);
+            auto candidate=[&]{return stationVehicle(player,pad,::fleet::montagne,appearanceReady);};
+            expect(candidate()==car);
+            spawnedModel=::fleet::marked[0].model;expect(!candidate().valid());
+            spawnedModel=0x123456789abcdeffull; // Simulate an unmapped asset, not a spawn ID.
+            installedRim=0;expect(!candidate().valid());installedRim=::fleet::stockRim(::fleet::montagne);
+            installedRoof=0;expect(!candidate().valid());installedRoof=::fleet::roofBar;
+            installedLivery=0;expect(!candidate().valid());installedLivery=::fleet::montagne.livery;
+            mission=true;expect(!candidate().valid());mission=false;
+            occupied=-1;expect(!candidate().valid());occupied=-2;
+            carPaint=2;expect(!candidate().valid());carPaint=0;
+            padPosition.y+=30.f;expect(!candidate().valid());padPosition.y-=30.f;
+            expect(act({Action::Spawn,::fleet::montagne.model,shift},player,appearanceReady).find(L"Station patrol")==0);
+            expect(occupied==-1 && seated==player && paintInstalls==beforeStationWrites && presetCount==beforeStationKits);
+            expect(keyDeliveries.size()==1 && !keyDeliveries.front().verifyWhite);
+            keyDeliveries.clear();nearbyList={};padPosition=pad;spawnedModel=previousModel;carPaint=5;
+            puts("Station Montagne retained original finish and checked the complete factory signature near the pickup.");
+        }
         keyDeliveries.push_back({car,issued,0,shift,true});
         carPaint=2;finishFleetKeys(issued+1000);
         expect(carPaint==5);
@@ -1598,7 +1671,7 @@ int main(){
                 act({Action::Freeze,0,shift,civilian,true},player,::fleet::hasAppearance,incident.surrenderMask);
                 expect(stage==Custody::Stopped && suspect==civilian && orders==sceneOrders+1 && freezeOwnsTasks);
                 checkingHands=true;raised=false;
-                expect(compliance.next>GetTickCount64()+5000);
+                expect(compliance.next>GetTickCount64()+1500 && !compliance.extendAt);
                 busyTask=97;compliance.next=0;monitor(player);
                 expect(orders==sceneOrders+1 && compliance.retries==0);
                 busyTask=-1;compliance.next=0;monitor(player);
@@ -1624,6 +1697,8 @@ int main(){
                 lowerHandsUntil=1;monitor(player);
                 expect(stage==Custody::Arresting && arrests==sceneArrests+1 && orders==sceneOrders+2 && subjectClears==sceneClears+1);
                 expect(extensions==renewals+1 && !keepingCivilian);
+                retryArrestAt=1;monitor(player);
+                expect(arrestAligned && retryArrestAt && arrests==sceneArrests+1);
                 retryArrestAt=1;monitor(player);monitor(player);
                 expect(arrests==sceneArrests+2 && !retryArrestAt);
                 cuffs=true;arrestPlaying=true;monitor(player);
@@ -1806,6 +1881,57 @@ int main(){
         expect(incidentStatus("KL-ALARM").finished && std::wstring(incidentStatus("KL-ALARM").detail)==L"One robber in custody. One down.");
         sync(false,nullptr,{}); incident.update(desired,shift,player);
         expect(!incidentPeds[0].valid() && !incidentPeds[1].valid());
+        {
+            const auto* arrow=townStopById("KL-ARROW");
+            expect(arrow && arrow->incident==Incident::StoreAlarm && arrow->destination.x==-2151.5f && arrow->destination.y==-5219.f);
+            const auto previousCall=vh::runtime.call;
+            const auto previousSpawn=vh::runtime.spawnPed;
+            const int pins=roomPins;
+            static Vector3 clerkSpot{};
+            vh::runtime.call=[]()->uint64_t*{
+                if(current==0x75BE663549E37178ull && !noWalkablePoint){
+                    Vector3 floorPoint{};memcpy(&floorPoint,args.data(),sizeof(floorPoint));
+                    expect(floorPoint.z==PriorityScene::arrowForecourt.z);
+                    *reinterpret_cast<Vector3*>(args[3])=floorPoint;
+                    ret[0]=1;return ret;
+                }
+                if(current==0x6C660BB25792A0F9ull && args[0]==22){
+                    memcpy(ret,&clerkSpot,sizeof(clerkSpot));return ret;
+                }
+                return call();
+            };
+            vh::runtime.spawnPed=[](uint64_t,Vector3 spot,float,Ped* out)->BOOL{
+                size_t i=createdActors.size();expect(i<3);*out={20+i,1};createdActors.push_back(*out);
+                if(i==2)clerkSpot=spot;else actorSpots[i]=spot;
+                return TRUE;
+            };
+            officerPosition={arrow->destination.x+34.f,arrow->destination.y,14.f,0};
+            down={};cuffs=false;noRoad=true;noWalkablePoint=true;interior=0;createdActors.clear();
+            sync(true,arrow->id,arrow->destination,true);incident.update(desired,shift,player);
+            expect(!incident.started && createdActors.empty() && !incident.counter);
+            noWalkablePoint=false;interior=17;incident.retry=0;incident.update(desired,shift,player);
+            expect(!incident.started && createdActors.empty() && roomPins==pins);
+            interior=0;padOccupied=true;incident.retry=0;incident.update(desired,shift,player);
+            expect(!incident.started && createdActors.empty());
+            padOccupied=false;incident.retry=0;incident.update(desired,shift,player);
+            expect(incident.started && !incident.storeInterior && !incident.pinnedRoom && createdActors.size()==3);
+            expect(incident.clerkPlaced && incident.counter && roomPins==pins && incidentStatus(arrow->id).outstanding==2);
+            for(auto p:{actorSpots[0],actorSpots[1],clerkSpot,*incident.counter}){
+                expect(p.z==PriorityScene::arrowForecourt.z && std::hypot(p.x-arrow->destination.x,p.y-arrow->destination.y)<=8.f);
+            }
+            const auto source=*incident.counter;
+            actorSpots[0].x+=5.f;incident.update(desired,shift,player);
+            expect(distance(source,*incident.counter)<.01f && !incident.shopExit);
+            monitorTalk(player,desired,shift,incident.clerk,0,false);
+            expect(currentIDClerk()==incident.clerk);
+            TalkSession witness;witness.call=arrow->id;witness.role=TalkRole::Clerk;
+            expect(talkReply(witness,Topic::Alarm).find(L"pumps")!=std::wstring::npos);
+            sync(false,nullptr,{});incident.update(desired,shift,player);
+            monitorTalk(player,desired,shift,{},0,false);
+            expect(!incident.counter && !incident.clerk.valid() && !incidentPeds[0].valid() && !incidentPeds[1].valid());
+            vh::runtime.call=previousCall;vh::runtime.spawnPed=previousSpawn;noRoad=false;
+            puts("Arrow Gas robbery rejects unavailable, interior or occupied ground, stages outside and holds a fixed alarm source.");
+        }
         priorityTest=false; unitTest=true; unitRouteCount=0; sync(true,nullptr,{});
         alive=true; cuffs=true; aimed=civilian; suspect=civilian; officer=player; stage=Custody::Cuffed;
         interior=0; occupied=-2; acceptRoof=true; officerPosition={}; padOccupied=false;
@@ -1847,7 +1973,7 @@ int main(){
         exerciseMedicalScene();
 #include "dialogue.inc"
         puts("Targeted search and escort, door-side revalidation, pickup dispatch, seat handoff and intake passed.");
-        puts("Priority scenes: armed combat, seated fleeing driver, escape, interior-only robbery pair and mixed outcomes passed.");
+        puts("Priority scenes: armed combat, seated fleeing driver, escape, 24/7 interior and Arrow Gas forecourt robberies and mixed outcomes passed.");
         puts("Motor pool config, car blip, pickup radius, blocked pad, exact spawn and driver seat passed.");
     } catch(const std::exception& e){puts(e.what());return 1;}
 }

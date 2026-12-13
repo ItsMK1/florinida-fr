@@ -24,6 +24,27 @@ struct TrafficStop {
     static constexpr ULONGLONG settleTime=750;
     ULONGLONG lastSeen=0,stationarySince=0,nextExitCheck=0;
     FlightDrive flight;
+    ULONGLONG missingSince=0;
+    bool keptDriver=false,keptVehicle=false,ambientCruise=true;
+    static constexpr uint64_t claimTraffic=0xF7D1A79123E63D77ull,owned=0x341ECCCD9DD4E67Full,
+        releaseTraffic=0xE9D4698BB68E2D07ull,stopHalt=0x0225E7D183F9CCF4ull;
+    // Buffalo is script-spawned. An ambient stop runner can unload even
+    // while its vehicle mission is healthy. Never take another script's pair.
+    static bool retainRunner(Entity item){
+        if(!vh::runtime.exists(claimTraffic) || !vh::runtime.exists(owned) ||
+           !vh::runtime.exists(releaseTraffic) || !exists(item) || IS_ENTITY_A_MISSION_ENTITY(item))return false;
+        vh::invoke<void>(claimTraffic,item,TRUE,FALSE);
+        return exists(item) && IS_ENTITY_A_MISSION_ENTITY(item) && vh::invoke<bool>(owned,item);
+    }
+    static void releaseRunner(Entity item,bool& retained){
+        if(retained && exists(item) && IS_ENTITY_A_MISSION_ENTITY(item) && vh::invoke<bool>(owned,item))
+            vh::invoke<void>(releaseTraffic,&item);
+        retained=false;
+    }
+    void releasePair(){
+        releaseRunner(driver,keptDriver);
+        releaseRunner(vehicle,keptVehicle);
+    }
     float cruise=0;
     Marker pursuitMarker;
     Vector3 lastPoint{};
@@ -196,7 +217,12 @@ struct TrafficStop {
         {std::lock_guard<std::mutex> lock(gate); activeTrafficStop=true;}
         lastProgress=GetTickCount64();deadline=lastProgress+45000;nextCheck=0;parked=false;
         if(pursuit) {
+            keptVehicle=retainRunner(vehicle);
+            keptDriver=retainRunner(driver);
+            fleetSample(keptDriver && keptVehicle?"Traffic pursuit / ambient driver and vehicle retained":
+                "Traffic pursuit / retention incomplete");
             vh::invoke<void>(blockAmbientEvents,driver,TRUE);
+            if(vh::runtime.exists(stopHalt))vh::invoke<void>(stopHalt,vehicle);
             flight.start(driver,vehicle,me,lastProgress,(1u<<1)|(1u<<4));
             lastPoint=position(vehicle); lastSeen=GetTickCount64();
             trafficLocator.start(driver,vehicle,lastSeen);
@@ -241,6 +267,7 @@ struct TrafficStop {
     std::wstring end(const wchar_t* outcome=L"Traffic pursuit stood down.") {
         if(!driver.valid()) return L"No active traffic stop.";
         unlockAfterExit();
+        if(haltIssued && exists(vehicle) && vh::runtime.exists(stopHalt))vh::invoke<void>(stopHalt,vehicle);
         if(brakeHeld && exists(vehicle))vh::invoke<void>(handbrake,vehicle,FALSE);
         auto unblock=[](Ped ped){
             if(exists(ped) && !(ped==suspect && stage==Custody::Seated) && ped!=pickupPassenger)
@@ -252,9 +279,19 @@ struct TrafficStop {
             FlightDrive::keep(ped,false);
             if(ped!=driver) unblock(ped);
         }
-        if(!observeUntil && sameDriver() && driver!=suspect && !IS_PED_CUFFED(driver) &&
-           !IS_ENTITY_A_MISSION_ENTITY(driver) && !IS_ENTITY_A_MISSION_ENTITY(vehicle) && !IS_PED_DEAD_OR_DYING(driver,FALSE))
+        if(!observeUntil && sameDriver() && driver!=suspect && driver!=pickupPassenger && !IS_PED_CUFFED(driver) &&
+           (!IS_ENTITY_A_MISSION_ENTITY(driver) || (keptDriver && vh::invoke<bool>(owned,driver))) &&
+           (!IS_ENTITY_A_MISSION_ENTITY(vehicle) || (keptVehicle && vh::invoke<bool>(owned,vehicle))) &&
+           !IS_PED_DEAD_OR_DYING(driver,FALSE) && !IS_ENTITY_DEAD(vehicle)){
+            // Cancel the indefinite pause and the separate vehicle halt before
+            // handing the seated driver back to ordinary traffic.
+            if(parked && !driverOrderedOut){
+                CLEAR_PED_TASKS(driver,TRUE,FALSE);
+                fleetSample("Traffic stop / pause and halt released / returning driver to traffic");
+            }
             TASK_VEHICLE_DRIVE_WANDER(driver,vehicle,12.f,786603,FALSE);
+        }
+        releasePair();
         if(pursuit) {
             trafficLocator={};
             pursuitMarker.update("",{},"blip_style_objective");
@@ -273,13 +310,28 @@ struct TrafficStop {
         if(now<nextCheck) return;
         nextCheck=now+(orderedOut.empty()?250:65);
         if(pursuit) {
-            if(!exists(driver)) {report(end(L"Traffic pursuit ended. Driver escaped."));return;}
+            if(!exists(driver)) {
+                if(!missingSince){missingSince=now;fleetSample("Traffic pursuit / driver handle missing");}
+                if(now-missingSince>=2000)report(end(L"Traffic pursuit ended. Driver escaped."));
+                return;
+            }
+            missingSince=0;
             if(hasCustodyRestraint(driver)) {report(end(L"Traffic pursuit ended. Driver in custody."));return;}
             if(IS_PED_DEAD_OR_DYING(driver,FALSE)) {report(end(L"Traffic pursuit ended. Driver down."));return;}
             if(IS_PED_DEAD_OR_DYING(me,FALSE)) {report(end());return;}
-            if(sameDriver() && driver!=suspect) flight.update(driver,vehicle,now);
+            if(sameDriver() && driver!=suspect){
+                if(ambientCruise && now-flight.progressAt>=250 && !flight.takingExit){
+                    if(vh::invoke<int>(FlightDrive::missionType,vehicle)==8){
+                        flight.releaseAmbientCruise(driver);
+                        ambientCruise=false;
+                    }
+                }
+                flight.update(driver,vehicle,now);
+            }
             if(!sameDriver() && !leftVehicle && driver!=suspect && IS_PED_ON_FOOT(driver)) {
                 FlightDrive::keep(driver,false);
+                // Restore civilian eligibility for on-foot interactions.
+                releasePair();
                 flight.foot.begin(driver,me,now); leftVehicle=true;trafficLocator.vehicle={};
             }
             if(leftVehicle)flight.foot.update(driver,me,now);

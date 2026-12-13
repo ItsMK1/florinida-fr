@@ -88,8 +88,16 @@ inline constexpr TownCall keyLentoCalls[]{
      L"A motorist feels faint after waiting in the heat. The clerk has called for help.",
      L"Meet the patient on the Arrow Gas forecourt and request EMS from beside them.",
      L"Stay with the marked patient while the ambulance responds.",L"Transmit patient disposition",
-     L"Medical assist concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Medical}
+     L"Medical assist concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Medical},
+    {"KL-ARROW","Dispatch - Arrow Gas robbery",{-2151.5f,-5219.f},L"Arrow Gas / Route 1",
+     L"Robbery at Arrow Gas. The clerk reports two suspects outside by the pumps.",
+     L"Approach the Arrow Gas forecourt on foot. Both suspects are outside.",
+     L"Account for both marked robbers.",L"Transmit disposition",L"Arrow Gas robbery response concluded.",
+     nullptr,nullptr,nullptr,nullptr,Incident::StoreAlarm}
 };
+
+inline constexpr bool isArrowRobbery(std::string_view id){return id=="KL-ARROW";}
+inline constexpr bool isShopRobbery(std::string_view id){return id=="KL-ALARM" || isArrowRobbery(id);}
 
 inline const TownCall* townStopById(std::string_view id) {
     for(const auto& call:keyLentoCalls) {

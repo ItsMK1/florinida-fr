@@ -145,17 +145,12 @@ static void paintMenu(HWND game) {
         }
     };
     if(state!=State::Off && (!opened || menu!=Page::MDT)) {
-        auto status=unitStatus();
-        // Show the actual shortcut in the existing status strip only while
-        // the engine has no granted interaction. Never draw a second prompt.
-        const bool shortcut=!opened && displayedField.label && !displayedField.native &&
-            displayedField.action==patrol::Action::MarkTowVehicle && keys[MarkTowKey] && keys[MarkTowKey]!='F';
-        if(shortcut)status=keyLabel(keys[MarkTowKey])+L"   Mark for tow";
+        const auto status=unitStatus();
         const uint32_t accent=status==L"Available"?0x75dab3ff:status==L"Busy"?0xf1ba65ff:0x77bdffff;
         const float x=0.024f/sx, top=681.f, w= (std::min)(342.f,.92f/sx);
         rect(x,top,w,32,0x12202de8);
         rect(x,top,4,32,accent);
-        text(shortcut?L"VEHICLE":L"STATUS",x+12,top+8,13,accent,1);
+        text(L"STATUS",x+12,top+8,13,accent,1);
         text(fitLabel(status,w-86,18),x+74,top+5,18,paper,1);
         if(const auto lidar=patrol::lidarReading()) {
             // Independent antenna windows and a constant reference speed for the driver.

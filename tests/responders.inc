@@ -2,6 +2,9 @@
 // endpoints that change state only when their specific native was issued.
 namespace responder_test {
 int patientHealth=35,sceneFires=1;
+int patientMaximum=100;
+bool rising=false;
+unsigned recoverySteps=0;
 bool aboard=false,refuseSeat=false,playerAboard=false;
 bool blockedRoad=false,blockSouth=false;
 int spawnChecks=0,fireWalks=0;bool remoteFire=false;Vector3 firefighter{};
@@ -64,6 +67,11 @@ uint64_t* invoke() {
         case R::health:
             if(provideRoster && args[0]==crashPassenger.a){ret[0]=passengerHealth;return ret;}
             ret[0]=args.at(0)==civilian.a?patientHealth:100;return ret;
+        case 0x0D0FF113D58B1E2Aull:ret[0]=rising && args[0]==civilian.a;return ret;
+        case R::approach:
+            if(args[0]!=civilian.a)return call();
+            expect(args.size()==7 && args[2]==unitDriver.a && args[4]==5000);
+            ++recoverySteps;return ret;
         case R::groundChase:
             expect(args.size()==5 && args[0]==unitDriver.a && args[2]==civilian.a && args[4]==0);
             ++chaseOrders;return ret;
@@ -123,7 +131,7 @@ uint64_t* invoke() {
         }
         case patrol::modelOf: ret[0]=args.at(0)==car.a?spawnedModel:crewModel;return ret;
         case R::chase: expect(args.at(0)==unitDriver.a); ++airOrders; return ret;
-        case R::maxHealth: ret[0]=100;return ret;
+        case R::maxHealth: ret[0]=args[0]==civilian.a?patientMaximum:100;return ret;
         case R::heal: expect(args.at(0)==civilian.a); patientHealth=int(args.at(2));return ret;
         case R::fires: ret[0]=sceneFires;return ret;
         case R::extinguish: sceneFires=0;return ret;
@@ -183,12 +191,51 @@ static void exerciseResponders() {
     expect(Responders::roadApproach(player,curb,start,direction) && start.y>=curb.y && distance(start,curb)>=20.f);
     blockSouth=false;blockedRoad=true;
     expect(!Responders::roadApproach(player,curb,start,direction));
+    expect(!Responders::ambulanceApproach(player,{11,0,0,0},curb,start,direction));
     expect(service.request(Action::RequestEMS,player,shift,appearanceReady).find(L"No clear service road")!=std::wstring::npos);
     expect(!service.units[2].car.valid() && spawnChecks>=12);blockedRoad=false;
+    {
+        // The mock road accepts every point, including an occupied lane
+        // directly under the casualty. Reject it and use the closest clear ring.
+        const Vector3 casualty{11.f,0.f,0.f,0};
+        blockSouth=true;
+        expect(Responders::ambulanceApproach(player,casualty,curb,start,direction));
+        expect(curb.y>=0.f && std::abs(distance(casualty,curb)-7.f)<.01f &&
+               distance(curb,officerPosition)>=4.f && distance(start,curb)>=20.f);
+        blockSouth=false;
+    }
     patientHealth=0;expect(!Responders::injured(civilian) && !service.selectPatient(player,{},false).valid());
     dying=true;expect(Responders::injured(civilian));dying=false;
     patientHealth=35;mission=true;expect(!service.selectPatient(player,{},false).valid());mission=false;
     const auto oldStory=storyPed;storyPed=civilian;expect(!service.selectPatient(player,{},false).valid());storyPed=oldStory;
+    {
+        // Reported pattern: 10 -> 150 followed by two 150 -> 150 revives.
+        // Restored health alone must neither restart treatment nor clear EMS.
+        const auto prevSuspect=suspect;
+        const auto prevVehicle=officerCar;
+        const bool prevCuffs=cuffs;
+        suspect={};officerCar={};cuffs=false;
+        Responders::Unit patient;
+        patient.focus=civilian;patient.crew=unitDriver;patient.scene=position(civilian);
+        patientHealth=10;patientMaximum=150;dying=true;prone=true;
+        auto assessPatient=[&]{Responders::work(patient,Action::RequestEMS,player);};
+        assessPatient();assessPatient();
+        expect(patientHealth==150 && !patient.aided && revived==1 && patient.nextRevive);
+        assessPatient();expect(!recoverySteps && revived==1);
+        patient.nextRevive=1;
+        rising=true;prone=false;
+        assessPatient();expect(!recoverySteps && !patient.aided && revived==1);
+        rising=false;prone=true;cuffs=true;
+        assessPatient();expect(!recoverySteps && !patient.aided && revived==1);
+        cuffs=false;
+        assessPatient();assessPatient();
+        expect(recoverySteps==1 && !patient.aided && revived==1);
+        prone=false;
+        assessPatient();expect(patient.aided && revived==1 && recoverySteps==1);
+        patientMaximum=100;patientHealth=35;revived=0;recoverySteps=0;
+        suspect=prevSuspect;officerCar=prevVehicle;cuffs=prevCuffs;
+        puts("EMS waited for get-up, avoided full-health revive loops and requested one recovery step.");
+    }
     {
         const auto oldAim=aimed,oldSuspect=suspect,oldDriver=trafficStop.driver;
         const auto oldIncident=incidentPeds;

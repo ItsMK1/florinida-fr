@@ -278,12 +278,15 @@ static void arriveAtStop() {
 static void exerciseCalls() {
     TownDispatch rotation;
     for(int round=0; round<8; ++round) {
-        std::array<bool,5> seen{};
-        for(int offer=0; offer<4; ++offer) {
-            auto type=rotation.offer().incident;
-            require(type!=Incident::Report && !seen[int(type)]);
-            seen[int(type)]=true;
+        // Both robberies use the same incident logic but must rotate independently.
+        std::array<bool,std::size(keyLentoCalls)> seen{};
+        for(int offer=0; offer<5; ++offer) {
+            const auto& next=rotation.offer();
+            const auto index=size_t(&next-keyLentoCalls);
+            require(next.incident!=Incident::Report && !seen[index]);
+            seen[index]=true;
         }
+        require(seen[2] && seen[13]);
     }
     dispatch()=TownDispatch{};
     state=State::Available; menu=Page::Radio; selected=0;
@@ -304,12 +307,14 @@ static void exerciseCalls() {
         for(size_t index=0;index<std::size(keyLentoCalls);++index) {
             changePage(Page::Board);
             auto row=std::find_if(boardRows.begin(),boardRows.end(),[&](const Choice& c){return size_t(c.arg)==index;});
-            require(boardRows.size()==4);
+            require(boardRows.size()==5);
             if(keyLentoCalls[index].incident==Incident::Report) {
                 require(row==boardRows.end() && !dispatch().choose(index));
                 continue;
             }
             require(row!=boardRows.end());
+            if(index==2)require(std::wstring_view(row->label)==L"Store alarm");
+            if(index==13)require(std::wstring_view(row->label)==L"Arrow Gas robbery");
             selected=size_t(row-boardRows.begin()); activate();
             require(state==State::Offer && &stop()==&keyLentoCalls[index] && menu==Page::Radio);
             activate(); require(state==State::EnRoute);
@@ -389,7 +394,7 @@ static void exerciseCalls() {
     fileReport(L"Subjects booked."); clearingBookedCall=true;
     completeDispatchGps(gps::Result::Unconfirmed);
     require(state==State::Available && notebook.size()==1 && !assignedWaypoint && !clearingBookedCall);
-    puts("Four active calls, suspended investigations, distance gating, dispatch timing and shift notebook passed.");
+    puts("Five active calls, suspended investigations, distance gating, dispatch timing and shift notebook passed.");
 }
 
 int main() {
@@ -472,10 +477,11 @@ int main() {
         for(const auto& word:drawn)require(word.find(L"MARK FOR TOW")==std::wstring::npos && word.find(L"Num 9")==std::wstring::npos);
         displayedField.native=false;
         hud=&captureHud;drawn.clear();paintMenu(testForeground());hud=nullptr;
-        require(std::count(drawn.begin(),drawn.end(),L"Num 9   Mark for tow")==1);
+        require(std::count(drawn.begin(),drawn.end(),L"STATUS")==1);
+        for(const auto& word:drawn)require(word.find(L"Mark for tow")==std::wstring::npos && word.find(L"Num 9")==std::wstring::npos);
         keys[MarkTowKey]=VK_NUMPAD7;
         hud=&captureHud;drawn.clear();paintMenu(testForeground());hud=nullptr;
-        require(std::count(drawn.begin(),drawn.end(),L"Num 7   Mark for tow")==1);
+        for(const auto& word:drawn)require(word.find(L"Mark for tow")==std::wstring::npos && word.find(L"Num 7")==std::wstring::npos);
         keys[MarkTowKey]=VK_NUMPAD9;
         require(!capture('F',true) && !capture(VK_NUMPAD0,true));
         require(capture(VK_NUMPAD9,true) && capture(VK_NUMPAD9,false) && keyEvents.front()==MarkTowKey);

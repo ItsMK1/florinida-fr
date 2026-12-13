@@ -66,7 +66,7 @@ static std::wstring subjectOf(const TownCall& call) {
     switch(call.incident) {
         case Incident::Shooting: return L"Shots fired";
         case Incident::Pursuit: return L"Stolen car";
-        case Incident::StoreAlarm: return L"Store alarm";
+        case Incident::StoreAlarm: return isArrowRobbery(call.id)?L"Arrow Gas robbery":L"Store alarm";
         case Incident::Medical: return L"Medical assist";
         case Incident::Report: break;
     }
@@ -1074,6 +1074,7 @@ static void tick() {
             routeDistance=distance;
             if(checkArrival(p,status) && !opened && !phoneRequested) inform(
                 stop().incident==Incident::Pursuit?L"On scene. Keep the Buffalo in sight.":
+                isArrowRobbery(stop().id)?L"On scene. Check the Arrow Gas forecourt on foot.":
                 stop().incident==Incident::StoreAlarm?L"On scene. Approach the 24/7 on foot.":L"On scene. Check the radio for your assignment.");
         } else routeDistance.clear();
         if(nearPickup!=nearby) { nearPickup=nearby;  }
@@ -1268,7 +1269,7 @@ static DWORD WINAPI run(void* module) {
     const auto volume=binding(L"Audio",L"Volume",70,100);
     if(!radioAudio.start(volume,binding(L"Audio",L"DispatchChime",1,1)!=0,binding(L"Audio",L"DispatchVoice",1,1)!=0,
                          binding(L"Audio",L"DialogueVoice",1,1)!=0)) record("Windows speech unavailable / text and dispatch chime available");
-    record("Florinida FR 0.1.2-dev / test 20 / county coroner / OFF DUTY / D3D12 menu");
+    record("Florinida FR 0.1.2-dev / test 21 / field response / OFF DUTY / D3D12 menu");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }
     keyboardHook=SetWindowsHookExW(WH_KEYBOARD_LL,keyInput,(HMODULE)module,0);
     bool needsMouse=(selectAlt && selectAlt<=VK_XBUTTON2) || (selectMouse && selectMouse<=VK_XBUTTON2);

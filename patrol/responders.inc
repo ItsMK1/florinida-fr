@@ -31,7 +31,8 @@ struct Responders {
         ULONGLONG expires=0,nextTask=0,nextBrake=0,lastFootProgress=0;
         float bestWalk=10000.f,nearestScene=10000.f,startDistance=0;
         Phase phase=Phase::EnRoute;
-        int beforeAid=-1; bool treatedDown=false; ULONGLONG nextRevive=0,assessment=0;
+        int beforeAid=-1; bool treatedDown=false,recoveryStep=false,recoveryLogged=false;
+        ULONGLONG nextRevive=0,assessment=0;
         ULONGLONG checkMarkingsAt=0;
         bool aided=false,markings=false;unsigned trimRetries=0;ULONGLONG nextTrim=0,nextPartnerExit=0;
         bool driverIsPartner=false,reportedContact=false,visual=false,forecourtRoute=false;
@@ -142,6 +143,27 @@ struct Responders {
             if(score<bestScore){bestScore=score;start=candidate;heading=directional?lane:toward;}
         }
         return bestScore<1000.f;
+    }
+    static bool ambulanceApproach(Ped me,Vector3 patient,Vector3& curb,Vector3& start,float& heading){
+        // Anchor the drop-off at the casualty. A nearby officer can be across
+        // a divided road or around the corner from the actual patient.
+        const auto officerPoint=position(me);
+        float nearest=45.f;
+        bool found=false;
+        auto consider=[&](Vector3 probe,float radius){
+            Vector3 node{};float course=0;
+            if(!roadPoint(probe,node,course,radius))return;
+            const float metres=distance(patient,node);
+            if(!(metres>=5.f && metres<nearest) || distance(officerPoint,node)<4.f ||
+               std::abs(node.z-patient.z)>4.f || !clearSpawn(node,3.5f))return;
+            nearest=metres;curb=node;found=true;
+        };
+        consider(patient,45.f);
+        for(float radius:{7.f,16.f,30.f,40.f}){
+            if(found && nearest<=radius-8.f)break;
+            for(auto dir:directions)consider(roadOffset(patient,dir,radius),8.f);
+        }
+        return found && roadStart(officerPoint,curb,start,heading);
     }
     static bool ambulanceParking(Ped me,Vector3 patient,Vector3& result,float& heading) {
         // The forecourt patient and the spot five metres east were surveyed on foot.
@@ -416,6 +438,8 @@ struct Responders {
                 if(!ambulanceParking(me,u.scene,start,heading))return L"EMS staging blocked. Clear a parking space near the Arrow Gas forecourt and retry.";
                 u.curb=start;parkedMedical=true;
             }
+        } else if(action==Action::RequestEMS){
+            if(!ambulanceApproach(me,u.scene,u.curb,start,heading))return L"No clear service road near the patient.";
         } else if(!roadApproach(me,u.curb,start,heading)) return L"No clear service road nearby. Request the unit from a curb.";
         try {
             FleetModel vehicleModel(s.model),crewModel(s.crew);
@@ -613,7 +637,8 @@ struct Responders {
                 if(GET_VEHICLE_PED_IS_USING(other,FALSE).valid())continue;
                 // Retain the original crash car for any remaining passengers.
             }else if(GET_ENTITY_SPEED(u.accidentCar)>1.f)continue;
-            u.focus=other;u.aided=false;u.treatedDown=false;u.beforeAid=-1;u.nextRevive=0;u.assessment=0;
+            u.focus=other;u.aided=false;u.treatedDown=false;u.recoveryStep=false;u.recoveryLogged=false;
+            u.beforeAid=-1;u.nextRevive=0;u.assessment=0;
             u.exitRequested=0;u.bestWalk=10000.f;u.lastFootProgress=now;u.nextTask=0;u.expires=now+90000;
             reportUnit(L"EMS moving to the next patient.");return true;
         }
@@ -748,7 +773,13 @@ struct Responders {
         }
         const auto patient=u.focus;
         if(!patientAllowed(patient,me) || IS_ENTITY_DEAD(patient))return;
+        // IS_PED_GETTING_UP is independent of both health and ragdoll state.
+        // Don't restart a recovery animation or announce success mid-transition.
+        constexpr uint64_t gettingUp=0x0D0FF113D58B1E2Aull;
+        auto rising=[&]{return vh::runtime.exists(gettingUp) && vh::invoke<bool>(gettingUp,patient);};
+        if(rising())return;
         if(!u.medicalAssignment && !IS_ENTITY_DEAD(patient) && !downOnGround(patient) && !lyingDown(patient) &&
+           (!u.treatedDown || IS_PED_ON_FOOT(patient)) &&
            (distance(position(patient),u.scene)>25.f || (u.beforeAid>=0 && vh::invoke<int>(health,patient)>u.beforeAid && !u.accidentCar.valid()))){
             reportUnit(L"EMS patient is mobile. Unit clearing.");u.aided=true;return;
         }
@@ -785,6 +816,30 @@ struct Responders {
         if(maximum<=0 || IS_ENTITY_DEAD(patient))return;
         const bool inSeat=u.accidentCar.valid() && seatedIn(patient,u.accidentCar);
         if(inSeat && GET_ENTITY_SPEED(u.accidentCar)>1.f)return;
+        if(down && u.nextRevive && previous>=maximum && !inSeat){
+            // A successful health write is not evidence that the patient got
+            // up. Avoid interrupting the recovery window with another revive.
+            // Series X caf5431c:01095d and 01099c use the same injured actor
+            // for REVIVE_INJURED_PED and TASK_GO_TO_ENTITY in separate branches.
+            if(GetTickCount64()<u.nextRevive)return;
+            if(!u.recoveryLogged){
+                char note[152];
+                sprintf_s(note,"EMS / health restored / dying %d / fatal %d / ragdoll %d / on foot %d / restrained %d",
+                    int(IS_PED_DEAD_OR_DYING(patient,FALSE)),
+                    vh::runtime.exists(0xA912A57F27C6BAF8ull)?int(vh::invoke<bool>(0xA912A57F27C6BAF8ull,patient)):-1,
+                    vh::runtime.exists(0xA7E3A4AAB81B1688ull)?int(vh::invoke<bool>(0xA7E3A4AAB81B1688ull,patient)):-1,
+                    int(IS_PED_ON_FOOT(patient)),int(hasCustodyRestraint(patient)));
+                fleetSample(note);u.recoveryLogged=true;
+            }
+            if(!u.recoveryStep && patient!=me && patient!=suspect &&
+               !hasCustodyRestraint(patient) && !GET_VEHICLE_PED_IS_USING(patient,FALSE).valid() &&
+               !downOnGround(patient) && vh::runtime.exists(approach)){
+                u.recoveryStep=true;
+                vh::invoke<void>(approach,patient,u.crew,5000,.8f,1.f);
+                fleetSample("EMS / health restored but prone / requested one step toward medic");
+            }
+            return;
+        }
         if(down && GetTickCount64()>=u.nextRevive && vh::runtime.exists(revive)){
             const bool firstAid=!u.nextRevive;
             u.nextRevive=GetTickCount64()+10000;
@@ -800,16 +855,11 @@ struct Responders {
             vh::invoke<void>(revive,patient);
             if(!exists(patient) || IS_ENTITY_DEAD(patient))return;
             if(vh::invoke<int>(health,patient)<maximum)vh::invoke<void>(heal,patient,maximum,Entity{},FALSE,FALSE);
-            if(!firstAid && !inSeat && patient!=me && patient!=suspect && !hasCustodyRestraint(patient) &&
-               lyingDown(patient) && !IS_PED_DEAD_OR_DYING(patient,FALSE)){
-                CLEAR_PED_TASKS(patient,TRUE,FALSE);
-                TASK_TURN_PED_TO_FACE_ENTITY(patient,u.crew,2500,0.f,0.f,0.f);
-            }
             char aid[130];
             sprintf_s(aid,"EMS / native treatment / health %d -> %d of %d / seated %d",previous,vh::invoke<int>(health,patient),maximum,int(inSeat));
             fleetSample(aid);
         }else if(previous<maximum)vh::invoke<void>(heal,patient,maximum,Entity{},FALSE,FALSE);
-        if(IS_ENTITY_DEAD(patient))return;
+        if(!exists(patient) || IS_ENTITY_DEAD(patient) || rising())return;
         if(u.accidentCar.valid() && patient!=me){
             if(seatedIn(patient,u.accidentCar)){
                 if(GET_ENTITY_SPEED(u.accidentCar)>1.f)return;
@@ -1042,7 +1092,9 @@ struct Responders {
             const bool stalled=now-u.lastProgress>=10000 && GET_ENTITY_SPEED(u.car)<1.f;
             const bool walkable=sceneRange<=55.f && std::abs(point.z-u.scene.z)<5.f;
             const bool enteringDropoff=u.forecourtRoute && curbRange<=26.f && sceneRange<=65.f && std::abs(point.z-u.scene.z)<5.f;
-            if(curbRange>14.f && !enteringDropoff && !passed && !(stalled && walkable)){
+            const bool medicalRoad=s.action==Action::RequestEMS && !u.forecourtRoute;
+            const bool passedDropoff=passed && (!medicalRoad || u.routeBest<=12.f);
+            if(curbRange>(medicalRoad?7.f:14.f) && !enteringDropoff && !passedDropoff && !(stalled && walkable)){
                 if(now>=u.nextDrive && (stalled || sceneRange>u.nearestScene+14.f)){
                     TASK_VEHICLE_DRIVE_TO_COORD(u.crew,u.car,u.curb,14.f,0,GET_ENTITY_MODEL(u.car),786468,6.f,0.f);
                     u.nextDrive=now+8000;

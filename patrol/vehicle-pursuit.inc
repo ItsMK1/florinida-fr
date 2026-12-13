@@ -89,6 +89,16 @@ struct FlightDrive {
             vh::invoke<void>(indicator,car,TRUE,FALSE);
         }
     }
+    // Traffic stops alone inherit an existing civilian drive task. Match its
+    // cruise request to the accepted escape mission once, without writing
+    // velocity or overriding the native driver's later braking decisions.
+    void releaseAmbientCruise(Ped ped) const {
+        constexpr uint64_t maximum=0x460F48B9BFB5A556ull;
+        constexpr uint64_t desiredCruise=0x82CE26F7A3647B42ull;
+        if(vh::runtime.exists(maximum))vh::invoke<void>(maximum,ped,missionSpeed);
+        vh::invoke<void>(desiredCruise,ped,missionSpeed);
+        fleetSample("Traffic pursuit / initial cruise matched native escape");
+    }
     Vehicle currentThreat(Vehicle car) const {
         const auto cruiser=GET_VEHICLE_PED_IS_USING(officer,FALSE);
         return cruiser!=car && exists(cruiser)?cruiser:Vehicle{};

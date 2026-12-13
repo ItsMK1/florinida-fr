@@ -21,7 +21,7 @@ unsigned clerkAssignment=0,clerkShift=0;
 Ped currentIDClerk() {
     if(!dialogueClerk.valid()) return {};
     std::lock_guard<std::mutex> lock(gate);
-    return desired.duty && desired.accepted && desired.incident=="KL-ALARM" &&
+    return desired.duty && desired.accepted && isShopRobbery(desired.incident) &&
         desired.assignment==clerkAssignment && shift==clerkShift?dialogueClerk:Ped{};
 }
 unsigned dialogueSurrenderMask=0;
@@ -46,12 +46,12 @@ void resetTalkLocked() {
     unsigned epoch=nextTalkEpoch(talkView.epoch);
     talkView={}; talkView.epoch=epoch; talkSpeech.reset();
 }
-const wchar_t* speakerName(TalkRole role) {
+const wchar_t* speakerName(TalkRole role,std::string_view callId={}) {
     switch(role) {
         case TalkRole::Driver:return L"Driver";
         case TalkRole::Passenger:return L"Passenger";
         case TalkRole::Witness:return L"Reporting party";
-        case TalkRole::Clerk:return L"24/7 clerk";
+        case TalkRole::Clerk:return isArrowRobbery(callId)?L"Arrow Gas clerk":L"24/7 clerk";
         case TalkRole::StoreSuspect:return L"Store suspect";
         case TalkRole::Patient:return L"Medical patient";
         case TalkRole::Detained:return L"Detained subject";
@@ -74,6 +74,11 @@ constexpr WitnessAccount witnessAccounts[]{
     {"KL-KEYS-2",L"Someone turned a set of keys in at the desk.",L"Three keys, a brass tag and a faded pelican fob."}
 };
 std::wstring talkReply(const TalkSession& s,Topic topic) {
+    if(s.role==TalkRole::Clerk && isArrowRobbery(s.call)){
+        if(topic==Topic::Alarm)return s.banana?L"I hit the alarm when they cornered me by the pumps. Then I saw the banana.":
+            L"I hit the alarm. Two people followed me out to the pumps and demanded cash.";
+        if(topic==Topic::Description && !s.banana)return L"Two of them. One stood by the pumps while the other came up to me.";
+    }
     if(s.banana && s.role==TalkRole::Clerk) {
         if(topic==Topic::Alarm)return L"He told me to empty the register. Then the price sticker fell off his banana.";
         if(topic==Topic::Description)return L"Two of them. One held the banana. The other kept telling him to put it back.";
@@ -126,7 +131,7 @@ std::wstring talkReply(const TalkSession& s,Topic topic) {
         default:return L"I'm listening.";
     }
 }
-std::vector<Entry> talkTopics(TalkRole role,Topic last) {
+std::vector<Entry> talkTopics(TalkRole role,Topic last,std::string_view callId={}) {
     std::vector<Entry> out;
     auto add=[&](const wchar_t* label,Topic topic){out.push_back({label,unsigned(topic)});};
     if(last==Topic::Main) {
@@ -135,7 +140,7 @@ std::vector<Entry> talkTopics(TalkRole role,Topic last) {
             case TalkRole::Passenger: add(L"What did you see from your seat?",Topic::PassengerView);add(L"Where were you going?",Topic::Destination);break;
             case TalkRole::Witness: add(L"Tell me what happened",Topic::Statement);add(L"What detail can you confirm?",Topic::Detail);break;
             case TalkRole::Clerk: add(L"Who called in the alarm?",Topic::Alarm);add(L"How many people did you see?",Topic::Description);add(L"Is anyone hurt?",Topic::Injuries);break;
-            case TalkRole::StoreSuspect:add(L"What happened in the store?",Topic::StoreAccount);add(L"Do you need anything?",Topic::Needs);break;
+            case TalkRole::StoreSuspect:add(isArrowRobbery(callId)?L"What happened by the pumps?":L"What happened in the store?",Topic::StoreAccount);add(L"Do you need anything?",Topic::Needs);break;
             case TalkRole::Patient:add(L"Tell me how you felt",Topic::Symptoms);add(L"How do you feel now?",Topic::FeelingNow);add(L"Talk about the ambulance",Topic::Ambulance);break;
             case TalkRole::Detained:add(L"Do you need anything?",Topic::Needs);add(L"Do you want to give an account?",Topic::Account);break;
             case TalkRole::Pedestrian:add(L"Are you from around here?",Topic::Local);add(L"Did you see what happened?",Topic::Saw);break;
@@ -204,7 +209,7 @@ bool stillTalking(Ped me,const Dispatch& state,unsigned generation) {
 }
 void monitorTalk(Ped me,const Dispatch& state,unsigned generation,Ped clerk,unsigned surrenderMask=0,bool banana=false) {
     dialogueClerk=clerk;
-    dialogueBanana=banana && state.accepted && state.incident=="KL-ALARM";
+    dialogueBanana=banana && state.accepted && isShopRobbery(state.incident);
     clerkAssignment=state.assignment;clerkShift=generation;
     dialogueSurrenderMask=surrenderMask;
     if(!speaking.person.valid()) return;
@@ -259,10 +264,10 @@ std::wstring talkAction(const Request& request,Ped me) {
         next.variant=unsigned((who.a^(who.a>>32)^who.b^(who.b>>32))%2);
         next.banana=dialogueBanana && clerkAssignment==state.assignment && clerkShift==request.shift;
         if(medicalTalkTarget(state,request.shift,who)) next.role=TalkRole::Patient;
-        else if(state.accepted && state.incident=="KL-ALARM" && who==dialogueClerk) next.role=TalkRole::Clerk;
+        else if(state.accepted && isShopRobbery(state.incident) && who==dialogueClerk) next.role=TalkRole::Clerk;
         else if(state.accepted && who==contact) next.role=TalkRole::Witness;
         else if(who==suspect && stage!=Custody::None) next.role=TalkRole::Detained;
-        else if(state.accepted && state.incident=="KL-ALARM" && surrenderedShopSubject(who)) next.role=TalkRole::StoreSuspect;
+        else if(state.accepted && isShopRobbery(state.incident) && surrenderedShopSubject(who)) next.role=TalkRole::StoreSuspect;
         else if(trafficParticipant(who,me)) {
             next.role=who==trafficStop.driver?TalkRole::Driver:TalkRole::Passenger;
             next.stoppedCar=trafficStop.vehicle;
@@ -279,7 +284,7 @@ std::wstring talkAction(const Request& request,Ped me) {
         if(talkView.epoch!=epoch || !desired.duty || shift!=request.shift) return {};
         speaking=std::move(next);
         talkView.epoch=nextTalkEpoch(epoch); talkView.subject=who;
-        talkView.heading=speakerName(speaking.role);talkView.options=talkTopics(speaking.role,Topic::Main);
+        talkView.heading=speakerName(speaking.role,speaking.call);talkView.options=talkTopics(speaking.role,Topic::Main,speaking.call);
         talkView.line=L"Choose a question.";return {};
     }
     if(!stillTalking(me,state,request.shift)) {
@@ -288,7 +293,7 @@ std::wstring talkAction(const Request& request,Ped me) {
     const auto topic=Topic(choice);
     std::lock_guard<std::mutex> lock(gate);
     if(talkView.epoch!=epoch || !desired.duty || shift!=request.shift) return {};
-    talkView.options=talkTopics(speaking.role,topic);talkView.epoch=nextTalkEpoch(epoch);
+    talkView.options=talkTopics(speaking.role,topic,speaking.call);talkView.epoch=nextTalkEpoch(epoch);
     if(topic==Topic::Main) {talkView.line=L"Choose a question.";return {};}
     talkView.line=talkReply(speaking,topic);talkSpeech=talkView.line;
     if(topic==Topic::Statement && speaking.role==TalkRole::Witness && desired.accepted && desired.onScene &&
