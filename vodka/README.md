@@ -1,0 +1,26 @@
+# Florinida FR on VODKA 0.7.0
+
+Use the two command files inside **VODKA 0.7.0 - FFR**. Close the game before switching.
+
+- **Start FFR Main.cmd** runs 0.1.1 with the Vodka input and GPS changes.
+- **Start FFR Test 15.cmd** runs 0.1.2-dev Test 15. The native escape request uses the vehicle's estimated maximum speed. An invalid estimate falls back to 40 m/s.
+- Add `-CheckOnly` to either command from a terminal for a preflight without gameplay.
+- The regular Vodka launcher does not select an FFR profile. Keep FR out of the shared mods folder.
+
+The FFR copy has its own executable, ViceHook 0.3.3, Kerosene, bindings, shader cache and settings. Both profiles read the same external game files. Each profile gets a one-time copy of its prior LARP saves, storage, controls, station settings and MDT records. New progress stays under `FFR/Main` or `FFR/Test`. Test 15 reads its local alarm WAV from the research library. No XYZ plugin is needed. Session logs and a summary go under the selected profile's logs directory on exit. They stay on this PC.
+
+The shortcuts use PowerShell 7. If the original PowerShell path changes they look for the current Codex runtime or pwsh on PATH. The input adapter polls ViceHook's getPadState on its script thread and calls blockGameInput for controller menu navigation. The existing FR keyboard handler still handles T. GPS recognizes the local Vodka game window title.
+
+## Local reproduction
+
+These scripts target the two local source revisions and directory layout. Start with a separate portable runtime copy named `VODKA 0.7.0 - FFR`. Repoint its launcher paths for the executable, data, cache, bindings and shader replacements into that copy. Keep gameDir on the existing game files. Use a new build output directory each time. From the test repository in PowerShell 7 with Visual Studio C++ x64 tools installed, run
+
+```powershell
+$copy = '..\VODKA 0.7.0 - FFR'
+foreach ($channel in 'Main','Test') {
+    .\vodka\Build-Vodka.ps1 -Channel $channel -BuildRoot out\vodka-new -Vodka $copy
+}
+.\vodka\Install-Profiles.ps1 -BuildRoot out\vodka-new -Vodka $copy
+```
+
+The installer refuses occupied destinations. The build exports pinned Git revisions into the output directory. Only those snapshots receive the adapter and the adjusted GPS test. Offline checks use the copied runtime image without entering gameplay, plus simulated patrol, radio, input and HUD checks. In-game loading, T, controller input, GPS, saving and the pursuit still need live confirmation. This is a local build only.
