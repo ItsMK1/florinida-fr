@@ -7,6 +7,7 @@
     Test19 = 'd47a1dbfe112db2fb50fc200240d22552edd85a9'
     Test20 = '1daded4369e7a25b4fbaff86b065e8f2be13a727'
     Test21 = '477a111306985b58c3e58b33fc1fc734ff0b68e0'
+    Test24 = '2a8e1c2811fbdd6de0f9ca562c90bfee10ae015a'
     Test23 = 'af2e866c93835ea354330591627c53a36ba086e2'
     Test22 = 'ef0aaa97a0334e2f99de5900cd94f8434f4a39fc'
 }

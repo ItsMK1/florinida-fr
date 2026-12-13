@@ -1,7 +1,7 @@
 # Local VODKA 0.7.0 Series X launcher, Windows PowerShell 5.1 or PowerShell 7.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Main','Test','Test16','Test17','Test18','Test19','Test20','Test21','Test22','Test23')][string]$Channel,
+    [Parameter(Mandatory)][ValidateSet('Main','Test','Test16','Test17','Test18','Test19','Test20','Test21','Test22','Test23','Test24')][string]$Channel,
     [switch]$CheckOnly
 )
 $ErrorActionPreference='Stop'
@@ -118,6 +118,12 @@ $result=[ordered]@{
     pickupRequests=@($events -match 'Escort / native injured pickup requested').Count
     confirmedAttachments=@($events -match 'Escort / injured passenger attached to officer').Count
     emsTreatmentAttempts=@($events -match 'EMS / native treatment /').Count
+    storeInteriorAssignments=@($events -match '24/7 interior assigned').Count
+    doorRequests=@($events -match 'Store door / unlock requested').Count
+    doorUnlocks=@($events -match 'Store door / unlock confirmed').Count
+    doorEntries=@($events -match 'Store door / officer inside KL sales room').Count
+    doorReleases=@($events -match 'Store door / released').Count
+    secondMedicAttempts=@($events -match 'EMS / native treatment / .*medic 2').Count
     storeExteriorAssignments=@($events -match '24/7 exterior assigned').Count
     emsProneResets=@($events -match 'EMS / still prone after step').Count
     emsUnconfirmed=@($events -match 'EMS could not confirm recovery after treatment').Count
