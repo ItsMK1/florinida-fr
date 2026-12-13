@@ -50,6 +50,7 @@ struct Responders {
     std::deque<Unit> units{std::size(types)};
     bool treating(Ped p) const {
         for(const auto& u:units)if(u.car.valid() && u.kind==2 && !u.aided &&
+           u.phase!=Phase::Boarding && u.phase!=Phase::Departing &&
            (u.focus==p || std::find(u.additionalPatients.begin(),u.additionalPatients.end(),p)!=u.additionalPatients.end()))return true;
         return false;
     }
@@ -702,6 +703,14 @@ struct Responders {
             return best.valid();});
         return best;
     }
+    static void returnMedics(Unit& u,ULONGLONG now){
+        // Stop the approach task before issuing the seat orders. A crew on its
+        // way back to the ambulance no longer reserves the patient.
+        for(auto medic:{u.crew,u.partner})
+            if(exists(medic) && IS_PED_ON_FOOT(medic))CLEAR_PED_TASKS(medic,TRUE,FALSE);
+        u.phase=Phase::Boarding;u.boardSince=now;u.expires=now+75000;u.nextTask=0;
+        u.contactMarker.update("",{},"blip_style_objective");
+    }
     static bool footRouteBlocked(Unit& u,float remaining,ULONGLONG now) {
         if(remaining+1.f<u.bestWalk){u.bestWalk=remaining;u.lastFootProgress=now;}
         return now-u.lastFootProgress>=40000;
@@ -792,7 +801,7 @@ struct Responders {
             if(footRouteBlocked(u,range,now)){
                 reportUnit(L"EMS could not reach the patient on foot.");
                 if(nextPatient(u,me,now))return;
-                u.phase=Phase::Boarding;u.boardSince=now;u.expires=now+75000;u.nextTask=0;return;
+                returnMedics(u,now);return;
             }
             vh::invoke<void>(approach,u.crew,patient,16000,1.5f,2.1f);
             u.nextTask=now+10000;return;
@@ -847,7 +856,8 @@ struct Responders {
                     reportUnit(L"EMS assisting the occupant out of the vehicle.");
                 }else if(GetTickCount64()-u.exitRequested>=15000){
                     reportUnit(L"EMS could not confirm the occupant got out. Check the vehicle.");
-                    if(!nextPatient(u,me,GetTickCount64())){u.phase=Phase::Boarding;u.boardSince=GetTickCount64();u.expires=u.boardSince+75000;u.nextTask=0;}
+                    const auto now=GetTickCount64();
+                    if(!nextPatient(u,me,now))returnMedics(u,now);
                 }
                 return;
             }
@@ -904,18 +914,20 @@ struct Responders {
         board(driver,-1);board(other,0);
     }
     void tick(Unit& u,const Spec& s,Ped me,ULONGLONG now) {
-        if(s.action==Action::RequestEMS && u.phase==Phase::Working && !u.aided && u.assessment &&
-           now>u.assessment && now-u.assessment>30000){
-            reportUnit(L"EMS could not confirm recovery after treatment. Check the patient.");
-            for(auto medic:{u.crew,u.partner})if(IS_PED_ON_FOOT(medic))CLEAR_PED_TASKS(medic,TRUE,FALSE);
-            if(nextPatient(u,me,now))return;
-            u.phase=Phase::Boarding;u.boardSince=now;u.expires=now+75000;u.nextTask=0;
-            u.contactMarker.update("",{},"blip_style_objective");
-        }
-        if(s.action==Action::RequestEMS && u.phase!=Phase::Boarding && u.phase!=Phase::Departing && !u.aided && (u.medicalAssignment!=medicalScene.assignmentFor(u.shiftId) ||
-           !exists(u.focus) || IS_ENTITY_DEAD(u.focus))) {
-            if(!medicalScene.assignmentFor(u.shiftId) && nextPatient(u,me,now))return;
-            finish(u); reportUnit(L"EMS request cleared. The original patient is no longer available."); return;
+        if(s.action==Action::RequestEMS && u.phase!=Phase::Boarding && u.phase!=Phase::Departing && !u.aided){
+            // A marked patient can recover during assessment. That closes the
+            // assignment without this crew having administered treatment.
+            const bool closed=u.medicalAssignment && medicalScene.targetFor(u.medicalAssignment,u.shiftId)!=u.focus;
+            if(closed || !exists(u.focus) || IS_ENTITY_DEAD(u.focus)){
+                if(nextPatient(u,me,now))return;
+                reportUnit(L"EMS standing down. Patient unavailable or medical call closed.");
+                if(u.phase==Phase::EnRoute){finish(u);return;}
+                returnMedics(u,now);
+            }else if(u.phase==Phase::Working && u.assessment && now>u.assessment && now-u.assessment>30000){
+                reportUnit(L"EMS could not confirm recovery after treatment. Check the patient.");
+                if(nextPatient(u,me,now))return;
+                returnMedics(u,now);
+            }
         }
         if(s.action==Action::RequestGround && u.nextPaint && now>=u.nextPaint && exists(u.car))
             checkBackupPaint(u,now);
@@ -986,9 +998,7 @@ struct Responders {
         }
         if(s.action==Action::RequestEMS && u.aided && u.phase==Phase::Working){
             if(nextPatient(u,me,now))return;
-            for(auto medic:{u.crew,u.partner})if(IS_PED_ON_FOOT(medic))CLEAR_PED_TASKS(medic,TRUE,FALSE);
-            u.phase=Phase::Boarding;u.boardSince=now;u.expires=now+75000;u.nextTask=0;
-            u.contactMarker.update("",{},"blip_style_objective");
+            returnMedics(u,now);
             reportUnit(L"EMS clearing. Crew returning to the ambulance.");
         }
         if(u.phase==Phase::Boarding || u.phase==Phase::Departing){departure(u,me,now);return;}

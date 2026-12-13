@@ -17,6 +17,8 @@ struct RecoveryUnit {
     ULONGLONG nextBrake=0,nextExit=0;
     float nearestApproach=100000.f;
     bool redirected=false,alignmentRetry=false;
+    float bayHeading=0;
+    ULONGLONG alignUntil=0;
     float lastProgressRange=100000.f,initialYaw=0;
     ULONGLONG lastProgress=0,winchTime=0,winchLength=0,nextPathCheck=0;
     Vector3 initialOffset{},loadOffset{};
@@ -208,6 +210,18 @@ struct RecoveryUnit {
             center.z+=.35f;p=center;return true;
         }
         return false;
+    }
+    void alignForLoad(Vector3 bay,float heading,ULONGLONG now) {
+        approach=bay;bayHeading=heading;redirected=true;parking=false;
+        deckDeadline=0;deckRay=deckProbe=0;nextBrake=0;
+        nearestApproach=lastProgressRange=10000.f;lastProgress=now;
+        if(vh::runtime.exists(0x0225E7D183F9CCF4ull))vh::invoke<void>(0x0225E7D183F9CCF4ull,unit);
+        if(vh::runtime.exists(PriorityScene::handbrake))vh::invoke<void>(PriorityScene::handbrake,unit,FALSE);
+        if(vh::runtime.exists(TrafficStop::park)){
+            // The rear must face the load. A coordinate alone lets the truck stop nose-in.
+            alignUntil=now+18000;
+            vh::invoke<void>(TrafficStop::park,driver,unit,approach,bayHeading,1,1.4f,TRUE);
+        }else TASK_VEHICLE_DRIVE_TO_COORD(driver,unit,approach,3.f,0,GET_ENTITY_MODEL(unit),786603,1.5f,0.f);
     }
     void finish(bool delivered=false) {
         if(marker.id) marker.update("",{},"blip_style_mission");
@@ -474,13 +488,21 @@ struct RecoveryUnit {
         if(phase==Phase::Approach) {
             if(GET_PED_IN_VEHICLE_SEAT(unit,-1)!=driver) {finish();reportUnit(L"Recovery driver lost the vehicle.");return;}
             const float range=distance(position(unit),position(target)),loadRange=medical()?16.f:10.f;
+            if(alignUntil){
+                // Let the native parking task complete its turn even inside the brake radius.
+                const auto error=std::abs(std::remainder(GET_ENTITY_HEADING(unit)-bayHeading,6.283185307f));
+                if(!(distance(position(unit),approach)<=2.5f && error<=.35f && GET_ENTITY_SPEED(unit)<=1.f)){
+                    if(now<alignUntil)return;
+                    finish();reportUnit(L"Recovery driver could not align with the loading bay.");return;
+                }
+                alignUntil=0;
+            }
             if(range<lastProgressRange-1.f){lastProgressRange=range;lastProgress=now;}
             const bool stalled=range<=32.f && now-lastProgress>=5500 && distance(position(unit),start)>=5.f;
             if(stalled && !medical() && !redirected && !parking){
                 Vector3 bay{};float heading=0;
                 if(loadingSpot(me,vh::invoke<uint64_t>(modelOf,unit),bay,heading)){
-                    approach=bay;redirected=true;lastProgress=now;
-                    TASK_VEHICLE_DRIVE_TO_COORD(driver,unit,approach,3.f,0,GET_ENTITY_MODEL(unit),786603,1.5f,0.f);
+                    alignForLoad(bay,heading,now);
                     reportUnit(L"Recovery driver is aligning beside the lot.");return;
                 }
             }
@@ -528,10 +550,7 @@ struct RecoveryUnit {
                    !clearWinchPath(GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,loadOffset),.5f*(high.x-low.x))){
                     Vector3 bay{};float heading=0;
                     if(!alignmentRetry && loadingSpot(me,vh::invoke<uint64_t>(modelOf,unit),bay,heading)){
-                        alignmentRetry=true;redirected=true;parking=false;
-                        deckDeadline=0;deckRay=deckProbe=0;nextBrake=0;nearestApproach=lastProgressRange=10000.f;
-                        approach=bay;lastProgress=now;
-                        TASK_VEHICLE_DRIVE_TO_COORD(driver,unit,bay,3.f,0,GET_ENTITY_MODEL(unit),786603,1.5f,0.f);
+                        alignmentRetry=true;alignForLoad(bay,heading,now);
                         reportUnit(L"Winch path blocked. Operator moving to another loading position.");return;
                     }
                     finish();reportUnit(L"Winch path blocked. Clear the space behind the truck and request recovery again.");return;

@@ -470,6 +470,13 @@ int main() {
         displayedField={patrol::Action::MarkTowVehicle,{},{30,1},L"Mark for tow",1,true,.5f,.5f};
         hud=&captureHud;drawn.clear();paintMenu(testForeground());hud=nullptr;
         for(const auto& word:drawn)require(word.find(L"MARK FOR TOW")==std::wstring::npos && word.find(L"Num 9")==std::wstring::npos);
+        displayedField.native=false;
+        hud=&captureHud;drawn.clear();paintMenu(testForeground());hud=nullptr;
+        require(std::count(drawn.begin(),drawn.end(),L"Num 9   Mark for tow")==1);
+        keys[MarkTowKey]=VK_NUMPAD7;
+        hud=&captureHud;drawn.clear();paintMenu(testForeground());hud=nullptr;
+        require(std::count(drawn.begin(),drawn.end(),L"Num 7   Mark for tow")==1);
+        keys[MarkTowKey]=VK_NUMPAD9;
         require(!capture('F',true) && !capture(VK_NUMPAD0,true));
         require(capture(VK_NUMPAD9,true) && capture(VK_NUMPAD9,false) && keyEvents.front()==MarkTowKey);
         keyEvents.clear();keys[MarkTowKey]='F';

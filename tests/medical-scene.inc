@@ -90,7 +90,21 @@ static void exerciseMedicalScene() {
     expect(ambulance.phase==Responders::Phase::Parking && medical_test::brakeOrders==beforeBrake+1 && responder_test::aboard);
     medical_test::ambulanceSpeed=0;service.nextTick=0;service.update(player,true,shift);
     expect(!responder_test::aboard && !ambulance.aided);
-    Responders::finish(ambulance);
+    // Patient streams out after the paramedic gets out. Keep both crew members
+    // in the world, confirm boarding, then release the moving ambulance.
+    service.nextTick=0;service.update(player,true,shift);
+    expect(ambulance.phase==Responders::Phase::Working && service.treating(civilian));
+    const auto removed=responder_test::crewRemovals,deleted=responder_test::carRemovals;
+    const auto released=responder_test::carReleases,departed=responder_test::wanderOrders;
+    alive=false;service.nextTick=0;service.update(player,true,shift);
+    expect(ambulance.phase==Responders::Phase::Boarding && !ambulance.aided &&
+           !service.treating(civilian) && ambulance.car==car && !ambulance.contactMarker.id);
+    service.nextTick=0;service.update(player,true,shift);
+    expect(ambulance.phase==Responders::Phase::Departing && responder_test::wanderOrders==departed+1);
+    padPosition.x+=20.f;service.nextTick=0;service.update(player,true,shift);
+    expect(!ambulance.car.valid() && responder_test::carReleases==released+1 &&
+           responder_test::crewRemovals==removed && responder_test::carRemovals==deleted);
+    alive=true;responder_test::aboard=false;responder_test::partnerSeat=-2;
     medical_test::route1=false;
     medical_test::shoulderOnly=true;
     expect(service.request(Action::RequestEMS,player,shift,appearanceReady).find(L"Route 1 approach unavailable")!=std::wstring::npos);
@@ -132,12 +146,26 @@ static void exerciseMedicalScene() {
     service.nextTick=0;service.update(player,true,shift);
     // A blocked route leaves the call open and the crew must return, not vanish.
     expect(service.units[2].car.valid() && service.units[2].phase==Responders::Phase::Boarding &&
-           !service.units[2].aided && medicalScene.outcome==MedicalScene::Outcome::Waiting);
+           !service.units[2].aided && !service.treating(civilian) && medicalScene.outcome==MedicalScene::Outcome::Waiting);
     Responders::finish(service.units[2]);
+    // A health change between assessment and treatment is a natural recovery.
+    // Stand down immediately even if the medic's next action is still pending.
+    expect(service.request(Action::RequestEMS,player,shift,appearanceReady).find(L"dispatched")!=std::wstring::npos);
+    medical_test::crewAt=ambulance.scene;ambulance.nextTask=0;service.nextTick=0;service.update(player,true,shift);
+    expect(ambulance.beforeAid==75 && ambulance.assessment && !ambulance.aided);
+    responder_test::patientHealth=100;incident.update(desired,shift,player);
+    expect(medicalScene.outcome==MedicalScene::Outcome::Recovered);
+    service.nextTick=0;service.update(player,true,shift);
+    expect(ambulance.phase==Responders::Phase::Boarding && ambulance.car==car &&
+           !ambulance.aided && !service.treating(civilian) && medicalScene.outcome==MedicalScene::Outcome::Recovered);
+    Responders::finish(ambulance);
+    sync(true,nullptr,{});incident.update(desired,shift,player);
+    sync(true,event->id,event->destination,true);incident.update(desired,shift,player);
+    expect(incident.started && medicalScene.outcome==MedicalScene::Outcome::Waiting);
     medical_test::useCrewPosition=false;medical_test::flatShoulder=false;
     deadSubject=true;incident.update(desired,shift,player);
     expect(incidentStatus("KL-MED").finished && medicalScene.outcome==MedicalScene::Outcome::Died);
     deadSubject=false;sync(false,nullptr,{});incident.update(desired,shift,player);
     vh::runtime=before;priorityTest=false;unitTest=false;
-    puts("Medical assist: staged living patient at 100 m, identity-bound EMS, confirmed aid, stale calls and death disposition passed.");
+    puts("Medical assist: confirmed aid, missing patient departure, natural recovery during assessment and death disposition passed.");
 }

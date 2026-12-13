@@ -1437,6 +1437,9 @@ int main(){
         officerPosition.x=100.f; incident.update(desired,shift,player);
         expect(incident.driverWaiting && driveOrders==0 && seated==civilian && occupied==-1);
         officerPosition={};
+        occupied=0;incident.update(desired,shift,player);
+        expect(incident.driverWaiting && incident.seatMissingSince && !incident.driveIssued && !buffaloLocator.driver.valid() && !driveOrders);
+        occupied=-1;
         incident.update(desired,shift,player);
         expect(!incident.driverWaiting && incident.driveIssued && driveOrders==1);
         hasSight=false;actorSpots[0].x=200; incident.update(desired,shift,player);
@@ -1526,6 +1529,41 @@ int main(){
         expect(!rollover.takingExit && driveOrders==beforeRollover);
         rollover.update(civilian,car,t+4500);
         expect(rollover.takingExit && driveOrders==beforeRollover);roofDown=false;
+        {
+            const int beforeRecovery=driveOrders;
+            FlightDrive stale;
+            trafficSpeed=12.f;busyTask=227;simulatedMission=1;
+            stale.start(civilian,car,player,t,0);
+            for(unsigned dt=2000;dt<=18000;dt+=2000){
+                padPosition.y+=24.f;
+                stale.update(civilian,car,t+dt);
+                expect(driveOrders==beforeRecovery+(dt<8000?1:2));
+            }
+            simulatedMission=8;stale.update(civilian,car,t+20000);
+            expect(!stale.repairedGenericTask);
+            nativeFlight=true;simulatedMission=1;
+            for(unsigned dt=22000;dt<=30000;dt+=2000){
+                padPosition.y+=24.f;stale.update(civilian,car,t+dt);
+            }
+            expect(driveOrders==beforeRecovery+2);
+            nativeFlight=false;busyTask=-1;simulatedMission=8;
+            trafficSpeed=0;
+            const auto exitCount=passengerExits;
+            boxed.update(civilian,car,t+17999);expect(passengerExits==exitCount);
+            for(unsigned dt=18000;dt<=24000;dt+=6000)boxed.update(civilian,car,t+dt);
+            expect(passengerExits==exitCount+2 && boxed.takingExit);
+            boxed.update(civilian,car,t+30000);
+            expect(!boxed.takingExit && boxed.officer==player && driveOrders==beforeRecovery+3);
+            expect(boxed.restartedAtRest);
+            trafficCarDriveable=false;
+            for(unsigned dt=31000;dt<=60000;dt+=1000)boxed.update(civilian,car,t+dt);
+            expect(boxed.trapped && passengerExits==exitCount+5 && driveOrders==beforeRecovery+3);
+            trafficCarDriveable=true;trafficSpeed=1.7f;
+            boxed.update(civilian,car,t+66000);
+            expect(!boxed.takingExit && driveOrders==beforeRecovery+4);
+            trafficSpeed=0;
+            puts("Pursuit repaired one displaced mission, resumed at rest, bounded failed exits and recovered after repair.");
+        }
         padPosition.x=0;
         for(bool surrender:{true,false}) {
             incident.driveIssued=true; incident.driverSurrenders=surrender; occupied=-2;

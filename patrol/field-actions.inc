@@ -40,11 +40,11 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasual
         if(!direct && !HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,p,TRUE,FALSE))return {};
         return {Action::AskID,p,{},L"Ask this person for ID",generation};
     };
-    auto tow=[&](bool targeted)->FieldHint{
+    auto tow=[&]()->FieldHint{
         if(!towCar.valid() || !recoveryUnit.emptyVehicle(towCar))return {};
         if(recoveryUnit.markedShift!=generation || recoveryUnit.marked!=towCar) {
-            // Keep ordinary entry available at the doors. A deliberate target
-            // or standing behind the car grants the game's interaction.
+            // Aim does not reserve the entry key at an ordinary door.
+            // The native interaction is still available at either end.
             const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(towCar,position(me));
             const bool atDoor=std::abs(local.x)>.65f && std::abs(local.x)<2.2f && std::abs(local.y)<1.35f;
             const bool lockedByStop=towCar==trafficStop.vehicle && trafficStop.originalLock>=0;
@@ -52,7 +52,7 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasual
             const bool flipped=vh::runtime.exists(upsideDown) && vh::invoke<bool>(upsideDown,towCar);
             const float end=std::abs(local.y)<1.35f?0.f:(local.y>0.f?1.55f:-1.55f);
             return {Action::MarkTowVehicle,{},towCar,L"Mark vehicle for tow",generation,
-                    targeted || !atDoor || lockedByStop || flipped,end,flipped?-.65f:.75f};
+                    !atDoor || lockedByStop || flipped,end,flipped?-.65f:.75f};
         }
         if(recoveryUnit.phase==RecoveryUnit::Phase::Idle &&
            vh::runtime.exists(RecoveryUnit::attached) && !vh::invoke<bool>(RecoveryUnit::attached,towCar))
@@ -64,7 +64,7 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasual
         if(!exists(aimed))return {};
         if(IS_ENTITY_A_PED(aimed))return person(aimed,true);
         if(vh::runtime.exists(RecoveryUnit::isVehicle) && vh::invoke<bool>(RecoveryUnit::isVehicle,aimed)){
-            const auto recovery=aimed==towCar?tow(true):FieldHint{};
+            const auto recovery=aimed==towCar?tow():FieldHint{};
             if(recovery.label)return recovery;
             if(aimed==trafficStop.vehicle && trafficStop.canInspectVehicle(me)){
                 auto driver=person(trafficStop.driver,false);
@@ -87,14 +87,14 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasual
     }
     // A person who just left the car should not hide the empty-car prompt.
     if(towCar.valid() && closeTo(me,towCar,5.f)){
-        auto recovery=tow(false);
+        auto recovery=tow();
         if(recovery.action==Action::MarkTowVehicle)return recovery;
     }
     // No nearest-ped scans in the 180 ms poll. Aimed and tracked actors
     // remain available above. Unknown casualties require aim or the radio.
     auto offered=person(selectIDSubject(me,{},false),false);
     if(offered.label)return offered;
-    return tow(false);
+    return tow();
 }
 struct CasualtyGuard {
     ULONGLONG quietUntil=0;

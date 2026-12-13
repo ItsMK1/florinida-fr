@@ -53,6 +53,7 @@ struct PriorityScene {
     }
     static constexpr uint64_t handbrake=0x3B1668EF6E41AE51ull;
     bool driverWaiting=false,shopContact=false,checkStoreEnclosure=false;
+    ULONGLONG seatMissingSince=0;
     std::array<ULONGLONG,2> retryFlight{};
     bool started=false,driveIssued=false,combatIssued=false,weaponRequested=false,pistolRequested=false;
     ULONGLONG retry=0,weaponTimeout=0,nextStream=0;
@@ -241,7 +242,7 @@ struct PriorityScene {
         loot.clear();shopExit.reset();routingOut=false;lootAttempts=0;nextLootAttempt=nextRunnerCheck=0;
         if(driverWaiting && exists(vehicle) && vh::runtime.exists(handbrake)) vh::invoke<void>(handbrake,vehicle,FALSE);
         shopAlarm.stop();counter.reset();nextLookout=0;clerkApproach=false;
-        driverWaiting=false; shopContact=false; checkStoreEnclosure=false; retryFlight={};
+        seatMissingSince=0;driverWaiting=false; shopContact=false; checkStoreEnclosure=false; retryFlight={};
         releaseModels();storePlan=0;documentedCombat=0;
         for(size_t i=0;i<incidentPeds.size();++i) {
             markers[i].update("",{},"blip_style_objective");
@@ -928,8 +929,23 @@ struct PriorityScene {
                 if(shopContact)reactAtShop(i,me,ped);
             }
             if(call->incident==Incident::Pursuit && driverWaiting && range<=45.f) {
+                // The seat can be temporarily unreadable during streaming.
+                // Don't start the marker timer or tick an uninitialised drive.
+                const bool seated=exists(vehicle) && GET_PED_IN_VEHICLE_SEAT(vehicle,-1)==ped;
+                if(!seated && !IS_PED_ON_FOOT(ped)){
+                    const auto now=GetTickCount64();
+                    if(!seatMissingSince)seatMissingSince=now;
+                    if(now-seatMissingSince<10000)continue;
+                    // Release the old scene, including its handbrake. Never
+                    // warp a passenger into the driver seat or task a stranger.
+                    finish();retry=now+3000;
+                    fleetSample("Buffalo / lost driver seat / retry placement");
+                    instruction=L"Buffalo driver unavailable. Dispatch will retry.";
+                    publish(instruction);return;
+                }
+                seatMissingSince=0;
                 driverWaiting=false; driveIssued=true; buffaloLocator.start(ped,vehicle,GetTickCount64());
-                if(exists(vehicle) && GET_PED_IN_VEHICLE_SEAT(vehicle,-1)==ped) {
+                if(seated) {
                     flight.start(ped,vehicle,me,GetTickCount64(),(1u<<3)|(1u<<4));
                     instruction=L"Buffalo fleeing! Keep the driver in sight.";
                     report(instruction);

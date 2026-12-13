@@ -53,6 +53,7 @@ Vehicle confirmedTowMark{};
 bool busy=false,registered=false,online=false;
 bool fieldInteractionsAllowed=false;
 bool nativeTowEnabled=false;
+FieldHint grantedTow{};
 std::wstring message;
 bool isAssistance(Action action){
     switch(action){
@@ -1697,9 +1698,11 @@ void run() {
                     worldTarget=currentFieldHint;
                 if(worldTarget.action==Action::MarkTowVehicle && nativeTowEnabled)worldTarget.native=true;
             }
-            if(auto pressed=interaction.poll(worldTarget,GetTickCount64())) {
+            const auto pressed=interaction.poll(worldTarget,GetTickCount64());
+            {
                 std::lock_guard<std::mutex> lock(gate);
-                if(fieldInteractionsAllowed && !busy && desired.duty && pressed->generation==shift &&
+                grantedTow=interaction.shown.action==Action::MarkTowVehicle?interaction.shown:FieldHint{};
+                if(pressed && fieldInteractionsAllowed && !busy && desired.duty && pressed->generation==shift &&
                    (pressed->action!=Action::MarkTowVehicle || currentFieldHint.native || nativeTowEnabled))
                     enqueueLocked({pressed->action,0,shift,pressed->ped,true,pressed->car,{},true,true});
             }
@@ -1949,8 +1952,14 @@ TargetPrompt targetOptions() {
 FieldHint fieldHint(){
     std::lock_guard<std::mutex> lock(gate);
     if(!online || !desired.duty || currentFieldHint.generation!=shift)return {};
-    if(currentFieldHint.action==Action::MarkTowVehicle)
-        return fieldInteractionsAllowed && !busy?currentFieldHint:FieldHint{};
+    if(currentFieldHint.action==Action::MarkTowVehicle){
+        if(!fieldInteractionsAllowed || busy)return {};
+        auto hint=currentFieldHint;
+        // Eligibility alone doesn't prove the engine accepted this prompt.
+        hint.native=hint.native || nativeTowEnabled;
+        hint.native=WorldInteraction::same(hint,grantedTow);
+        return hint;
+    }
     return currentFieldHint.native?FieldHint{}:currentFieldHint;
 }
 void allowFieldInteractions(bool allowed,bool nativeTow) {

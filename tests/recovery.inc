@@ -18,6 +18,9 @@ bool paddedBounds=false,spawnInView=false,onFootReady=true,workerVisible=true,wo
 bool wrongRoll=false,deckPending=false,wrongDeckOwner=false,winchPending=false,rejectCarrier=false;
 Vector3 deckTop{};
 float truckSpeed=0;
+float rigHeading=.15f,parkHeading=0;
+Vector3 parkBay{};
+int parkOrders=0;
 int brakeOrders=0,slowOrders=0;
 bool flippedCar=false,missionCar=false,lotNodes=false,nodeOk=true,shoulderOk=false,surfaceOk=false,onRoad=true;
 bool rayBlocked=false,missionBody=false,ownedBody=true,samplePeds=true,pedProbe=false;
@@ -35,9 +38,21 @@ uint64_t unavailableNative=0;
 std::vector<uint64_t> args;
 void check(bool ok,int line) {if(!ok) throw std::runtime_error("recovery regression at line "+std::to_string(line));}
 #define verify(...) check((__VA_ARGS__),__LINE__)
+Vector3 rotateXY(Vector3 p,float yaw){
+    const float c=std::cos(yaw),s=std::sin(yaw);
+    return {c*p.x-s*p.y,s*p.x+c*p.y,p.z,0};
+}
+float yawOf(uint64_t entity){
+    if(entity==rig.a)return rigHeading;
+    if(entity==load.a && carrier==rig)return rigHeading+rigAngle.z;
+    return entity==car.a?6.15f:0.f;
+}
 Vector3 spot(uint64_t entity) {
     if(entity==me.a)return officerAt;
-    if(entity==load.a && carrier==rig)return {rigAt.x+rigOffset.x,rigAt.y+rigOffset.y,rigAt.z+rigOffset.z,0};
+    if(entity==load.a && carrier==rig){
+        const auto d=rotateXY(rigOffset,rigHeading);
+        return {rigAt.x+d.x,rigAt.y+d.y,rigAt.z+d.z,0};
+    }
     if(entity==rig.a)return rigAt;
     if(entity==worker.a || (entity==load.a && carrier==worker)) return workerAt;
     return origin;
@@ -62,11 +77,16 @@ uint64_t* run() {
         case 0xB24B442EEC7E6F09:cells[0]=(missionBody && args[0]==body.a) || (missionCar && args[0]==car.a);break;
         case 0x341ECCCD9DD4E67F:cells[0]=ownedBody && args[0]==body.a;break;
         case 0x6C660BB25792A0F9: put(spot(args[0]));break;
-        case 0x91D0AAF83DCF226A: put(args[0]==car.a?6.15f:.15f);break;
+        case 0x91D0AAF83DCF226A: put(yawOf(args[0]));break;
+        case Responders::headingFromVector:put(std::atan2(-get<float>(0),get<float>(1)));break;
+        case TrafficStop::park:
+            verify(driving && args.size()==10 && get<Entity>(0)==worker && get<Entity>(2)==rig);
+            parkBay=get<Vector3>(4);parkHeading=get<float>(6);++parkOrders;break;
         case 0x4F1ED7B7E7660CD7: {auto p=spot(args[0]),d=get<Vector3>(2);
             if(carrier==rig && args[0]==car.a && wrongRoll)std::swap(d.x,d.z);
+            d=rotateXY(d,yawOf(args[0]));
             p.x+=d.x;p.y+=d.y;p.z+=d.z;put(p);break;}
-        case 0xD3651963B68394E5: {auto p=spot(args[0]),d=get<Vector3>(2);d.x-=p.x;d.y-=p.y;d.z-=p.z;put(d);break;}
+        case 0xD3651963B68394E5: {auto p=spot(args[0]),d=get<Vector3>(2);d.x-=p.x;d.y-=p.y;d.z-=p.z;put(rotateXY(d,-yawOf(args[0])));break;}
         case 0x5CE1AA79C886F927:
             if(args[4]==2){verify(get<Entity>(5)==car);deckTop=get<Vector3>(0);cells[0]=15;}
             else cells[0]=args[4]==31?14:0;
@@ -151,6 +171,7 @@ uint64_t* run() {
     return cells;
 }
 void setup(Entity selected) {
+    rigHeading=.15f;parkOrders=0;parkBay={};parkHeading=0;
     twoCasualties=false;firstLoaded=false;groundCorrections=0;spawnInView=false;onFootReady=workerVisible=workerRendered=true;
     aimed=selected;carrier={};load={};occupied=false;deceased=true;driving=false;allowAttach=true;roadClear=true;
     workerAt=rigAt={};routes=departures=walks=released=0;fleetKey=unavailableNative=truckSubstitution=crewSubstitution=0;paddedBounds=false;
@@ -268,6 +289,12 @@ void markedTargets(){
     aimed={};officerAt={origin.x-1.4f,origin.y,origin.z,0};
     const auto door=resolveField(me,5,car);
     verify(door.action==Action::MarkTowVehicle && !door.native);
+    aimed=car;verify(!resolveField(me,5,car).native);aimed={};
+    currentFieldHint=door;online=true;
+    verify(fieldHint().car==car && !fieldHint().native);
+    allowFieldInteractions(true,true);grantedTow=door;grantedTow.native=true;
+    verify(fieldHint().native);
+    allowFieldInteractions(true);grantedTow={};online=false;currentFieldHint={};
     act(press,me);verify(!confirmedTowMark.valid());
     officerAt={origin.x,origin.y-3.f,origin.z,0};
     const auto rear=resolveField(me,5,car);
@@ -277,7 +304,8 @@ void markedTargets(){
     verify(!u.markCandidate(me).valid());
     incidentVehicle=car;verify(u.markCandidate(me)==car && resolveField(me,5,car).anchorZ<0.f);
     flippedCar=missionCar=false;incidentVehicle={};
-    online=true;currentFieldHint=rear;sendField(fieldHint());
+    online=true;currentFieldHint=rear;verify(!fieldHint().native);
+    grantedTow=rear;verify(fieldHint().native);grantedTow={};sendField(fieldHint());
     verify(pending && pending->action==Action::MarkTowVehicle && pending->doorCar==car);
     pending.reset();busy=false;online=false;currentFieldHint={};
     officerAt=origin;
@@ -335,13 +363,32 @@ void parkedRecovery() {
     setup(car);u={};sites[Workshop]={true,{origin.x,origin.y,origin.z}};surfaceOk=true;
     u.request(Action::Flatbed,me,5);rigAt=u.approach;rayBlocked=true;tick(u);
     verify(!carrier.valid() && u.alignmentRetry && u.phase==RecoveryUnit::Phase::Approach);
-    rigAt=u.approach;tick(u);
+    verify(parkOrders==1);rigAt=parkBay;rigHeading=parkHeading;tick(u);
     verify(!carrier.valid() && u.phase==RecoveryUnit::Phase::Idle);
     setup(car);u={};sites[Workshop]={true,{origin.x,origin.y,origin.z}};surfaceOk=true;
     u.request(Action::Flatbed,me,5);rigAt=u.approach;tick(u);occupied=true;tick(u);verify(!carrier.valid() && !departures);
     setup(car);u={};surfaceOk=true;u.request(Action::Tow,me,5);
-    rigAt=origin;rigAt.y+=20;tick(u);u.lastProgress=0;tick(u);verify(u.redirected && routes==2 && !departures);
-    rigAt=u.approach;tick(u);verify(u.phase==RecoveryUnit::Phase::Winching);
+    rigAt=origin;rigAt.y+=20;tick(u);u.lastProgress=0;tick(u);verify(u.redirected && routes==1 && parkOrders==1 && !departures);
+    rigAt=parkBay;rigHeading=parkHeading;tick(u);verify(u.phase==RecoveryUnit::Phase::Winching);
+}
+void rotatedRecovery(){
+    for(auto action:{Action::Tow,Action::Flatbed}){
+        setup(car);RecoveryUnit u;surfaceOk=true;u.request(action,me,5);
+        rigAt=u.approach;rigHeading=3.14159265f;tick(u);
+        verify(u.alignmentRetry && parkOrders==1 && !carrier.valid());
+        rigAt=parkBay;rigHeading=parkHeading+3.14159265f;tick(u);
+        verify(u.phase==RecoveryUnit::Phase::Approach && !carrier.valid() && parkOrders==1);
+        rigHeading=parkHeading;truckSpeed=2.f;tick(u);
+        verify(!brakeOrders && !carrier.valid());
+        truckSpeed=0;tick(u);
+        verify(u.phase==RecoveryUnit::Phase::Winching && carrier==rig && u.initialOffset.y< -3.f && std::abs(u.initialOffset.x)<.01f);
+        u.winchTime-=u.winchLength;tick(u);
+        verify(u.phase==RecoveryUnit::Phase::Depart && departures==1 && carrier==rig);
+    }
+    setup(car);RecoveryUnit u;surfaceOk=true;u.request(Action::Tow,me,5);
+    rigAt=u.approach;rigHeading=3.14159265f;tick(u);
+    verify(parkOrders==1);u.alignUntil=1;tick(u);
+    verify(!carrier.valid() && !departures && released==2 && u.phase==RecoveryUnit::Phase::Idle);
 }
 void verifyCarrierLoad() {
     setup(car);RecoveryUnit u;u.request(Action::Flatbed,me,5);rigAt=u.approach;deckPending=true;
@@ -391,7 +438,7 @@ void braking() {
 }
 }
 int main() {
-    try {recovery_test::serviceCars();recovery_test::serviceBody();recovery_test::cancellations();recovery_test::vicinity();recovery_test::substitutions();recovery_test::markedTargets();recovery_test::roadFallbacks();recovery_test::braking();recovery_test::parkedRecovery();recovery_test::verifyCarrierLoad();recovery_test::coronerPatient();}
+    try {recovery_test::serviceCars();recovery_test::serviceBody();recovery_test::cancellations();recovery_test::vicinity();recovery_test::substitutions();recovery_test::markedTargets();recovery_test::roadFallbacks();recovery_test::braking();recovery_test::parkedRecovery();recovery_test::rotatedRecovery();recovery_test::verifyCarrierLoad();recovery_test::coronerPatient();}
     catch(const std::exception& err){std::fprintf(stderr,"%s\n",err.what());return 1;}
     std::puts("Tow, flatbed and coroner dispatch, loading, departure and cancellation simulations passed.");
     return 0;

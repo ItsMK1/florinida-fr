@@ -67,6 +67,14 @@ struct FlightDrive {
     static constexpr uint64_t driveable=0xF09D8C864792D64Eull;
     ULONGLONG disabledSince=0,overturnedSince=0;
     bool takingExit=false;
+    ULONGLONG checkExitAt=0;
+    unsigned exitRetries=0,otherMissionSamples=0;
+    bool repairedGenericTask=false,restartedAtRest=false,trapped=false;
+    void requestExit(Ped driver,Vehicle car,ULONGLONG now){
+        TASK_LEAVE_VEHICLE(driver,car,0,{},0,0);
+        takingExit=true;
+        checkExitAt=now+6000;
+    }
     unsigned pendingObservation=0;
     Ped officer{};
     static void keep(Ped ped,bool value) {
@@ -96,7 +104,7 @@ struct FlightDrive {
         if(threat.valid())
             vh::invoke<void>(0x10C943219A6BD81Full,ped,car,threat,8,missionSpeed,escapeStyle,-1.f,-1.f,TRUE);
         else vh::invoke<void>(0x0EA29A856BABAD72ull,ped,car,officer,8,missionSpeed,escapeStyle,-1.f,-1.f,TRUE);
-        lastOrder=now;
+        lastOrder=now;otherMissionSamples=0;
         char order[160];
         snprintf(order,sizeof(order),"Pursuit / native escape %s / %s %.2f m/s (%.0f mph)",
                  threat.valid()?"70fa / vehicle":"779c / pedestrian",
@@ -111,17 +119,41 @@ struct FlightDrive {
         orderFlight(ped,car,now);
     }
     void update(Ped ped,Vehicle car,ULONGLONG now) {
-        if(takingExit) return;
+        if(takingExit && now<checkExitAt)return;
         const auto at=position(car);
         const float speed=GET_ENTITY_SPEED(car);
         if(!std::isfinite(speed)) return;
         constexpr uint64_t upsideDown=0xBE5526B5EF621C25ull;
-        if(vh::runtime.exists(upsideDown) && vh::invoke<bool>(upsideDown,car)){
+        const bool inverted=vh::runtime.exists(upsideDown) && vh::invoke<bool>(upsideDown,car);
+        if(takingExit){
+            // A leave request doesn't mean the driver actually got out. The
+            // caller handles the on-foot transition once the seat is empty.
+            if(GET_PED_IN_VEHICLE_SEAT(car,-1)!=ped)return;
+            checkExitAt=now+6000;
+            const bool usable=!inverted && (!vh::runtime.exists(driveable) || vh::invoke<bool>(driveable,car,FALSE,FALSE));
+            if(usable && (speed>=1.5f || (exitRetries>=2 && !restartedAtRest))){
+                // A newly righted car may be stationary with no driving task.
+                // Allow one restart from rest until meaningful progress.
+                fleetSample("Pursuit / exit aborted / resume native escape");
+                start(ped,car,officer,now,pendingObservation);
+                restartedAtRest=true;
+            }else if(speed<1.5f && exitRetries<2){
+                ++exitRetries;
+                requestExit(ped,car,now);
+                fleetSample("Pursuit / driver still seated / retry exit");
+            }else if(!trapped && exitRetries>=2){
+                trapped=true;
+                fleetSample("Pursuit / driver trapped / automatic exit attempts stopped");
+                report(L"Driver trapped in the vehicle. Check the scene.");
+            }
+            return;
+        }
+        if(inverted){
             // A transient roll may land back on the wheels. Do not re-task
             // the driver or accelerate during the roll.
             if(!overturnedSince)overturnedSince=now;
             if(speed<1.5f && now-overturnedSince>=3000){
-                TASK_LEAVE_VEHICLE(ped,car,0,{},0,0);takingExit=true;
+                requestExit(ped,car,now);
             }
             return;
         }
@@ -134,15 +166,32 @@ struct FlightDrive {
             if(candidateSince && now-candidateSince>=750)orderFlight(ped,car,now);
         }
         if(distance(at,progressPoint)>7.f) {
-            progressPoint=at;progressAt=now;triedEscape=false;
+            progressPoint=at;progressAt=now;triedEscape=false;restartedAtRest=false;
         }
         if(now>=nextSample) {
             const auto mission=vh::invoke<int>(missionType,car);
             const bool fleeing=FootFlight::active(ped);
+            const bool driving=taskRunning(ped,227);
             char sample[240];
-            snprintf(sample,sizeof(sample),"Pursuit AI / %.0f mph / target %.0f mph / native escape / vehicle mission %d / fleeing %d / %.1f s since progress",
-                     speed*2.23694f,missionSpeed*2.23694f,mission,int(fleeing),float(now-progressAt)*.001f);
-            if(mission!=8 && !taskRunning(ped,227) && !(fleeing && speed>1.5f) && !triedEscape && now-lastOrder>=4000)orderFlight(ped,car,now);
+            snprintf(sample,sizeof(sample),"Pursuit AI / %.0f mph / target %.0f mph / native escape / vehicle mission %d / fleeing %d / %.1f s since progress / task227 %d / %s",
+                     speed*2.23694f,missionSpeed*2.23694f,mission,int(fleeing),float(now-progressAt)*.001f,
+                     int(driving),car==buffaloLocator.vehicle?"Buffalo":"traffic stop");
+            // Series X task 227 is shared by several kinds of driving. A
+            // persistent different mission can be hidden behind that task.
+            // Ignore transient readings and never keep resetting a moving AI.
+            if(mission==8 || fleeing){
+                otherMissionSamples=0;repairedGenericTask=false;
+            }else if(now-lastOrder>=4000 && !triedEscape){
+                if(!driving){
+                    orderFlight(ped,car,now);
+                }else if(!repairedGenericTask && mission>=0 && speed>2.f){
+                    if(++otherMissionSamples>=3){
+                        fleetSample("Pursuit / task 227 lost escape mission / restore once");
+                        orderFlight(ped,car,now);
+                        repairedGenericTask=true;
+                    }
+                }else otherMissionSamples=0;
+            }
             {std::lock_guard<std::mutex> lock(gate); pursuitSample=sample;}
             nextSample=now+2000;
         }
@@ -155,8 +204,7 @@ struct FlightDrive {
         } else disabledSince=0;
         const auto stalled=now-progressAt;
         if((disabledSince && now-disabledSince>=3500) || (stalled>=12000 && speed<1.5f)) {
-            TASK_LEAVE_VEHICLE(ped,car,0,{},0,0);
-            takingExit=true;
+            requestExit(ped,car,now);
             return;
         }
         if(!triedEscape && !disabledSince && stalled>=3500 && speed<2.f) {

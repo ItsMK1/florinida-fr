@@ -1127,7 +1127,7 @@ static void tick() {
     }
     if(hint!=lastHint){
         static constexpr const char* names[]{"Field / service hint cleared","Field / coroner eligible","Field / EMS eligible",
-            "Field / native tow requested","Field / tow shortcut only"};
+            "Field / native tow granted","Field / tow shortcut only"};
         record(names[hint]);lastHint=hint;
     }
     displayed=(!opened && !ownsHold && !phoneRequested && state!=State::Off)?patrol::targetOptions():patrol::TargetPrompt{};
@@ -1210,7 +1210,7 @@ static void tick() {
     }
     static ULONGLONG nextStatusPaint=0;
     patrol::allowFieldInteractions(!opened && !ownsHold && !phoneRequested && state!=State::Off &&
-        page && InterlockedCompareExchange(&page->open,0,0)==0,keys[MarkTowKey]=='F');
+        (!page || InterlockedCompareExchange(&page->open,0,0)==0),keys[MarkTowKey]=='F');
     const bool interactive=opened || targetMask || displayedField.label || shown!=Tool::None || pickupAvailable() || GetTickCount64()<noticeUntil;
     if (interactive) {
         nextStatusPaint=0;
@@ -1268,7 +1268,7 @@ static DWORD WINAPI run(void* module) {
     const auto volume=binding(L"Audio",L"Volume",70,100);
     if(!radioAudio.start(volume,binding(L"Audio",L"DispatchChime",1,1)!=0,binding(L"Audio",L"DispatchVoice",1,1)!=0,
                          binding(L"Audio",L"DialogueVoice",1,1)!=0)) record("Windows speech unavailable / text and dispatch chime available");
-    record("Florinida FR 0.1.2-dev / test 17 / arrest and escort / OFF DUTY / D3D12 menu");
+    record("Florinida FR 0.1.2-dev / test 18 / pursuit and services / OFF DUTY / D3D12 menu");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }
     keyboardHook=SetWindowsHookExW(WH_KEYBOARD_LL,keyInput,(HMODULE)module,0);
     bool needsMouse=(selectAlt && selectAlt<=VK_XBUTTON2) || (selectMouse && selectMouse<=VK_XBUTTON2);
