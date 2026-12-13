@@ -1,7 +1,7 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Main','Test','Test16','Test17','Test18','Test19','Test20','Test21')][string]$Channel,
+    [Parameter(Mandatory)][ValidateSet('Main','Test','Test16','Test17','Test18','Test19','Test20','Test21','Test22')][string]$Channel,
     [Parameter(Mandatory)][string]$BuildRoot,
     [Parameter(Mandatory)][string]$Vodka
 )

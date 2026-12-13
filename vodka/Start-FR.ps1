@@ -1,7 +1,7 @@
 # Local VODKA 0.7.0 Series X launcher, Windows PowerShell 5.1 or PowerShell 7.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Main','Test','Test16','Test17','Test18','Test19','Test20','Test21')][string]$Channel,
+    [Parameter(Mandatory)][ValidateSet('Main','Test','Test16','Test17','Test18','Test19','Test20','Test21','Test22')][string]$Channel,
     [switch]$CheckOnly
 )
 $ErrorActionPreference='Stop'
@@ -118,6 +118,11 @@ $result=[ordered]@{
     pickupRequests=@($events -match 'Escort / native injured pickup requested').Count
     confirmedAttachments=@($events -match 'Escort / injured passenger attached to officer').Count
     emsTreatmentAttempts=@($events -match 'EMS / native treatment /').Count
+    recoveryDispatches=@($events -match 'Police services / (Tow truck|Flatbed) dispatched\.').Count
+    recoveryParkTimeouts=@($events -match 'Recovery / park timed out /').Count
+    recoveryDepartures=@($events -match 'Police services / (Tow truck|Flatbed) cleared the scene with the load\.').Count
+    raisedHandsObserved=@($events -match 'Custody / both hands observed raised').Count
+    escortTimeouts=@($events -match 'Escort / catch-up timed out').Count
     pursuitSamples=$mph.Count;peakMph=($mph | Measure-Object -Maximum).Maximum
 }
 $result | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $logs 'summary.json') -Encoding UTF8
