@@ -120,7 +120,7 @@ std::wstring talkReply(const TalkSession& s,Topic topic) {
         case Topic::Local:return first?L"I live a couple of streets from here.":L"I'm just passing through town.";
         case Topic::Saw:return first?L"I heard traffic, but I didn't see anything I could identify.":L"I've only just got here. I didn't see what happened.";
         case Topic::OtherWitness:return L"I don't know who else got a good look. You'd have to ask them.";
-        case Topic::Alarm:return L"I called about two people at the store. I was behind the counter.";
+        case Topic::Alarm:return L"I called about two people in the store. I was behind the counter.";
         case Topic::Description:return L"I saw two of them from the counter. I can't tell you their names.";
         case Topic::Injuries:return L"I can talk. I haven't checked on everyone else.";
         case Topic::StoreAccount:return first?L"I was here when the alarm went off. I'll keep my hands up.":L"I hear you. I'll stay here, but I don't want to answer questions.";

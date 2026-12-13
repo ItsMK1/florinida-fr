@@ -13,14 +13,15 @@ try {
     $image=Join-Path $install 'cache\images\larp-image-b99f876b74d4a77f.dll'
     if (!(Test-Path -LiteralPath $image)) {throw 'The supported LARP cached image is required.'}
     Copy-Item -LiteralPath (Join-Path $install 'mods\ViceHook.dll'),'.\out\Florinida FR.dll','.\out\FlorinidaHud.renderer','.\Florinida FR-station.ini' -Destination $out -Force
-    $code=(Get-Content -Raw 'patrol\natives.hpp','patrol.cpp','patrol\priority-scenes.inc','patrol\vehicle-pursuit.inc','patrol\shop-bag.inc','patrol\medical-scene.inc','patrol\responders.inc','patrol\recovery.inc','patrol\casualty-query.hpp','patrol\dialogue.inc','patrol\pickup.inc','patrol\traffic-stop.inc','patrol\fleet-service.inc','patrol\field-actions.inc') -join ' '
+    $code=(Get-Content -Raw 'patrol\natives.hpp','patrol.cpp','patrol\priority-scenes.inc','patrol\vehicle-pursuit.inc','patrol\shop-bag.inc','patrol\shop-doors.inc','patrol\medical-scene.inc','patrol\responders.inc','patrol\recovery.inc','patrol\casualty-query.hpp','patrol\dialogue.inc','patrol\pickup.inc','patrol\traffic-stop.inc','patrol\fleet-service.inc','patrol\field-actions.inc') -join ' '
     $code+=' '+(Get-Content -Raw 'patrol\staged-siren.inc')
     $code+=' '+(Get-Content -Raw 'patrol\world-interaction.inc','patrol\native-custody.inc')
+    $code=$code -replace 'static constexpr uint64_t frontModel=0x6a4fe27d79dd3e99ull;',''
     $nativeCode=$code -replace '(?s)constexpr uint64_t models\[\]\{[^}]+\};',''
     $nativeCode=$nativeCode -replace '(?s)static constexpr Spec types\[\]\{.*?\n\s*\};',''
     $nativeCode=$nativeCode -replace 'static constexpr uint64_t model=0xcc8b2ec5037e818dull;',''
     $nativeCode=$nativeCode -replace 'static constexpr uint64_t bananaModel=0x97007209bc5b542bull;',''
-    # Recovery assets are model keys, not native function IDs. Match only the three declarations.
+    # Recovery assets are model keys, not native function IDs. Match only the model declarations.
     $nativeCode=$nativeCode -replace 'static constexpr uint64_t (?:wrecker|coronerVan|operatorModel)=0x[0-9a-f]{16}ull;',''
     if($nativeCode -match 'static constexpr uint64_t (?:wrecker|coronerVan|operatorModel)\s*='){throw 'Unexpected recovery model declaration.'}
     $ids=[regex]::Matches($nativeCode,'(?i)0x([0-9a-f]{16})') | ForEach-Object {$_.Groups[1].Value} | Sort-Object -Unique

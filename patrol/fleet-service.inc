@@ -106,6 +106,44 @@ void fleetSample(const char* text) {
     if(fleetSamples.size()>=24)fleetSamples.pop_front();
     fleetSamples.emplace_back(text);
 }
+// Infer empty stalls only BETWEEN measured ends of a row. The surveyed pad
+// can be one end, but the pickup desk, player heading and road are not bays.
+struct FleetBay {
+    Vector3 point{};
+    float heading=0;
+};
+bool stationPad(Vector3 pad){
+    return distance(pad,{-2749.557f,-6235.724f,3.661f,0})<.5f;
+}
+std::vector<FleetBay> adjacentBays(Vector3 pad,const std::vector<FleetBay>& parked){
+    std::vector<FleetBay> choices;
+    if(!stationPad(pad))return choices;
+    for(size_t i=0;i<parked.size();++i){
+        const auto& a=parked[i];
+        const float x=std::cos(a.heading),y=std::sin(a.heading);
+        for(size_t j=i+1;j<=parked.size();++j){
+            const auto b=j==parked.size()?FleetBay{pad,a.heading}:parked[j];
+            if(std::abs(std::cos(a.heading-b.heading))<.9848f || std::abs(a.point.z-b.point.z)>.8f)continue;
+            const float dx=b.point.x-a.point.x,dy=b.point.y-a.point.y;
+            const float span=std::abs(x*dx+y*dy);
+            if(!std::isfinite(span) || span<5.4f || span>13.2f || std::abs(y*dx-x*dy)>1.1f)continue;
+            const int count=static_cast<int>(std::round(span/3.f));
+            if(span/count<2.7f || span/count>3.3f)continue;
+            for(int bay=1;bay<count;++bay){
+                const float t=float(bay)/count;
+                const Vector3 at{a.point.x+t*dx,a.point.y+t*dy,pad.z,0};
+                if(distance(at,pad)<2.6f || distance(at,pad)>19.f)continue;
+                if(std::any_of(parked.begin(),parked.end(),[&](const auto& p){return distance(p.point,at)<2.6f;}))continue;
+                if(std::none_of(choices.begin(),choices.end(),[&](const auto& p){return distance(p.point,at)<1.f;}))
+                    choices.push_back({at,a.heading});
+            }
+        }
+    }
+    std::sort(choices.begin(),choices.end(),[&](const auto& a,const auto& b){
+        return distance(a.point,pad)<distance(b.point,pad);
+    });
+    return choices;
+}
 void readFleetPalette(bool primaryOnly) {
     const auto items=::fleet::paintCandidates(primaryOnly);
     auto next=matchPaints(items);

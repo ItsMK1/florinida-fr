@@ -1,8 +1,10 @@
-# Florinida FR 0.1.1
+# Florinida FR Test 0.1.2
 
 ![Florinida FR patrol cruiser on a coastal causeway](assets/branding/florinida-fr-banner.png)
 
-Florinida FR is a single-player police patrol mod for LARP. The public playtest targets LARP 1.1.8, game build 1.0.2.1, Series X profile. Vodka compatibility is unverified.
+**0.1.2 Test · build 24** is a source branch for testing the Key Lento 24/7 interior, EMS, tow services, motor pool and custody changes. Read the [test steps and known limitations](tests/test24.md) before testing. The latest changes have not been confirmed in live gameplay. See [build instructions](TESTING.md) and [isolated VODKA development notes](vodka/README.md).
+
+The public 0.1.1 installer below installs the earlier LARP playtest. It does not include this branch.
 
 **[Download Florinida FR Setup 0.1.1 for Windows](https://github.com/ItsMK1/florinida-fr/releases/download/v0.1.1/FlorinidaFR-Setup-0.1.1.exe)**
 
@@ -30,7 +32,7 @@ On duty with the radio closed, wait for the stopped vehicle to park, walk to the
 
 **Numpad 9** toggles ALPR and lidar while you’re on duty in the driver’s seat of a patrol vehicle with the radio closed. Scanning starts off. No workshop visit is required. You can rebind **ALPR and lidar (driver)** separately from tow under **Police services → Hotkeys**.
 
-On foot, stand near the hood or trunk of an eligible empty vehicle for the game's **Mark for tow** interaction. The normal entry key stays available at an unlocked door, even when aiming at the car. **Numpad 9** (controller **RB + right-stick click**) marks the vehicle on foot. The status strip shows your keyboard shortcut when the native prompt has no grant. Request **Tow truck** or **Flatbed** on the radio. Vehicles locked by a stop and overturned vehicles also allow the native prompt beside a door. Binding **Mark empty car for tow** to **F** under **Police services → Hotkeys** opts into the native door interaction.
+On foot, stand near the hood or trunk of an eligible empty vehicle for the game's **Mark for tow** interaction. The normal entry key stays available at an unlocked door, even when aiming at the car. **Numpad 9** (controller **RB + right-stick click**) marks the vehicle on foot. The status strip shows the bound key even if the game suppresses the prompt. Request **Tow truck (hook)** or **Load onto flatbed** on the radio. Vehicles locked by a stop and overturned vehicles also allow the native prompt beside a door. Binding **Mark empty car for tow** to **F** under **Police services → Hotkeys** opts into the native door interaction.
 
 **Numpad 0** still takes the other field actions displayed by Florinida FR, including passenger or pedestrian ID, starting a traffic stop, vehicle search, dispatching a marked tow and requesting EMS or the coroner. **F7/F8** operate the custody controls.
 
@@ -66,7 +68,7 @@ Select **Traffic stop → Radio plate check** for a phonetic readback and a repo
 
 ## Release verification
 
-The automated patrol suite covers the current pursuit and recovery changes. The live checks still needed for 0.1.1 are in [PLAYTEST.md](PLAYTEST.md). Earlier build-specific checks are in [TESTING.md](TESTING.md).
+The automated patrol suite covers the current pursuit and recovery changes. See [Test 24](tests/test24.md) for current live checks. Earlier build-specific checks are in [TESTING.md](TESTING.md).
 
 ## Traffic stops
 
@@ -120,7 +122,7 @@ Walk up to the rear door you want to use and select **Put in car**. Either rear 
 
 **Prisoner pickup.** At a curb with a cuffed subject, choose **T → Police services → Custody and transport → Request prisoner pickup**. Wait with the cuffed subject. The transport officer parks, walks over, escorts the subject to the rear seat and returns to the wheel. Wait for “Prisoner aboard” before leaving. You can then detain someone else while the unit drives to intake. If dispatch cannot find a clear approach or confirm a seat, it reports that the handoff failed.
 
-**24/7 robbery.** Both robbers wait inside while you approach. Once you reach the entrance on foot and spot a robber, one runs. The accomplice surrenders or engages if armed. Check the radio for the number detained and outstanding. **Vehicle pursuit.** The suspect targets the car’s estimated top speed on open roads. The driving task handles cornering and traffic avoidance. The chase can continue anywhere on the road network while you have visual contact. The pink marker disappears five seconds after flight begins. A disabled vehicle or a driver bailing out can lead to surrender or a foot chase. Regain sight within 30 seconds to continue. Dispatch reports street changes and confirmed dispositions.
+**24/7 robbery.** Both robbers wait inside while you approach. Enter on foot to trigger the encounter. The accomplice surrenders or engages if armed. Check the radio for the number detained and outstanding. **Vehicle pursuit.** The suspect targets the car’s estimated top speed on open roads. The driving task handles cornering and traffic avoidance. The chase can continue anywhere on the road network while you have visual contact. The pink marker disappears five seconds after flight begins. A disabled vehicle or a driver bailing out can lead to surrender or a foot chase. Regain sight within 30 seconds to continue. Dispatch reports street changes and confirmed dispositions.
 
 ## Priority calls in Key Lento
 
@@ -132,7 +134,7 @@ After acceptance, the mod requests scene collision at 175 metres and starts plac
 | --- | --- |
 | Shots fired | Respond to Arrow Gas. Follow the gunman's marker. If the game cannot equip the gunman, the suspect surrenders. |
 | Stolen car | Find the occupied Buffalo near Arrow Gas. It waits for you to approach within 45 metres before fleeing. Keep the Buffalo in sight after the initial five-second marker disappears. If it gets away, search the last observed street. |
-| Store alarm | Listen for the two-tone proximity alarm within 70 metres of the 24/7 and follow the two suspect markers. Dispatch can place the robbers as soon as the store floor loads. If the radio says it is still loading, enter the store. Approach on foot and look into the shop. The runner carries a duffel when the title confirms the model and its hand attachment. |
+| Store alarm | Listen for the alarm at the 24/7 and follow the two suspect markers. Dispatch can place the robbers as soon as the store floor loads. If the radio says it is still loading, enter the store. Walk through the entrance on duty. The runner carries a duffel when the title confirms the model and its hand attachment. |
 
 Arrival is automatic within 40 metres of the call location or, for a moving pursuit, the latest driver sighting once dispatch confirms the suspects. The original call icon retires and the radio releases its matching GPS route. Resolve each suspect, then use **File call outcome → Clear scene**. A pursuit that ends while you are en route can be filed from the radio. The radio counts cuffed, downed and escaped suspects. **Request relief and stand down** is available on approach and on scene. If you are transporting a cuffed subject, clearing the scene keeps them in your custody.
 

@@ -661,6 +661,15 @@ void monitor(Ped me) {
                 passengerEvents(suspect,false);
                 reset();report(L"Arrest cancelled. Check the subject and try again.");return;
             }
+            // In Test 23 the paired retry failed after hands up.
+            // Yield one transition after clearing a lingering surrender,
+            // without cancelling an arrest or a third party's grip.
+            if(!settleUntil && taskRunning(suspect,97) && !Escort::busy(suspect)){
+                CLEAR_PED_TASKS(suspect,TRUE,FALSE);
+                lowerHandsUntil=settleUntil=now+450;
+                fleetSample("Custody / clearing lingering surrender before arrest");
+                return;
+            }
             requestArrest(me,suspect,now);
             return;
         }
@@ -1077,6 +1086,7 @@ struct FleetModel {
     }
 };
 #include "patrol/priority-scenes.inc"
+#include "patrol/shop-doors.inc"
 constexpr uint64_t getPart=0x5F92584040AFFA8Bull, installPart=0xF8D9720AB9633C40ull;
 constexpr unsigned liverySlot=0x805d8f10, roofSlot=0x3b15e7e2;
 constexpr uint64_t applyFactoryPreset=0x6641A3E95C5A9BCFull,possiblePresets=0xC16C62D9131B10A7ull;
@@ -1526,8 +1536,13 @@ bool stationKitMatches(Vehicle car,uint64_t model,const ::fleet::Trim& trim){
         if(fitted && fitted!=slot)return fitted;
         return vh::invoke<unsigned>(getPart,car,slot);
     };
-    return part(liverySlot)==trim.livery && part(roofSlot)==trim.bar &&
-        (!alternate || part(rimSlot)==::fleet::stockRim(trim));
+    const auto fitted=[&](unsigned slot,unsigned wanted){
+        return part(slot)==wanted || vh::invoke<unsigned>(getPart,car,slot)==wanted;
+    };
+    if(!fitted(liverySlot,trim.livery) || !fitted(roofSlot,trim.bar))return false;
+    if(!alternate || fitted(rimSlot,::fleet::stockRim(trim)))return true;
+    const auto rim=part(rimSlot);
+    return (!rim || rim==rimSlot) && fitted(0x85be39beu,0x56da48e9u);
 }
 // Prefer the actual station car. Its authored paint and equipment need no
 // catalog writes. Never requisition a civilian, occupied or scripted unit.
@@ -1555,7 +1570,13 @@ Vehicle stationVehicle(Ped me,Vector3 pad,const ::fleet::Trim& trim,bool (*appea
            !IS_VEHICLE_SEAT_FREE(car,-1) || (model!=trim.model && !appearanceReady(car)) ||
            !stationKitMatches(car,model,trim))continue;
         const auto paint=installedPaint(car);
-        if(paint && vh::runtime.exists(paintRgb) && !isPatrolWhite(paint))continue;
+        if(paint && vh::runtime.exists(paintRgb)) {
+            std::array<int,3> rgb{};
+            if(readPaintRGB(paint,rgb)){
+                if(paintError(rgb,0)>=80*80)continue;
+            }else if(!montagne)continue;
+            else fleetSample("Fleet / station Montagne / matched police equipment, RGB unavailable");
+        }
         best=car;range=d;
     }
     return best;
@@ -1717,14 +1738,17 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
             }
         }
         if(distance(position(me),pad)<2.f) return L"Step clear of the vehicle pad.";
-        if(vehicleAtPoint(pad,1.2f)) return L"Vehicle pad occupied.";
+        if(vehicleAtPoint(pad,1.2f)){
+            std::vector<Vehicle> anchors;
+            if(!stationPad(pad) || !readNearbyVehicles(me,anchors) || anchors.empty())return L"Vehicle pad occupied.";
+        }
         FleetModel model(r.key);
         const bool loaded=model.wait(r.shift);
         if(!sameShift(r.shift) || PLAYER_PED_ID()!=me || !exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE))
             return L"Vehicle request cancelled. Officer unavailable.";
         if(!loaded) return L"Fleet model did not load. Select another vehicle or retry.";
         if(!nearSite(MotorPool,position(me))) return L"Vehicle request cancelled. Return to the pickup.";
-        if(distance(position(me),pad)<2.f || vehicleAtPoint(pad,1.2f)) return L"Vehicle pad occupied.";
+        if(distance(position(me),pad)<2.f)return L"Step clear of the vehicle pad.";
         Vehicle car{};
         if(trim) {
             for(auto native:{installPart,getPart,applyFactoryPreset,muteVehicleSirens,0x73B58F071DF56F62ull,0xF7D1A79123E63D77ull})
@@ -1735,16 +1759,46 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
         float heading=GET_ENTITY_HEADING(me);
         float nearest=9.f;
         std::vector<Vehicle> row;
+        std::vector<FleetBay> parkedRow;
         readNearbyVehicles(me,row);
         for(auto other:row){
             if(!exists(other) || GET_ENTITY_SPEED(other)>.15f)continue;
-            const auto d=distance(pad,position(other));
+            const auto at=position(other);
+            const auto d=distance(pad,at);
+            if(d<21.f && std::abs(at.z-pad.z)<1.5f && parkedRow.size()<24 &&
+               IS_VEHICLE_SEAT_FREE(other,-1) && !IS_ENTITY_DEAD(other)){
+                const float yaw=GET_ENTITY_HEADING(other);
+                if(std::isfinite(yaw))parkedRow.push_back({at,yaw});
+            }
             if(d>=nearest)continue;
             const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(other,pad);
             if(std::abs(local.y)>1.7f || std::abs(local.x)<2.f)continue;
             heading=GET_ENTITY_HEADING(other);nearest=d;
         }
-        if(!clearFleetPad(r.key,pad,heading))return L"Vehicle pad blocked. Clear the front and rear of the parking space.";
+        if(vehicleAtPoint(pad,1.2f) || !clearFleetPad(r.key,pad,heading)){
+            const auto choices=adjacentBays(pad,parkedRow);
+            bool found=false;
+            for(auto bay:choices){
+                auto& spot=bay.point;
+                if(distance(position(me),spot)<3.5f || vehicleAtPoint(spot,1.2f) ||
+                   !RecoveryUnit::ground(spot,spot.z) || std::abs(spot.z-pad.z)>.75f ||
+                   GET_INTERIOR_AT_COORDS(spot) || !clearFleetPad(r.key,spot,bay.heading))continue;
+                bool level=true;
+                const float x=std::cos(bay.heading),y=std::sin(bay.heading);
+                for(float side:{-.8f,.8f})for(float along:{-1.9f,1.9f}){
+                    const Vector3 wheel{spot.x+x*side-y*along,spot.y+y*side+x*along,spot.z,0};
+                    float floor=0;
+                    if(!RecoveryUnit::ground(wheel,floor) || std::abs(floor-spot.z)>.3f)level=false;
+                }
+                if(!level)continue;
+                pad=spot;heading=bay.heading;found=true;break;
+            }
+            char note[160];
+            sprintf_s(note,"Fleet / primary pad blocked / parked %zu / candidate bays %zu / %s",
+                parkedRow.size(),choices.size(),found?"alternate bay clear":"none clear");
+            fleetSample(note);
+            if(!found)return L"Vehicle pad blocked. No clear parking space confirmed.";
+        }
         if(!vh::runtime.spawn(r.key,pad,heading,&car) || !exists(car))
             return L"The game declined this vehicle model.";
         if(trim && !fitMarkedTrim(car,*trim,appearanceReady,stationPreset)) {
@@ -1798,6 +1852,7 @@ void run() {
     Marker callMarker,jailMarker,motorPoolMarker,lockerMarker,armoryMarker,workshopMarker;
     CallScene scene;
     PriorityScene priority;
+    ShopDoors shopDoors;
     RoadsideSurvey roadside;
     WorldInteraction interaction;
     unsigned lastShift=0;
@@ -1898,6 +1953,11 @@ void run() {
         // without preventing the dispatch actors from loading on approach.
         if(GetTickCount64()>=nextPriority) {
             nextPriority=GetTickCount64()+500;
+            try { shopDoors.update(PLAYER_PED_ID(),now.duty,generation); }
+            catch(const vh::Missing& missing) {
+                if(!shopDoors.missing)ShopDoors::trace("native unavailable",missing.id);
+                shopDoors.missing=true;
+            }
             for(bool recovery:{false,true}) {
                 try {
                     if(recovery) {

@@ -26,9 +26,14 @@ unsigned vanWrites=0;
 bool offerTowKit=true,boxRoof=false,steppedBed=false;
 bool rejectPreset=false,rejectBed=false,resetBedOnSeat=false;
 unsigned fittedBed=0,bedWrites=0;
+bool towArm=true;
 unsigned requestedKit=0,deckHits=0;
 std::array<uint64_t,6> truckKits{0,0,1,0,0,0x689467feu};
 float truckSpeed=0;
+float targetSpeed=0;
+bool brokenLane=false,truckMarker=false;
+Vector3 markerPosition{};
+unsigned markerMoves=0;
 float rigHeading=.15f,parkHeading=0;
 Vector3 parkBay{};
 int parkOrders=0;
@@ -79,6 +84,12 @@ uint64_t* run() {
             else if(offerTowKit)*reinterpret_cast<uintptr_t*>(args[2])=reinterpret_cast<uintptr_t>(truckKits.data());
             break;
         case applyFactoryPreset:
+            if(fleetKey==RecoveryUnit::wrecker && args[2]==0xc9bd063cu){
+                verify(!driving && args[0]==rig.a);
+                requestedKit=unsigned(args[2]);
+                if(!rejectPreset)fittedBed=0x1f527e9au;
+                break;
+            }
             verify(args[0]==rig.a && args[2]==(fleetKey==burrito?0x557b85f9u:0x689467feu));requestedKit=unsigned(args[2]);
             if(fleetKey!=burrito && !rejectPreset)fittedBed=0xe5ad64b7u;
             break;
@@ -106,7 +117,10 @@ uint64_t* run() {
         case getPart:
             if(fleetKey==burrito){verify(args[0]==rig.a);cells[0]=vanParts[unsigned(args[2])];break;}
             verify(args[0]==rig.a && args[2]==0x1c9dd6feu);
-            cells[0]=resetBedOnSeat && driving?0x1f527e9au:fittedBed;break;
+            cells[0]=resetBedOnSeat && driving?0x68a0f7a2u:fittedBed;break;
+        case RecoveryUnit::hasTowArm:
+            verify(get<Entity>(0)==rig && fleetKey==RecoveryUnit::wrecker && fittedBed==0x1f527e9au);
+            cells[0]=0x123400u|static_cast<unsigned>(towArm);break;
         case 0xD1F0E9882BD42914: cells[0]=(args[0]>=me.a && args[0]<=worker.a) || (twoCasualties && args[0]==secondBody.a);break;
         case 0x6471F11FF69D8A77: put(me);break;
         case 0x6637598F5199C222: *reinterpret_cast<Entity*>(args[1])=aimed;cells[0]=aimed.valid();break;
@@ -156,7 +170,16 @@ uint64_t* run() {
             cells[0]=2;break;
         case 0xE2DA35F466854298:cells[0]=args[0]==body.a && bodyInSeat;break;
         case 0x34DBCCABDC3002B3:
-            *reinterpret_cast<Vector3*>(args[2])=get<Vector3>(0);*reinterpret_cast<float*>(args[3])=0;cells[0]=nodeOk && (!lotNodes || distance(origin,get<Vector3>(0))>10.f);break;
+            *reinterpret_cast<Vector3*>(args[2])=get<Vector3>(0);
+            *reinterpret_cast<float*>(args[3])=brokenLane && distance(origin,get<Vector3>(0))>10.f &&
+                get<Vector3>(0).y<origin.y && distance(origin,get<Vector3>(0))<34.f?3.14159f:0.f;
+            cells[0]=nodeOk && (!lotNodes || distance(origin,get<Vector3>(0))>10.f);break;
+        case 0x09692FFDAAB262AC:truckMarker=true;markerPosition=get<Vector3>(1);cells[0]=99;break;
+        case 0xBF7F4C4E327D05E8:cells[0]=truckMarker && args[0]==99;break;
+        case 0x1DC2B631B0098B0A:
+            verify(truckMarker && args.size()==3 && args[0]==99);
+            ++markerMoves;markerPosition=get<Vector3>(1);cells[0]=1;break;
+        case 0xB8555AB50D3C3625:verify(truckMarker);truckMarker=false;break;
         case TrafficStop::roadSide:
             *reinterpret_cast<Vector3*>(args[3])=get<Vector3>(0);cells[0]=shoulderOk;if(shoulderOk)++shoulderHits;break;
         case 0x9CE61954D5D63565:
@@ -196,7 +219,7 @@ uint64_t* run() {
         case 0x355B131B1FAD3E4E: cells[0]=!driving && args[0]==rig.a;break;
         case 0x61E3F9C208A4F29D: verify(get<Entity>(0)==worker && get<Entity>(2)==rig && int(args[4])==-1);driving=true;break;
         case 0xE5D157829F6B52FE: if(args[0]==worker.a && driving) put(rig);break;
-        case 0x5ACC207E04945AEF:put(args[0]==rig.a?truckSpeed:0.f);break;
+        case 0x5ACC207E04945AEF:put(args[0]==rig.a?truckSpeed:args[0]==car.a?targetSpeed:0.f);break;
         case 0x61CD95DFD9F4170F:verify(args[0]==rig.a);++brakeOrders;break;
         case TrafficStop::cruiseSpeed:verify(args[0]==worker.a && get<float>(2)<=4.f);++slowOrders;break;
         case 0x5B6F41FD2C24319E: driving=false;break;
@@ -219,6 +242,7 @@ uint64_t* run() {
     return cells;
 }
 void setup(Entity selected) {
+    brokenLane=truckMarker=false;markerPosition={};markerMoves=0;targetSpeed=0;
     rigHeading=.15f;parkOrders=0;parkBay={};parkHeading=0;officerAt=origin;
     twoCasualties=false;firstLoaded=false;groundCorrections=0;spawnInView=false;onFootReady=workerVisible=workerRendered=true;
     aimed=selected;carrier={};load={};occupied=false;deceased=true;driving=false;allowAttach=true;roadClear=true;
@@ -226,7 +250,7 @@ void setup(Entity selected) {
     nodeOk=onRoad=true;shoulderOk=surfaceOk=false;shoulderHits=surfaceHits=roadQueries=0;
     truckSpeed=0;brakeOrders=slowOrders=0;rayBlocked=missionBody=pedProbe=false;ownedBody=samplePeds=true;
     vanParts.clear();rejectDecal=false;vanWrites=0;
-    fittedBed=0x1f527e9au;bedWrites=0;rejectPreset=rejectBed=resetBedOnSeat=false;
+    fittedBed=0x1f527e9au;towArm=true;bedWrites=0;rejectPreset=rejectBed=resetBedOnSeat=false;
     offerTowKit=true;requestedKit=deckHits=0;steppedBed=boxRoof=noDeck=wrongRoll=deckPending=wrongDeckOwner=winchPending=rejectCarrier=false;
     sweeps=0;collisionHit={};bodyInSeat=pendingCapsule=false;
     patrol::sites[Workshop]={};medicalScene={};patrol::desired={};
@@ -246,7 +270,8 @@ void serviceCars() {
     for(auto action:{Action::Tow,Action::Flatbed}) {
         setup(car);RecoveryUnit u;paddedBounds=action==Action::Flatbed;
         u.request(action,me,5);verify(u.phase==RecoveryUnit::Phase::Approach && routes==1 && departures==0);
-        verify(requestedKit==0x689467feu);
+        verify(requestedKit==(action==Action::Tow?0u:0x689467feu));
+        verify(fittedBed==(action==Action::Tow?0x1f527e9au:0xe5ad64b7u));
         verify(fleetKey==0x3f0d910b190db6fcull && RecoveryUnit::operatorModel==0x4a2710a23af0756aull);
         tick(u); verify(!carrier.valid());
         rigAt=u.approach;tick(u);
@@ -471,6 +496,34 @@ void rotatedRecovery(){
 }
 void approachRecovery(){
     for(auto action:{Action::Tow,Action::Flatbed}){
+        // An apparent inbound road on the other carriageway turns away
+        // halfway through. Never spawn the rig there.
+        setup(car);RecoveryUnit split;brokenLane=true;
+        split.request(action,me,5);
+        verify(!fleetKey && !routes && !truckMarker);
+        // Test 23: moving away fast, then circling at constant range. Do
+        // not wait for a full stop, relocate the rig or lose the marker.
+        setup(car);RecoveryUnit diverted;surfaceOk=true;
+        diverted.request(action,me,5);
+        verify(routes==1 && truckMarker && distance(markerPosition,rigAt)<.01f);
+        verify(distance(origin,rigAt)>=35.f && distance(origin,rigAt)<=75.f && rigAt.y<origin.y);
+        truckSpeed=10.f;rigAt.y-=19.f;const auto moving=rigAt;diverted.routeIssued-=4000;
+        tick(diverted);verify(routes==2 && markerMoves==1 && distance(markerPosition,moving)<.01f && distance(rigAt,moving)<.01f);
+        rigAt.x+=1.f;diverted.lastProgress-=13000;tick(diverted);
+        verify(routes==3 && markerMoves==2 && diverted.approachRetries==2);
+        rigAt=origin;rigAt.y+=8.f;truckSpeed=0;rigHeading=0;targetSpeed=1.2f;
+        tick(diverted);verify(!carrier.valid() && diverted.movingSince && truckMarker);
+        targetSpeed=0;tick(diverted);verify(carrier==rig && diverted.phase==RecoveryUnit::Phase::Winching);
+        diverted.cancel();verify(!truckMarker && !carrier.valid());
+        setup(car);diverted={};diverted.request(action,me,5);targetSpeed=2.f;tick(diverted);
+        diverted.movingSince-=2000;tick(diverted);verify(!truckMarker && released==2 && !carrier.valid());
+        // A road node on the lip of a parking lot is a staging point.
+        // On arrival, take the local parking task without sitting at the entrance.
+        setup(car);diverted={};lotNodes=true;diverted.request(action,me,5);lotNodes=false;
+        surfaceOk=true;rigAt=diverted.approach;tick(diverted);
+        verify(parkOrders==1 && !carrier.valid() && !brakeOrders);
+        rigAt=parkBay;rigHeading=parkHeading;tick(diverted);
+        verify(diverted.phase==RecoveryUnit::Phase::Winching && carrier==rig);diverted.cancel();
         setup(car);RecoveryUnit u;surfaceOk=true;u.request(action,me,5);
         const auto initial=u.approach;
         tick(u);verify(routes==1 && u.stationarySince && distance(rigAt,origin)>32.f);
@@ -501,7 +554,24 @@ void approachRecovery(){
     }
 }
 void verifyRecoveryKit(){
-    for(auto action:{Action::Tow,Action::Flatbed}){
+    {
+        RecoveryUnit u;
+        setup(car);fittedBed=0xe5ad64b7u;
+        u.request(Action::Tow,me,5);
+        verify(requestedKit==0xc9bd063cu && fittedBed==0x1f527e9au && !bedWrites && routes==1);
+        towArm=false;tick(u);verify(released==2 && !carrier.valid());
+        setup(car);towArm=false;u={};
+        verify(u.request(Action::Tow,me,5).find(L"Tow arm unconfirmed")!=std::wstring::npos);
+        verify(!driving && !routes && released==1 && fleetKey==RecoveryUnit::wrecker);
+        setup(car);u={};unavailableNative=RecoveryUnit::hasTowArm;u.request(Action::Tow,me,5);
+        verify(!requestedKit && !routes && !driving);
+        setup(car);u={};resetBedOnSeat=true;u.request(Action::Tow,me,5);
+        verify(!routes && released==2);
+        setup(car);u={};fittedBed=0x68a0f7a2u;rejectPreset=true;u.request(Action::Tow,me,5);
+        verify(!bedWrites && !routes && !driving && released==1);
+    }
+    {
+        const auto action=Action::Flatbed;
         setup(car);RecoveryUnit u;offerTowKit=false;unavailableNative=possiblePresets;
         u.request(action,me,5);verify(requestedKit==0x689467feu && fittedBed==0xe5ad64b7u && routes==1);
         fittedBed=0x1f527e9au;rigAt=u.approach;tick(u);
@@ -592,8 +662,10 @@ void braking() {
 }
 }
 #include "field-tow.inc"
+#include "shop-doors.inc"
 int main() {
     try {
+        recovery_test::marketDoor();
         recovery_test::fieldTow();
         recovery_test::serviceCars();recovery_test::countyVan();recovery_test::serviceBody();
         recovery_test::cancellations();recovery_test::vicinity();recovery_test::substitutions();

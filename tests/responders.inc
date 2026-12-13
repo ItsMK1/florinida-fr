@@ -4,6 +4,8 @@ namespace responder_test {
 int patientHealth=35,sceneFires=1;
 int patientMaximum=100;
 bool rising=false;
+bool ragdollActive=false;
+float ragdollSpeed=0;
 unsigned recoverySteps=0;
 unsigned recoveryResets=0,recoveryWalks=0,supportWalks=0,supportTurns=0;
 std::optional<Vector3> partnerPosition;
@@ -24,6 +26,8 @@ unsigned chaseOrders=0;
 const Vehicle fleeingVehicle{80,1};
 bool driverSeated=false;
 const Ped crashPassenger{83,1};
+const Ped thirdPatient{84,1};
+int thirdHealth=20;
 bool twoInCar=false,passengerSeated=false;
 int passengerHealth=40;
 std::array<uint64_t,15> patientRoster{};
@@ -68,19 +72,24 @@ uint64_t* invoke() {
             if(provideRoster)*reinterpret_cast<uintptr_t*>(args.at(2))=reinterpret_cast<uintptr_t>(patientRoster.data());
             return ret;
         case 0xE5D157829F6B52FEull:
-            if(provideRoster && (args[0]==civilian.a || args[0]==crashPassenger.a))return ret;
+            if(provideRoster && (args[0]==civilian.a || args[0]==crashPassenger.a || args[0]==thirdPatient.a))return ret;
             return call();
         case R::health:
+            if(provideRoster && args[0]==thirdPatient.a){ret[0]=thirdHealth;return ret;}
             if(provideRoster && args[0]==crashPassenger.a){ret[0]=passengerHealth;return ret;}
             ret[0]=args.at(0)==civilian.a?patientHealth:100;return ret;
         case 0x0D0FF113D58B1E2Aull:ret[0]=rising && args[0]==civilian.a;return ret;
+        case 0xA7E3A4AAB81B1688ull:ret[0]=ragdollActive && args[0]==civilian.a;return ret;
+        case 0x5ACC207E04945AEFull:
+            if(ragdollActive && args[0]==civilian.a){memcpy(ret,&ragdollSpeed,sizeof(float));return ret;}
+            return call();
         case R::approach:
-            if(args[0]==partner.a && args[4]==9000){
+            if(args[0]==partner.a && (args[4]==9000 || args[4]==16000)){
                 expect(args.size()==7 && (!supportFocus.valid() || args[2]==supportFocus.a));
                 ++supportWalks;return ret;
             }
             if(args[0]!=civilian.a)return call();
-            expect(args.size()==7 && args[2]==unitDriver.a && args[4]==5000);
+            expect(args.size()==7 && args[2]==unitDriver.a && args[4]==3000);
             ++recoverySteps;return ret;
         case 0xEEACAC53A52DC2BFull:
             if(args[0]==partner.a){
@@ -155,7 +164,10 @@ uint64_t* invoke() {
         case patrol::modelOf: ret[0]=args.at(0)==car.a?spawnedModel:crewModel;return ret;
         case R::chase: expect(args.at(0)==unitDriver.a); ++airOrders; return ret;
         case R::maxHealth: ret[0]=args[0]==civilian.a?patientMaximum:100;return ret;
-        case R::heal: expect(args.at(0)==civilian.a); patientHealth=int(args.at(2));return ret;
+        case R::heal:
+            if(provideRoster && args.at(0)==thirdPatient.a){thirdHealth=int(args.at(2));return ret;}
+            if(provideRoster && args.at(0)==crashPassenger.a){passengerHealth=int(args.at(2));return ret;}
+            expect(args.at(0)==civilian.a); patientHealth=int(args.at(2));return ret;
         case R::fires: ret[0]=sceneFires;return ret;
         case R::extinguish: sceneFires=0;return ret;
         case 0x61E3F9C208A4F29D: if(args[0]==partner.a)partnerSeat=int(args[4]);else aboard=!refuseSeat;return ret;
@@ -278,12 +290,36 @@ static void exerciseResponders() {
         prone=false;
         assessPatient();expect(patient.aided && revived==1 && !service.needsCare(civilian));
         service.unconfirmed.clear();
+        // Test 23: health rose from 10 to 150 but physics remained active.
+        patient={};patient.focus=civilian;patient.crew=unitDriver;patient.scene=position(civilian);
+        patientHealth=10;prone=true;ragdollActive=true;
+        assessPatient();assessPatient();
+        expect(patientHealth==150 && revived==2 && !patient.ragdollSince && !patient.aided);
+        patient.nextRevive=1;assessPatient();assessPatient();
+        expect(patient.ragdollSince && !patient.recoveryStep && !patient.recoveryReset);
+        auto elapsed=[&]{patient.ragdollSince=GetTickCount64()-7000;assessPatient();};
+        rising=true;elapsed();rising=false;expect(!patient.ragdollSince);
+        ragdollSpeed=1.f;elapsed();ragdollSpeed=0.f;expect(!patient.ragdollSince);
+        dying=true;elapsed();dying=false;expect(!patient.ragdollSince);
+        cuffs=true;elapsed();cuffs=false;expect(!patient.ragdollSince);
+        suspect=civilian;elapsed();suspect={};expect(!patient.ragdollSince);
+        officerCar=car;elapsed();officerCar={};expect(!patient.ragdollSince);
+        patient.ragdollPosition.x+=1.f;elapsed();expect(patient.ragdollSince && !patient.recoveryReset);
+        expect(recoveryResets==1 && recoveryWalks==1 && recoverySteps==2);
+        elapsed();elapsed();
+        expect(patient.recoveryReset && !patient.aided && recoveryResets==2 && recoveryWalks==1 &&
+               recoverySteps==2 && revived==2);
+        ragdollActive=false;rising=true;prone=false;
+        assessPatient();expect(!patient.aided);
+        rising=false;assessPatient();expect(patient.aided && recoveryResets==2);
+        puts("EMS reset a stationary full-health ragdoll once and ignored motion, custody, vehicles and get-up.");
         patientMaximum=100;patientHealth=35;revived=0;recoverySteps=0;
         suspect=prevSuspect;officerCar=prevVehicle;cuffs=prevCuffs;
         puts("EMS waited for get-up, reset a failed ambient step once and allowed a prone retry without reviving twice.");
     }
     {
         const auto oldAim=aimed,oldSuspect=suspect,oldDriver=trafficStop.driver;
+        const auto priorCuffs=cuffs;cuffs=false;
         const auto oldIncident=incidentPeds;
         aimed={};suspect={};trafficStop.driver={};incidentPeds={};
         provideRoster=true;patientRoster={};
@@ -303,20 +339,72 @@ static void exerciseResponders() {
         const auto other=pair.focus==civilian?crashPassenger:civilian;
         expect(pair.additionalPatients.size()==1 && pair.additionalPatients.front()==other);
         pair.partner=partner;pair.crew=unitDriver;supportFocus=other;
+        auto pendingPair=pair;
         partnerPosition=position(other);partnerPosition->x+=8.f;
         const auto supportAt=GetTickCount64();
         service.supportPatient(pair,player,supportAt);
         service.supportPatient(pair,player,supportAt+500);
-        expect(supportWalks==1 && !supportTurns && !pair.aided);
+        expect(supportWalks==1 && !supportTurns && !pair.aided && pair.second.focus==other &&
+               pair.additionalPatients.empty() && pair.second.beforeAid<0 && pair.second.crew==partner);
+        expect(!Responders::nextPatient(pair,player,supportAt));
         partnerPosition=position(other);
-        service.supportPatient(pair,player,supportAt+9500);
-        service.supportPatient(pair,player,supportAt+12000);
-        expect(supportWalks==1 && supportTurns==1 && !pair.aided);
+        service.supportPatient(pair,player,supportAt+1200);
+        expect(supportWalks==1 && supportTurns==1 && !pair.aided && pair.second.beforeAid>0);
+        // The first patient has recovered. The ambulance cannot leave until
+        // the other medic's patient is treated independently and checked.
+        pair.phase=Responders::Phase::Working;pair.kind=2;pair.car=car;pair.markings=true;pair.aided=true;
+        pair.second.nextTask=supportAt+3000;
+        auto& running=service.units[2];running=pair;
+        service.tick(running,Responders::types[2],player,supportAt+2000);
+        expect(service.treating(other) && !service.treating(pair.focus) && running.phase==Responders::Phase::Working);
+        service.tick(running,Responders::types[2],player,supportAt+3100);
+        expect(!running.second.focus.valid() && !service.treating(other) && running.phase==Responders::Phase::Boarding);
+        expect((other==civilian?patientHealth:passengerHealth)==100 &&
+               (pair.focus==civilian?patientHealth:passengerHealth)<100);
+        running={};aboard=false;partnerSeat=-2;boardOrders=0;patientHealth=35;passengerHealth=40;
+        // A secondary patient who becomes restrained is left untouched.
+        pair=pendingPair;service.supportPatient(pair,player,supportAt);
+        expect(pair.second.focus==other);
+        suspect=other;service.supportPatient(pair,player,supportAt+2500);suspect={};
+        expect(!pair.second.focus.valid() && !pair.aided && patientHealth==35 && passengerHealth==40);
+        pair=pendingPair;
         pair.recoveryStep=true;pair.recoveryCheck=100;pair.nextRevive=100;
+        pair.ragdollSince=100;pair.recoveryReset=true;
         expect(Responders::nextPatient(pair,player,GetTickCount64()) && pair.focus==other);
-        expect(!pair.recoveryStep && !pair.recoveryCheck && !pair.nextRevive && !pair.supportTarget.valid() &&
+        expect(!pair.recoveryStep && !pair.recoveryCheck && !pair.nextRevive && !pair.ragdollSince &&
+               !pair.recoveryReset && !pair.supportTarget.valid() &&
                !pair.nextSupport && !pair.supportFacing);
+        // Three simultaneous casualties. An unresolved second patient must not
+        // prevent the lead from moving on, or disappear during that handoff.
+        running={};running.phase=Responders::Phase::Working;running.kind=2;running.markings=true;
+        running.car=car;running.crew=unitDriver;running.partner=partner;running.shiftId=shift;
+        running.focus=crashPassenger;running.scene=position(crashPassenger);
+        running.additionalPatients={civilian,thirdPatient};
+        supportFocus=civilian;partnerPosition=position(civilian);
+        patientHealth=10;patientMaximum=150;prone=true;ragdollActive=true;
+        const auto sceneAt=GetTickCount64();
+        auto visit=[&](ULONGLONG delta){service.tick(running,Responders::types[2],player,sceneAt+delta);};
+        visit(0);
+        expect(running.beforeAid==40 && running.second.beforeAid==10 && running.second.focus==civilian &&
+               service.treating(civilian) && service.treating(crashPassenger) && service.treating(thirdPatient));
+        visit(1800);
+        expect(passengerHealth==100 && patientHealth==150 && thirdHealth==20 && running.aided &&
+               !running.second.aided && running.second.nextRevive);
+        visit(2200);
+        expect(running.focus==thirdPatient && !running.aided && running.second.focus==civilian &&
+               !service.treating(crashPassenger) && service.treating(civilian));
+        visit(2700);visit(4500);
+        expect(thirdHealth==100 && running.aided && running.phase==Responders::Phase::Working);
+        visit(5000);
+        expect(running.phase==Responders::Phase::Working && service.treating(civilian));
+        visit(31000);
+        expect(running.phase==Responders::Phase::Boarding && !service.treating(civilian) && revived==1);
+        running={};aboard=false;partnerSeat=-2;boardOrders=0;patientHealth=35;passengerHealth=40;
+        patientMaximum=100;revived=0;prone=false;ragdollActive=false;
+        puts("Three casualties shared two medics, independent treatment, queue handoff and bounded secondary timeout.");
         partnerPosition.reset();supportFocus={};
+        cuffs=priorCuffs;
+        puts("Separate medic walked to a second patient, treated them before boarding and stood down on custody.");
         expect(ambientPedQueries==probes);
         patientRoster[2]=513;
         std::vector<Ped> invalid{civilian};

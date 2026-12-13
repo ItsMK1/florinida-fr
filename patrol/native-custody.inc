@@ -2,14 +2,15 @@
 // separately labelled, from the patrol fiber, and never replay a trace.
 void fleetSample(const char* text);
 unsigned style(const char* text);
-void noteScenario(Ped p,const char* phase){
+unsigned noteScenario(Ped p,const char* phase){
     constexpr uint64_t scenarioType=0xAA78625DD2FA8E44ull;
-    if(!exists(p) || IS_ENTITY_DEAD(p) || !vh::runtime.exists(scenarioType))return;
+    if(!exists(p) || IS_ENTITY_DEAD(p) || !vh::runtime.exists(scenarioType))return 0;
     const auto id=vh::invoke<unsigned>(scenarioType,p);
-    if(!id || id==UINT_MAX)return;
+    if(!id || id==UINT_MAX)return 0;
     char line[128];
     sprintf_s(line,"Observed scenario / %s / type 0x%08X",phase,id);
     fleetSample(line);
+    return id;
 }
 enum class HandPose { Unknown, Low, Raised };
 HandPose handPose(Ped p){
@@ -42,7 +43,7 @@ struct Surrender {
     ULONGLONG next=0;
     unsigned retries=0;
     bool confirmed=false,reported=false,resetPending=false,lowWhileRunning=false,runner=false;
-    static bool interruptFlight(Ped subject,Ped actor);
+    static bool interruptAmbientTask(Ped subject,Ped actor,unsigned scenario);
     static constexpr uint64_t keep=0xF043FD1068E2C789ull;
     static constexpr uint64_t duration=0x876C37CB56703502ull;
     ULONGLONG extendAt=0;
@@ -60,11 +61,11 @@ struct Surrender {
     }
     void start(Ped p,Ped me,ULONGLONG now,bool explicitFreeze=false){
         *this={};
-        noteScenario(p,"before hands up");
+        const auto scenario=noteScenario(p,"before hands up");
         // Don't interrupt an existing surrender on a repeated command.
         confirmed=handPose(p)==HandPose::Raised;
         if(!confirmed && !taskRunning(p,97)){
-            runner=explicitFreeze && interruptFlight(p,me);
+            runner=explicitFreeze && interruptAmbientTask(p,me,scenario);
             if(runner && (!exists(p) || IS_PED_DEAD_OR_DYING(p,FALSE) || !IS_PED_ON_FOOT(p)))return;
             request(p,me,now);
         }
@@ -400,15 +401,19 @@ Escort playerEscort;
 
 // Kerosene selftest.cpp clears a prior task immediately before hands up.
 // Limit that interruption to an explicit Freeze on a still-fleeing pedestrian.
-bool Surrender::interruptFlight(Ped subject,Ped actor){
+bool Surrender::interruptAmbientTask(Ped subject,Ped actor,unsigned scenario){
+    // Test 23 recorded the ambient Stressed standing scenario. End that
+    // specific activity on explicit Freeze before requesting the timed pose.
+    const bool stressed=scenario==0x151ccb19u && !IS_ENTITY_A_MISSION_ENTITY(subject);
     constexpr uint64_t fleeing=0xC7E07B7D44331FF4ull;
     if(!vh::runtime.exists(Escort::clearNow) || !vh::runtime.exists(custodyTaskStatus) ||
-       !((vh::runtime.exists(fleeing) && vh::invoke<bool>(fleeing,subject)) || taskRunning(subject,55)) ||
+       !(stressed || (vh::runtime.exists(fleeing) && vh::invoke<bool>(fleeing,subject)) || taskRunning(subject,55)) ||
        !IS_PED_ON_FOOT(subject) || IS_PED_DEAD_OR_DYING(subject,FALSE) || IS_PED_CUFFED(subject) ||
        GET_VEHICLE_PED_IS_USING(subject,FALSE).valid() || Escort::busy(subject) ||
        arrestActive(actor,subject) || arrestingSomeone(subject))return false;
     vh::invoke<void>(Escort::clearNow,subject,FALSE,FALSE);
-    fleetSample("Custody / interrupted active foot flight for timed hands up");
+    fleetSample(stressed?"Custody / interrupted stressed idle for timed hands up":
+        "Custody / interrupted active foot flight for timed hands up");
     return true;
 }
 

@@ -151,7 +151,14 @@ static void paintMenu(HWND game) {
         rect(x,top,w,32,0x12202de8);
         rect(x,top,4,32,accent);
         text(L"STATUS",x+12,top+8,13,accent,1);
-        text(fitLabel(status,w-86,18),x+74,top+5,18,paper,1);
+        // A granted world interaction can still lose to the game's window
+        // prompt. Keep the actual shortcut in the existing status strip.
+        const bool towKey=!opened && displayedField.label && displayedField.action==patrol::Action::MarkTowVehicle &&
+            keys[MarkTowKey] && keys[MarkTowKey]!='F';
+        const auto towText=towKey?keyLabel(keys[MarkTowKey])+L"  Mark for tow":std::wstring{};
+        const float keyWidth=towKey?173.f:0.f;
+        text(fitLabel(status,w-86-keyWidth,towKey?14.f:18.f),x+74,top+(towKey?8.f:5.f),towKey?14.f:18.f,paper,1);
+        if(towKey)text(fitLabel(towText,keyWidth,14),x+w-10,top+8,14,accent,1,2);
         if(const auto lidar=patrol::lidarReading()) {
             // Independent antenna windows and a constant reference speed for the driver.
             const float row=top-114,cell=(w-16)/3;

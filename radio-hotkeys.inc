@@ -45,6 +45,8 @@ static void loadRowBindings() {
         if(separator!=value && *separator==L'|' && separator[1] && pageId>=0 && pageId<int(Page::Hotkeys))
         {
             rowBindings[key]=RowBinding{Page(pageId),separator+1};
+            if(Page(pageId)==Page::Requests && rowBindings[key]->label==L"Rear tow (flatbed)")
+                rowBindings[key]->label=L"Tow truck (hook)";
             if(Page(pageId)==Page::Workshop && rowBindings[key]->label==L"Toggle ALPR and lidar")
                 rowBindings[key]->label=L"Toggle scanner hardware";
         }

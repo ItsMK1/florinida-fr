@@ -1,4 +1,8 @@
-# Florinida FR 0.1.2-dev • Series X • Test 10
+# Florinida FR 0.1.2 Test • Series X
+
+Start with [Test 24](tests/test24.md). Include the startup line, which identifies the exact build, in any report.
+
+## Earlier playtest notes • Test 10
 
 Local test build on `test/pursuit-driving`. The game stayed closed for staging. Earlier capture attempts ended during loading, before any gameplay calls were recorded. The Test 8 crash remains open.
 
