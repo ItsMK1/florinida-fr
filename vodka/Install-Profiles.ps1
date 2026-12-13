@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory)][string]$BuildRoot,
     [Parameter(Mandatory)][string]$Vodka,
-    [switch]$Test16Only
+    [switch]$Test16Only,
+    [switch]$Test17Only
 )
 $ErrorActionPreference='Stop'
 $shell=(Get-Command pwsh.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
@@ -23,12 +24,17 @@ $profiles=@(
 $installed=Join-Path $Vodka 'FFR'
 $launcherFile='Start-FR.ps1'
 $targets=@('FFR',$profiles[0].Shortcut,$profiles[1].Shortcut)
-if($Test16Only){
-    $launcherFile='Start-Test16.ps1'
-    $profiles=@(@{Channel='Test16';Version='0.1.2-dev Test 16';Source='VODKA 0.7.0 - FFR\FFR\Test';Shortcut='Start FFR Test 16.cmd'})
-    $targets=@('FFR\Test16','FFR\Start-Test16.ps1',$profiles[0].Shortcut)
+if($Test16Only -and $Test17Only){throw 'Choose one test profile to add.'}
+$single=$Test16Only -or $Test17Only
+if($single){
+    $number=if($Test17Only){17}else{16}
+    $prior=if($Test17Only){'Test16'}else{'Test'}
+    $newChannel="Test$number"
+    $launcherFile="Start-$newChannel.ps1"
+    $profiles=@(@{Channel=$newChannel;Version="0.1.2-dev Test $number";Source="VODKA 0.7.0 - FFR\FFR\$prior";Shortcut="Start FFR Test $number.cmd"})
+    $targets=@("FFR\$newChannel","FFR\$launcherFile",$profiles[0].Shortcut)
     if(!(Test-Path -LiteralPath $installed) -or (Get-Item -LiteralPath $installed).LinkType){throw 'Expected the isolated FFR directory.'}
-    $settings=Join-Path $installed 'Test\data\7952987A\settings.ini'
+    $settings=Join-Path $installed "$prior\data\7952987A\settings.ini"
 }
 foreach($name in $targets){
     $target=Join-Path $Vodka $name
@@ -43,6 +49,7 @@ foreach($profile in $profiles){
     $profile.Revision=(Get-Content -LiteralPath (Join-Path $binaries 'verified-commit.txt') -Raw).Trim()
     $expected=if($profile.Channel -eq 'Main'){'89697bb663cbf6ae707b0a3206882b2040fd73ac'}else{'f4346a1115c38ef551779cfd28b118c725c0b063'}
     if($Test16Only){$expected='dc3453c5d4ce1350ece30a0bcd8bde0f2c327a05'}
+    if($Test17Only){$expected='7f2c6ff5de4a36b4790877243a8e4ab53851d55d'}
     if($profile.Revision -ne $expected){throw "Unexpected or unverified build in $binaries"}
     foreach($file in 'Florinida FR.dll','FlorinidaHud.renderer'){
         if(!(Test-Path -LiteralPath (Join-Path $binaries $file) -PathType Leaf)){throw "Missing $file in $binaries"}
@@ -121,12 +128,12 @@ foreach($profile in $profiles){
     )
     [IO.File]::WriteAllLines((Join-Path $stage $profile.Shortcut),$command,[Text.Encoding]::ASCII)
 }
-if($Test16Only){
-    [IO.Directory]::Move((Join-Path $stage 'Test16'),(Join-Path $installed 'Test16'))
+if($single){
+    [IO.Directory]::Move((Join-Path $stage $newChannel),(Join-Path $installed $newChannel))
     [IO.File]::Move((Join-Path $stage $launcherFile),(Join-Path $installed $launcherFile))
     [IO.File]::Move((Join-Path $stage $profiles[0].Shortcut),(Join-Path $Vodka $profiles[0].Shortcut))
     [IO.Directory]::Delete($stage,$false)
-    Write-Host "Added Test 16 in $installed."
+    Write-Host "Added Test $number in $installed."
     return
 }
 [IO.Directory]::Move($stage,$installed)

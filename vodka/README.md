@@ -5,16 +5,17 @@ Use the command files inside **VODKA 0.7.0 - FFR**. Close the game before switch
 - **Start FFR Main.cmd** runs 0.1.1 with the Vodka input and GPS changes.
 - **Start FFR Test 15.cmd** runs 0.1.2-dev Test 15. The native escape request uses the vehicle's estimated maximum speed. An invalid estimate falls back to 40 m/s.
 - **Start FFR Test 16.cmd** runs [Test 16](../tests/test16.md) in its own directory. It inherits Test 15's pursuit settings.
-- Add `-CheckOnly` to either command from a terminal for a preflight without gameplay.
+- **Start FFR Test 17.cmd** runs [Test 17](../tests/test17.md) with arrest, escort and injured carry changes.
+- Add `-CheckOnly` to any command from a terminal for a preflight without gameplay.
 - The regular Vodka launcher does not select an FFR profile. Keep FR out of the shared mods folder.
 
-The FFR copy has its own executable, ViceHook 0.3.3, Kerosene, bindings, shader cache and settings. All profiles read the same external game files. Each profile gets a one-time copy of its prior LARP saves, storage, controls, station settings and MDT records. New progress stays under `FFR/Main`, `FFR/Test` or `FFR/Test16`. Each test profile reads its local alarm WAV from the research library. No XYZ plugin is needed. Session logs and a summary go under the selected profile's logs directory on exit. They stay on this PC.
+The FFR copy has its own executable, ViceHook 0.3.3, Kerosene, bindings, shader cache and settings. All profiles read the same external game files. Main and Test 15 start with copies of their LARP saves, storage, controls, station settings and MDT records. Tests 16 and 17 start from the preceding isolated test profile. Progress stays under `FFR/Main`, `FFR/Test`, `FFR/Test16` or `FFR/Test17`. Each test profile reads its local alarm WAV from the research library. No XYZ plugin is needed. Session logs and a summary go under the selected profile's logs directory on exit. They stay on this PC.
 
 The shortcuts use PowerShell 7. If the original PowerShell path changes they look for the current Codex runtime or pwsh on PATH. The input adapter polls ViceHook's getPadState on its script thread and calls blockGameInput for controller menu navigation. The existing FR keyboard handler still handles T. GPS recognizes the local Vodka game window title.
 
 ## Local reproduction
 
-These scripts target the two local source revisions and directory layout. Start with a separate portable runtime copy named `VODKA 0.7.0 - FFR`. Repoint its launcher paths for the executable, data, cache, bindings and shader replacements into that copy. Keep gameDir on the existing game files. Use a new build output directory each time. From the test repository in PowerShell 7 with Visual Studio C++ x64 tools installed, run
+These scripts target the pinned local source revisions and directory layout. Start with a separate portable runtime copy named `VODKA 0.7.0 - FFR`. Repoint its launcher paths for the executable, data, cache, bindings and shader replacements into that copy. Keep gameDir on the existing game files. Use a new build output directory each time. From the test repository in PowerShell 7 with Visual Studio C++ x64 tools installed, run
 
 ```powershell
 $copy = '..\VODKA 0.7.0 - FFR'
@@ -29,6 +30,13 @@ To add Test 16 to the existing copy after Test 15 is closed, run
 ```powershell
 .\vodka\Build-Vodka.ps1 -Channel Test16 -BuildRoot out\vodka-new -Vodka $copy
 .\vodka\Install-Profiles.ps1 -BuildRoot out\vodka-new -Vodka $copy -Test16Only
+```
+
+To add Test 17 after Test 16 is closed, run
+
+```powershell
+.\vodka\Build-Vodka.ps1 -Channel Test17 -BuildRoot out\vodka-new -Vodka $copy
+.\vodka\Install-Profiles.ps1 -BuildRoot out\vodka-new -Vodka $copy -Test17Only
 ```
 
 The installer refuses occupied destinations. The build exports pinned Git revisions into the output directory. Only those snapshots receive the adapter and the adjusted GPS test. Offline checks use the copied runtime image without entering gameplay, plus simulated patrol, radio, input and HUD checks. In-game loading, T, controller input, GPS, saving and the pursuit still need live confirmation. This is a local build only.
