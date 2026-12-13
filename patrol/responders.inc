@@ -10,7 +10,8 @@ struct Responders {
         {Action::RequestFire,L"Fire crew","Fire engine",0x9f174535f0776a5bull,0xa2102bf0222cbd53ull}
     };
     static constexpr uint64_t chase=0xC72F525F537C4E24ull,engine=0x3465D18749B305EBull,
-        followVehicle=0xF9D91C4903ABA560ull,
+        followVehicle=0xF9D91C4903ABA560ull,groundChase=0xFC9C4CACC3F7571Cull,
+        chaseGap=0x5341B1229C649BD0ull,
         approach=0x14F2E77D95F8EDBAull,health=0x158C3F087DC97878ull,maxHealth=0x92E8F3C3EA28A89Full,
         heal=0x742054EA53D89812ull,revive=0x773266317275327Cull,
         fires=0x0519E1F7069E8439ull,extinguish=0x42BDE8F724C70DB8ull,
@@ -20,6 +21,8 @@ struct Responders {
         size_t kind=0;
         Vehicle car{};
         Vehicle pursuitCar{};
+        bool followingVehicle=false,needsCurb=false;
+        ULONGLONG chaseCheck=0;
         Ped crew{},partner{},focus{};
         Marker marker,contactMarker;
         Vector3 scene{},curb{};
@@ -240,7 +243,7 @@ struct Responders {
         if(!vh::runtime.exists(getPart) || !vh::runtime.exists(installPart))return false;
         // vehicle variations + livery sticker catalog: texture-bearing items for the actual
         // Ambulance (11 stickers) and Pumper (27 stickers, factory configuration 0).
-        const unsigned part=a==Action::RequestEMS?0xf2ab3402u:a==Action::RequestFire?0xcdd37f04u:
+        const unsigned part=a==Action::RequestEMS?0x02ac36d3u:a==Action::RequestFire?0xcdd37f04u:
             a==Action::RequestAir?0xc93c64b8u: ::fleet::marked[0].livery;
         auto fit=[&](unsigned slot,unsigned id){
             if(vh::invoke<unsigned>(getPart,car,slot)!=id)vh::invoke<void>(installPart,car,id,FALSE);
@@ -268,13 +271,23 @@ struct Responders {
         for(int tick=0;tick<20 && exists(u.partner) && GET_PED_IN_VEHICLE_SEAT(u.car,seat)!=u.partner;++tick)vh::runtime.wait(0);
         return GET_PED_IN_VEHICLE_SEAT(u.car,seat)==u.partner && showCrew(u.partner);
     }
+    static Ped activeRunner() {
+        for(auto p:{trafficStop.driver,incidentPeds[0],incidentPeds[1]}){
+            if(!exists(p) || p==suspect || hasCustodyRestraint(p) || IS_PED_DEAD_OR_DYING(p,FALSE))continue;
+            if((p==trafficStop.driver && trafficStop.pursuit) || p==buffaloLocator.driver ||
+               FootFlight::active(p))return p;
+        }
+        return {};
+    }
     static Ped airTarget(Ped me) {
-        if(trafficStop.pursuit && exists(trafficStop.driver) && !hasCustodyRestraint(trafficStop.driver)) return trafficStop.driver;
+        const auto runner=activeRunner();
+        if(runner.valid())return runner;
         for(auto p:incidentPeds) if(exists(p) && !IS_PED_DEAD_OR_DYING(p,FALSE) && !hasCustodyRestraint(p)) return p;
         return me;
     }
     static bool pursueDriver(Unit& u,Ped me,ULONGLONG now) {
-        if(!vh::runtime.exists(followVehicle))return false;
+        const bool native=vh::runtime.exists(groundChase);
+        if(!native && !vh::runtime.exists(followVehicle))return false;
         for(const auto& pursuit:{trafficLocator,buffaloLocator}) {
             const auto driver=pursuit.driver;
             const auto target=pursuit.vehicle;
@@ -285,13 +298,28 @@ struct Responders {
             const bool changed=u.pursuitCar!=target || u.focus!=driver;
             if(!changed && GET_ENTITY_SPEED(u.car)>2.f) u.lastProgress=now;
             const bool stuck=now-u.lastProgress>=5000 && !closeTo(u.car,target,35.f);
-            if(changed || stuck) {
-                const auto top=vh::invoke<float>(FlightDrive::estimatedTopSpeed,u.car);
-                const float cruise=std::isfinite(top) && top>0.f?top:55.f;
+            // Five script sites guard TASK_VEHICLE_CHASE with task 203. Give the
+            // native task time to acquire the driver before considering follow.
+            bool lost=false;
+            if(!changed && !u.followingVehicle && now>=u.chaseCheck){
+                u.chaseCheck=now+2500;
+                lost=vh::runtime.exists(0x79CD772A880E4147ull) && !taskRunning(u.crew,203);
+            }
+            if(changed || lost || stuck) {
                 vh::invoke<void>(FlightDrive::ability,u.crew,1.f);
-                // Let the follow task regulate closing speed and keep a gap behind the suspect.
-                vh::invoke<void>(followVehicle,u.crew,u.car,target,cruise,FlightDrive::avoidTraffic,25,FALSE);
-                u.pursuitCar=target;u.focus=driver;u.lastProgress=now;
+                u.followingVehicle=!native || (!changed && vh::runtime.exists(followVehicle));
+                if(!u.followingVehicle){
+                    vh::invoke<void>(groundChase,u.crew,driver,0);
+                    if(vh::runtime.exists(chaseGap))vh::invoke<void>(chaseGap,u.crew,15.f);
+                    u.chaseCheck=now+3500;
+                    fleetSample("Backup / native chase / suspect driver");
+                }else{
+                    const auto top=vh::invoke<float>(FlightDrive::estimatedTopSpeed,u.car);
+                    const float cruise=std::isfinite(top) && top>0.f?top:55.f;
+                    vh::invoke<void>(followVehicle,u.crew,u.car,target,cruise,FlightDrive::avoidTraffic,20,FALSE);
+                    fleetSample("Backup / chase unavailable or stalled / follow suspect vehicle");
+                }
+                u.pursuitCar=target;u.focus=driver;u.lastProgress=now;u.needsCurb=false;
             }
             u.expires=now+120000;
             return true;
@@ -300,11 +328,15 @@ struct Responders {
     }
     static void signal(Vehicle car,bool on,bool audible=true){
         if(on && vh::runtime.exists(engine))vh::invoke<void>(engine,car,TRUE,TRUE,FALSE);
-        if(vh::runtime.exists(0x04D0F85B323D4C0Bull))vh::invoke<void>(0x04D0F85B323D4C0Bull,car,on);
-        if(vh::runtime.exists(0x4691430DE010F97Cull))vh::invoke<void>(0x4691430DE010F97Cull,car,on);
+        // Series X script 73e0c081, 16 matching sequences. Keep the parked
+        // ambulance illuminated but muted, then return to automatic lighting.
         if(vh::runtime.exists(muteVehicleSirens))vh::invoke<void>(muteVehicleSirens,car,!on || !audible);
-        if(vh::runtime.exists(PatrolSiren::setLights))vh::invoke<void>(PatrolSiren::setLights,car,on);
+        if(vh::runtime.exists(0x4691430DE010F97Cull))vh::invoke<void>(0x4691430DE010F97Cull,car,on);
+        if(on && vh::runtime.exists(0x656F4E4D7BF52DB0ull))vh::invoke<void>(0x656F4E4D7BF52DB0ull,car,FALSE,FALSE,FALSE);
+        if(on && vh::runtime.exists(0xE2F865451423ED79ull))vh::invoke<void>(0xE2F865451423ED79ull,car,TRUE);
+        if(vh::runtime.exists(0x6AD351829D60F5F1ull))vh::invoke<void>(0x6AD351829D60F5F1ull,car,on?2:0);
         if(vh::runtime.exists(0x313396396BBC68B5ull))vh::invoke<void>(0x313396396BBC68B5ull,car,on);
+        if(vh::runtime.exists(PatrolSiren::setLights))vh::invoke<void>(PatrolSiren::setLights,car,on);
     }
     void drawSearchlight(bool duty,unsigned generation) const {
         if(!duty || !vh::runtime.exists(0xF206D80B2D261FB3ull))return;
@@ -557,7 +589,7 @@ struct Responders {
     }
     static void work(Unit& u,Action action,Ped me) {
         if(action==Action::RequestGround) {
-            Ped watch{};
+            Ped watch=activeRunner();
             for(auto p:{incidentPeds[0],incidentPeds[1],trafficStop.driver,suspect}){
                 if(!exists(p) || !closeTo(u.crew,p,65.f) || hasCustodyRestraint(p) || IS_PED_DEAD_OR_DYING(p,FALSE) ||
                    !HAS_ENTITY_CLEAR_LOS_TO_ENTITY(u.crew,p,TRUE,FALSE))continue;
@@ -853,17 +885,27 @@ struct Responders {
             // Re-route to the incident after a bail-out even when the officer drives on.
             Ped sceneSubject{};
             if(s.action==Action::RequestGround){
-                for(auto subject:{trafficStop.driver,incidentPeds[0],incidentPeds[1],suspect}){
+                for(auto subject:{activeRunner(),trafficStop.driver,incidentPeds[0],incidentPeds[1],suspect}){
                     if(exists(subject) && !IS_PED_DEAD_OR_DYING(subject,FALSE) && !hasCustodyRestraint(subject)){
                         sceneSubject=subject;break;
                     }
                 }
-                if(sceneSubject.valid() && (u.focus==me || (now>=u.nextDrive && distance(position(sceneSubject),u.scene)>12.f))){
+                if(!sceneSubject.valid())u.needsCurb=false;
+                if(sceneSubject.valid() && (u.focus!=sceneSubject || (now>=u.nextDrive && (u.needsCurb || distance(position(sceneSubject),u.scene)>12.f)))){
                     u.scene=position(sceneSubject);u.focus=sceneSubject;u.nextDrive=now+4000;
-                    float course=0;
-                    if(roadPoint(u.scene,u.curb,course,42.f))
+                    float course=0;Vector3 destination{};
+                    u.needsCurb=!roadPoint(u.scene,destination,course,42.f);
+                    if(!u.needsCurb){
+                        u.curb=destination;
                         TASK_VEHICLE_DRIVE_TO_COORD(u.crew,u.car,u.curb,17.f,0,GET_ENTITY_MODEL(u.car),786468,6.f,0.f);
+                    }
                     u.startDistance=u.nearestScene=distance(point,u.scene);u.lastProgress=0;u.routeBest=10000.f;
+                }
+                // A failed probe must not park the crew at the old call or
+                // player's curb. Retry while distant, go on foot when close.
+                if(u.needsCurb){
+                    if(distance(point,u.scene)>35.f || std::abs(point.z-u.scene.z)>5.f)return;
+                    u.needsCurb=false;u.curb=point;
                 }
             }
             if(s.action==Action::RequestGround && !sceneSubject.valid() && !IS_PED_ON_FOOT(me) && vh::runtime.exists(0xA0CFDBFFF0591B48ull)){

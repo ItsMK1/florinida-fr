@@ -390,6 +390,7 @@ Context contextFor(Ped me) {
         if(stage==Custody::Seated || !IS_PED_ON_FOOT(me) || transportEscort().person==suspect) return c;
         if(stage==Custody::Dragging && playerEscort.active(me,suspect)) {
             c.mask|=StopEscortPrompt;
+            if(playerEscort.lifting())return c;
             c.door=nearestDoor(me,transportCandidates(me,position(me)));
             if(c.door.car.valid()) c.mask|=c.door.seat==0?FrontPrompt:c.door.seat==1?RearLeftPrompt:RearRightPrompt;
         } else if(aimTarget(me,2.5f,TargetUse::Escort)==suspect ||
@@ -420,7 +421,7 @@ unsigned flagsFor(Action a) {
 }
 bool beginEscort(Ped me) {
     if(!IS_PED_ON_FOOT(me) || !subjectOnGround(suspect) || !closeTo(me,suspect,3.f)) return false;
-    if(!playerEscort.begin(me,suspect))return false;
+    if(!playerEscort.begin(me,suspect,true))return false;
     stage=Custody::Dragging;
     return true;
 }
@@ -471,6 +472,8 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
     if(action==Action::Cuff && stage==Custody::None) {
         auto p=aimed?target:nearby(me,2.5f,TargetUse::Cuff);
         if(!closeTo(me,p,2.5f) || !IS_PED_ON_FOOT(me) || !subjectOnGround(p)) return L"Stand beside a living subject outside a vehicle to cuff.";
+        if(arrestActive(me,p) || (vh::runtime.exists(0xBA0129776F5F60C5ull) && IS_PED_BEING_ARRESTED(me)))
+            return L"An arrest is already in progress.";
         suspect=p; officer=me; stage=Custody::Stopped;
     }
     if(!exists(suspect)) { reset(); return L"No subject. Issue a freeze order first."; }
@@ -493,9 +496,12 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
         }
         // The paired arrest takes over from the current pose or foot chase.
         noteScenario(suspect,"before arrest");
+        if(arrestActive(me,suspect))return L"An arrest is already in progress.";
+        passengerEvents(suspect,true);
+        freezeOwnsTasks=true;
         TASK_ARREST_PED(me,suspect);
         fleetSample("Custody / native paired arrest requested");
-        stage=Custody::Arresting; cuffApplied=false; cuffAfter=GetTickCount64()+4200; deadline=cuffAfter+9000;
+        stage=Custody::Arresting; cuffApplied=false; cuffAfter=GetTickCount64()+6500; deadline=cuffAfter+9000;
         return L"Arrest task started. Waiting for cuffs.";
     }
     if(stage==Custody::Arresting)return L"Wait for the arrest to finish.";
@@ -518,11 +524,13 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
         if(stage==Custody::Dragging) { playerEscort.stop(); stage=Custody::Cuffed; return L"Escort ended."; }
         if(!IS_PED_ON_FOOT(me) || !subjectOnGround(suspect) || !closeTo(me,suspect,3.f)) return L"Stand beside the cuffed subject outside the vehicle.";
         if(!beginEscort(me))return L"Escort unavailable. Wait for the arrest to finish and try again.";
-        return playerEscort.carried?L"Dragging injured subject.":L"Walking escort requested.";
+        if(playerEscort.lifting())return L"Stay beside the subject during pickup.";
+        return playerEscort.carried?L"Moving injured subject.":L"Walking escort requested.";
     }
     if(action==Action::Seat) {
         if(stage==Custody::Seated) return seatRetryDeadline?L"Securing the passenger seat.":L"Subject is already seated.";
         const bool escorted=stage==Custody::Dragging && playerEscort.active(me,suspect);
+        if(escorted && playerEscort.lifting())return L"Wait for pickup to finish before seating.";
         if(!escorted && !closeTo(me,suspect,4.f)) return L"Bring the subject within reach of the passenger door.";
         if(escorted && !closeTo(me,suspect,3.f))return L"Wait for the prisoner beside the door.";
         const auto anchor=escorted?me:suspect;
@@ -619,6 +627,11 @@ void monitor(Ped me) {
     if(stage==Custody::Stopped && freezeOwnsTasks)compliance.update(suspect,me,GetTickCount64());
     if(stage==Custody::Arresting) {
         const auto now=GetTickCount64();
+        if(!cuffApplied && vh::runtime.exists(0xBA0129776F5F60C5ull) && IS_PED_BEING_ARRESTED(me)){
+            // Never end a game-owned arrest of the officer or apply a fallback to a bystander.
+            passengerEvents(suspect,false);
+            reset();report(L"Arrest cancelled. Officer is being detained.");return;
+        }
         const bool playing=!cuffApplied && arrestActive(me,suspect);
         if(playing && !arrestObserved){
             arrestObserved=true;
@@ -626,7 +639,17 @@ void monitor(Ped me) {
         }
         // The cuff flag may arrive while the paired task is still positioning
         // the actors. Keep the escort/seat actions locked through the handoff.
-        if(playing && now<deadline) {
+        if(playing && now>=deadline){
+            if(IS_PED_CUFFED(suspect)){
+                // Stop only the officer's stalled approach. Preserve confirmed cuffs.
+                CLEAR_PED_TASKS(me,TRUE,FALSE);
+                stage=Custody::Cuffed;
+                fleetSample("Custody / stalled arrest ended with confirmed cuffs");
+                report(L"Handcuffs confirmed.");return;
+            }
+            release();report(L"Arrest timed out. No handoff made.");return;
+        }
+        if(playing) {
             cuffAfter=(std::max)(cuffAfter,now+350);
             return;
         }
@@ -1010,13 +1033,21 @@ bool fitMarkedTrim(Vehicle car,const ::fleet::Trim& trim,bool (*appearanceReady)
         return false;
     for(int frame=0;frame<30 && exists(car);++frame) {
         if(appearanceReady(car)) {
-            vh::invoke<void>(applyFactoryPreset,car,uint64_t(trim.preset));
-            bool policeKit=false;
-            for(int attempt=0;attempt<30 && exists(car);++attempt) {
-                if(currentKitIncludes(car,trim.preset) && appearanceReady(car)) {policeKit=true;break;}
-                vh::runtime.wait(0);
+            auto selectKit=[&](unsigned preset){
+                if(!exists(car))return false;
+                vh::invoke<void>(applyFactoryPreset,car,uint64_t(preset));
+                for(int attempt=0;attempt<30 && exists(car);++attempt) {
+                    if(currentKitIncludes(car,preset) && appearanceReady(car))return true;
+                    vh::runtime.wait(0);
+                }
+                return false;
+            };
+            if(!selectKit(trim.preset)){
+                // Some builds expose only the base Montagne chassis. Fit the
+                // bar and markings individually only after the base kit reads back.
+                if(trim.model!=::fleet::montagne.model || !selectKit(::fleet::montagneBase))return false;
+                fleetSample("Motor pool / Montagne police kit unavailable, fitting base chassis");
             }
-            if(!policeKit) return false;
             const auto observed=observedFleetRim(trim);
             const auto catalogRim=::fleet::stockRim(trim);
             const auto expectedRim=observed?observed:catalogRim;
@@ -1704,6 +1735,12 @@ void init(HMODULE module,const std::wstring& directory) {
     recordsPath=directory+L"Florinida FR-records.sqlite3";
     const auto config=directory+L"Florinida FR.ini";
     StoreAlarm::volume=(std::min)(100u,GetPrivateProfileIntW(L"Audio",L"StoreAlarmVolume",70,config.c_str()));
+    // Only the isolated profile has a local reference path. No filesystem discovery.
+    wchar_t sample[MAX_PATH]{};
+    auto length=GetEnvironmentVariableW(L"FLORINIDA_TEST11_ALARM",sample,MAX_PATH);
+    if(!length)length=GetPrivateProfileStringW(L"Audio",L"BusinessAlarmWav",L"",sample,MAX_PATH,config.c_str());
+    if(length && length<MAX_PATH && BusinessAlarm::load(sample))
+        fleetSample("Store / loaded local business alarm 0f4ca07f");
     if(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES) path=directory+L"TKFR-station.ini";
     for(unsigned i=0;i<SiteCount;++i) {
         wchar_t value[160]{},extra=0;

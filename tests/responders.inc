@@ -14,15 +14,25 @@ unsigned fitted=0,blockedPart=0;
 bool prone=false,dying=false,hostile=false;unsigned revived=0,boardOrders=0,wanderOrders=0,lightDraws=0,heldScene=0,sirenOn=0;
 unsigned backupCombat=0;
 unsigned followOrders=0;
+unsigned chaseOrders=0;
 const Vehicle fleeingVehicle{80,1};
 bool driverSeated=false;
 const Ped crashPassenger{83,1};
 bool twoInCar=false,passengerSeated=false;
 int passengerHealth=40;
 unsigned nativeSirenStarts=0;
+int lampMode=0;
+bool missingExitRoad=false;
+std::optional<Vector3> exitPoint;
 uint64_t* invoke() {
     std::fill(std::begin(ret),std::end(ret),0);
     using R=patrol::Responders;
+    if(missingExitRoad){
+        if(current==0x34DBCCABDC3002B3ull || current==patrol::TrafficStop::roadSide || current==R::onRoad)return ret;
+    }
+    if(exitPoint && current==0x6C660BB25792A0F9ull && args[0]==civilian.a){
+        memcpy(ret,&*exitPoint,sizeof(Vector3));return ret;
+    }
     if(current==patrol::PatrolSiren::setLights){if(args[2])++nativeSirenStarts;return ret;}
     if(twoInCar){
         const bool passenger=args[0]==crashPassenger.a;
@@ -42,10 +52,14 @@ uint64_t* invoke() {
         if(current==0x1FBF2ED19E1C9F48ull){++fireWalks;return ret;}
     }
     switch(current) {
+        case R::groundChase:
+            expect(args.size()==5 && args[0]==unitDriver.a && args[2]==civilian.a && args[4]==0);
+            ++chaseOrders;return ret;
+        case R::chaseGap:expect(args[0]==unitDriver.a && args.size()==3);return ret;
         case R::followVehicle: {
             float speed=0;memcpy(&speed,&args.at(6),sizeof(speed));
             expect(args.size()==10 && args[0]==unitDriver.a && args[2]==car.a && args[4]==fleeingVehicle.a);
-            expect(speed==testTopSpeed && args[7]==patrol::FlightDrive::avoidTraffic && args[8]==25);
+            expect(speed==testTopSpeed && args[7]==patrol::FlightDrive::avoidTraffic && args[8]==20);
             ++followOrders;return ret;
         }
         case 0xA912A57F27C6BAF8ull:ret[0]=dying && args[0]==civilian.a;return ret;
@@ -62,12 +76,15 @@ uint64_t* invoke() {
         case 0x9959D871B7A60E03ull:ret[0]=hostile && args[0]==civilian.a;return ret;
         case 0xF8453B7B0E991B7Bull:if(args[0]==unitDriver.a && args[2]==civilian.a){++backupCombat;return ret;}return call();
         case 0x4F356FBD18C5D992ull:if(args[0]==unitDriver.a){++heldScene;return ret;}return call();
-        case 0x313396396BBC68B5ull:if(args[2])++sirenOn;return ret;
+        case 0x656F4E4D7BF52DB0ull:expect(!args[2] && !args[3] && !args[4]);return ret;
+        case 0xE2F865451423ED79ull:expect(args[2]==1);return ret;
+        case 0x6AD351829D60F5F1ull:lampMode=int(args[2]);return ret;
+        case 0x313396396BBC68B5ull:expect(lampMode==(args[2]?2:0));if(args[2])++sirenOn;return ret;
         case 0x805BFB3500369134ull:ret[0]=1;return ret;
         case patrol::installPart:
             if(spawnedModel==R::types[2].model)for(unsigned i=0;i<std::size(fittings);++i)
                 if(args[2]==fittings[i][1]){if(args[2]!=blockedPart)fitted|=1u<<i;return ret;}
-            if(args[2]==0xf2ab3402u || args[2]==0xcdd37f04u){serviceLivery=static_cast<unsigned>(args[2]);return ret;}return call();
+            if(args[2]==0x02ac36d3u || args[2]==0xcdd37f04u){serviceLivery=static_cast<unsigned>(args[2]);return ret;}return call();
         case patrol::getPart:
             if(spawnedModel==R::types[2].model)for(unsigned i=0;i<std::size(fittings);++i)
                 if(args[2]==fittings[i][0]){if(fitted&(1u<<i))ret[0]=fittings[i][1];return ret;}
@@ -195,12 +212,26 @@ static void exerciseResponders() {
             driverSeated=true;
             buffaloLocator.start(civilian,fleeingVehicle,now);
             service.tick(unit,spec,player,now);
-            expect(followOrders==1 && unit.focus==civilian && unit.phase==Responders::Phase::EnRoute);
+            expect(chaseOrders==1 && !followOrders && unit.focus==civilian && unit.phase==Responders::Phase::EnRoute);
             service.tick(unit,spec,player,now+500);
-            expect(followOrders==1);
+            busyTask=203;service.tick(unit,spec,player,now+3600);busyTask=-1;
+            expect(chaseOrders==1 && !followOrders);
             service.tick(unit,spec,player,now+5500);
-            expect(followOrders==2 && unit.focus==civilian);
-            buffaloLocator={};driverSeated=false;cuffs=wasCuffed;
+            expect(followOrders==1 && unit.focus==civilian && unit.followingVehicle);
+            driverSeated=false;
+            const auto original=incidentPeds[0];
+            incidentPeds[0]=civilian;missingExitRoad=true;
+            padPosition=unit.curb;
+            exitPoint=padPosition;exitPoint->x+=90.f;
+            service.tick(unit,spec,player,now+6000);
+            expect(unit.focus==civilian && !unit.pursuitCar.valid() && unit.needsCurb &&
+                   unit.phase==Responders::Phase::EnRoute && aboard);
+            missingExitRoad=false;
+            service.tick(unit,spec,player,now+10500);
+            expect(unit.focus==civilian && !unit.needsCurb && unit.phase==Responders::Phase::EnRoute &&
+                   distance(unit.curb,*exitPoint)<43.f);
+            exitPoint.reset();
+            incidentPeds[0]=original;buffaloLocator={};cuffs=wasCuffed;
         }
         if(spec.action==Action::RequestAir) {
             padPosition={0,0,50,0};service.nextTick=0;service.update(player,true,shift);

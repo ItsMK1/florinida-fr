@@ -31,14 +31,21 @@ HandPose handPose(Ped p){
     }
     return high==2?HandPose::Raised:low==2?HandPose::Low:HandPose::Unknown;
 }
+// Series X task_guards. These are task indices, not native function hashes.
+bool taskRunning(Ped actor,unsigned task) {
+    constexpr uint64_t status=0x79CD772A880E4147ull;
+    if(!vh::runtime.exists(status))return false;
+    const int state=vh::invoke<int>(status,actor,task,FALSE);
+    return state==0 || state==1;
+}
 struct Surrender {
     ULONGLONG next=0;
     unsigned retries=0;
     bool confirmed=false,reported=false;
     static void request(Ped p,Ped me){
-        // Player-facing variant in ca6d261c. Release and arrest replace this task.
+        // The three guarded hands-up sites use the final flag 0.
         CLEAR_PED_TASKS(p,TRUE,FALSE);
-        TASK_HANDS_UP(p,-1,me,-1,1);
+        TASK_HANDS_UP(p,-1,me,-1,0);
     }
     void start(Ped p,Ped me,ULONGLONG now){
         *this={};
@@ -46,8 +53,8 @@ struct Surrender {
         passengerEvents(p,true);
         // Don't interrupt an existing surrender on a repeated command.
         confirmed=handPose(p)==HandPose::Raised;
-        if(!confirmed)request(p,me);
-        next=now+1600;
+        if(!confirmed && !taskRunning(p,97))request(p,me);
+        next=now+5600;
         fleetSample("Custody / hands up requested");
     }
     void update(Ped p,Ped me,ULONGLONG now){
@@ -61,15 +68,12 @@ struct Surrender {
             return;
         }
         confirmed=false;
-        if(pose==HandPose::Unknown && GET_ENTITY_SPEED(p)<=.65f){
-            if(!reported){reported=true;fleetSample("Custody / hand pose unavailable");}
-            return;
-        }
+        if(taskRunning(p,97))return;
         if(retries>=2){
             if(!reported){reported=true;fleetSample("Custody / no raised hands after two retries");}
             return;
         }
-        ++retries;next=now+3000;
+        ++retries;next=now+5600;
         request(p,me);
         fleetSample("Custody / retry hands up");
     }
@@ -78,26 +82,48 @@ Surrender compliance;
 bool arrestObserved=false;
 bool arrestActive(Ped arresting,Ped subject){
     return (vh::runtime.exists(0xBA0129776F5F60C5ull) && IS_PED_BEING_ARRESTED(subject)) ||
-        (vh::runtime.exists(0x2AD242DA563387A9ull) && vh::invoke<bool>(0x2AD242DA563387A9ull,arresting));
+        (vh::runtime.exists(0x2AD242DA563387A9ull) && vh::invoke<bool>(0x2AD242DA563387A9ull,arresting)) ||
+        taskRunning(arresting,12);
 }
 
 // Let a standing prisoner walk and turn with the officer. Attachment
 // is reserved for an incapacitated subject who cannot follow on foot.
 struct Escort {
     static constexpr uint64_t follow=0xCA847381CFB51BD1ull;
+    // Series X 80b5a349 / 1c449. The injured ped is the task's first
+    // participant. The player is the carrier. Never apply this to walking peds.
+    static constexpr unsigned injured=0xe6e49fbau;
+    static constexpr uint64_t requestCarry=0xB91E61D3008BA4FCull,loadedCarry=0x7B5833A6470AD5C0ull,
+        carryTask=0x0CA3380A0F4B08A6ull,carryState=0x3C9102249E6EBDF6ull,putDown=0x7E308D8712FF28D0ull;
+    enum class Lift {None,Loading,Pickup,Held};
+    Lift lift=Lift::None;
+    ULONGLONG liftDeadline=0;
+    bool lifting()const{return lift==Lift::Loading || lift==Lift::Pickup;}
+    static bool supportsLift(){
+        for(auto id:{requestCarry,loadedCarry,carryTask,carryState,putDown})
+            if(!vh::runtime.exists(id))return false;
+        return true;
+    }
     Ped leader{},person{};
     bool carried=false,walking=false;
     ULONGLONG sampleAt=0,stalledSince=0;
     unsigned retries=0;
     bool active(Ped who,Ped p) const {return person.valid() && leader==who && person==p;}
     void walk() const {
-        vh::invoke<void>(follow,person,leader,Vector3{-.65f,-.32f,0,0},1.55f,-1,.42f,FALSE,FALSE,FALSE,FALSE,FALSE);
+        vh::invoke<void>(follow,person,leader,Vector3{-.65f,-.32f,0,0},1.55f,-1,.42f,FALSE,TRUE,FALSE,FALSE,FALSE);
     }
-    bool begin(Ped who,Ped p){
+    bool begin(Ped who,Ped p,bool playerControlled=false){
         if(person.valid() || !closeTo(who,p,3.f) || !IS_PED_ON_FOOT(who) || IS_ENTITY_DEAD(p))return false;
         const bool down=IS_PED_DEAD_OR_DYING(p,FALSE) || !IS_PED_ON_FOOT(p);
         if(down){
             if(GET_VEHICLE_PED_IS_USING(p,FALSE).valid())return false;
+            if(playerControlled && supportsLift()){
+                if(vh::invoke<int>(carryState,p)!=0 || IS_ENTITY_ATTACHED_TO_ENTITY(p,who))return false;
+                vh::invoke<void>(requestCarry,injured,Entity{});
+                leader=who;person=p;carried=true;lift=Lift::Loading;liftDeadline=GetTickCount64()+3500;
+                fleetSample("Escort / requested injured carry configuration");
+                return true;
+            }
             ATTACH_ENTITY_TO_ENTITY(p,who,-1,{-.44f,.22f,0,0},{},FALSE,FALSE,FALSE,TRUE,2);
             if(!IS_ENTITY_ATTACHED_TO_ENTITY(p,who))return false;
         }else if(!vh::runtime.exists(follow) || arrestActive(who,p))return false;
@@ -112,7 +138,14 @@ struct Escort {
     }
     void stop(){
         if(exists(person)){
-            if(carried){
+            if(lift!=Lift::None){
+                if(lift!=Lift::Loading){
+                    if(exists(leader) && IS_ENTITY_ATTACHED_TO_ENTITY(person,leader))
+                        vh::invoke<void>(putDown,person,TRUE,TRUE);
+                    else if(lift==Lift::Pickup && !IS_ENTITY_DEAD(person) && !vh::invoke<int>(carryState,person))
+                        CLEAR_PED_TASKS(person,TRUE,FALSE);
+                }
+            }else if(carried){
                 if(exists(leader) && IS_ENTITY_ATTACHED_TO_ENTITY(person,leader))DETACH_ENTITY(person,TRUE,TRUE);
             }else if(!IS_PED_DEAD_OR_DYING(person,FALSE) && IS_PED_ON_FOOT(person)){
                 CLEAR_PED_TASKS(person,TRUE,FALSE);
@@ -122,6 +155,22 @@ struct Escort {
     }
     bool tick(ULONGLONG now){
         if(!exists(person) || !exists(leader) || !IS_PED_ON_FOOT(leader) || IS_ENTITY_DEAD(person))return false;
+        if(lift!=Lift::None){
+            if(GET_VEHICLE_PED_IS_USING(person,FALSE).valid())return false;
+            if(lift==Lift::Loading){
+                if(now>=liftDeadline || !closeTo(leader,person,3.f) || vh::invoke<int>(carryState,person)!=0)return false;
+                if(!vh::invoke<bool>(loadedCarry,injured,Entity{}))return true;
+                vh::invoke<void>(carryTask,person,injured,leader,0u,0);
+                lift=Lift::Pickup;liftDeadline=now+8500;
+                fleetSample("Escort / native injured pickup requested");
+                return true;
+            }
+            if(IS_ENTITY_ATTACHED_TO_ENTITY(person,leader)){
+                if(lift!=Lift::Held)fleetSample("Escort / injured passenger attached to officer");
+                lift=Lift::Held;return true;
+            }
+            return lift==Lift::Pickup && now<liftDeadline && closeTo(leader,person,4.f);
+        }
         if(carried)return IS_ENTITY_ATTACHED_TO_ENTITY(person,leader);
         const auto gap=distance(position(leader),position(person));
         if(!(gap<9.f) || IS_PED_DEAD_OR_DYING(person,FALSE) || !IS_PED_ON_FOOT(person))return false;

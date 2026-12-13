@@ -21,7 +21,8 @@ inline const Trim marked[]{
 };
 inline constexpr unsigned roofBar=0xb7ec0dd7;
 // Title catalog, montagne_police configuration 2 on the Montagne chassis.
-inline const Trim montagne{0xab8a9425d879b1c4ULL,L"Police Montagne",0xb6213fb3,0x95751f71,
+inline constexpr unsigned montagneBase=0xb6213fb3;
+inline const Trim montagne{0xab8a9425d879b1c4ULL,L"Police Montagne",0x38332f67,0x95751f71,
     {0x07a3f7c0,0x009a9996,0x7ce5ed10,0xfb34bc59,0x9b0d2c20,0xabafccff,0xad78e3e0,0x56da48e9,
      0xa2f413d8,0xeb30aafb,0x95751f71,0xa20f4fc3,0xbae6a806,0x454727a6,0x105dbed7,0xb7ec0dd7,0xecc1b775}};
 inline const std::vector<unsigned>& liveries(const Trim& car) {
