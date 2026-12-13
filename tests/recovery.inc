@@ -17,7 +17,7 @@ bool occupied=false,deceased=true,driving=false,allowAttach=true,roadClear=true;
 bool paddedBounds=false,spawnInView=false,onFootReady=true,workerVisible=true,workerRendered=true;
 bool noDeck=false,wrongRoll=false,deckPending=false,wrongDeckOwner=false,winchPending=false,rejectCarrier=false;
 Vector3 deckTop{};
-bool offerTowKit=true,boxRoof=false;
+bool offerTowKit=true,boxRoof=false,steppedBed=false;
 unsigned requestedKit=0,deckHits=0;
 std::array<uint64_t,6> truckKits{0,0,1,0,0,0x689467feu};
 float truckSpeed=0;
@@ -115,7 +115,7 @@ uint64_t* run() {
                 *reinterpret_cast<uint64_t*>(args[1])=1;
                 const int stride=paddedBounds?2:1;
                 auto at=reinterpret_cast<float*>(args[2]);auto normal=reinterpret_cast<float*>(args[3]);
-                at[0]=deckTop.x;at[stride]=deckTop.y;at[2*stride]=rigAt.z+(boxRoof?1.28f:.82f);++deckHits;normal[2*stride]=1.f;
+                at[0]=deckTop.x;at[stride]=deckTop.y;at[2*stride]=rigAt.z+(boxRoof?1.28f:steppedBed?.46f+.14f*float(deckHits%4):.82f);++deckHits;normal[2*stride]=1.f;
                 *reinterpret_cast<Entity*>(args[4])=wrongDeckOwner?car:rig;
             }else if(winchPending){winchPending=false;cells[0]=1;break;}
             else *reinterpret_cast<uint64_t*>(args[1])=rayBlocked;
@@ -189,7 +189,7 @@ void setup(Entity selected) {
     workerAt=rigAt={};routes=departures=walks=released=0;fleetKey=unavailableNative=truckSubstitution=crewSubstitution=0;paddedBounds=false;
     nodeOk=onRoad=true;shoulderOk=surfaceOk=false;shoulderHits=surfaceHits=roadQueries=0;
     truckSpeed=0;brakeOrders=slowOrders=0;rayBlocked=missionBody=pedProbe=false;ownedBody=samplePeds=true;
-    offerTowKit=true;requestedKit=deckHits=0;boxRoof=noDeck=wrongRoll=deckPending=wrongDeckOwner=winchPending=rejectCarrier=false;
+    offerTowKit=true;requestedKit=deckHits=0;steppedBed=boxRoof=noDeck=wrongRoll=deckPending=wrongDeckOwner=winchPending=rejectCarrier=false;
     sweeps=0;collisionHit={};bodyInSeat=pendingCapsule=false;
     patrol::sites[Workshop]={};medicalScene={};patrol::desired={};
     patrol::desired.duty=true;patrol::shift=5;
@@ -416,6 +416,9 @@ void verifyCarrierLoad() {
     wrongRoll=false;tick(u);verify(u.phase==RecoveryUnit::Phase::Depart && departures==1);
     setup(car);u={};u.request(Action::Flatbed,me,5);rigAt=u.approach;
     boxRoof=true;tick(u);verify(!carrier.valid() && !departures);u.cancel();
+    setup(car);u={};u.request(Action::Flatbed,me,5);rigAt=u.approach;
+    // Local rises under 15 cm can accumulate into an unusable surface.
+    steppedBed=true;tick(u);tick(u);verify(!carrier.valid() && !departures);u.cancel();
     setup(car);u={};offerTowKit=false;u.request(Action::Flatbed,me,5);rigAt=u.approach;
     verify(!requestedKit && fleetKey==0x3f0d910b190db6fcull);
     noDeck=true;tick(u);tick(u);verify(u.service==Action::Flatbed && !carrier.valid());

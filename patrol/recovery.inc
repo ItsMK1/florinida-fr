@@ -23,7 +23,7 @@ struct RecoveryUnit {
     ULONGLONG lastProgress=0,winchTime=0,winchLength=0,nextPathCheck=0;
     Vector3 initialOffset{},loadOffset{};
     int deckRay=0,deckProbe=0,deckMisses=0,deckContacts=0;
-    float deckHeight=0;
+    float deckHeight=0,deckLowest=0;
     ULONGLONG deckDeadline=0;
     // The trainer exposes one towtruck model. Flatbed is a loading mode,
     // available only when the spawned truck actually has a measurable bed.
@@ -425,8 +425,10 @@ struct RecoveryUnit {
                 const auto deck=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(unit,{at[0],at[stride],at[2*stride],0});
                 if(!(std::abs(deck.y-row)<.35f && std::abs(deck.x-x)<.25f &&
                      deck.z>truckLow.z && deck.z<truckHigh.z-.25f))continue;
-                if(deckContacts && !(std::abs(deck.z-deckHeight)<.15f))continue;
-                deckHeight=deckContacts?(std::max)(deckHeight,deck.z):deck.z;
+                const float top=deckContacts?(std::max)(deckHeight,deck.z):deck.z;
+                const float bottom=deckContacts?(std::min)(deckLowest,deck.z):deck.z;
+                if(!(top-bottom<.15f))continue;
+                deckHeight=top;deckLowest=bottom;
                 supported=true;break;
             }
             if(!supported){deckContacts=0;return false;}
