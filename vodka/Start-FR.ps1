@@ -1,7 +1,7 @@
 # Local VODKA 0.7.0 Series X launcher, Windows PowerShell 5.1 or PowerShell 7.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Main','Test','Test16','Test17','Test18')][string]$Channel,
+    [Parameter(Mandatory)][ValidateSet('Main','Test','Test16','Test17','Test18','Test19')][string]$Channel,
     [switch]$CheckOnly
 )
 $ErrorActionPreference='Stop'

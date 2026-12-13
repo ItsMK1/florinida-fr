@@ -7,10 +7,11 @@ Use the command files inside **VODKA 0.7.0 - FFR**. Close the game before switch
 - **Start FFR Test 16.cmd** runs [Test 16](../tests/test16.md) in its own directory. It inherits Test 15's pursuit settings.
 - **Start FFR Test 17.cmd** runs [Test 17](../tests/test17.md) with arrest, escort and injured carry changes.
 - **Start FFR Test 18.cmd** runs [Test 18](../tests/test18.md) with pursuit, tow and EMS changes. Its local session summary counts arrest tasks, direct cuffs, pickup confirmations and EMS attempts. When speed samples exist, `pursuits.csv` records measured and requested speeds alongside the type of chase and the native mission. Neither counters nor samples establish visible animations or treatment success.
+- **Start FFR Test 19.cmd** runs [Test 19](../tests/test19.md) with trainer-based police vehicles and tow dispatch.
 - Add `-CheckOnly` to any command from a terminal for a preflight without gameplay.
 - The regular Vodka launcher does not select an FFR profile. Keep FR out of the shared mods folder.
 
-The FFR copy has its own executable, ViceHook 0.3.3, Kerosene, bindings, shader cache and settings. All profiles read the same external game files. Main and Test 15 start with copies of their LARP saves, storage, controls, station settings and MDT records. Tests 16 through 18 start from the preceding isolated test profile. Progress stays under `FFR/Main`, `FFR/Test`, `FFR/Test16`, `FFR/Test17` or `FFR/Test18`. Each test profile reads its local alarm WAV from the research library. No XYZ plugin is needed. Session logs and a summary go under the selected profile's logs directory on exit. They stay on this PC.
+The FFR copy has its own executable, ViceHook 0.3.3, Kerosene, bindings, shader cache and settings. All profiles read the same external game files. Main and Test 15 start with copies of their LARP saves, storage, controls, station settings and MDT records. Tests 16 through 19 start from the preceding isolated test profile. Progress stays under `FFR/Main`, `FFR/Test`, `FFR/Test16`, `FFR/Test17`, `FFR/Test18` or `FFR/Test19`. Each test profile reads its local alarm WAV from the research library. No XYZ plugin is needed. Session logs and a summary go under the selected profile's logs directory on exit. They stay on this PC.
 
 The shortcuts use PowerShell 7. If the original PowerShell path changes they look for the current Codex runtime or pwsh on PATH. The input adapter polls ViceHook's getPadState on its script thread and calls blockGameInput for controller menu navigation. The existing FR keyboard handler still handles T. GPS recognizes the local Vodka game window title.
 
@@ -40,6 +41,6 @@ To add Test 17 after Test 16 is closed, run
 .\vodka\Install-Profiles.ps1 -BuildRoot out\vodka-new -Vodka $copy -Test17Only
 ```
 
-For Test 18, close Test 17 and repeat the preceding two commands with `-Channel Test18` and `-Test18Only`. Both scripts read source revisions from `Builds.psd1`.
+For Test 18, close Test 17 and repeat the preceding two commands with `-Channel Test18` and `-Test18Only`. For Test 19, use `-Channel Test19` and `-Test19Only` after Test 18 exits. Both scripts read source revisions from `Builds.psd1`.
 
 The installer refuses occupied destinations. The build exports pinned Git revisions into the output directory. Only those snapshots receive the adapter and the adjusted GPS test. Offline checks use the copied runtime image without entering gameplay, plus simulated patrol, radio, input and HUD checks. In-game loading, T, controller input, GPS, saving and the pursuit still need live confirmation. This is a local build only.
