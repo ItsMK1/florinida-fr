@@ -1,6 +1,6 @@
 # Series X 0.1.2-dev Test 12
 
-Local candidate only. The results below are from the December 13 Test 11 session. Test 12 has offline coverage and still needs gameplay verification.
+Local test only. See [Test 12 live results](test12-live.md) and [development references](test12-tools.md). The baseline and planned checks below came from Test 11.
 
 ## Crash investigation
 
