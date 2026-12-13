@@ -1,15 +1,17 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Main','Test','Test16','Test17')][string]$Channel,
+    [Parameter(Mandatory)][ValidateSet('Main','Test','Test16','Test17','Test18')][string]$Channel,
     [Parameter(Mandatory)][string]$BuildRoot,
     [Parameter(Mandatory)][string]$Vodka
 )
 $ErrorActionPreference='Stop'
 $workspace=Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $Vodka=(Resolve-Path -LiteralPath $Vodka).Path
+& (Join-Path $PSScriptRoot 'check-session.ps1')
 $src=if($Channel -eq 'Main'){'florinida-fr'}else{'Florinida FR Pursuit Test'}
-$commit=if($Channel -eq 'Main'){'89697bb663cbf6ae707b0a3206882b2040fd73ac'}elseif($Channel -eq 'Test17'){'7f2c6ff5de4a36b4790877243a8e4ab53851d55d'}elseif($Channel -eq 'Test16'){'dc3453c5d4ce1350ece30a0bcd8bde0f2c327a05'}else{'f4346a1115c38ef551779cfd28b118c725c0b063'}
+$commit=(Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'Builds.psd1'))[$Channel]
+if($commit -notmatch '^[0-9a-f]{40}$'){throw "Missing revision for $Channel"}
 $dest=Join-Path ([IO.Path]::GetFullPath($BuildRoot,$PWD.Path)) $Channel
 New-Item -Type Directory -Path $dest | Out-Null
 $archive="$dest.tar"

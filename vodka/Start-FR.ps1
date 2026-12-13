@@ -1,7 +1,7 @@
 # Local VODKA 0.7.0 Series X launcher, Windows PowerShell 5.1 or PowerShell 7.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Main','Test','Test16','Test17')][string]$Channel,
+    [Parameter(Mandatory)][ValidateSet('Main','Test','Test16','Test17','Test18')][string]$Channel,
     [switch]$CheckOnly
 )
 $ErrorActionPreference='Stop'
@@ -94,10 +94,30 @@ foreach($path in (Join-Path $root 'mods\ViceHook.log'),(Join-Path $mods 'ViceHoo
     }
 }
 $startup=$events -match 'Florinida FR .+ / ' | Select-Object -First 1
+function Get-FFRPursuitRows([string[]]$Lines){
+    foreach($line in $Lines){
+        if($line -match '^(\S+Z)\s+Pursuit AI / (\d+) mph / target (\d+) mph / .*?vehicle mission (-?\d+) / fleeing ([01]) / ([\d.]+) s since progress(?: / task227 ([01]) / (Buffalo|traffic stop))?'){
+            [pscustomobject]@{
+                utc=$Matches[1];source=$Matches[8];actualMph=[int]$Matches[2];requestedMph=[int]$Matches[3]
+                mission=[int]$Matches[4];fleeing=$Matches[5];secondsSinceProgress=$Matches[6];task227=$Matches[7]
+            }
+        }
+    }
+}
+$rows=@(Get-FFRPursuitRows $events)
+if($rows.Count){$rows | Export-Csv -NoTypeInformation -Encoding UTF8 -LiteralPath (Join-Path $logs 'pursuits.csv')}
 $mph=@(foreach($line in $events){if($line -match 'Pursuit AI / (\d+) mph'){[int]$Matches[1]}})
 $result=[ordered]@{
     channel=$Channel;version=$manifest.version;dll=$manifest.dll;startedUtc=$utc.ToString('o');exitCode=$process.ExitCode
     viceHookReady=$hookReady;frStarted=[bool]$startup;frStartup=$startup
+    escapeMissionSamples=@($rows | Where-Object mission -eq 8).Count
+    escapeRestores=@($events -match 'task 227 lost escape mission').Count
+    arrestRequests=@($events -match 'Custody / native paired arrest requested').Count
+    cuffsAfterTask=@($events -match 'Custody / cuffs confirmed after arrest task').Count
+    directCuffs=@($events -match 'Custody / cuffs confirmed via fallback').Count
+    pickupRequests=@($events -match 'Escort / native injured pickup requested').Count
+    confirmedAttachments=@($events -match 'Escort / injured passenger attached to officer').Count
+    emsTreatmentAttempts=@($events -match 'EMS / native treatment /').Count
     pursuitSamples=$mph.Count;peakMph=($mph | Measure-Object -Maximum).Maximum
 }
 $result | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $logs 'summary.json') -Encoding UTF8

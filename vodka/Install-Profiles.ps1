@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)][string]$BuildRoot,
     [Parameter(Mandatory)][string]$Vodka,
     [switch]$Test16Only,
-    [switch]$Test17Only
+    [switch]$Test17Only,
+    [switch]$Test18Only
 )
 $ErrorActionPreference='Stop'
 $shell=(Get-Command pwsh.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
@@ -24,11 +25,13 @@ $profiles=@(
 $installed=Join-Path $Vodka 'FFR'
 $launcherFile='Start-FR.ps1'
 $targets=@('FFR',$profiles[0].Shortcut,$profiles[1].Shortcut)
-if($Test16Only -and $Test17Only){throw 'Choose one test profile to add.'}
-$single=$Test16Only -or $Test17Only
+$builds=Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'Builds.psd1')
+$selected=@(if($Test16Only){16};if($Test17Only){17};if($Test18Only){18})
+if($selected.Count -gt 1){throw 'Choose one test profile to add.'}
+$single=$selected.Count -eq 1
 if($single){
-    $number=if($Test17Only){17}else{16}
-    $prior=if($Test17Only){'Test16'}else{'Test'}
+    $number=$selected[0]
+    $prior=if($number -eq 16){'Test'}else{"Test$($number-1)"}
     $newChannel="Test$number"
     $launcherFile="Start-$newChannel.ps1"
     $profiles=@(@{Channel=$newChannel;Version="0.1.2-dev Test $number";Source="VODKA 0.7.0 - FFR\FFR\$prior";Shortcut="Start FFR Test $number.cmd"})
@@ -47,9 +50,8 @@ foreach($profile in $profiles){
     $source=Join-Path $workspace $profile.Source
     $binaries=Join-Path $BuildRoot ($profile.Channel+'\out')
     $profile.Revision=(Get-Content -LiteralPath (Join-Path $binaries 'verified-commit.txt') -Raw).Trim()
-    $expected=if($profile.Channel -eq 'Main'){'89697bb663cbf6ae707b0a3206882b2040fd73ac'}else{'f4346a1115c38ef551779cfd28b118c725c0b063'}
-    if($Test16Only){$expected='dc3453c5d4ce1350ece30a0bcd8bde0f2c327a05'}
-    if($Test17Only){$expected='7f2c6ff5de4a36b4790877243a8e4ab53851d55d'}
+    $expected=$builds[$profile.Channel]
+    if($expected -notmatch '^[0-9a-f]{40}$'){throw "Missing revision for $($profile.Channel)"}
     if($profile.Revision -ne $expected){throw "Unexpected or unverified build in $binaries"}
     foreach($file in 'Florinida FR.dll','FlorinidaHud.renderer'){
         if(!(Test-Path -LiteralPath (Join-Path $binaries $file) -PathType Leaf)){throw "Missing $file in $binaries"}
