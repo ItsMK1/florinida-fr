@@ -21,8 +21,8 @@ try {
     $nativeCode=$nativeCode -replace 'static constexpr uint64_t model=0xcc8b2ec5037e818dull;',''
     $nativeCode=$nativeCode -replace 'static constexpr uint64_t bananaModel=0x97007209bc5b542bull;',''
     # Recovery assets are model keys, not native function IDs. Match only the three declarations.
-    $nativeCode=$nativeCode -replace 'static constexpr uint64_t (?:wrecker|ambulance|operatorModel)=0x[0-9a-f]{16}ull;',''
-    if($nativeCode -match 'static constexpr uint64_t (?:wrecker|ambulance|operatorModel)\s*='){throw 'Unexpected recovery model declaration.'}
+    $nativeCode=$nativeCode -replace 'static constexpr uint64_t (?:wrecker|coronerVan|operatorModel)=0x[0-9a-f]{16}ull;',''
+    if($nativeCode -match 'static constexpr uint64_t (?:wrecker|coronerVan|operatorModel)\s*='){throw 'Unexpected recovery model declaration.'}
     $ids=[regex]::Matches($nativeCode,'(?i)0x([0-9a-f]{16})') | ForEach-Object {$_.Groups[1].Value} | Sort-Object -Unique
     [IO.File]::WriteAllLines((Join-Path $out 'ids.txt'),[string[]]$ids)
     $env:TKFR_CHECK_IMAGE=$image

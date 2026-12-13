@@ -28,10 +28,70 @@ struct RecoveryUnit {
     // The trainer exposes one towtruck model. Flatbed is a loading mode,
     // available only when the spawned truck actually has a measurable bed.
     static constexpr uint64_t wrecker=0x3f0d910b190db6fcull;
-    static constexpr uint64_t ambulance=0x3b0670bea7102573ull;
+    static constexpr uint64_t coronerVan=0x6d2e53bdc0867be1ull; // Declasse '98 Burrito
     static constexpr uint64_t operatorModel=0x4a2710a23af0756aull; // s_m_x_aa_towtruckdriver_00
     static constexpr uint64_t isVehicle=0xA03313B33C26950Bull,bounds=0x2FAB58182347222Aull,
         attached=0x40A63F48119529C5ull,walkTo=0x14F2E77D95F8EDBAull,releaseEntity=0xE9D4698BB68E2D07ull;
+    // SixNG Burrito part_groups[14]. All four entries have a single 100% choice.
+    // The livery includes the Leonard County seal and both CORONER side decals.
+    static constexpr unsigned countyDecal=0x995a7b57u;
+    static constexpr unsigned countyParts[][2]={
+        {0xf225a922u,0x8f0467feu},{0x232d2b5fu,0x5eca4156u},
+        {0x84fc20a8u,0x0da1fcc2u},{liverySlot,countyDecal}
+    };
+    ULONGLONG checkVanAt=0;
+    unsigned vanChecks=0;
+    bool correctVan() const {
+        return exists(unit) && vh::invoke<uint64_t>(modelOf,unit)==coronerVan;
+    }
+    bool fitCountyParts(bool repair) const {
+        if(!correctVan() || !vh::runtime.exists(getPart))return false;
+        unsigned fitted=0;
+        for(const auto& pair:countyParts){
+            const auto slot=pair[0],part=pair[1];
+            const auto old=vh::invoke<unsigned>(getPart,unit,slot);
+            if(old==part){++fitted;continue;}
+            if(!repair || old==slot || !vh::runtime.exists(installPart))continue;
+            // Only replace an identified competing livery on this new unit.
+            const bool swap=slot==liverySlot && old && vh::runtime.exists(removePart) &&
+                vh::runtime.exists(itemSlot) && vh::invoke<unsigned>(itemSlot,old)==slot &&
+                vh::invoke<unsigned>(itemSlot,part)==slot;
+            if(swap)vh::invoke<void>(removePart,unit,old);
+            vh::invoke<void>(installPart,unit,part,FALSE);
+            const auto result=vh::invoke<unsigned>(getPart,unit,slot);
+            if(result==part)++fitted;
+            else if(swap && !result)vh::invoke<void>(installPart,unit,old,FALSE);
+        }
+        const auto decal=vh::invoke<unsigned>(getPart,unit,liverySlot);
+        char detail[128];
+        sprintf_s(detail,"Coroner / Burrito / livery %08X / group %u of 4 / %s",decal,fitted,repair?"fit":"check");
+        fleetSample(detail);
+        return decal==countyDecal;
+    }
+    bool configureVan(){
+        for(int frame=0;frame<3 && exists(unit);++frame)vh::runtime.wait(0);
+        if(!correctVan())return false;
+        // A plain, light factory base is optional. The county identity comes
+        // from the separate part group, never from the base preset alone.
+        constexpr unsigned base=0x557b85f9u;
+        if(vh::runtime.exists(getPart) && vh::invoke<unsigned>(getPart,unit,liverySlot)!=countyDecal &&
+           vh::runtime.exists(possiblePresets) && vh::runtime.exists(applyFactoryPreset) &&
+           currentKitIncludes(unit,base)){
+            vh::invoke<void>(applyFactoryPreset,unit,uint64_t(base));
+            for(int frame=0;frame<3 && exists(unit);++frame)vh::runtime.wait(0);
+        }
+        fitCountyParts(true);
+        checkVanAt=GetTickCount64()+1500;
+        return correctVan();
+    }
+    void checkVan(ULONGLONG now){
+        if(!checkVanAt || now<checkVanAt)return;
+        ++vanChecks;
+        const bool last=vanChecks>=3;
+        checkVanAt=last?0:now+2200;
+        if(!fitCountyParts(!last) && last)
+            reportUnit(L"Coroner responding in a Burrito. County markings unconfirmed.");
+    }
     // The Yankee's factory variant at ordinal 2 pairs the recovery
     // operator's livery with a distinct truckbed. Keep the trainer model when
     // the live kit doesn't advertise this variant. A part ID cannot prove that
@@ -301,7 +361,7 @@ struct RecoveryUnit {
         if(vh::invoke<bool>(attached,item))return L"The recovery target is already attached to another entity.";
         origin=position(item);
         float heading=0;
-        const auto model=medical()?ambulance:wrecker;
+        const auto model=medical()?coronerVan:wrecker;
         const auto workerKey=medical()?Responders::types[2].crew:operatorModel;
         if(!vh::invoke<bool>(0xD21824F5CAB09D98ull,model) || !vh::invoke<bool>(0x292E82253C0F6216ull,workerKey)) return L"The service vehicle or crew model is unavailable in this build.";
         FleetModel truck(model),worker(workerKey);
@@ -331,9 +391,9 @@ struct RecoveryUnit {
         if(!vh::runtime.spawn(model,start,heading,&unit) || !exists(unit) || distance(position(unit),start)>9.f ||
            !IS_VEHICLE_SEAT_FREE(unit,-1)) {finish();return L"Service vehicle could not reach the approach road.";}
         if(vh::invoke<uint64_t>(modelOf,unit)!=model) {finish();return L"Recovery vehicle model did not match the request.";}
-        if(!medical() && (!configureWrecker() || !sameShift(shiftId) || PLAYER_PED_ID()!=me ||
-           !authorizedTarget(item,me) || !IS_VEHICLE_SEAT_FREE(unit,-1))){
-            finish();return L"Recovery conditions changed during truck setup. Request cancelled.";
+        if(!(medical()?configureVan():configureWrecker()) || !sameShift(shiftId) || PLAYER_PED_ID()!=me ||
+           !authorizedTarget(item,me) || !IS_VEHICLE_SEAT_FREE(unit,-1)){
+            finish();return L"Recovery conditions changed during vehicle setup. Request cancelled.";
         }
         if(!vh::runtime.spawnPed(workerKey,GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(unit,{-2,0,0,0}),heading,&driver) || !exists(driver)) {
             finish();return L"Recovery operator unavailable.";
@@ -503,6 +563,7 @@ struct RecoveryUnit {
         }
         if(!exists(me) || !exists(unit) || !exists(driver) || !exists(target) || IS_PED_DEAD_OR_DYING(driver,FALSE) ||
            IS_ENTITY_DEAD(unit) || now>=deadline) {finish(phase==Phase::Depart && exists(unit) && GET_ENTITY_SPEED(unit)>1.f);reportUnit(L"Recovery ended without a confirmed removal.");return;}
+        if(medical() && phase!=Phase::Depart)checkVan(now);
         if(mapAvailable) marker.update(medical()?"Coroner":service==Action::Tow?"Tow truck":"Flatbed",position(unit),"blip_style_mission",false,"blip_car",true);
         if(phase==Phase::Depart) {
             if(medical() && std::any_of(collected.begin(),collected.end(),[&](Ped body){

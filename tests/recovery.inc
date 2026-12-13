@@ -1,4 +1,5 @@
 // Compile as C++ with gps.cpp. Exercise the same service request and update methods as the radio.
+#include <map>
 #include "../patrol.cpp"
 #include <stdexcept>
 #include <cstdio>
@@ -17,6 +18,11 @@ bool occupied=false,deceased=true,driving=false,allowAttach=true,roadClear=true;
 bool paddedBounds=false,spawnInView=false,onFootReady=true,workerVisible=true,workerRendered=true;
 bool noDeck=false,wrongRoll=false,deckPending=false,wrongDeckOwner=false,winchPending=false,rejectCarrier=false;
 Vector3 deckTop{};
+constexpr uint64_t burrito=0x6d2e53bdc0867be1ull;
+std::array<uint64_t,6> vanKits{0,0,1,0,0,0x557b85f9u};
+std::map<unsigned,unsigned> vanParts;
+bool rejectDecal=false;
+unsigned vanWrites=0;
 bool offerTowKit=true,boxRoof=false,steppedBed=false;
 unsigned requestedKit=0,deckHits=0;
 std::array<uint64_t,6> truckKits{0,0,1,0,0,0x689467feu};
@@ -67,11 +73,26 @@ uint64_t* run() {
     switch(native) {
         case possiblePresets:
             verify(args[0]==rig.a);
-            if(offerTowKit)*reinterpret_cast<uintptr_t*>(args[2])=reinterpret_cast<uintptr_t>(truckKits.data());
+            if(fleetKey==burrito)*reinterpret_cast<uintptr_t*>(args[2])=reinterpret_cast<uintptr_t>(vanKits.data());
+            else if(offerTowKit)*reinterpret_cast<uintptr_t*>(args[2])=reinterpret_cast<uintptr_t>(truckKits.data());
             break;
         case applyFactoryPreset:
-            verify(args[0]==rig.a && args[2]==0x689467feu);requestedKit=unsigned(args[2]);break;
+            verify(args[0]==rig.a && args[2]==(fleetKey==burrito?0x557b85f9u:0x689467feu));requestedKit=unsigned(args[2]);break;
+        case itemSlot:
+            verify(fleetKey==burrito);cells[0]=liverySlot;break;
+        case removePart:
+            verify(fleetKey==burrito && args[0]==rig.a && vanParts[liverySlot]==args[2]);vanParts[liverySlot]=0;break;
+        case installPart:{
+            verify(fleetKey==burrito && args[0]==rig.a);++vanWrites;
+            const auto id=unsigned(args[2]);
+            if(id==0x995a7b57u && rejectDecal)break;
+            if(id==0x123abc){vanParts[liverySlot]=id;break;}
+            bool known=false;
+            for(auto& part:RecoveryUnit::countyParts)if(part[1]==id){vanParts[part[0]]=id;known=true;}
+            verify(known);break;
+        }
         case getPart:
+            if(fleetKey==burrito){verify(args[0]==rig.a);cells[0]=vanParts[unsigned(args[2])];break;}
             verify(args[0]==rig.a && args[2]==0x1c9dd6feu);cells[0]=requestedKit?0xe5ad64b7u:0x1f527e9au;break;
         case 0xD1F0E9882BD42914: cells[0]=(args[0]>=me.a && args[0]<=worker.a) || (twoCasualties && args[0]==secondBody.a);break;
         case 0x6471F11FF69D8A77: put(me);break;
@@ -145,7 +166,7 @@ uint64_t* run() {
         case 0xB92F63573DF1AF55: verify(get<Entity>(0)==worker && get<Entity>(2)==rig && carrier==rig && !driving);break;
         case modelOf:
             cells[0]=args[0]==rig.a?(truckSubstitution?truckSubstitution:fleetKey):
-                args[0]==worker.a?(crewSubstitution?crewSubstitution:fleetKey==RecoveryUnit::ambulance?Responders::types[2].crew:RecoveryUnit::operatorModel):123;
+                args[0]==worker.a?(crewSubstitution?crewSubstitution:fleetKey==RecoveryUnit::coronerVan?Responders::types[2].crew:RecoveryUnit::operatorModel):123;
             break;
         case RecoveryUnit::bounds: {
             const float len=args[0]==fleetKey?4.6f:2.2f;
@@ -189,6 +210,7 @@ void setup(Entity selected) {
     workerAt=rigAt={};routes=departures=walks=released=0;fleetKey=unavailableNative=truckSubstitution=crewSubstitution=0;paddedBounds=false;
     nodeOk=onRoad=true;shoulderOk=surfaceOk=false;shoulderHits=surfaceHits=roadQueries=0;
     truckSpeed=0;brakeOrders=slowOrders=0;rayBlocked=missionBody=pedProbe=false;ownedBody=samplePeds=true;
+    vanParts.clear();rejectDecal=false;vanWrites=0;
     offerTowKit=true;requestedKit=deckHits=0;steppedBed=boxRoof=noDeck=wrongRoll=deckPending=wrongDeckOwner=winchPending=rejectCarrier=false;
     sweeps=0;collisionHit={};bodyInSeat=pendingCapsule=false;
     patrol::sites[Workshop]={};medicalScene={};patrol::desired={};
@@ -200,7 +222,7 @@ void setup(Entity selected) {
     vh::runtime.call=run;
     vh::runtime.spawn=[](uint64_t model,Vector3 point,float,Vehicle* out)->BOOL {fleetKey=model;rigAt=point;*out=rig;return TRUE;};
     vh::runtime.spawnPed=[](uint64_t model,Vector3 point,float,Ped* out)->BOOL {
-        verify(model==(fleetKey==RecoveryUnit::ambulance?Responders::types[2].crew:RecoveryUnit::operatorModel));workerAt=point;*out=worker;return TRUE;
+        verify(model==(fleetKey==RecoveryUnit::coronerVan?Responders::types[2].crew:RecoveryUnit::operatorModel));workerAt=point;*out=worker;return TRUE;
     };
 }
 void tick(RecoveryUnit& u) {u.nextCheck=0;u.update(me,true,5);}
@@ -225,10 +247,31 @@ void serviceCars() {
         rigAt.x+=55;tick(u);verify(released==2 && carrier==rig && u.phase==RecoveryUnit::Phase::Idle);
     }
 }
+void countyVan() {
+    setup(body);RecoveryUnit u;
+    vanParts[liverySlot]=0x123abc;
+    u.request(Action::Coroner,me,5);
+    verify(fleetKey==burrito && requestedKit==0x557b85f9u && routes==1 && vanWrites==4);
+    verify(vanParts[0x805d8f10]==0x995a7b57 && vanParts[0xf225a922]==0x8f0467fe &&
+           vanParts[0x232d2b5f]==0x5eca4156 && vanParts[0x84fc20a8]==0x0da1fcc2);
+    vanParts[liverySlot]=0;u.checkVanAt=1;tick(u);
+    verify(vanParts[liverySlot]==0x995a7b57 && vanWrites==5);
+    u.checkVanAt=1;tick(u);verify(vanWrites==5);u.cancel();
+    setup(body);unavailableNative=possiblePresets;vanParts[liverySlot]=0x995a7b57;
+    u.request(Action::Coroner,me,5);verify(routes==1 && vanWrites==3 && !requestedKit);u.cancel();
+    setup(body);vanParts[liverySlot]=0x123abc;rejectDecal=true;
+    u.request(Action::Coroner,me,5);
+    for(int i=0;i<3;++i){u.checkVanAt=1;tick(u);}
+    verify(vanParts[liverySlot]==0x123abc && !u.checkVanAt && routes==1 && fleetKey==burrito);u.cancel();
+    setup(body);truckSubstitution=0x3b0670bea7102573ull;
+    u.request(Action::Coroner,me,5);verify(!routes && !vanWrites && released==1);
+    verify(Responders::types[2].model==0x3b0670bea7102573ull);
+    puts("County Burrito group, streamed decal reset, rejected livery recovery and separate EMS model passed.");
+}
 void serviceBody() {
     setup(body);RecoveryUnit u;
     deceased=false;u.request(Action::Coroner,me,5);verify(u.phase==RecoveryUnit::Phase::Idle && routes==0);
-    deceased=true;u.request(Action::Coroner,me,5);verify(routes==1 && fleetKey==RecoveryUnit::ambulance);
+    deceased=true;u.request(Action::Coroner,me,5);verify(routes==1 && fleetKey==RecoveryUnit::coronerVan);
     rigAt=u.approach;tick(u);verify(!driving && u.phase==RecoveryUnit::Phase::WalkToBody);
     onFootReady=false;tick(u);verify(u.phase==RecoveryUnit::Phase::WalkToBody && !released && !walks);
     onFootReady=true;workerRendered=false;tick(u);verify(!released && !walks);
@@ -467,7 +510,7 @@ void braking() {
 }
 }
 int main() {
-    try {recovery_test::serviceCars();recovery_test::serviceBody();recovery_test::cancellations();recovery_test::vicinity();recovery_test::substitutions();recovery_test::markedTargets();recovery_test::roadFallbacks();recovery_test::braking();recovery_test::parkedRecovery();recovery_test::rotatedRecovery();recovery_test::verifyCarrierLoad();recovery_test::coronerPatient();}
+    try {recovery_test::serviceCars();recovery_test::countyVan();recovery_test::serviceBody();recovery_test::cancellations();recovery_test::vicinity();recovery_test::substitutions();recovery_test::markedTargets();recovery_test::roadFallbacks();recovery_test::braking();recovery_test::parkedRecovery();recovery_test::rotatedRecovery();recovery_test::verifyCarrierLoad();recovery_test::coronerPatient();}
     catch(const std::exception& err){std::fprintf(stderr,"%s\n",err.what());return 1;}
     std::puts("Tow, flatbed and coroner dispatch, loading, departure and cancellation simulations passed.");
     return 0;
