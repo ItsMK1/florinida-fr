@@ -40,6 +40,8 @@ int ambientPedQueries=0;
 int cruiseCaps=0,driveOverrides=0,arrests=0,subjectClears=0,wristChecks=0;
 bool officerArrestPlaying=false;
 int busyTask=-1;
+bool keepingCivilian=false;
+int handRenewals=0;
 bool officerRestrained=false;
 bool liftSupported=false,loadReady=false;
 unsigned pickupsRequested=0;
@@ -469,11 +471,18 @@ uint64_t* call(){
         case 0xD225B15A307E896E: case 0x566D8862467FF9E2: ret[0]=1; break;
         case 0x4C80A64DFE011982: ret[0]=!(shopOfficerInCar && args[0]==player.a) &&
             !((wounded || attached || (occupied>=-1 && seated==civilian)) && args[0]==civilian.a); break;
-        case 0x876C37CB56703502ull:expect(args.size()==3 && args[2]==0);++extensions;break;
+        case patrol::Surrender::keep:
+            if(args[0]==civilian.a)keepingCivilian=args.at(2)!=0;
+            break;
+        case 0x876C37CB56703502ull:
+            expect(args.size()==3);
+            if(args[2]==60000)++handRenewals;
+            else if(args[2]!=4000){expect(args[2]==0);++extensions;}
+            break;
         case 0x865806EF0D154CE6:
             expect(args.size()==7);
             if(args[3]==player.a){
-                expect((int(args[2])==-1 || int(args[2])==60000) && int(args[5])==-1 && args[6]==0);
+                expect((int(args[2])==10000 || int(args[2])==60000) && int(args[5])==-1 && args[6]==0);
             }
             ++orders; ++standOrders; break;
         case 0x9202831602BAE8A5:
@@ -962,7 +971,7 @@ int main(){
         officerRestrained=false;
         auto declined=custody(Action::Freeze,player,Ped{22,1},true);
         expect(!orders && declined==L"Target changed or out of reach.");
-        custody(Action::Freeze,player,civilian,true); custody(Action::Freeze,player); expect(orders==1);
+        custody(Action::Freeze,player,civilian,true); custody(Action::Freeze,player); expect(orders==1 && keepingCivilian);
         stage=Custody::Stopped;
         expect(contextFor(player).mask&SearchPrompt);
         expect(custody(Action::Search,player,civilian,true).find(L"Klose")!=std::wstring::npos);
@@ -1474,7 +1483,14 @@ int main(){
                 expect(compliance.resetPending && orders==sceneOrders+1 && subjectClears==sceneClears+1);
                 compliance.next=0;monitor(player);
                 expect(orders==sceneOrders+2 && compliance.retries==1);
-                raised=true;compliance.next=0;monitor(player);expect(compliance.confirmed);
+                raised=true;compliance.next=0;monitor(player);expect(compliance.confirmed && !compliance.retries);
+                busyTask=97;
+                const auto renewalAt=compliance.extendAt;
+                const int beforeRenewal=handRenewals;
+                compliance.update(civilian,player,renewalAt);
+                compliance.update(civilian,player,renewalAt+2500);
+                expect(handRenewals==beforeRenewal+1 && orders==sceneOrders+2 && keepingCivilian);
+                busyTask=-1;
                 const auto renewals=extensions;
                 compliance.start(civilian,player,GetTickCount64());
                 compliance.next=0;monitor(player);
@@ -1482,15 +1498,31 @@ int main(){
                 checkingHands=false;
                 custody(Action::Cuff,player);monitor(player);
                 expect(stage==Custody::Arresting && arrests==sceneArrests+1 && orders==sceneOrders+2 && subjectClears==sceneClears+1);
-                expect(extensions==renewals+1);
+                expect(extensions==renewals+1 && !keepingCivilian);
                 retryArrestAt=1;monitor(player);monitor(player);
                 expect(arrests==sceneArrests+2 && !retryArrestAt);
                 cuffs=true;arrestPlaying=true;monitor(player);
                 expect(stage==Custody::Arresting && !cuffApplied && !(contextFor(player).mask&EscortPrompt));
                 custody(Action::Drag,player);expect(stage==Custody::Arresting && !playerEscort.person.valid());
                 arrestPlaying=false;monitor(player);expect(stage==Custody::Cuffed && !cuffApplied);
-                cuffs=false;reset();aimed={};
-                puts("Hands up: lowered pose retried, raised pose preserved, arrest did not restart surrender.");
+                cuffs=false;reset();aimed=civilian;
+                checkingHands=true;raised=false;
+                custody(Action::Freeze,player,civilian,true);
+                expect(suspect==civilian && stage==Custody::Stopped && keepingCivilian);
+                for(int phase=0;phase<5;++phase)compliance.update(civilian,player,compliance.next);
+                expect(compliance.reported && compliance.retries==2 && (contextFor(player).mask&FreezePrompt));
+                const auto wornOut=orders;
+                custody(Action::Freeze,player,civilian,true);
+                expect(orders==wornOut+1 && !compliance.reported && !(contextFor(player).mask&FreezePrompt));
+                for(int phase=0;phase<5;++phase)compliance.update(civilian,player,compliance.next);
+                expect(compliance.reported && compliance.retries==2);
+                raised=true;compliance.update(civilian,player,compliance.next);
+                expect(compliance.confirmed && !compliance.reported && !compliance.retries);
+                raised=false;compliance.update(civilian,player,compliance.next);
+                expect(compliance.resetPending);
+                release();aimed={};expect(!keepingCivilian);
+                checkingHands=false;
+                puts("Hands up: timed entry, steady extension, recovered retry budget and unlocked arrest/release passed.");
             } else {
                 auto& run=incident.flight.foot;
                 nativeFlight=true;
@@ -1588,7 +1620,7 @@ int main(){
         expect(actorSpots[0].z==0 && actorSpots[1].z==0 && distance(actorSpots[0],actorSpots[1])>=2.f);
         shopOfficerInCar=true;officerPosition.x=42.f;
         incident.update(desired,shift,player);
-        expect(!incident.shopContact && incident.clerk.valid() && createdActors.size()==3);
+        expect(!incident.shopContact && incident.clerk.valid() && createdActors.size()==3 && incident.clerkCompliance.next);
         shopOfficerInCar=false;
         puts("Enclosed store without room ID staged its clerk before officer entry.");
         sync(false,nullptr,{}); incident.update(desired,shift,player); shopGeometry=false; noWalkablePoint=false; noRoad=false;

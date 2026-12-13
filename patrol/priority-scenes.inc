@@ -26,6 +26,7 @@ struct PriorityScene {
     Ped clerk{};
     bool clerkPlaced=false;
     std::array<Surrender,2> sceneCompliance{};
+    Surrender clerkCompliance{};
     bool bagObserved=false;
     unsigned shopRetries=0;
     ULONGLONG nextClerkSearch=0;
@@ -111,6 +112,12 @@ struct PriorityScene {
         if(!shopContactSince)shopContactSince=now;
         if(visibleSubjects || now-shopContactSince>=1500) {
             shopContact=true;
+            if(clerkCompliance.next && exists(clerk) && !IS_ENTITY_DEAD(clerk)){
+                Surrender::retain(clerk,false);
+                if(taskRunning(clerk,97) && vh::runtime.exists(Surrender::duration))
+                    vh::invoke<void>(Surrender::duration,clerk,4000);
+            }
+            clerkCompliance={};
             reportShop(L"Officer has visual contact at the 24/7.");
         }
     }
@@ -240,6 +247,8 @@ struct PriorityScene {
             markers[i].update("",{},"blip_style_objective");
             auto& ped=incidentPeds[i];
             if(exists(ped)) {
+                if((surrenderMask&(1u<<i)) && ped!=suspect && ped!=pickupPassenger && !IS_ENTITY_DEAD(ped))
+                    Surrender::retain(ped,false);
                 if(ped!=suspect && ped!=pickupPassenger && !IS_ENTITY_DEAD(ped) && vh::runtime.exists(blockAmbientEvents))
                     vh::invoke<void>(blockAmbientEvents,ped,FALSE);
                 if(ped==pickupPassenger) { /* Transport owns the passenger until delivery. */ }
@@ -252,10 +261,11 @@ struct PriorityScene {
             ped={};
         }
         if(exists(clerk)) {
+            if(clerkCompliance.next && !IS_ENTITY_DEAD(clerk))Surrender::retain(clerk,false);
             if(vh::runtime.exists(blockAmbientEvents)) vh::invoke<void>(blockAmbientEvents,clerk,FALSE);
             vh::invoke<void>(0xE9D4698BB68E2D07ull,&clerk);
         }
-        clerk={}; clerkPlaced=false; nextClerkSearch=0; releasedFromStop={};
+        clerkCompliance={};clerk={}; clerkPlaced=false; nextClerkSearch=0; releasedFromStop={};
         if(exists(vehicle)) SET_VEHICLE_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&vehicle));
         vehicle={}; incidentVehicle={}; started=false; driveIssued=false; combatIssued=false; weaponRequested=false; pistolRequested=false;
         runnerMask=surrenderMask=armedMask=shopSightings=0; shopContactSince=0; flight={}; buffaloLocator={}; hadVisual=true; sightTime=0; street=0; streetUpdate=0;
@@ -536,7 +546,7 @@ struct PriorityScene {
                     vh::invoke<void>(approach,runner,clerk,4500,1.6f,1.2f);
                     clerkApproach=true;
                 }else TASK_TURN_PED_TO_FACE_ENTITY(runner,clerk,2500,0.f,0.f,0.f);
-                TASK_HANDS_UP(clerk,30000,runner,-1,0);
+                clerkCompliance.start(clerk,runner,now);
                 fleetSample("Shop / counter encounter started");
             }
             return true;
@@ -822,6 +832,8 @@ struct PriorityScene {
                 const auto runner=incidentPeds[runnerSlot()],lookout=incidentPeds[1-runnerSlot()];
                 auto available=[&](Ped p){return p!=suspect && exists(p) && !IS_PED_DEAD_OR_DYING(p,FALSE) &&
                     !hasCustodyRestraint(p) && IS_PED_ON_FOOT(p);};
+                if(clerkCompliance.next && available(runner) && available(clerk))
+                    clerkCompliance.update(clerk,runner,GetTickCount64());
                 if(clerkApproach && available(runner) && exists(clerk) && closeTo(runner,clerk,2.2f)){
                     clerkApproach=false;
                     TASK_TURN_PED_TO_FACE_ENTITY(runner,clerk,2500,0.f,0.f,0.f);

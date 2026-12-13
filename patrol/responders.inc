@@ -35,6 +35,7 @@ struct Responders {
         float bestWalk=10000.f,nearestScene=10000.f,startDistance=0;
         Phase phase=Phase::EnRoute;
         int beforeAid=-1; bool treatedDown=false; ULONGLONG nextRevive=0,assessment=0;
+        ULONGLONG checkMarkingsAt=0;
         bool aided=false,markings=false;unsigned trimRetries=0;ULONGLONG nextTrim=0,nextPartnerExit=0;
         bool driverIsPartner=false,reportedContact=false,visual=false,forecourtRoute=false;
         Vector3 departPoint{},returnPoint{};
@@ -250,8 +251,19 @@ struct Responders {
         const unsigned part=a==Action::RequestEMS?0xf2ab3402u:a==Action::RequestFire?0xcdd37f04u:
             a==Action::RequestAir?0xc93c64b8u: ::fleet::marked[0].livery;
         auto fit=[&](unsigned slot,unsigned id){
-            if(vh::invoke<unsigned>(getPart,car,slot)!=id)vh::invoke<void>(installPart,car,id,FALSE);
-            return vh::invoke<unsigned>(getPart,car,slot)==id;
+            const auto current=fittedSlot(car,slot);
+            if(current==id)return true;
+            if(current==slot)return false; // Unknown readback, not an item.
+            // Some factory decals occupy the slot even on a visually plain unit.
+            // Only remove a confirmed decal on our own spawned responder.
+            const bool swap=slot==liverySlot && current && vh::runtime.exists(removePart) &&
+                vh::runtime.exists(itemSlot) && vh::invoke<unsigned>(itemSlot,current)==slot &&
+                vh::invoke<unsigned>(itemSlot,id)==slot;
+            if(swap)vh::invoke<void>(removePart,car,current);
+            vh::invoke<void>(installPart,car,id,FALSE);
+            if(fittedSlot(car,slot)==id)return true;
+            if(swap && fittedSlot(car,slot)==0)vh::invoke<void>(installPart,car,current,FALSE);
+            return false;
         };
         if(a==Action::RequestEMS){
             // 02ac36d3 belongs to chassis d418625e. Only the f2ab3402
@@ -372,12 +384,14 @@ struct Responders {
             return std::wstring(s.name)+L" response interfaces unavailable on this build.";
         Vector3 start{};float heading=GET_ENTITY_HEADING(me);bool parkedMedical=false;u.scene=position(me);
         if(action==Action::RequestEMS) {
+            std::vector<Ped> roster;
             u.medicalAssignment=medicalScene.assignmentFor(generation);
             if(u.medicalAssignment) {
                 u.focus=medicalScene.targetFor(u.medicalAssignment,generation);
                 if(!u.focus.valid() || !closeTo(me,u.focus,15.f)) return L"Reach the marked patient before requesting EMS.";
             } else {
-                u.focus=pinned.valid()?pinned:selectPatient(me);
+                const bool listed=readNearbyPeds(me,roster);
+                u.focus=pinned.valid()?pinned:selectPatient(me,roster,listed);
                 if(!u.focus.valid()) return L"Aim at an injured person or stand beside them before requesting EMS.";
             }
             if(pinned.valid()){
@@ -387,7 +401,7 @@ struct Responders {
             u.scene=position(u.focus);
             if(!u.medicalAssignment){
                 collectOccupants(u,me);
-                collectGroundPatients(u,me);
+                collectGroundPatients(u,me,roster);
             }
         }
         if(action==Action::RequestAir) {
@@ -442,6 +456,7 @@ struct Responders {
                     checkBackupPaint(u,GetTickCount64());
                 }
             }else if(appearanceReady(u.car))u.markings=serviceTrim(u.car,action);
+            if(action!=Action::RequestAir)u.checkMarkingsAt=GetTickCount64()+5000;
             if(parkedMedical){
                 if(distance(position(u.car),start)>8.f || !IS_VEHICLE_SEAT_FREE(u.car,-1)){
                     finish(u);return L"EMS could not park safely near the forecourt. Request EMS again.";
@@ -586,7 +601,32 @@ struct Responders {
         }
         u.nextPaint=u.paint.checkAfter?u.paint.checkAfter:(u.paintChecks<4?now+1800:0);
     }
-    void collectGroundPatients(Unit& u,Ped me)const{
+    // Copy the title-owned handle array before any further native calls.
+    // As in Kerosene's nearby-ped query, a valid empty list is conclusive
+    // for proximity probes. Capsule sweeps can still find omitted ragdolls.
+    static bool readNearbyPeds(Ped me,std::vector<Ped>& roster){
+        roster.clear();
+        constexpr uint64_t nearbyPeds=0x8173B594DC070A03ull;
+        if(!exists(me) || !vh::runtime.exists(nearbyPeds))return false;
+        alignas(16) uintptr_t out[8]{};
+        vh::invoke<void>(nearbyPeds,me,out,-1);
+        std::array<uint64_t,5> header{};SIZE_T copied=0;
+        if(!out[0] || out[0]>UINTPTR_MAX-sizeof(header) ||
+           !ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<void*>(out[0]),header.data(),sizeof(header),&copied) ||
+           copied!=sizeof(header) || header[2]>512)return false;
+        if(!header[2])return true;
+        const auto source=out[0]+sizeof(header);
+        std::vector<Ped> snapshot(static_cast<size_t>(header[2]));
+        const auto bytes=snapshot.size()*sizeof(Ped);
+        if(source>UINTPTR_MAX-bytes ||
+           !ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<void*>(source),snapshot.data(),bytes,&copied) ||
+           copied!=bytes)return false;
+        for(auto p:snapshot)
+            if(p!=me && exists(p) && IS_ENTITY_A_PED(p) && std::find(roster.begin(),roster.end(),p)==roster.end())
+                roster.push_back(p);
+        return true;
+    }
+    void collectGroundPatients(Unit& u,Ped me,const std::vector<Ped>& roster)const{
         // Snapshot a small scene once at dispatch. Do not follow new unrelated
         // injuries, requeue the first patient, or steal another crew's patient.
         auto add=[&](Ped p){
@@ -597,6 +637,7 @@ struct Responders {
             return false; // complete both sweep directions
         };
         for(auto p:{incidentPeds[0],incidentPeds[1],trafficStop.driver,suspect})add(p);
+        for(auto p:roster)add(p);
         casualty_query::scan(me,u.scene,add);
         char note[96];sprintf_s(note,"EMS / patients at dispatch %zu",u.additionalPatients.size()+1);fleetSample(note);
     }
@@ -614,9 +655,9 @@ struct Responders {
         }
         return false;
     }
-    Ped selectPatient(Ped me) const {
+    Ped selectPatient(Ped me,const std::vector<Ped>& roster,bool listed) const {
         auto candidate=[&](Ped p,float range){return !treating(p) && patientAllowed(p,me) && !crewMember(p) &&
-            injured(p) && closeTo(me,p,range);};
+            closeTo(me,p,range) && injured(p);};
         constexpr uint64_t playerIndex=0x26A8372BB81C7A4Full;
         if(vh::runtime.exists(playerIndex)) {
             const int player=vh::invoke<int>(playerIndex);
@@ -632,6 +673,7 @@ struct Responders {
             if(candidate(p,nearest)) {best=p; nearest=distance(here,position(p));}
         };
         for(auto p:{suspect,incidentPeds[0],incidentPeds[1]}) consider(p);
+        for(auto p:roster)consider(p);
         // Nearby ped queries often omit incapacitated seated occupants.
         // Use the seat roster of stationary vehicles at this scene as well.
         for(const auto vehicle:transportCandidates(me,here,true)){
@@ -646,12 +688,14 @@ struct Responders {
                 }
             }
         }
-        constexpr float offsets[]{0.f,2.f,-2.f};
-        for(auto dx:offsets) for(auto dy:offsets) {
-            alignas(16) Ped nearby{};
-            Vector3 probe{here.x+dx,here.y+dy,here.z,0};
-            if(GET_CLOSEST_PED(probe,4.5f,TRUE,TRUE,reinterpret_cast<Any>(&nearby),FALSE,FALSE,FALSE,FALSE) && nearby!=me)
-                consider(nearby);
+        if(!listed && !best.valid() && vh::runtime.exists(0x58807E9B3CC54789ull)){
+            constexpr float offsets[]{0.f,2.f,-2.f};
+            for(auto dx:offsets) for(auto dy:offsets) {
+                alignas(16) Ped nearby{};
+                Vector3 probe{here.x+dx,here.y+dy,here.z,0};
+                if(GET_CLOSEST_PED(probe,4.5f,TRUE,TRUE,reinterpret_cast<Any>(&nearby),FALSE,FALSE,FALSE,FALSE) && nearby!=me)
+                    consider(nearby);
+            }
         }
         casualty_query::scan(me,here,[&](Entity hit){if(hit!=me && candidate(hit,10.f) &&
                 (!best.valid() || distance(here,position(hit))<distance(here,position(best))))best=hit;
@@ -875,6 +919,15 @@ struct Responders {
         }
         if(s.action==Action::RequestGround && u.nextPaint && now>=u.nextPaint && exists(u.car))
             checkBackupPaint(u,now);
+        // A preset can finish streaming after the initial successful fit.
+        if(u.checkMarkingsAt && now>=u.checkMarkingsAt && u.markings && closeTo(me,u.car,180.f)){
+            u.checkMarkingsAt=0;
+            u.markings=serviceTrim(u.car,s.action);
+            if(!u.markings){
+                u.trimRetries=0;u.nextTrim=now+1000;
+                fleetSample("Responder / markings lost during streaming / queued repair");
+            }
+        }
         if(!u.markings && u.trimRetries<5 && now>=u.nextTrim && closeTo(me,u.car,180.f)){
             u.nextTrim=now+2500;++u.trimRetries;
             if(::fleet::hasAppearance(u.car))u.markings=serviceTrim(u.car,s.action);

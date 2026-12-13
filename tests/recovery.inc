@@ -22,6 +22,8 @@ int brakeOrders=0,slowOrders=0;
 bool flippedCar=false,missionCar=false,lotNodes=false,nodeOk=true,shoulderOk=false,surfaceOk=false,onRoad=true;
 bool rayBlocked=false,missionBody=false,ownedBody=true,samplePeds=true,pedProbe=false;
 bool bodyInSeat=false,pendingCapsule=false;
+bool missingPeds=false;
+unsigned pedProbeCalls=0;
 Entity collisionHit{};
 unsigned sweeps=0;
 unsigned shoulderHits=0,surfaceHits=0,roadQueries=0;
@@ -49,9 +51,11 @@ uint64_t* run() {
         case 0x6471F11FF69D8A77: put(me);break;
         case 0x6637598F5199C222: *reinterpret_cast<Entity*>(args[1])=aimed;cells[0]=aimed.valid();break;
         case 0x8173B594DC070A03: case 0x05DEF27D30079634:
+            if(native==0x8173B594DC070A03 && missingPeds)break;
             nearby[2]=(native==0x8173B594DC070A03 && !samplePeds)?0:1;nearby[5]=native==0x8173B594DC070A03?body.a:car.a;nearby[6]=1;
             *reinterpret_cast<uintptr_t*>(args[2])=reinterpret_cast<uintptr_t>(nearby.data());break;
         case 0x58807E9B3CC54789:
+            ++pedProbeCalls;
             if(pedProbe){*reinterpret_cast<Entity*>(args[5])=body;cells[0]=1;}
             break;
         case 0xBE5526B5EF621C25ull:cells[0]=flippedCar;break;
@@ -362,7 +366,9 @@ void coronerPatient() {
     desired.incident="KL-MED";desired.accepted=true;desired.assignment=7;
     verify(u.selectTarget(me)==body);desired.assignment=8;verify(!u.selectTarget(me).valid());
     desired.assignment=7;ownedBody=false;verify(!u.selectTarget(me).valid());
-    setup(car);samplePeds=false;pedProbe=true;verify(u.selectTarget(me)==body);
+    setup(car);samplePeds=false;pedProbe=true;pedProbeCalls=0;
+    verify(!u.selectTarget(me).valid() && !pedProbeCalls);
+    missingPeds=true;verify(u.selectTarget(me)==body && pedProbeCalls>0);missingPeds=false;
     aimed=worker;verify(!u.selectTarget(me).valid());
     setup({});samplePeds=false;collisionHit=body;pendingCapsule=true;
     verify(u.selectTarget(me)==body && sweeps==9 && !pendingCapsule);

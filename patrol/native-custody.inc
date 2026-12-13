@@ -42,17 +42,32 @@ struct Surrender {
     ULONGLONG next=0;
     unsigned retries=0;
     bool confirmed=false,reported=false,resetPending=false,lowWhileRunning=false;
-    static void request(Ped p,Ped me){
-        // The three guarded hands-up sites use the final flag 0.
-        TASK_HANDS_UP(p,-1,me,-1,0);
+    static constexpr uint64_t keep=0xF043FD1068E2C789ull;
+    static constexpr uint64_t duration=0x876C37CB56703502ull;
+    ULONGLONG extendAt=0;
+    static void retain(Ped p,bool on){
+        if(vh::runtime.exists(keep))vh::invoke<void>(keep,p,on?TRUE:FALSE);
+    }
+    void request(Ped p,Ped me,ULONGLONG now){
+        // Kerosene npc.cpp, Hands Up: lock ambient events and use a finite entry.
+        // Renew a confirmed task in place instead of replaying the entry animation.
+        passengerEvents(p,true);
+        retain(p,true);
+        const bool canExtend=vh::runtime.exists(duration);
+        TASK_HANDS_UP(p,canExtend?10000:60000,me,-1,0);
+        extendAt=canExtend?now+6000:0;
     }
     void start(Ped p,Ped me,ULONGLONG now){
         *this={};
         noteScenario(p,"before hands up");
-        passengerEvents(p,true);
         // Don't interrupt an existing surrender on a repeated command.
         confirmed=handPose(p)==HandPose::Raised;
-        if(!confirmed && !taskRunning(p,97))request(p,me);
+        if(!confirmed && !taskRunning(p,97))request(p,me,now);
+        else {
+            passengerEvents(p,true);
+            retain(p,true);
+            extendAt=now+5600;
+        }
         next=now+5600;
         fleetSample("Custody / hands up requested");
     }
@@ -61,14 +76,21 @@ struct Surrender {
         next=now+1400;
         if(IS_PED_DEAD_OR_DYING(p,FALSE) || !IS_PED_ON_FOOT(p) || IS_PED_CUFFED(p))return;
         const auto pose=handPose(p);
+        const bool active=taskRunning(p,97);
+        if(extendAt && now>=extendAt && active && pose!=HandPose::Low && vh::runtime.exists(duration)){
+            vh::invoke<void>(duration,p,60000);
+            extendAt=now+40000;
+            fleetSample("Custody / active hands up extended");
+        }
         if(pose==HandPose::Raised){
+            retries=0;reported=false;
             resetPending=lowWhileRunning=false;
             if(!confirmed)fleetSample("Custody / both hands observed raised");
             confirmed=true;
             return;
         }
         confirmed=false;
-        if(taskRunning(p,97)){
+        if(active){
             // Never interrupt an entering pose on the first low sample.
             if(pose!=HandPose::Low){lowWhileRunning=false;return;}
             if(!lowWhileRunning){lowWhileRunning=true;return;}
@@ -76,12 +98,16 @@ struct Surrender {
         if(resetPending){
             resetPending=lowWhileRunning=false;
             ++retries;next=now+5600;
-            TASK_HANDS_UP(p,60000,me,-1,0);
+            request(p,me,now);
             fleetSample("Custody / retry timed hands up");
             return;
         }
         if(retries>=2){
-            if(!reported){reported=true;fleetSample("Custody / no raised hands after two retries");}
+            if(!reported){
+                reported=true;
+                fleetSample("Custody / no raised hands after two retries");
+                if(p==suspect)report(L"Hands up unconfirmed. Repeat Freeze or release the subject.");
+            }
             return;
         }
         // Let a failed task drain before starting a new one on a later tick.

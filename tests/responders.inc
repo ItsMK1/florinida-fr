@@ -20,6 +20,8 @@ bool driverSeated=false;
 const Ped crashPassenger{83,1};
 bool twoInCar=false,passengerSeated=false;
 int passengerHealth=40;
+std::array<uint64_t,15> patientRoster{};
+bool provideRoster=false;
 unsigned nativeSirenStarts=0;
 int lampMode=0;
 bool missingExitRoad=false;
@@ -52,6 +54,16 @@ uint64_t* invoke() {
         if(current==0x1FBF2ED19E1C9F48ull){++fireWalks;return ret;}
     }
     switch(current) {
+        case 0x8173B594DC070A03ull:
+            expect(args.size()==4 && args[0]==player.a && int(args[3])==-1);
+            if(provideRoster)*reinterpret_cast<uintptr_t*>(args.at(2))=reinterpret_cast<uintptr_t>(patientRoster.data());
+            return ret;
+        case 0xE5D157829F6B52FEull:
+            if(provideRoster && (args[0]==civilian.a || args[0]==crashPassenger.a))return ret;
+            return call();
+        case R::health:
+            if(provideRoster && args[0]==crashPassenger.a){ret[0]=passengerHealth;return ret;}
+            ret[0]=args.at(0)==civilian.a?patientHealth:100;return ret;
         case R::groundChase:
             expect(args.size()==5 && args[0]==unitDriver.a && args[2]==civilian.a && args[4]==0);
             ++chaseOrders;return ret;
@@ -81,7 +93,13 @@ uint64_t* invoke() {
         case 0x6AD351829D60F5F1ull:lampMode=int(args[2]);return ret;
         case 0x313396396BBC68B5ull:expect(lampMode==(args[2]?2:0));if(args[2])++sirenOn;return ret;
         case 0x805BFB3500369134ull:ret[0]=1;return ret;
+        case patrol::itemSlot:
+            if(args[0]==0x123abc || args[0]==0xf2ab3402u){ret[0]=patrol::liverySlot;return ret;}return call();
+        case patrol::removePart:
+            if(args[2]==0x123abc){serviceLivery=0;return ret;}return call();
         case patrol::installPart:
+            if(args[2]==0x123abc){serviceLivery=0x123abc;return ret;}
+            if(args[2]==0xf2ab3402u && (serviceLivery || blockedPart==args[2]))return ret;
             if(spawnedModel==R::types[2].model)for(unsigned i=0;i<std::size(fittings);++i)
                 if(args[2]==fittings[i][1]){if(args[2]!=blockedPart)fitted|=1u<<i;return ret;}
             if(args[2]==0xf2ab3402u || args[2]==0xcdd37f04u){serviceLivery=static_cast<unsigned>(args[2]);return ret;}return call();
@@ -104,7 +122,6 @@ uint64_t* invoke() {
         }
         case patrol::modelOf: ret[0]=args.at(0)==car.a?spawnedModel:crewModel;return ret;
         case R::chase: expect(args.at(0)==unitDriver.a); ++airOrders; return ret;
-        case R::health: ret[0]=args.at(0)==civilian.a?patientHealth:100;return ret;
         case R::maxHealth: ret[0]=100;return ret;
         case R::heal: expect(args.at(0)==civilian.a); patientHealth=int(args.at(2));return ret;
         case R::fires: ret[0]=sceneFires;return ret;
@@ -167,10 +184,38 @@ static void exerciseResponders() {
     expect(!Responders::roadApproach(player,curb,start,direction));
     expect(service.request(Action::RequestEMS,player,shift,appearanceReady).find(L"No clear service road")!=std::wstring::npos);
     expect(!service.units[2].car.valid() && spawnChecks>=12);blockedRoad=false;
-    patientHealth=0;expect(!Responders::injured(civilian) && !service.selectPatient(player).valid());
+    patientHealth=0;expect(!Responders::injured(civilian) && !service.selectPatient(player,{},false).valid());
     dying=true;expect(Responders::injured(civilian));dying=false;
-    patientHealth=35;mission=true;expect(!service.selectPatient(player).valid());mission=false;
-    const auto oldStory=storyPed;storyPed=civilian;expect(!service.selectPatient(player).valid());storyPed=oldStory;
+    patientHealth=35;mission=true;expect(!service.selectPatient(player,{},false).valid());mission=false;
+    const auto oldStory=storyPed;storyPed=civilian;expect(!service.selectPatient(player,{},false).valid());storyPed=oldStory;
+    {
+        const auto oldAim=aimed,oldSuspect=suspect,oldDriver=trafficStop.driver;
+        const auto oldIncident=incidentPeds;
+        aimed={};suspect={};trafficStop.driver={};incidentPeds={};
+        provideRoster=true;patientRoster={};
+        const auto probes=ambientPedQueries;
+        std::vector<Ped> roster;
+        expect(Responders::readNearbyPeds(player,roster) && roster.empty());
+        expect(!service.selectPatient(player,roster,true).valid() && ambientPedQueries==probes);
+        // Two strangers without aim, incident handles, seat or capsule hits.
+        patientRoster={0,0,5,0,0,player.a,player.b,civilian.a,civilian.b,0,0,
+            crashPassenger.a,crashPassenger.b,crashPassenger.a,crashPassenger.b};
+        Responders::Unit pair;
+        expect(Responders::readNearbyPeds(player,roster) && roster.size()==2);
+        pair.focus=service.selectPatient(player,roster,true);
+        expect(pair.focus==civilian || pair.focus==crashPassenger);
+        pair.scene=position(pair.focus);
+        service.collectGroundPatients(pair,player,roster);
+        const auto other=pair.focus==civilian?crashPassenger:civilian;
+        expect(pair.additionalPatients.size()==1 && pair.additionalPatients.front()==other);
+        expect(Responders::nextPatient(pair,player,GetTickCount64()) && pair.focus==other);
+        expect(ambientPedQueries==probes);
+        patientRoster[2]=513;
+        std::vector<Ped> invalid{civilian};
+        expect(!Responders::readNearbyPeds(player,invalid) && invalid.empty());
+        provideRoster=false;aimed=oldAim;suspect=oldSuspect;trafficStop.driver=oldDriver;incidentPeds=oldIncident;
+        puts("EMS found both untracked patients once, skipped empty-list probes and rejected an oversized roster.");
+    }
     {
         Responders::Unit crash;
         crash.crew=unitDriver;crash.focus=civilian;crash.shiftId=shift;crash.phase=Responders::Phase::Working;
@@ -194,7 +239,7 @@ static void exerciseResponders() {
         pair.focus=crashPassenger;pair.scene=position(civilian);
         const auto previousPeds=incidentPeds;
         incidentPeds={civilian,civilian};
-        service.collectGroundPatients(pair,player);
+        service.collectGroundPatients(pair,player,{});
         expect(pair.additionalPatients.size()==1 && pair.additionalPatients.front()==civilian);
         expect(Responders::nextPatient(pair,player,GetTickCount64()) && pair.focus==civilian);
         incidentPeds=previousPeds;wounded=previouslyWounded;
@@ -227,7 +272,12 @@ static void exerciseResponders() {
             service.units.pop_back(); // Fixture reuses the same native car and driver handles.
         }
         if(spec.action==Action::RequestEMS){
-            expect(fitted==127);
+            expect(fitted==127 && unit.checkMarkingsAt);
+            serviceLivery=0x123abc;blockedPart=0xf2ab3402u;
+            expect(!Responders::serviceTrim(unit.car,spec.action) && serviceLivery==0x123abc);
+            blockedPart=0;
+            expect(Responders::serviceTrim(unit.car,spec.action) && serviceLivery==0xf2ab3402u);
+            puts("EMS replaced an occupied decal and restored the old decal on rejection.");
             fitted=0;blockedPart=fittings[3][1];expect(!Responders::serviceTrim(unit.car,spec.action));
             blockedPart=0;expect(Responders::serviceTrim(unit.car,spec.action));
         }

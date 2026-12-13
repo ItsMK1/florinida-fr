@@ -238,6 +238,7 @@ void release() {
         const bool dead=IS_ENTITY_DEAD(suspect);
         const bool wounded=!dead && IS_PED_DEAD_OR_DYING(suspect,FALSE);
         if(stage==Custody::Arresting && exists(officer)) CLEAR_PED_TASKS(officer,TRUE,FALSE);
+        if(!dead && stage==Custody::Stopped && freezeOwnsTasks)Surrender::retain(suspect,false);
         if(!dead && hasCustodyRestraint(suspect)) UNCUFF_PED(suspect);
         if(cuffFlagSet) vh::invoke<void>(0x2A9ABD0520E5074Aull,suspect,FALSE,FALSE);
         if((freezeOwnsTasks || stage==Custody::Cuffed || stage==Custody::Dragging) && !dead)passengerEvents(suspect,false);
@@ -394,7 +395,8 @@ Context contextFor(Ped me) {
     if(!IS_PED_ON_FOOT(me)) return c;
     c.target=aimTarget(me,7.f,TargetUse::Cuff);
     if(!c.target.valid()) return c;
-    if(stage==Custody::None && canStandForArrest(c.target)) c.mask|=FreezePrompt;
+    const bool retry=stage==Custody::Stopped && c.target==suspect && officer==me && freezeOwnsTasks && compliance.reported;
+    if((stage==Custody::None || retry) && canStandForArrest(c.target)) c.mask|=FreezePrompt;
     if((stage==Custody::None || (c.target==suspect && (stage==Custody::Stopped || stage==Custody::Fled))) &&
        closeTo(me,c.target,2.5f)) c.mask|=CuffPrompt;
     if(stage==Custody::Stopped && c.target==suspect && closeTo(me,suspect,2.5f)) c.mask|=SearchPrompt;
@@ -449,6 +451,11 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
     }
 
     if(action==Action::Freeze) {
+        if(stage==Custody::Stopped && freezeOwnsTasks && compliance.reported && officer==me &&
+           (!aimed || target==suspect) && closeTo(me,suspect,7.f) && canStandForArrest(suspect) && !IS_PED_CUFFED(suspect)){
+            compliance.start(suspect,me,GetTickCount64());
+            return L"Freeze order repeated.";
+        }
         if(stage!=Custody::None) return L"A subject is already selected. Release them to start a new stop.";
         Ped p=aimed?target:nearby(me,7.f);
         if(!p.valid()) return L"No civilian within 7 m. Face or aim at a person on foot.";
@@ -479,8 +486,16 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
             std::lock_guard<std::mutex> lock(gate);
             if(desired.accepted) currentIntake.assignment=desired.assignment;
         }
+        const bool standing=canStandForArrest(suspect);
+        if(standing && arrestActive(me,suspect))return L"An arrest is already in progress.";
         arrestObserved=false;retryArrestAt=0;
-        if(!canStandForArrest(suspect)) {
+        if(freezeOwnsTasks || surrenderMask){
+            bool held=freezeOwnsTasks;
+            for(size_t i=0;i<incidentPeds.size();++i)
+                if(suspect==incidentPeds[i] && (surrenderMask&(1u<<i)))held=true;
+            if(held)Surrender::retain(suspect,false);
+        }
+        if(!standing) {
             stage=Custody::Arresting; cuffAfter=GetTickCount64(); deadline=cuffAfter+9000;
             cuffApplied=true;
             vh::invoke<void>(0x69182E8B867EFC85ull,suspect);
@@ -488,7 +503,6 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
         }
         // The paired arrest takes over from the current pose or foot chase.
         noteScenario(suspect,"before arrest");
-        if(arrestActive(me,suspect))return L"An arrest is already in progress.";
         passengerEvents(suspect,true);
         freezeOwnsTasks=true;
         if((compliance.confirmed || taskRunning(suspect,97)) && vh::runtime.exists(0x876C37CB56703502ull))

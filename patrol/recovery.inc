@@ -141,21 +141,10 @@ struct RecoveryUnit {
             consider(suspect);
             if(assignedPatient(medicalScene.patient))consider(medicalScene.patient);
             for(auto item:incidentPeds) consider(item);
-            // Nearby peds and vehicles use the same title-owned two-cell handle array in this runtime.
-            constexpr uint64_t nearbyPeds=0x8173B594DC070A03ull;
-            if(vh::runtime.exists(nearbyPeds)) {
-                alignas(16) uintptr_t out[8]{};
-                vh::invoke<void>(nearbyPeds,me,out,-1);
-                std::array<uint64_t,5> h{}; SIZE_T copied=0;
-                if(out[0] && out[0]<=UINTPTR_MAX-sizeof(h) && ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<void*>(out[0]),h.data(),sizeof(h),&copied) &&
-                   copied==sizeof(h) && h[2]>0 && h[2]<=512) {
-                    std::vector<Ped> peds(static_cast<size_t>(h[2]));
-                    const auto bytes=peds.size()*sizeof(Ped);
-                    if(ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<void*>(out[0]+sizeof(h)),peds.data(),bytes,&copied) && copied==bytes)
-                        for(auto ped:peds) consider(ped);
-                }
-            }
-            if(!nearest.valid() && vh::runtime.exists(0x58807E9B3CC54789ull)){
+            std::vector<Ped> roster;
+            const bool listed=Responders::readNearbyPeds(me,roster);
+            for(auto p:roster)consider(p);
+            if(!listed && !nearest.valid() && vh::runtime.exists(0x58807E9B3CC54789ull)){
                 const auto here=position(me);
                 for(auto offset:Responders::directions){
                     alignas(16) Ped candidate{};
