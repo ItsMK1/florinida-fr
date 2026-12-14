@@ -12,7 +12,7 @@ internal sealed class SetupWindow : Form
     readonly LinkLabel notes = new LinkLabel();
     readonly Button install = new Button(), update = new Button(), remove = new Button();
     readonly Button browse = new Button(), report = new Button(), cancel = new Button();
-    bool busy, confirmingRemoval;
+    bool busy, confirmingRemoval, confirmingRepair;
     string lastResult;
     readonly Action<string> openDraft;
     internal SetupWindow() : this(url => Process.Start(new ProcessStartInfo(url) {UseShellExecute=true})) { }
@@ -47,13 +47,13 @@ internal sealed class SetupWindow : Form
         AddButton(install,"Install",24,339,108); AddButton(update,"Update",143,339,108);
         AddButton(remove,"Uninstall",262,339,108); AddButton(report,"Create bug report…",523,339,195);
         AddButton(cancel,"Cancel",381,339,96);
-        cancel.Click+=delegate {confirmingRemoval=false;RefreshActions();};
+        cancel.Click+=delegate {confirmingRemoval=confirmingRepair=false;RefreshActions();};
         install.Click += async delegate { await Apply("Install"); };
         update.Click += async delegate { await Apply("Update"); };
         remove.Click += async delegate { await Apply("Uninstall"); };
         report.Click += delegate { try { ShowReport(); } catch(Exception e) { MessageBox.Show(this,e.Message,Text); } };
         status.SetBounds(24,397,694,97); status.AccessibleRole=AccessibleRole.StatusBar; Controls.Add(status);
-        folders.TextChanged += delegate { confirmingRemoval=false;lastResult=null;RefreshActions(); };
+        folders.TextChanged += delegate { confirmingRemoval=confirmingRepair=false;lastResult=null;RefreshActions(); };
         FormClosing += delegate(object sender, FormClosingEventArgs e){ if(busy)e.Cancel=true; };
         foreach (var folder in Setup.Discover(AppDomain.CurrentDomain.BaseDirectory)) folders.Items.Add(folder);
         if (folders.Items.Count==1) folders.SelectedIndex=0;
@@ -69,8 +69,10 @@ internal sealed class SetupWindow : Form
         bool valid=launcher!=null, present=Setup.Installed(folders.Text);
         install.Enabled=!busy && valid && !present;
         update.Enabled=!busy && present && !confirmingRemoval;
-        remove.Enabled=!busy && present;
-        cancel.Visible=confirmingRemoval;
+        remove.Enabled=!busy && present && !confirmingRepair;
+        cancel.Visible=confirmingRemoval || confirmingRepair;
+        install.Text=confirmingRepair && !present ? "Repair" : "Install";
+        update.Text=confirmingRepair && present ? "Repair" : "Update";
         remove.Text=confirmingRemoval?"Confirm":"Uninstall";
         folders.Enabled=browse.Enabled=report.Enabled=notes.Enabled=!busy;
         if (busy) return;
@@ -80,7 +82,9 @@ internal sealed class SetupWindow : Form
                 "Multiple installations found. Select the one you want." : Setup.ChooseLauncher;
             return;
         }
-        string dependency=File.Exists(Path.Combine(folders.Text,"mods","ViceHook.dll")) ?
+        string dependency=File.Exists(Path.Combine(folders.Text,"mods","ViceMenu.asi")) ?
+            "ViceMenu detected. Setup will check ViceHook and ask before replacing a shared DLL." :
+            File.Exists(Path.Combine(folders.Text,"mods","ViceHook.dll")) ?
             "Setup will keep your existing ViceHook." :
             "Setup will download and verify ViceHook "+(launcher=="VODKA" ? "0.3.3." : "0.3.2.");
         status.Text=launcher+" detected. Close the game before "+(present?"updating or uninstalling.":"installing.")+
@@ -92,16 +96,21 @@ internal sealed class SetupWindow : Form
         string root=folders.Text;
         string launcher=Setup.Launcher(root);
         if(action=="Uninstall" && !confirmingRemoval){confirmingRemoval=true;RefreshActions();return;}
-        confirmingRemoval=false;
+        bool repair=confirmingRepair;
+        confirmingRemoval=confirmingRepair=false;
         busy=true;RefreshActions();status.Text=action+" in progress…";UseWaitCursor=true;
         try {
-            await Task.Run(()=>Setup.Change(action,root,null));
+            string output=await Task.Run(()=>Setup.Change(action,root,null,repair));
             Setup.Remember(root);
             lastResult= action=="Uninstall" ? "Uninstalled. Settings, records and shared runtime kept." :
                 (action=="Update" ? "Updated to " : "Installed ")+Setup.Version+". "+
+                (output.Contains("ViceHook repaired.") ? "ViceHook 0.9.1 installed. The old DLL is in mods as a .bak file. " : "")+
                 (launcher=="VODKA" ? "Enable native mods in VODKA. Check the extra mods folder for duplicate copies before launching." :
                     "Start your usual LARP launcher.");
-        } catch(Exception e) { lastResult=action+" failed. "+e.Message; }
+        } catch(Exception e) {
+            confirmingRepair=!repair && action!="Uninstall" && e.Message.StartsWith("ViceHook repair available.",StringComparison.Ordinal);
+            lastResult=confirmingRepair ? e.Message : action+" failed. "+e.Message;
+        }
         finally { busy=false;UseWaitCursor=false;RefreshActions();status.Text=lastResult; }
     }
     void ShowNotes()

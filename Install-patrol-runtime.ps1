@@ -1,4 +1,5 @@
-param([Alias('LarpFolder')][string]$LauncherFolder,[string]$RuntimeFile)
+param([Alias('LarpFolder')][string]$LauncherFolder,[string]$RuntimeFile,
+    [switch]$CheckOnly,[switch]$RepairViceHook)
 $ErrorActionPreference='Stop'
 if (!$LauncherFolder) {
     $parent=Split-Path $PSScriptRoot -Parent
@@ -8,7 +9,8 @@ if (!$LauncherFolder) {
 }
 if (!$LauncherFolder) {$LauncherFolder=Read-Host 'Launcher folder containing vodka.exe, series-x.cmd or series-s.cmd'}
 $root=(Resolve-Path -LiteralPath $LauncherFolder).Path
-if ([IO.File]::Exists((Join-Path $root 'vodka.exe'))) {
+$vodka=[IO.File]::Exists((Join-Path $root 'vodka.exe'))
+if ($vodka) {
     # The 0.11.0-alpha LARP ZIP also contains the exact ViceHook 0.3.3 used with VODKA.
     $release='0.11.0-alpha'
     $zipHash='62445E2197A55662655D963144290CD380A122E01D7E3689A072107523CEB257'
@@ -21,10 +23,77 @@ if ([IO.File]::Exists((Join-Path $root 'vodka.exe'))) {
 $mods=Join-Path $root 'mods'
 if ((Test-Path -LiteralPath $mods) -and ((Get-Item -LiteralPath $mods).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Select a launcher folder with a regular mods directory.'}
 $dll=Join-Path $mods 'ViceHook.dll'
-if (Test-Path -LiteralPath $dll) {
-    if ((Get-FileHash -LiteralPath $dll).Hash -eq $expected) {Write-Host 'Verified patrol runtime already installed.';return}
-    throw 'A different ViceHook.dll is already installed. Try it with Florinida FR first.'
+$menu=Join-Path $mods 'ViceMenu.asi'
+$hasHook=[IO.File]::Exists($dll)
+$hasMenu=[IO.File]::Exists($menu)
+$replaceHash=$null
+$compatibleHooks=@(
+    'C9AE4E5CED8BFEDEE8FC0D67368F4AFB9C897617D7A53EB7AA0C94E45FBCF7EA', # 0.9.1
+    '09A195F4CA558CF93AC284F2EFB161A5BD6958C11A4FDE89C2E689F049151541') # 0.9.0
+$entry='mods/ViceHook.dll'
+$url="https://github.com/ACDevkit/Kerosene/releases/download/v$release/Kerosene-$release-larp.zip"
+
+# VODKA loads the extra mods directory first. Never repair a different installation.
+if ($vodka) {
+    $extra=$env:LARP_MODS_DIR
+    if ($env:APPDATA) {
+        $config=Join-Path $env:APPDATA 'app.skuza.vodka\launcher-config.json'
+        if ([IO.File]::Exists($config)) {
+            try {
+                $configured=([IO.File]::ReadAllText($config) | ConvertFrom-Json).paths.modsDir
+                if ($configured) {$extra=$configured}
+            } catch {Write-Verbose 'Unable to read the optional VODKA extra mods path.'}
+        }
+    }
+    if ($extra -is [string] -and $extra -match '^[A-Za-z]:[\\/]' -and
+        [IO.Path]::GetFullPath($extra).TrimEnd('\','/') -ne $mods -and
+        [IO.File]::Exists((Join-Path $extra 'ViceHook.dll'))) {
+        if (!$hasMenu -and !$hasHook -and (Get-FileHash -LiteralPath (Join-Path $extra 'ViceHook.dll')).Hash -in $compatibleHooks) {
+            return # A usable runtime loads first. Do not install a second copy.
+        }
+        if ($hasMenu -or [IO.File]::Exists((Join-Path $extra 'ViceMenu.asi'))) {
+            throw 'VODKA loads ViceHook from the extra mods folder first. Check both mods folders and keep one matching ViceHook and ViceMenu pair together.'
+        }
+    }
 }
+if (!$hasHook -and ([IO.File]::Exists("$dll.disabled") -or [IO.File]::Exists("$dll.off"))) {
+    throw 'ViceHook is disabled. Enable it in the launcher before installing Florinida FR.'
+}
+if ($hasMenu) {
+    # Only the two verified upstream menus and the two exact runtimes distributed
+    # by Florinida FR qualify for replacement. Never load a third-party DLL in Setup.
+    $knownMenu=(Get-FileHash -LiteralPath $menu).Hash -in @(
+        '79BCDDB8C42EDDFAB84B9CE0A6B821BDE4D10CD8086D9486314FC03469899492',
+        '426DD66B044658FD442BD3EDE30814C69459650349499201BBD20327BBDF79DE')
+    if (!$knownMenu) {
+        if ($hasHook -and !$RepairViceHook) {return}
+        throw 'Unrecognized ViceMenu.asi. Install a matching ViceHook and ViceMenu pair or temporarily move ViceMenu.asi out of mods.'
+    }
+    $url='https://github.com/0x000NULL/vicehook/releases/download/v0.9.1/ViceHook-0.9.1-windows-x64.zip'
+    $entry='bin/ViceHook.dll'
+    $zipHash='0B6C9C6C129CA954ED0A4E02F0C4E2CB16FC832214A157D0A21DC8A090C149A6'
+    $expected=$compatibleHooks[0]
+    if ($hasHook) {
+        $current=(Get-FileHash -LiteralPath $dll).Hash
+        if ($current -in $compatibleHooks) {return}
+        if ($current -notin @('895899F745180FC138B4AB8BCC58932351713369DE11974540F043591551E9B8',
+                             'DA1BB82BD28F41F60917CDF51F425BAD1BBF75F88911474B2432B2610F53CB57')) {
+            if (!$RepairViceHook -and (Get-Item -LiteralPath $dll).Length -lt 16MB -and
+                [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll)).Contains('getPatterns')) {return}
+            throw 'Setup cannot verify this ViceHook.dll with ViceMenu.asi. Reinstall a matching pair from ViceHook or temporarily move ViceMenu.asi out of mods.'
+        }
+        $replaceHash=$current
+    }
+    if ([IO.File]::Exists((Join-Path $mods 'ZombieMode.asi'))) {
+        throw 'ZombieMode.asi needs its own ViceHook. Keep it in a separate installation from ViceMenu. Setup left the runtime unchanged.'
+    }
+    if ($replaceHash -and !$RepairViceHook) {
+        throw 'ViceHook repair available. ViceMenu requires a newer ViceHook. Choose Repair to back up the old DLL in mods, install verified ViceHook 0.9.1 and continue. Other mods also share this DLL.'
+    }
+} elseif ($hasHook) {
+    return
+}
+if ($CheckOnly) {return}
 New-Item -ItemType Directory -Force -Path $mods | Out-Null
 $zip=[IO.Path]::GetTempFileName()
 $stage=Join-Path $mods ([Guid]::NewGuid().ToString()+'.pending')
@@ -32,23 +101,29 @@ try {
     if($RuntimeFile){
         [IO.File]::Copy((Resolve-Path -LiteralPath $RuntimeFile).Path,$stage)
         if((Get-FileHash -LiteralPath $stage).Hash -ne $expected){throw 'Offline ViceHook runtime checksum mismatch.'}
+    } else {
+        Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri $url -OutFile $zip
+        if ((Get-FileHash -LiteralPath $zip).Hash -ne $zipHash) {throw 'Release checksum mismatch.'}
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $archive=[IO.Compression.ZipFile]::OpenRead($zip)
+        try {
+            $matches=@($archive.Entries | Where-Object {$_.FullName.Replace('\','/') -ceq $entry})
+            if($matches.Count -ne 1){throw "Expected exactly one $entry in the verified runtime archive."}
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($matches[0],$stage)
+        }
+        finally {$archive.Dispose()}
+        if ((Get-FileHash -LiteralPath $stage).Hash -ne $expected) {throw 'Runtime checksum mismatch.'}
+    }
+    if ($replaceHash) {
+        if (((Get-Item -LiteralPath $dll).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            (Get-FileHash -LiteralPath $dll).Hash -ne $replaceHash) {throw 'ViceHook changed during setup. Check the mods folder and try again.'}
+        $backup="$dll.$([guid]::NewGuid().ToString('N')).bak"
+        [IO.File]::Replace($stage,$dll,$backup)
+        Write-Host "ViceHook repaired. Original saved as $backup"
+    } else {
         [IO.File]::Move($stage,$dll)
-        Write-Host 'Verified offline patrol runtime installed.'
-        return
+        Write-Host 'Verified patrol runtime installed for the next launch.'
     }
-    Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri "https://github.com/ACDevkit/Kerosene/releases/download/v$release/Kerosene-$release-larp.zip" -OutFile $zip
-    if ((Get-FileHash -LiteralPath $zip).Hash -ne $zipHash) {throw 'Release checksum mismatch.'}
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $archive=[IO.Compression.ZipFile]::OpenRead($zip)
-    try {
-        $matches=@($archive.Entries | Where-Object {$_.FullName.Replace('\','/') -ceq 'mods/ViceHook.dll'})
-        if($matches.Count -ne 1){throw 'Expected exactly one mods/ViceHook.dll in the verified runtime archive.'}
-        [IO.Compression.ZipFileExtensions]::ExtractToFile($matches[0],$stage)
-    }
-    finally {$archive.Dispose()}
-    if ((Get-FileHash -LiteralPath $stage).Hash -ne $expected) {throw 'Runtime checksum mismatch.'}
-    [IO.File]::Move($stage,$dll)
-    Write-Host 'Verified patrol runtime installed for the next launch.'
 } finally {
     [IO.File]::Delete($zip)
     [IO.File]::Delete($stage)

@@ -89,7 +89,7 @@ internal static class Setup
         return found;
     }
     static string Quote(string path) { return "\"" + path + "\""; }
-    internal static string Change(string operation, string folder, string runtime)
+    internal static string Change(string operation, string folder, string runtime, bool repairViceHook=false)
     {
         if (!Valid(folder)) throw new IOException(ChooseLauncher);
         if (!new[]{"Install","Update","Uninstall"}.Contains(operation)) throw new ArgumentException("Unknown operation.");
@@ -111,7 +111,7 @@ internal static class Setup
             info.WorkingDirectory = temp;
             info.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command " +
                 Quote("$ErrorActionPreference='Stop'; try { & './Install-FlorinidaFR.ps1' -LauncherFolder $env:FR_SETUP_ROOT " +
-                "-RuntimeFile $env:FR_SETUP_RUNTIME -Operation " + operation +
+                "-RuntimeFile $env:FR_SETUP_RUNTIME -Operation " + operation + (repairViceHook ? " -RepairViceHook" : "") +
                 " } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }");
             using (var process = Process.Start(info)) {
                 var errors = process.StandardError.ReadToEndAsync();
@@ -203,7 +203,7 @@ internal static class Setup
         if (launcher == null) return text.AppendLine("No recognized launcher folder selected.").ToString();
         var mods = Path.Combine(root, "mods");
         using (var zip = new ZipArchive(Payload(), ZipArchiveMode.Read))
-            foreach (string name in new[]{Plugin, Renderer, "ViceHook.dll"}) {
+            foreach (string name in new[]{Plugin, Renderer, "ViceHook.dll", "ViceMenu.asi"}) {
                 string path = Path.Combine(mods, name);
                 text.Append(name).Append(": ");
                 try {
@@ -227,6 +227,12 @@ internal static class Setup
                 Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new SetupWindow()); return 0;
             }
+            bool repair = args[0]=="--repair-vicehook";
+            if (repair) {
+                args=args.Skip(1).ToArray();
+                if (args.Length<2 || (args[0]!="--install" && args[0]!="--update"))
+                    throw new ArgumentException("Use --repair-vicehook with --install or --update.");
+            }
             if (args.Length == 2 && args[0] == "--discover") {
                 foreach (var root in Discover(args[1])) Console.WriteLine(root);
             } else if (args.Length == 3 && args[0] == "--report") {
@@ -235,7 +241,7 @@ internal static class Setup
             } else if ((args.Length == 2 || args.Length == 3) &&
                 new[]{"--install","--update","--uninstall"}.Contains(args[0])) {
                 string op = args[0].Substring(2);
-                Console.WriteLine(Change(Char.ToUpperInvariant(op[0])+op.Substring(1), args[1], args.Length==3 ? args[2] : null));
+                Console.WriteLine(Change(Char.ToUpperInvariant(op[0])+op.Substring(1), args[1], args.Length==3 ? args[2] : null, repair));
             } else throw new ArgumentException("Expected --install, --update, --uninstall, --discover or --report.");
             return 0;
         } catch (Exception e) {

@@ -2,7 +2,11 @@
 
 ## One installer for LARP and VODKA
 
-Use FlorinidaFR-Setup-0.5.1.exe with either launcher. Choose the folder containing vodka.exe for VODKA or series-x.cmd or series-s.cmd for LARP. Setup shows the detected launcher and installs the same gameplay plugin and HUD in both. Run it once per installation. Existing settings, station locations, MDT records and ViceHook are preserved.
+Use FlorinidaFR-Setup-0.5.1.exe with either launcher. Choose the folder containing vodka.exe for VODKA or series-x.cmd or series-s.cmd for LARP. Setup shows the detected launcher and installs the same gameplay plugin and HUD in both. Run it once per installation. Existing settings, station locations and MDT records are preserved.
+
+## ViceMenu startup error
+
+With official ViceMenu 0.9.0 or 0.9.1 in the selected mods folder, Setup downloads [ViceHook 0.9.1](https://github.com/0x000NULL/vicehook/releases/tag/v0.9.1) if the DLL is missing. If Setup recognizes a conflicting 0.3.2 or 0.3.3 DLL from Florinida FR, choose **Repair** to save the old DLL as `mods/ViceHook.dll.<id>.bak` and install 0.9.1. **Cancel** leaves the files alone. Setup keeps the original `ViceMenu.asi` and leaves custom runtimes untouched.
 
 ## Fixed the VODKA duty menu
 
@@ -25,6 +29,6 @@ For VODKA, enable native mods and check the optional extra mods folder for older
 
 ## Test coverage and known limits
 
-This candidate targets Windows x64 and Scarlett 1.0.2.1. Offline checks use LARP and VODKA 0.7.0 runtime files. Live gameplay on VODKA 0.7.3 and full Series S playthroughs remain unverified. The game, launcher and save files are not included.
+This candidate targets Windows x64 and Scarlett 1.0.2.1. Offline checks use LARP and VODKA 0.7.0 runtime files. A player on VODKA 0.7.3 confirmed radio access, duty and an active Stabbing call after manually reinstalling ViceHook. The new Repair option was tested in disposable installations. Full Series S gameplay remains unverified. The game, launcher and save files are not included.
 
 Store doors can still stay locked. Use the flatbed if hook towing fails. Cuff animation timing, single-wrist cuffs and emergency light spill remain under review. See README.md for a first shift, controls, features and troubleshooting.

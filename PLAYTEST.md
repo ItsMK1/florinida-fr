@@ -2,7 +2,7 @@
 
 **First shift in Key Lento** · [Controls](#controls) · [Calls](#the-five-calls) · [Known issues](#what-to-expect) · [Report a problem](#report-a-problem)
 
-One installer covers **LARP and VODKA**. The same plugin and HUD run on both. The input checks used simulated controls. Live patrols on 0.5.1 still need confirmation, including VODKA 0.7.3. See [Testing](TESTING.md) for the December 15, 2026 test notes.
+One installer covers **LARP and VODKA**. The same plugin and HUD run on both. A player on VODKA 0.7.3 confirmed radio access, duty and an active Stabbing call after manually reinstalling ViceHook. See [Testing](TESTING.md) for the December 15, 2026 test notes.
 
 ## Install or update
 
@@ -13,7 +13,9 @@ Close the game. Run **FlorinidaFR-Setup-0.5.1.exe** and check the selected folde
 | LARP | `series-x.cmd` or `series-s.cmd` | Start your usual Series X or Series S profile. Keep trainer input enabled. |
 | VODKA | `vodka.exe` | Enable native mods and check the optional extra mods folder for duplicate copies. Keep the original executable name. |
 
-Setup keeps an existing ViceHook installation. If it is missing, Setup downloads and verifies ViceHook 0.3.2 for LARP or 0.3.3 for VODKA. Updates preserve your controls, station settings and MDT records. To use both launchers, run the same installer for each folder. Each installation keeps its own records.
+Setup normally keeps your existing runtime. With official ViceMenu 0.9.0 or 0.9.1 in the selected mods folder, Setup downloads [ViceHook 0.9.1](https://github.com/0x000NULL/vicehook/releases/tag/v0.9.1) if the DLL is missing. If Setup recognizes a conflicting 0.3.2 or 0.3.3 DLL from Florinida FR, choose **Repair** to save the old DLL as `mods/ViceHook.dll.<id>.bak` and install 0.9.1. **Cancel** leaves the files alone.
+
+Updates preserve your controls, station settings and MDT records. To use both launchers, run the same installer for each folder. Each installation keeps its own records.
 
 ## Your first shift
 

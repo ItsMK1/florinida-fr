@@ -14,15 +14,17 @@ Use **FlorinidaFR-Setup-0.5.1.exe** on Windows x64 with Scarlett **1.0.2.1**. Bo
 
 1. Close the game. Move any old `TKFR.dll` out of the active mods folders.
 2. Run Setup. Choose your launcher folder and confirm the launcher name shown. Use **Browse** if it isn't listed.
-3. Select **Install** or **Update**. Setup keeps your settings, stations, MDT records and existing ViceHook. If ViceHook is missing, Setup downloads the appropriate version and checks it before installing.
+3. Select **Install** or **Update**. Setup keeps your settings, stations, MDT records and working ViceHook. Confirm **Repair** only if Setup reports a ViceMenu conflict.
 4. Launch your usual profile, load free roam, put the phone away and press **T**. The mod starts off duty.
 
-| Launcher | Folder to select | Fresh ViceHook | Before starting |
+| Launcher | Folder to select | Default without ViceMenu | Before starting |
 | --- | --- | --- | --- |
 | LARP | Folder containing `series-x.cmd` or `series-s.cmd` | 0.3.2 | Use the trainer-enabled launcher script for your profile. |
 | VODKA | Folder containing `vodka.exe` | 0.3.3 | Enable native mods. Check the extra mods folder for an older copy of the plugin. |
 
-If you use both launchers, run the same installer once per folder. Each installation keeps its own records and controls. VODKA no longer requires LARP trainer input. The last live tests used a development build on VODKA 0.7.0, Series X. Full live verification of 0.5.1 on VODKA 0.7.3 and Series S is pending.
+With official ViceMenu 0.9.0 or 0.9.1 in the selected mods folder, Setup downloads [ViceHook 0.9.1](https://github.com/0x000NULL/vicehook/releases/tag/v0.9.1) if the DLL is missing. If Setup recognizes a conflicting 0.3.2 or 0.3.3 DLL from Florinida FR, choose **Repair** to save the old DLL as `mods/ViceHook.dll.<id>.bak` and install 0.9.1. **Cancel** leaves the files alone.
+
+If you use both launchers, run the same installer once per folder. Each installation keeps its own records and controls. VODKA no longer requires LARP trainer input. A player on VODKA 0.7.3 confirmed radio access, duty and an active Stabbing call after manually reinstalling ViceHook. Series S gameplay still needs verification.
 
 ## Your first shift
 
@@ -130,6 +132,7 @@ The `[Audio]` section controls dispatch speech, dialogue, chimes and alarm volum
 
 ## Troubleshooting
 
+- **`getPatterns` missing in `ViceMenu.asi`** — Close the game and run Setup again. If Repair is unavailable, check VODKA’s extra mods folder for duplicate loaders. Reinstall a matching ViceHook and ViceMenu pair or temporarily move the original `ViceMenu.asi` out of the active mods folder. The copy under `Temp` is recreated. A custom DLL stays untouched. Keep ZombieMode and its required runtime separate from ViceMenu.
 - **Radio won't open** — Put the game phone away, tap its back binding and try T again in free roam. Check the latest lines in `mods/Florinida FR.log` for **0.5.1** and `Input / VODKA` or `Input / LARP`. Check `mods/ViceHook.log` for runtime errors.
 - **LARP trainer message on VODKA** — Check that Setup updated the folder containing the `vodka.exe` you actually run. In **Mods**, check the optional extra folder for duplicate plugins. Keep a single copy of the updated DLL and matching renderer. Restart the game.
 - **Stalled call** — If all nearby lanes are occupied, leave room for dispatch to retry. You can also stand down and request another call. The 24/7 can remain locked. See [known issues and next fixes](RELEASE-NOTES.md).

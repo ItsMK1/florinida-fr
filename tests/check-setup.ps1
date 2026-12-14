@@ -1,5 +1,6 @@
-param([Parameter(Mandatory)][string]$ReferenceMods,[string]$VodkaReferenceMods)
+param([Parameter(Mandatory)][string]$ReferenceMods,[string]$VodkaReferenceMods,[string]$ViceHookReleases)
 $ErrorActionPreference='Stop'
+if($ViceHookReleases -and !$VodkaReferenceMods){throw 'Supply -VodkaReferenceMods with -ViceHookReleases to test the 0.3.3 upgrade.'}
 $project=Split-Path $PSScriptRoot -Parent
 $version=[regex]::Match((Get-Content -LiteralPath (Join-Path $project 'README.md') -TotalCount 1),'\d+\.\d+\.\d+$').Value
 $exe=Join-Path $project "out/FlorinidaFR-Setup-$version.exe"
@@ -17,6 +18,8 @@ $vodkaMods=Join-Path $vodkaRoot 'mods'
 $null=New-Item -Type File -Path (Join-Path $qa 'vodka-launcher.exe')
 function RunSetup([string[]]$Arguments,[bool]$ShouldPass=$true){
     $info=New-Object Diagnostics.ProcessStartInfo
+    $info.EnvironmentVariables['APPDATA']=$qa
+    $info.EnvironmentVariables.Remove('LARP_MODS_DIR') | Out-Null
     $info.FileName=$exe
     $info.Arguments=($Arguments | ForEach-Object {'"'+$_+'"'}) -join ' '
     $info.WorkingDirectory=$qa
@@ -97,6 +100,105 @@ $null=RunSetup @('--uninstall',$vodkaRoot)
 foreach($name in $unchanged.Keys){Require ((Hash (Join-Path $vodkaMods $name)) -eq $unchanged[$name]) "VODKA changed $name."}
 Require (@(Get-ChildItem -LiteralPath $vodkaMods -Force).Count -eq $unchanged.Count) 'VODKA uninstall left unexpected files.'
 'PASS: VODKA discovery, runtime selection, identical plugin and HUD, report, update and uninstall.'
+if($ViceHookReleases){
+    $releases=(Resolve-Path -LiteralPath $ViceHookReleases).Path
+    $newHook=Join-Path $releases '0.9.1/bin/ViceHook.dll'
+    Require ((Hash $newHook) -eq 'C9AE4E5CED8BFEDEE8FC0D67368F4AFB9C897617D7A53EB7AA0C94E45FBCF7EA') 'Expected official ViceHook 0.9.1.'
+    $menuHashes=@{
+        '0.9.0'='79BCDDB8C42EDDFAB84B9CE0A6B821BDE4D10CD8086D9486314FC03469899492'
+        '0.9.1'='426DD66B044658FD442BD3EDE30814C69459650349499201BBD20327BBDF79DE'
+    }
+    function New-MenuFixture([string]$Name,[string]$MenuVersion){
+        $root=(New-Item -ItemType Directory -Path (Join-Path $qa $Name)).FullName
+        $folder=(New-Item -ItemType Directory -Path (Join-Path $root 'mods')).FullName
+        $null=New-Item -ItemType File -Path (Join-Path $root 'vodka.exe')
+        $menu=Join-Path $releases "$MenuVersion/bin/ViceMenu.asi"
+        Require ((Hash $menu) -eq $menuHashes[$MenuVersion]) "Expected official ViceMenu $MenuVersion."
+        Copy-Item -LiteralPath $menu -Destination $folder
+        foreach($file in 'ViceMenu.ini','ViceHook.ini','Florinida FR.ini','Florinida FR-station.ini','Florinida FR-records.sqlite3'){
+            [IO.File]::WriteAllText((Join-Path $folder $file),"Keep $Name $file")
+        }
+        return $root
+    }
+    function Get-ModHashes([string]$Folder){
+        $files=@{}
+        foreach($file in Get-ChildItem -LiteralPath $Folder -Force -File){$files[$file.Name]=Hash $file.FullName}
+        return $files
+    }
+    function Assert-ModHashes([string]$Folder,[hashtable]$Expected){
+        $actual=Get-ModHashes $Folder
+        foreach($file in $Expected.Keys){
+            Require ($actual[$file] -eq $Expected[$file]) "Unexpected change to $Folder\$file."
+        }
+        Require ($actual.Count -eq $Expected.Count) "Unexpected files left in $Folder."
+    }
+    foreach($menuVersion in '0.9.0','0.9.1'){
+        $root=New-MenuFixture "Fresh with ViceMenu $menuVersion" $menuVersion
+        $folder=Join-Path $root 'mods'
+        $expected=Get-ModHashes $folder
+        # The old VODKA default must be refused when the installed menu imports getPatterns.
+        $null=RunSetup @('--install',$root,$vodkaRuntime) $false
+        Assert-ModHashes $folder $expected
+        $null=RunSetup @('--install',$root,$newHook)
+        $expected['ViceHook.dll']=Hash $newHook
+        foreach($file in 'Florinida FR.dll','FlorinidaHud.renderer'){$expected[$file]=Hash (Join-Path "$project/out" $file)}
+        Assert-ModHashes $folder $expected
+    }
+    'PASS: fresh VODKA installations with ViceMenu 0.9.0 and 0.9.1 require verified ViceHook 0.9.1.'
+    foreach($case in 'Unknown hook','ZombieMode','Old hook'){
+        $root=New-MenuFixture $case '0.9.0'
+        $folder=Join-Path $root 'mods'
+        foreach($file in 'Florinida FR.dll','FlorinidaHud.renderer'){
+            [IO.File]::WriteAllText((Join-Path $folder $file),"Previous build $file")
+        }
+        if($case -eq 'Unknown hook'){
+            [IO.File]::WriteAllText((Join-Path $folder 'ViceHook.dll'),'Unknown custom build')
+        }else{Copy-Item -LiteralPath $vodkaRuntime -Destination $folder}
+        if($case -eq 'ZombieMode'){[IO.File]::WriteAllText((Join-Path $folder 'ZombieMode.asi'),'Other plugin')}
+        $expected=Get-ModHashes $folder
+        $repair=@('--repair-vicehook','--update',$root,$newHook)
+        if($case -ne 'Old hook'){
+            $null=RunSetup $repair $false
+            Assert-ModHashes $folder $expected
+            continue
+        }
+        $null=RunSetup @('--update',$root,$newHook) $false
+        Assert-ModHashes $folder $expected
+        $null=RunSetup @('--repair-vicehook','--update',$root,$vodkaRuntime) $false
+        Assert-ModHashes $folder $expected
+        $null=RunSetup $repair
+        $backups=@(Get-ChildItem -LiteralPath $folder -File -Force -Filter 'ViceHook.dll.*.bak')
+        Require ($backups.Count -eq 1) 'Expected exactly one preserved ViceHook backup.'
+        $backup=$backups[0].Name
+        $id=[guid]::Empty
+        Require ($backup -match '^ViceHook\.dll\.([^.]+)\.bak$' -and [guid]::TryParse($Matches[1],[ref]$id)) 'Expected a GUID in the ViceHook backup name.'
+        $expected[$backup]=$expected['ViceHook.dll']
+        $expected['ViceHook.dll']=Hash $newHook
+        foreach($file in 'Florinida FR.dll','FlorinidaHud.renderer'){$expected[$file]=Hash (Join-Path "$project/out" $file)}
+        Assert-ModHashes $folder $expected
+        $null=RunSetup $repair
+        Assert-ModHashes $folder $expected
+    }
+    'PASS: VODKA repair consent, checksum rollback, runtime backup, repeat update, unknown hook and ZombieMode guards.'
+    $extra=Join-Path (New-MenuFixture 'Extra folder' '0.9.0') 'mods'
+    Copy-Item -LiteralPath $newHook -Destination $extra
+    $extraHashes=Get-ModHashes $extra
+    $config=(New-Item -ItemType Directory -Path (Join-Path $qa 'app.skuza.vodka')).FullName
+    [IO.File]::WriteAllText((Join-Path $config 'launcher-config.json'),(@{paths=@{modsDir=$extra}}|ConvertTo-Json))
+    $shared=(New-Item -ItemType Directory -Path (Join-Path $qa 'Using extra mods')).FullName
+    $null=New-Item -ItemType File -Path (Join-Path $shared 'vodka.exe')
+    $null=RunSetup @('--install',$shared,$vodkaRuntime)
+    VerifyPackage (Join-Path $shared 'mods')
+    Require (![IO.File]::Exists((Join-Path $shared 'mods/ViceHook.dll'))) 'Setup added a duplicate ViceHook.'
+    $dual=New-MenuFixture 'Duplicate loaders' '0.9.0'
+    $dualMods=Join-Path $dual 'mods'
+    Copy-Item -LiteralPath $vodkaRuntime -Destination $dualMods
+    $dualHashes=Get-ModHashes $dualMods
+    $null=RunSetup @('--repair-vicehook','--install',$dual,$newHook) $false
+    Assert-ModHashes $dualMods $dualHashes
+    Assert-ModHashes $extra $extraHashes
+    'PASS: Recognized extra runtime reused and conflicting VODKA folders left intact.'
+}
 $null=RunSetup @('--install',$second,$runtime)
 Require ((Hash (Join-Path $second 'mods/Florinida FR.dll')) -eq (Hash (Join-Path $project 'out/Florinida FR.dll'))) 'Series S installation failed.'
 $null=RunSetup @('--uninstall',$second)

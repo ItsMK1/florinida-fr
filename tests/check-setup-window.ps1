@@ -1,5 +1,6 @@
 # Run with Windows PowerShell 5.1 -STA to exercise the shipped WinForms button handlers.
-param([Parameter(Mandatory)][string]$ReferenceMods,[string]$VodkaReferenceMods)
+param([Parameter(Mandatory)][string]$ReferenceMods,[string]$VodkaReferenceMods,
+    [string]$ViceHookReleases,[switch]$TestRepairDownload)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Web
 $root=Split-Path $PSScriptRoot -Parent
@@ -48,6 +49,30 @@ try {
     (Button 'Update').PerformClick()
     PumpUntil {$status.Text.StartsWith('Updated ')}
     if(!$status.Text.Contains('VODKA')){throw 'Wrong post-update instructions for VODKA.'}
+    if($ViceHookReleases){
+        $hook=Join-Path $vodkaMods 'ViceHook.dll'
+        $original=(Get-FileHash -LiteralPath $hook).Hash
+        Copy-Item -LiteralPath (Join-Path $ViceHookReleases '0.9.0/bin/ViceMenu.asi') -Destination $vodkaMods
+        (Button 'Update').PerformClick()
+        PumpUntil {$status.Text.StartsWith('ViceHook repair available.')}
+        if(!(Button 'Repair').Enabled -or !(Button 'Cancel').Visible){throw 'Missing Repair or Cancel action.'}
+        (Button 'Cancel').PerformClick()
+        if(!(Button 'Update').Enabled -or (Get-FileHash -LiteralPath $hook).Hash -ne $original){throw 'Cancelled repair changed the runtime.'}
+        'GUI ViceMenu mismatch and repair cancellation passed.'
+        if($TestRepairDownload){
+            (Button 'Update').PerformClick()
+            PumpUntil {$status.Text.StartsWith('ViceHook repair available.')}
+            (Button 'Repair').PerformClick()
+            PumpUntil {$status.Text.StartsWith('Updated ')}
+            $backup=@(Get-ChildItem -LiteralPath $vodkaMods -Filter 'ViceHook.dll.*.bak' -File)
+            if($backup.Count -ne 1 -or (Get-FileHash -LiteralPath $backup[0].FullName).Hash -ne $original -or
+                !$status.Text.Contains('ViceHook 0.9.1 installed') -or
+                (Get-FileHash -LiteralPath $hook).Hash -ne (Get-FileHash -LiteralPath (Join-Path $ViceHookReleases '0.9.1/bin/ViceHook.dll')).Hash){
+                throw 'GUI repair did not download the verified runtime and back up the existing one.'
+            }
+            'GUI ViceHook repair, official download and backup passed.'
+        }
+    }
     (Button 'Uninstall').PerformClick();(Button 'Confirm').PerformClick()
     PumpUntil {$status.Text.StartsWith('Uninstalled.')}
     if([IO.File]::Exists((Join-Path $vodkaMods 'Florinida FR.dll'))){throw 'VODKA GUI uninstall failed.'}

@@ -1,6 +1,6 @@
 param([Alias('LarpFolder')][string]$LauncherFolder, [switch]$SkipPatrolRuntime,
     [ValidateSet('Auto','Install','Update','Uninstall')][string]$Operation='Auto',
-    [string]$RuntimeFile)
+    [string]$RuntimeFile,[switch]$RepairViceHook)
 $ErrorActionPreference='Stop'
 if(!$LauncherFolder){$LauncherFolder=Read-Host 'Launcher folder containing vodka.exe, series-x.cmd or series-s.cmd'}
 $root=(Resolve-Path -LiteralPath $LauncherFolder).Path
@@ -47,6 +47,10 @@ try {
         Write-Host 'Florinida FR removed. Settings, MDT records and the shared runtime were preserved.'
         return
     }
+    $runtimeInstaller=Join-Path $PSScriptRoot 'Install-patrol-runtime.ps1'
+    $runtimeArgs=@{LauncherFolder=$root;RuntimeFile=$RuntimeFile;RepairViceHook=$RepairViceHook}
+    # Ask before touching the plugin or configs. Recheck before committing a shared runtime.
+    if(!$SkipPatrolRuntime){& $runtimeInstaller @runtimeArgs -CheckOnly}
     foreach($name in $binaries+$configs){
         $target=Join-Path $mods $name
         $source=Join-Path $PSScriptRoot $name
@@ -69,9 +73,7 @@ try {
         } else {[IO.File]::Move($item.Temp,$item.Target)}
         $committed+=$item
     }
-    if(!$SkipPatrolRuntime -and ![IO.File]::Exists((Join-Path $mods 'ViceHook.dll'))){
-        & (Join-Path $PSScriptRoot 'Install-patrol-runtime.ps1') -LauncherFolder $root -RuntimeFile $RuntimeFile
-    }
+    if(!$SkipPatrolRuntime){& $runtimeInstaller @runtimeArgs}
 } catch {
     [Array]::Reverse($committed)
     foreach($item in $committed){
