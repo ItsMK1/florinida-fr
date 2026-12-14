@@ -1,6 +1,6 @@
 # Florinida FR 0.5.1
 
-![Florinida FR patrol cruiser on a coastal causeway](assets/branding/florinida-fr-banner.png)
+![Florinida FR white Key Lento Police SUV on a coastal causeway](https://raw.githubusercontent.com/ItsMK1/florinida-fr/cdfb4a3d1e08cb885b78b76312fa372124e2bbd7/assets/branding/florinida-fr-banner.png)
 
 Patrol Key Lento in GTA VI single-player. Take dispatch calls, stop drivers, call backup, transport prisoners and follow your cases through the court docket.
 
