@@ -68,7 +68,7 @@
     act(ask(Topic::FeelingNow),player);
     act(ask(Topic::Ambulance),player);line=takeDialogueSpeech();expect(line && line->find(L"ask an ambulance")!=std::wstring::npos);
     auto& ems=responders.units[2];
-    ems.crew=unitDriver;ems.focus=civilian;ems.shiftId=shift;ems.medicalAssignment=desired.assignment+1;
+    ems.kind=2;ems.crew=unitDriver;ems.focus=civilian;ems.shiftId=shift;ems.medicalAssignment=desired.assignment+1;
     act(ask(Topic::Ambulance),player);expect(takeDialogueSpeech()==line);
     ems.medicalAssignment=desired.assignment;act(ask(Topic::Ambulance),player);
     line=takeDialogueSpeech();expect(line && line->find(L"wait here")!=std::wstring::npos);

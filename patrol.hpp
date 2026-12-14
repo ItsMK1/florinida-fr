@@ -7,7 +7,9 @@
 namespace patrol {
 enum class Action { Freeze, Cuff, Drag, Seat, Release, Book, Spawn, Issue, Wear, Livery, LightBar, NextLivery, Search, Pickup, TrafficStop, EndTrafficStop, SearchVehicle, SearchOccupants, DriverOut, PassengersOut, ReadPlate,
     Paint, Equipment, SaveWheels, CycleWheels, AskID, RequestGround, RequestAir, RequestEMS, RequestFire,
-    DismissResponders, Tow, Flatbed, Coroner, CancelRecovery, Talk, TalkChoice, MarkTowVehicle };
+    DismissResponders, Tow, Flatbed, Coroner, CancelRecovery, Talk, TalkChoice, MarkTowVehicle, RadioPlate, ToggleRadar, FlashPattern, CyclePattern };
+enum class Pattern : unsigned { Default=1, Scene=2, Cruise=3, Parked=4, Pursuit=5 };
+bool issuedDriver();
 enum Site { Jail, MotorPool, Armory, Locker, MotorPoolSpawn, Workshop, SiteCount };
 struct Location { bool set=false; gps::Position p{}; };
 struct Entry { std::wstring label; uint64_t key; };
@@ -17,7 +19,13 @@ std::optional<std::string> takeInterviewStatement();
 void endConversation();
 std::optional<std::wstring> takeDialogueSpeech();
 void init(HMODULE module,const std::wstring& directory);
-void sync(bool onDuty,const char* incident,gps::Point scene,bool accepted=false,bool onScene=false);
+unsigned emergencySpill();
+bool emergencySpillActive();
+void setEmergencySpill(unsigned level);
+using BarProjection=void (*)(float,float,float,float,float,unsigned);
+using LampReader=uint64_t (*)(unsigned char*,unsigned);
+void configureBarProjection(BarProjection submit,LampReader read=nullptr);
+void sync(bool onDuty,const char* incident,gps::Point scene,bool accepted=false,bool onScene=false,unsigned carIndex=0,unsigned actorCount=1);
 void send(Action action,uint64_t key=0,Ped expected={});
 std::wstring result();
 bool atMotorPool(gps::Position p);
@@ -30,8 +38,8 @@ enum Prompt : unsigned { FreezePrompt=1, CuffPrompt=2, EscortPrompt=4, StopEscor
 struct TargetPrompt { unsigned mask=0; Ped ped{}; Vehicle car{}; };
 TargetPrompt targetOptions();
 TargetPrompt towMarkOption();
-struct FieldHint { Action action=Action::Release; Ped ped{}; Vehicle car{}; const wchar_t* label=nullptr; unsigned generation=0; bool native=false; float screenX=-1.f,screenY=-1.f; };
-void allowFieldInteractions(bool allowed);
+struct FieldHint { Action action=Action::Release; Ped ped{}; Vehicle car{}; const wchar_t* label=nullptr; unsigned generation=0; bool native=false; float anchorY=0.f,anchorZ=.75f; };
+void allowFieldInteractions(bool allowed,bool nativeTow=false);
 FieldHint fieldHint();
 void sendField(FieldHint shown);
 Ped recordsSubject();
@@ -44,9 +52,12 @@ std::optional<bool> takeBooking();
 bool trafficPursuit();
 bool trafficStopActive();
 std::optional<std::string> takePursuitSample();
+std::optional<std::string> takeFleetSample();
   std::optional<std::wstring> takeTrafficOutcome();
-struct PlateScan {std::wstring plate,make,model,color;};
-struct LidarReading { bool hasTarget=false; std::wstring plate; std::optional<int> mph; };
+struct PlateScan {std::wstring plate,make,model,color;bool radioOnly=false,reportedStolen=false;};
+struct RadarTarget { bool hasTarget=false; std::wstring plate; std::optional<int> mph; };
+struct LidarReading { RadarTarget front,rear; std::optional<int> patrolMph; };
+bool canToggleRadar();
 std::optional<LidarReading> lidarReading();
 std::optional<PlateScan> takePlate();
 struct PresentedSubject {Ped ped{}; bool male=false; uint64_t token=0; bool fromWorld=false; bool portrait=false;};

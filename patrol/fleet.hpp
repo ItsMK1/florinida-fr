@@ -19,11 +19,32 @@ inline const Trim marked[]{
         {0xb1044309,0xd50a2e64,0x00d34c67,0x9f2e474b,0x56544852,0xcc3b7d09,0x888559ca,0xa20f4fc3,
          0xbae6a806,0x454727a6,0xb7ec0dd7,0x6a19498d}}
 };
+// Series X Lowline variant 5 has the same Key Lento decal and light bar as
+// variant 2 with a different factory parts set. Test 12 spawned variant 2 black.
+inline constexpr unsigned alternateLowline=0xf8c7de61u;
 inline constexpr unsigned roofBar=0xb7ec0dd7;
-// Title catalog, montagne_police configuration 2 on the Montagne chassis.
-inline const Trim montagne{0xab8a9425d879b1c4ULL,L"Police Montagne",0xb6213fb3,0x95751f71,
+// Series X Livery-options.csv: only these Montagne decals share 279f0466f19bb39e,
+// 4fbbf5eed3fff666 and f49cb5209a5bd220 with the station Lowline 4e51be6b.
+// Model e1b7c320 part groups 16–19 pair them with the same emergency light
+// module. The first decal is available in all four groups.
+inline constexpr unsigned stationMontagneDecal=0xfec0d8ca;
+inline constexpr unsigned montagneDecals[]{0x3d690294,stationMontagneDecal,0xab9c92fd,0x8e65deb6};
+inline constexpr unsigned emergencySlot=0x2964c66a,keyLentoLights=0x7e6c0562;
+// Factory station units in Test 23/26 (Lowline) and Test 28 (Montagne).
+// The trainer's SUV base has different wheels and no Key Lento decal.
+inline constexpr unsigned stationPaint=0x07446f7b,stationSpecular=0xbe2ab100,stationRim=0x82a28e34;
+inline constexpr bool keyLentoMontagne(unsigned decal){
+    for(auto part:montagneDecals)if(part==decal)return true;
+    return false;
+}
+// Kerosene's spawnable Montagne base. None of the Series X default preset
+// part lists contains a Key Lento Montagne decal.
+inline const Trim montagne{0xab8a9425d879b1c4ULL,L"Police Montagne",0xb6213fb3,montagneDecals[0],
     {0x07a3f7c0,0x009a9996,0x7ce5ed10,0xfb34bc59,0x9b0d2c20,0xabafccff,0xad78e3e0,0x56da48e9,
-     0xa2f413d8,0xeb30aafb,0x95751f71,0xa20f4fc3,0xbae6a806,0x454727a6,0x105dbed7,0xb7ec0dd7,0xecc1b775}};
+     0xa2f413d8,0xeb30aafb,montagneDecals[0],keyLentoLights,0xa20f4fc3,0xbae6a806,0x454727a6,0x105dbed7,0xb7ec0dd7,0xecc1b775}};
+inline unsigned stationDecal(const Trim& kit){
+    return kit.model==montagne.model?stationMontagneDecal:kit.livery;
+}
 inline const std::vector<unsigned>& liveries(const Trim& car) {
     static const std::vector<unsigned> choices[]{
         {0x162ff782,0x4e51be6b,0x7f8bc244,0x4ae8bda5,0x7d06b144,0x28ceab33,0xd5ea6f54,0x508943c6},
@@ -40,8 +61,10 @@ inline const Trim* trim(uint64_t model) {
     return nullptr;
 }
 bool hasAppearance(Vehicle car);
+unsigned factoryColour(Vehicle car);
+bool restoreStationPaint(Vehicle car);
 bool readSlot(Vehicle car,unsigned slot,unsigned& item);
-std::vector<unsigned> paintCandidates();
+std::vector<unsigned> paintCandidates(bool primaryOnly=false);
 // "rims" slot in the vehicle catalog. The Lowline's captured list was its
 // allowed parts; both configurations carrying its Key Lento livery specify 82a28e34.
 inline unsigned stockRim(const Trim& car) {

@@ -523,6 +523,46 @@ bool fleet::hasAppearance(Vehicle car) {
     return accessible(comp,784);
 }
 
+// Series X vehicle mod component. The ordinary slot query sometimes returns
+// zero for factory items. Cross-check the actual fitted list (Kerosene
+// vehmods.cpp, Gamen0ut). Never keep a game pointer across a script tick.
+static unsigned fittedFactoryItem(const BYTE* component,unsigned slot){
+    using namespace gps;
+    __try {
+        if(!accessible(component,0x310))return 0;
+        const auto count=load<unsigned>(component+0x304);
+        if(!count || count>1024)return 0;
+        const auto items=load<const BYTE* const*>(component+0x308);
+        if(!accessible(items,count*sizeof(*items)))return 0;
+        unsigned found=0;
+        for(unsigned i=0;i<count;++i){
+            const auto def=items[i];
+            // 0x19 is standalone eligibility for add/remove. A fitted
+            // preset layer is readable even though it cannot be added alone.
+            if(!def || def[0x19]>1)continue;
+            const auto meta=load<const BYTE*>(def+0x10);
+            if(!meta || load<unsigned>(meta+0xc)!=slot)continue;
+            const auto id=load<unsigned>(def+0x20);
+            // Pending replacements can coexist for a frame.
+            if(!id || id==slot || (found && found!=id))return 0;
+            found=id;
+        }
+        return found;
+    } __except(EXCEPTION_EXECUTE_HANDLER){return 0;}
+}
+unsigned fleet::factoryColour(Vehicle car){
+    using namespace gps;
+    if(!car.valid() || !hasAppearance(car))return 0;
+    const auto base=retailImage();
+    if(!base)return 0;
+    __try {
+        const auto entity=fromHandle(base,car);
+        if(!accessible(entity,0xa0))return 0;
+        const auto comp=reinterpret_cast<const BYTE*(*)(unsigned)>(base+0x4e68150)(load<unsigned>(entity+0x9c));
+        return fittedFactoryItem(comp,0xfdb508cbu);
+    } __except(EXCEPTION_EXECUTE_HANDLER){return 0;}
+}
+
 // The Scarlett item database uses relative offsets. Take a bounded read-only
 // snapshot of candidate item IDs; ViceHook confirms slot and RGB on its fiber.
 // Layout documented in Kerosene's src/vehmods.cpp for this title image.
@@ -548,13 +588,14 @@ bool fleet::readSlot(Vehicle car,unsigned slot,unsigned& item) {
         return true;
     } __except(EXCEPTION_EXECUTE_HANDLER) {return false;}
 }
-static unsigned primaryPaintCandidate(const BYTE* entry) {
+static unsigned primaryPaintCandidate(const BYTE* entry,bool primaryOnly) {
     using gps::load;
     __try {
         if(entry[0x19]!=1) return 0;
         const auto hash=load<unsigned>(entry+0x20);
         const auto meta=load<const BYTE*>(entry+0x10);
         if(itemPointer(meta) && load<unsigned>(meta+0xc)==0xfdb508cb) return hash;
+        if(primaryOnly) return 0;
         const auto traits=load<const unsigned*>(entry+0x50);
         const auto total=load<unsigned>(entry+0x2c);
         const unsigned first=entry[0x70];
@@ -563,7 +604,7 @@ static unsigned primaryPaintCandidate(const BYTE* entry) {
         return 0;
     } __except(EXCEPTION_EXECUTE_HANDLER) {return 0;}
 }
-static size_t collectPaint(BYTE* base,unsigned* output,size_t capacity) {
+static size_t collectPaint(BYTE* base,unsigned* output,size_t capacity,bool primaryOnly) {
     using gps::load;
     __try {
         auto catalog=load<BYTE*>(base+0x0ab83eb8);
@@ -575,15 +616,110 @@ static size_t collectPaint(BYTE* base,unsigned* output,size_t capacity) {
         size_t found=0;
         for(unsigned i=0;i<count && found<capacity;++i) {
             if(!offsets[i]) continue;
-            if(auto hash=primaryPaintCandidate(items+offsets[i])) output[found++]=hash;
+            if(auto hash=primaryPaintCandidate(items+offsets[i],primaryOnly)) output[found++]=hash;
         }
         return found;
     } __except(EXCEPTION_EXECUTE_HANDLER) {return 0;}
 }
-std::vector<unsigned> fleet::paintCandidates() {
+std::vector<unsigned> fleet::paintCandidates(bool primaryOnly) {
     auto base=gps::retailImage();
     if(!base || !gps::accessible(base+0x0ab83eb8,16,base)) return {};
-    std::vector<unsigned> hashes(65536);
-    hashes.resize(collectPaint(base,hashes.data(),hashes.size()));
+    std::vector<unsigned> hashes(primaryOnly?4096:65536);
+    hashes.resize(collectPaint(base,hashes.data(),hashes.size(),primaryOnly));
     return hashes;
+}
+
+// Series X 1.0.2.1. Kerosene vpresets::applyKeepingBody restores
+// omitted pieces using the engine's part apply routine. ViceHook's
+// vehparts.cpp documents its native lock and expansion flag. Here only
+// the two missing factory layers of a newly spawned patrol car qualify.
+// No global definition, memory flag or existing vehicle part is edited.
+namespace {
+constexpr DWORD fitLayer=0x03d1e560;
+constexpr unsigned policeLayers[]{fleet::stationPaint,fleet::stationSpecular};
+constexpr unsigned policeSlots[]{0xfdb508cbu,0xace68306u};
+using ApplyLayer=void(*)(BYTE*,const BYTE*,unsigned,BYTE);
+bool policePaintLayout(BYTE* base){
+    using namespace gps;
+    constexpr BYTE apply[]{0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,0x57,0x55,0x53,0x48,0x81,0xec,0x58,4,0,0,0x48,0x89,0xce};
+    constexpr BYTE lock[]{0x41,0x57,0x41,0x56,0x56,0x57,0x55,0x53,0x48,0x83,0xec,0x28,0x8b,0x69,0x1c};
+    constexpr BYTE unlock[]{0x48,0x8b,0x01,0xff,0x49,0x10,0x75,0x2a,0x49,0xb8,0,0,0,0,0xff,0xff,0xff,0xff};
+    constexpr BYTE vehicle[]{0x56,0x48,0x83,0xec,0x20,0xe8,0x76,0x22,0x70,0xff};
+    constexpr BYTE appearance[]{0x89,0xc8,0x25,0,0,0x3e,0,0x3d,0,0,4,0};
+    return base && matches(base,fitLayer,apply) && matches(base,0x4b40,lock) &&
+        matches(base,0x4d9dab0,unlock) && matches(base,0xd35050,vehicle) && matches(base,0x4e68150,appearance) &&
+        accessible(base+0xaad44e0,0x20,base) && accessible(base+0xab83eb8,16,base);
+}
+bool restorePaintPair(BYTE* base,BYTE* comp,ApplyLayer apply){
+    using namespace gps;
+    if(!accessible(comp,0x310))return false;
+    const auto n=load<unsigned>(comp+0x304);
+    const auto parts=load<const BYTE* const*>(comp+0x308);
+    if(!n || n>1024 || !accessible(parts,n*sizeof(*parts)))return false;
+    // Don't replace a paint or race with a queued kit transition.
+    for(unsigned offset:{0x288u,0x290u}){
+        const auto pending=load<const BYTE*>(comp+offset);
+        if(pending && (!accessible(pending,16) || load<unsigned>(pending+0xc)))return false;
+    }
+    for(unsigned i=0;i<n;++i)if(parts[i]){
+        if(!accessible(parts[i],0x18))return false;
+        const auto meta=load<const BYTE*>(parts[i]+0x10);
+        if(!meta)continue;
+        if(!accessible(meta,0x10))return false;
+        const auto slot=load<unsigned>(meta+0xc);
+        if(slot==policeSlots[0] || slot==policeSlots[1])return false;
+    }
+    const auto cat=load<const BYTE*>(base+0xab83eb8);
+    const auto db=load<const BYTE*>(base+0xab83ec0);
+    if(!accessible(cat,0x20) || !itemPointer(db) || !accessible(db,0x24))return false;
+    const unsigned count=load<unsigned>(cat+0x14);
+    const auto offsets=load<const unsigned*>(cat+0x18);
+    if(!count || count>262144 || !accessible(offsets,count*sizeof(*offsets)))return false;
+    // Bound offsets once for the common contiguous database. For a second
+    // region require readable bytes in the same allocation, never a gap.
+    MEMORY_BASIC_INFORMATION region{};
+    if(!VirtualQuery(db,&region,sizeof(region)))return false;
+    const auto start=reinterpret_cast<uintptr_t>(db);
+    const auto span=region.RegionSize-(start-reinterpret_cast<uintptr_t>(region.BaseAddress));
+    if(span<0x24)return false;
+    const BYTE* defs[2]{};
+    for(unsigned i=0;i<count;++i)if(offsets[i]){
+        const BYTE* item=reinterpret_cast<const BYTE*>(start+offsets[i]);
+        if(offsets[i]>span-0x24 && !accessible(item,0x24,region.AllocationBase))return false;
+        const auto id=load<unsigned>(item+0x20);
+        if(id!=policeLayers[0] && id!=policeLayers[1])continue;
+        const unsigned k=id==policeLayers[0]?0:1;
+        const auto meta=load<const BYTE*>(item+0x10);
+        if(defs[k] || item[0x19]>1 || !accessible(meta,0x10) || load<unsigned>(meta+0xc)!=policeSlots[k])return false;
+        defs[k]=item;
+    }
+    if(!defs[0] || !defs[1])return false;
+    for(auto def:defs)apply(comp,def,0,def[0x19]);
+    return true;
+}
+}
+bool fleet::restoreStationPaint(Vehicle car){
+    using namespace gps;
+    static bool faulted=false;
+    auto base=retailImage();
+    if(faulted || !car.valid() || !policePaintLayout(base))return false;
+    using Lock=void(*)(void*);
+    bool queued=false;
+    auto lock=base+0xaad44e0;
+    // No waits, yields, script natives or other locks while holding the
+    // same reentrant lock as the stock part installer. Release on faults.
+    __try {
+        reinterpret_cast<Lock>(base+0x4b40)(lock);
+        __try {
+            auto entity=reinterpret_cast<const BYTE*(*)(const Vehicle*)>(base+0xd35050)(&car);
+            if(accessible(entity,0xa0)){
+                const unsigned ecs=load<unsigned>(entity+0x9c);
+                if(ecs){
+                    auto comp=reinterpret_cast<BYTE*(*)(unsigned)>(base+0x4e68150)(ecs);
+                    queued=restorePaintPair(base,comp,reinterpret_cast<ApplyLayer>(base+fitLayer));
+                }
+            }
+        } __finally {reinterpret_cast<Lock>(base+0x4d9dab0)(lock);}
+    } __except(EXCEPTION_EXECUTE_HANDLER){faulted=true;return false;}
+    return queued;
 }

@@ -15,17 +15,6 @@ void applyFleetKeys(Vehicle car) {
     vh::invoke<void>(immobilizerA,car,FALSE);
     vh::invoke<void>(immobilizerB,car,FALSE);
 }
-struct KeyDelivery {Vehicle car; ULONGLONG issued; bool repeated;};
-std::vector<KeyDelivery> keyDeliveries;
-void finishFleetKeys(ULONGLONG now) {
-    for(auto it=keyDeliveries.begin();it!=keyDeliveries.end();) {
-        const auto elapsed=now-it->issued;
-        if(!exists(it->car)) {it=keyDeliveries.erase(it); continue;}
-        if(elapsed>=4000) {applyFleetKeys(it->car); it=keyDeliveries.erase(it); continue;}
-        if(!it->repeated && elapsed>=1000) {applyFleetKeys(it->car); it->repeated=true;}
-        ++it;
-    }
-}
 constexpr std::array<std::array<int,3>,4> paintTargets{{{240,240,240},{12,12,14},{17,36,68},{165,170,178}}};
 unsigned fittedSlot(Vehicle car,unsigned slot) {
     unsigned item=0;
@@ -72,55 +61,292 @@ std::wstring cycleWheels(Vehicle car,const ::fleet::Trim& trim) {
     if(exists(car)) vh::invoke<void>(installPart,car,current,FALSE);
     return L"Wheel change unconfirmed. Original wheels requested.";
 }
-std::array<unsigned,4> matchPaints(const std::vector<unsigned>& items) {
-    std::array<unsigned,4> chosen{};
-    std::array<int,4> scores;
-    // Omit distant colours if the build only exposes part of its catalog.
-    scores.fill(80*80);
-    if(!vh::runtime.exists(itemSlot) || !vh::runtime.exists(paintRgb)) return chosen;
+// A paint may exist in the title catalog but be rejected by the current mod kit.
+// Retain alternatives and verify the installed item after the kit has settled.
+struct PaintChoice {unsigned item; int error;};
+using Palette=std::array<std::vector<PaintChoice>,paintTargets.size()>;
+Palette fleetPalette;
+bool readPaintRGB(unsigned item,std::array<int,3>& rgb) {
+    if(!item || item==primaryPaintSlot || !vh::runtime.exists(paintRgb))return false;
+    alignas(16) uint64_t r=0,g=0,b=0;
+    if(!vh::invoke<bool>(paintRgb,item,&r,&g,&b) || r>255 || g>255 || b>255)return false;
+    rgb={int(r),int(g),int(b)};return true;
+}
+int paintError(const std::array<int,3>& rgb,size_t colour) {
+    if(colour==0){
+        const auto minmax=std::minmax_element(rgb.begin(),rgb.end());
+        if(*minmax.first<208 || *minmax.second-*minmax.first>20)return INT_MAX;
+    }
+    int error=0;
+    for(size_t n=0;n<3;++n) {const int d=rgb[n]-paintTargets[colour][n];error+=d*d;}
+    return error;
+}
+Palette matchPaints(const std::vector<unsigned>& items) {
+    Palette ranked;
+    if(!vh::runtime.exists(itemSlot) || !vh::runtime.exists(paintRgb))return ranked;
     for(size_t i=0;i<items.size();++i) {
         if(i && i%128==0) vh::runtime.wait(0);
-        auto item=items[i];
-        if(!item || vh::invoke<unsigned>(itemSlot,item)!=primaryPaintSlot) continue;
-        alignas(16) int r=0,g=0,b=0;
-        if(!vh::invoke<bool>(paintRgb,item,&r,&g,&b)) continue;
-        const std::array<int,3> rgb{r,g,b};
-        if(std::any_of(rgb.begin(),rgb.end(),[](int v){return v<0 || v>255;})) continue;
-        for(size_t colour=0;colour<chosen.size();++colour) {
-            int error=0;
-            for(size_t n=0;n<3;++n) {int d=static_cast<int>(rgb[n])-paintTargets[colour][n];error+=d*d;}
-            if(error<scores[colour]) {scores[colour]=error;chosen[colour]=item;}
+        const auto item=items[i];
+        if(!item || vh::invoke<unsigned>(itemSlot,item)!=primaryPaintSlot)continue;
+        std::array<int,3> rgb{};
+        if(!readPaintRGB(item,rgb))continue;
+        for(size_t c=0;c<ranked.size();++c) {
+            const auto error=paintError(rgb,c);
+            if(error<80*80)ranked[c].push_back({item,error});
         }
     }
-    return chosen;
+    for(auto& entries:ranked){
+        std::stable_sort(entries.begin(),entries.end(),[](auto a,auto b){return a.error<b.error;});
+        entries.erase(std::unique(entries.begin(),entries.end(),[](auto a,auto b){return a.item==b.item;}),entries.end());
+    }
+    return ranked;
+}
+void fleetSample(const char* text) {
+    std::lock_guard<std::mutex> lock(gate);
+    if(fleetSamples.size()>=24)fleetSamples.pop_front();
+    fleetSamples.emplace_back(text);
+}
+// Infer empty stalls only BETWEEN measured ends of a row. The surveyed pad
+// can be one end, but the pickup desk, player heading and road are not bays.
+struct FleetBay {
+    Vector3 point{};
+    float heading=0;
+};
+bool stationPad(Vector3 pad){
+    return distance(pad,{-2749.557f,-6235.724f,3.661f,0})<.5f;
+}
+std::vector<FleetBay> adjacentBays(Vector3 pad,const std::vector<FleetBay>& parked){
+    std::vector<FleetBay> choices;
+    if(!stationPad(pad))return choices;
+    for(size_t i=0;i<parked.size();++i){
+        const auto& a=parked[i];
+        const float x=std::cos(a.heading),y=std::sin(a.heading);
+        for(size_t j=i+1;j<=parked.size();++j){
+            const auto b=j==parked.size()?FleetBay{pad,a.heading}:parked[j];
+            if(std::abs(std::cos(a.heading-b.heading))<.9848f || std::abs(a.point.z-b.point.z)>.8f)continue;
+            const float dx=b.point.x-a.point.x,dy=b.point.y-a.point.y;
+            const float span=std::abs(x*dx+y*dy);
+            // A gap of four empty 3 m stalls spans 15 m between the
+            // parked cars. Use the extra span only with both ends observed,
+            // never to extrapolate beyond a row or across a custom pad.
+            const float limit=j<parked.size()?18.6f:13.2f;
+            if(!std::isfinite(span) || span<5.4f || span>limit || std::abs(y*dx-x*dy)>1.1f)continue;
+            const int count=static_cast<int>(std::round(span/3.f));
+            if(span/count<2.7f || span/count>3.3f)continue;
+            for(int bay=1;bay<count;++bay){
+                const float t=float(bay)/count;
+                const Vector3 at{a.point.x+t*dx,a.point.y+t*dy,pad.z,0};
+                if(distance(at,pad)<2.6f || distance(at,pad)>19.f)continue;
+                if(std::any_of(parked.begin(),parked.end(),[&](const auto& p){
+                    // Compare footprint separation, independent of ride height.
+                    return std::hypot(p.point.x-at.x,p.point.y-at.y)<2.6f;
+                }))continue;
+                if(std::none_of(choices.begin(),choices.end(),[&](const auto& p){return distance(p.point,at)<1.f;}))
+                    choices.push_back({at,a.heading});
+            }
+        }
+    }
+    std::sort(choices.begin(),choices.end(),[&](const auto& a,const auto& b){
+        return distance(a.point,pad)<distance(b.point,pad);
+    });
+    return choices;
+}
+void readFleetPalette(bool primaryOnly) {
+    const auto items=::fleet::paintCandidates(primaryOnly);
+    auto next=matchPaints(items);
+    char detail[180];
+    sprintf_s(detail,"Fleet / %s catalog / %zu candidates / white %zu black %zu navy %zu silver %zu",
+        primaryOnly?"primary":"extended",items.size(),next[0].size(),next[1].size(),next[2].size(),next[3].size());
+    fleetSample(detail);
+    for(size_t i=0;i<next.size();++i)if(!next[i].empty())fleetPalette[i]=std::move(next[i]);
 }
 const wchar_t* paintFailure=L"Paint fitting unavailable on this build.";
-bool fitPrimaryPaintItem(Vehicle car,unsigned part) {
-    const auto old=fittedSlot(car,primaryPaintSlot);
-    if(old==primaryPaintSlot) {paintFailure=L"The primary paint slot could not be read.";return false;}
-    if(old==part) return true;
-    if(old) vh::invoke<void>(removePart,car,old);
-    vh::invoke<void>(installPart,car,part,FALSE);
-    for(int frame=0;frame<30 && exists(car);++frame) {
-        if(fittedSlot(car,primaryPaintSlot)==part) return true;
-        vh::runtime.wait(0);
+unsigned installedPaint(Vehicle car) {
+    const auto item=fittedSlot(car,primaryPaintSlot);
+    if(item && item!=primaryPaintSlot)return item;
+    // The appearance component can still be streaming while the native slot is readable.
+    const auto native=vh::invoke<unsigned>(getPart,car,primaryPaintSlot);
+    if(native && native!=primaryPaintSlot)return native;
+    const auto factory=::fleet::factoryColour(car);
+    return factory && vh::runtime.exists(itemSlot) && vh::invoke<unsigned>(itemSlot,factory)==primaryPaintSlot?factory:0;
+}
+bool isPatrolWhite(unsigned item){
+    std::array<int,3> rgb{};
+    return readPaintRGB(item,rgb) && paintError(rgb,0)<80*80;
+}
+// Series X 1.0.2.1 data.rpf@1c396010. A paint preset (6111a819) expands
+// via feature f5e9d7df into two layers. Read the colour from fdb508cb,
+// but submit the parent as ViceMenu addLook does. Test 28 tried all
+// three layers on their own and read back zero for each.
+constexpr unsigned patrolPaintPreset(unsigned layer){
+    switch(layer){
+        case ::fleet::stationPaint:return 0xec172ba9u;
+        case 0x7607d92bu:return 0x5087a284u;
+        case 0xbf536a49u:return 0xc2bd872eu;
+        default:return 0;
     }
-    if(old && exists(car)) vh::invoke<void>(installPart,car,old,FALSE);
+}
+void applyPrimaryPaint(Vehicle car,unsigned layer,unsigned old=0){
+    if(const auto preset=patrolPaintPreset(layer)){
+        // A preset replaces its own layers. Do not strip the original first.
+        vh::invoke<void>(installPart,car,preset);
+        char note[96];
+        sprintf_s(note,"Fleet / paint preset %08X / expected primary %08X",preset,layer);
+        fleetSample(note);
+        return;
+    }
+    if(old && old!=primaryPaintSlot){
+        if(!vh::runtime.exists(removePart))return;
+        vh::invoke<void>(removePart,car,old);
+    }
+    vh::invoke<void>(installPart,car,layer,FALSE);
+}
+bool fitPrimaryPaintItem(Vehicle car,unsigned part) {
+    if(!part || part==primaryPaintSlot || !exists(car))return false;
+    auto old=installedPaint(car);
+    if(old==part)return true;
+    applyPrimaryPaint(car,part,old);
+    for(int tick=0;tick<10 && exists(car);++tick){
+        vh::runtime.wait(50);
+        if(!exists(car))return false;
+        if(installedPaint(car)==part){
+            vh::runtime.wait(50);
+            if(exists(car) && installedPaint(car)==part)return true;
+        }
+    }
+    if(exists(car) && old && !installedPaint(car))applyPrimaryPaint(car,old);
     paintFailure=L"The vehicle kit did not accept this paint item.";
     return false;
 }
-bool fitFleetPaint(Vehicle car,uint64_t colour) {
+bool fitFleetPaint(Vehicle car,uint64_t colour,unsigned* confirmedItem=nullptr) {
     paintFailure=L"Paint fitting unavailable on this build.";
-    if(colour>=paintTargets.size() || !vh::runtime.exists(removePart)) return false;
-    static std::array<unsigned,4> matched{};
-    static bool catalogReady=false;
-    if(!catalogReady) {
-        auto candidates=::fleet::paintCandidates();
-        if(candidates.empty()) {paintFailure=L"The primary paint catalog is unavailable. Retry in free roam.";return false;}
-        matched=matchPaints(candidates);
-        catalogReady=std::any_of(matched.begin(),matched.end(),[](unsigned id){return id!=0;});
+    if(colour>=paintTargets.size() || !exists(car) || !vh::runtime.exists(removePart) ||
+       !vh::runtime.exists(paintRgb) || !vh::runtime.exists(itemSlot))return false;
+    const auto index=static_cast<size_t>(colour);
+    const auto old=installedPaint(car);
+    if(index==0 && isPatrolWhite(old)){
+        if(confirmedItem)*confirmedItem=old;
+        return true;
     }
-    auto part=matched[static_cast<size_t>(colour)];
-    if(!part || !exists(car)) {paintFailure=L"No usable primary paint item for this vehicle.";return false;}
-    return fitPrimaryPaintItem(car,part);
+    auto& choices=fleetPalette[index];
+    if(choices.empty())readFleetPalette(true);
+    std::array<unsigned,4> attempted{};
+    size_t tries=0;
+    for(int pass=0;pass<2;++pass){
+        if(pass==1)readFleetPalette(false);
+        for(auto it=choices.begin();it!=choices.end() && tries<(pass?4u:2u);++it){
+            if(!exists(car))return false;
+            const unsigned part=it->item;
+            if(std::find(attempted.begin(),attempted.end(),part)!=attempted.end())continue;
+            attempted[tries++]=part;
+            const bool confirmed=fitPrimaryPaintItem(car,part);
+            char detail[170];
+            sprintf_s(detail,"Fleet / paint %zu / original %08X / attempt %zu / item %08X / %s",
+                index,old,tries,part,confirmed?"confirmed":"unconfirmed");
+            fleetSample(detail);
+            if(confirmed){
+                if(confirmedItem)*confirmedItem=part;
+                std::rotate(choices.begin(),it,it+1);
+                return true;
+            }
+        }
+    }
+    if(!tries)paintFailure=L"No compatible primary paint found. Retry the workshop.";
+    return false;
+}
+
+// Presets can finish streaming after seating. Recheck at the same two points
+// as the key handoff. This path must never wait or rescan the catalog.
+struct KeyDelivery {
+    Vehicle car;
+    ULONGLONG issued;
+    unsigned keyPass;
+    unsigned generation;
+    bool verifyWhite;
+    unsigned preferred=0;
+    ULONGLONG checkAfter=0;
+    unsigned original=0;
+    bool driverRequired=false;
+};
+std::vector<KeyDelivery> keyDeliveries;
+void verifyUnitPaint(KeyDelivery& delivery,ULONGLONG now,bool finalCheck){
+    const auto car=delivery.car;
+    const auto item=installedPaint(car);
+    const bool white=isPatrolWhite(item);
+    const bool checkingRepair=delivery.checkAfter!=0;
+    delivery.checkAfter=0;
+    if(white){
+        fleetSample("Fleet / delivery / patrol white verified");
+        return;
+    }
+    if(checkingRepair) {
+        if(!item && delivery.original)applyPrimaryPaint(car,delivery.original);
+        // Test 23 returned an empty PAINT1 after applying 07446F7B.
+        // Reserve the final seated attempt for a different known white.
+        // Never walk the item database or wait for a frame during delivery.
+        if(delivery.driverRequired && !finalCheck){
+            for(const auto& option:fleetPalette[0]){
+                if(option.item==delivery.preferred || option.item==item || option.item==delivery.original)continue;
+                char note[136];
+                sprintf_s(note,"Fleet / deferred white %08X unconfirmed / slot %08X / alternate %08X",
+                          delivery.preferred,item,option.item);
+                fleetSample(note);
+                delivery.preferred=option.item;
+                break;
+            }
+        }
+    }else if(delivery.preferred || !fleetPalette[0].empty()){
+        const auto next=delivery.preferred?delivery.preferred:fleetPalette[0].front().item;
+        delivery.original=item;
+        applyPrimaryPaint(car,next,item);
+        delivery.checkAfter=now+500;
+        fleetSample("Fleet / delivery / requested patrol white again");
+        return;
+    }
+    fleetSample("Fleet / delivery / white unconfirmed");
+    if(finalCheck)report(L"Patrol white unconfirmed. Check the vehicle paint.");
+}
+void checkDeliveryPaint(KeyDelivery& delivery,ULONGLONG now,bool finalCheck){
+    if(!delivery.verifyWhite || delivery.car!=lastFleetCar || !sameShift(delivery.generation)){
+        delivery.checkAfter=0;
+        return;
+    }
+    // A delivery can outlive the seating attempt. Do not repaint a car
+    // the officer left or never entered. Always finish an in-flight check
+    // so a rejected change can restore the original paint.
+    if(delivery.driverRequired){
+        const auto me=PLAYER_PED_ID();
+        if(!me.valid() || GET_PED_IN_VEHICLE_SEAT(delivery.car,-1)!=me){
+            delivery.verifyWhite=false;
+            if(!delivery.checkAfter)return;
+        }
+    }
+    verifyUnitPaint(delivery,now,finalCheck);
+}
+void finishFleetKeys(ULONGLONG now) {
+    for(auto it=keyDeliveries.begin();it!=keyDeliveries.end();) {
+        if(it->car!=lastFleetCar || !sameShift(it->generation) || !exists(it->car)){
+            it=keyDeliveries.erase(it);continue;
+        }
+        const auto elapsed=now-it->issued;
+        const bool finalCheck=elapsed>=4000;
+        const unsigned pass=finalCheck?2u:elapsed>=1000?1u:0u;
+        const bool due=pass>it->keyPass;
+        if(!due && it->keyPass && it->driverRequired && it->verifyWhite && !it->checkAfter){
+            const auto me=PLAYER_PED_ID();
+            if(!me.valid() || GET_PED_IN_VEHICLE_SEAT(it->car,-1)!=me)it->verifyWhite=false;
+        }
+        if(due){
+            applyFleetKeys(it->car);
+            it->keyPass=pass;
+        }
+        if(it->checkAfter){
+            if(now<it->checkAfter){++it;continue;}
+            checkDeliveryPaint(*it,now,finalCheck);
+        }else if(due) {
+            checkDeliveryPaint(*it,now,finalCheck);
+        }
+        if(finalCheck && !it->checkAfter)it=keyDeliveries.erase(it);
+        else ++it;
+    }
 }

@@ -29,7 +29,7 @@ namespace shvi::draw {
 inline constexpr int kFontRegular = 0, kFontBold = 1, kFontDisplay = 2, kFontCount = 3;
 
 struct Item {
-    enum class Kind : std::uint8_t { Rect, Text, Handset, Badge, Portrait, LicensePaper } kind = Kind::Rect;
+    enum class Kind : std::uint8_t { Rect, Text, Handset, Badge, Portrait, LicensePaper, Tablet } kind = Kind::Rect;
     float x = 0, y = 0, w = 0, h = 0;  // normalised 0..1, top-left (text: anchor per align, top of line)
     std::uint32_t rgba = 0;            // 0xRRGGBBAA
     float scale = 0.35f;

@@ -13,7 +13,7 @@ static unsigned read(const std::vector<unsigned char>& wav,size_t at,unsigned by
     return result;
 }
 
-int main() {
+int main(int argc,char** argv) {
     try {
         const auto full=patrolAudio::dispatchTone(100);
         const auto half=patrolAudio::dispatchTone(50);
@@ -46,6 +46,38 @@ int main() {
         patrolAudio::Radio radio;
         require(radio.start(0,true,true,true),"silent radio failed to start");
         radio.offer(L"Dispatch");radio.tick();radio.dialogue(L"Received");radio.silence();radio.stop();
+        require(patrolAudio::phoneticPlate(L"fg4 15Q")==L"Frank, George, four, one, five, Queen","plate alphabet");
+        require(patrolAudio::phoneticPlate(L"0-X09")==L"zero, X-ray, zero, nine","plate digits");
+        require(patrolAudio::phoneticPlate(L"X?").empty(),"partial plate read");
+        const auto ems=patrolAudio::acknowledgement(L"EMS dispatched. Follow the unit marker.");
+        require(ems && !patrolAudio::acknowledgement(L"EMS already assigned.") &&
+            !patrolAudio::acknowledgement(L"EMS departed with both paramedics aboard."),"EMS acknowledgment");
+        const int16_t samples[]={-30000,30000,-20000,20000};
+        const auto silent=patrolAudio::radioWave(samples,4,0,true);
+        require(std::all_of(silent.begin()+44,silent.end(),[](auto x){return x==0;}),"radio mute");
+        const auto dry=patrolAudio::radioWave(samples,4,100,false);
+        require(std::all_of(dry.begin()+44,dry.begin()+44+3200,[](auto x){return x==0;}),"tone disabled");
+        if(argc==2 && !strcmp(argv[1],"--preview")){
+            require(SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)),"COM startup");
+            patrolAudio::DispatchRenderer renderer;
+            require(renderer.start(),"Windows voice");
+            const auto plate=L"Copy, stand by for plate check. "+patrolAudio::phoneticPlate(L"FG415Q")+L". Plate comes back clear. Registration and insurance are valid. No warrants on the registered owner.";
+            for(const auto line:{plate.c_str(),ems}){
+                require(renderer.begin(line),"speech startup");
+                auto until=GetTickCount64()+12000;
+                std::vector<unsigned char> wav;
+                while(!renderer.finish(wav,70,true)){
+                    require(GetTickCount64()<until,"speech timeout");
+                    Sleep(10);
+                }
+                require(wav.size()>16000 && read(wav,40,4)==wav.size()-44,"empty speech");
+                FILE* f=nullptr;
+                require(!fopen_s(&f,line==plate.c_str()?"out/plate-preview.wav":"out/ems-preview.wav","wb"),"open preview");
+                require(fwrite(wav.data(),1,wav.size(),f)==wav.size(),"write preview");
+                fclose(f);
+            }
+            renderer.stop();CoUninitialize();
+        }
         puts("Dispatch WAV format, tone timing and frequency, volume scaling, mute and silent radio lifecycle passed.");
     } catch(const std::exception& problem) {
         std::fprintf(stderr,"%s\n",problem.what());return 1;

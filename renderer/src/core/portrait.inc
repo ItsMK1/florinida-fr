@@ -21,7 +21,7 @@ bool PortraitTexture(Chain& c,UINT w,UINT h,DXGI_FORMAT format,D3D12_RESOURCE_FL
 }
 constexpr UINT portraitWidth=192,portraitHeight=240;
 bool PortraitResources(Chain& c,UINT w,UINT h) {
-    if(!BuildBlitPipeline(c,true)) return false;
+    if(!BuildBlitPipeline(c,Blit::Photo)) return false;
     if(!c.portraitRtv) {
         D3D12_DESCRIPTOR_HEAP_DESC d{D3D12_DESCRIPTOR_HEAP_TYPE_RTV,1};
         if(FAILED(c.device->CreateDescriptorHeap(&d,IID_PPV_ARGS(&c.portraitRtv)))) return false;

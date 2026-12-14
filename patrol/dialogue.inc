@@ -4,6 +4,7 @@ enum class Topic : unsigned { Main=1, Destination,TripTime,Stop,Vehicle,Passenge
     Symptoms,Onset,FeelingNow,Ambulance };
 struct TalkSession {
     TalkRole role=TalkRole::Pedestrian;
+    bool banana=false;
     Ped person{};
     unsigned generation=0,assignment=0;
     Vehicle stoppedCar{};
@@ -15,11 +16,12 @@ struct TalkSession {
 // Gameplay state is fiber-owned, while talkView and talkSpeech belong to gate.
 TalkSession speaking;
 Ped dialogueClerk{};
+bool dialogueBanana=false;
 unsigned clerkAssignment=0,clerkShift=0;
 Ped currentIDClerk() {
     if(!dialogueClerk.valid()) return {};
     std::lock_guard<std::mutex> lock(gate);
-    return desired.duty && desired.accepted && desired.incident=="KL-ALARM" &&
+    return desired.duty && desired.accepted && isShopRobbery(desired.incident) &&
         desired.assignment==clerkAssignment && shift==clerkShift?dialogueClerk:Ped{};
 }
 unsigned dialogueSurrenderMask=0;
@@ -72,6 +74,15 @@ constexpr WitnessAccount witnessAccounts[]{
     {"KL-KEYS-2",L"Someone turned a set of keys in at the desk.",L"Three keys, a brass tag and a faded pelican fob."}
 };
 std::wstring talkReply(const TalkSession& s,Topic topic) {
+    if(s.banana && s.role==TalkRole::Clerk) {
+        if(topic==Topic::Alarm)return L"He told me to empty the register. Then the price sticker fell off his banana.";
+        if(topic==Topic::Description)return L"Two of them. One held the banana. The other kept telling him to put it back.";
+        if(topic==Topic::Injuries)return L"I'm okay. I hit the alarm before I saw what he was holding.";
+    }
+    if(s.banana && s.role==TalkRole::StoreSuspect) {
+        if(topic==Topic::StoreAccount)return L"We came in for breakfast. This got out of hand.";
+        if(topic==Topic::StorePartner)return L"Ask my friend whose idea the banana was.";
+    }
     if(topic==Topic::Statement || topic==Topic::Detail) {
         for(const auto& account:witnessAccounts) if(account.call==s.call)
             return topic==Topic::Statement?account.statement:account.detail;
@@ -88,7 +99,7 @@ std::wstring talkReply(const TalkSession& s,Topic topic) {
             if(medicalScene.outcome==MedicalScene::Outcome::Treated) return L"The medic's checked on me. I told them what happened.";
             for(size_t i=0;i<responders.units.size();++i) {
                 const auto& u=responders.units[i];
-                if(Responders::types[i].action!=Action::RequestEMS || !u.crew.valid() || u.focus!=s.person ||
+                if(Responders::types[u.kind].action!=Action::RequestEMS || !u.crew.valid() || u.focus!=s.person ||
                    u.medicalAssignment!=s.assignment || u.shiftId!=s.generation) continue;
                 if(u.phase==Responders::Phase::Working) return L"I'll tell the medic about the dizziness.";
                 return L"Thanks for calling them. Could you wait here with me?";
@@ -191,8 +202,9 @@ bool stillTalking(Ped me,const Dispatch& state,unsigned generation) {
     if(speaking.role==TalkRole::StoreSuspect && !surrenderedShopSubject(speaking.person)) return false;
     return true;
 }
-void monitorTalk(Ped me,const Dispatch& state,unsigned generation,Ped clerk,unsigned surrenderMask=0) {
+void monitorTalk(Ped me,const Dispatch& state,unsigned generation,Ped clerk,unsigned surrenderMask=0,bool banana=false) {
     dialogueClerk=clerk;
+    dialogueBanana=banana && state.accepted && isShopRobbery(state.incident);
     clerkAssignment=state.assignment;clerkShift=generation;
     dialogueSurrenderMask=surrenderMask;
     if(!speaking.person.valid()) return;
@@ -245,11 +257,12 @@ std::wstring talkAction(const Request& request,Ped me) {
         TalkSession next;
         next.person=who; next.generation=request.shift;
         next.variant=unsigned((who.a^(who.a>>32)^who.b^(who.b>>32))%2);
+        next.banana=dialogueBanana && clerkAssignment==state.assignment && clerkShift==request.shift;
         if(medicalTalkTarget(state,request.shift,who)) next.role=TalkRole::Patient;
-        else if(state.accepted && state.incident=="KL-ALARM" && who==dialogueClerk) next.role=TalkRole::Clerk;
+        else if(state.accepted && isShopRobbery(state.incident) && who==dialogueClerk) next.role=TalkRole::Clerk;
         else if(state.accepted && who==contact) next.role=TalkRole::Witness;
         else if(who==suspect && stage!=Custody::None) next.role=TalkRole::Detained;
-        else if(state.accepted && state.incident=="KL-ALARM" && surrenderedShopSubject(who)) next.role=TalkRole::StoreSuspect;
+        else if(state.accepted && isShopRobbery(state.incident) && surrenderedShopSubject(who)) next.role=TalkRole::StoreSuspect;
         else if(trafficParticipant(who,me)) {
             next.role=who==trafficStop.driver?TalkRole::Driver:TalkRole::Passenger;
             next.stoppedCar=trafficStop.vehicle;
@@ -257,7 +270,7 @@ std::wstring talkAction(const Request& request,Ped me) {
         if(next.role==TalkRole::Clerk || next.role==TalkRole::Witness || next.role==TalkRole::StoreSuspect || next.role==TalkRole::Patient) {
             next.call=state.incident;next.assignment=state.assignment;
         }
-        if(next.role==TalkRole::Pedestrian && (IS_ENTITY_A_MISSION_ENTITY(who) || who==incidentPeds[0] || who==incidentPeds[1])) {
+        if(next.role==TalkRole::Pedestrian && (IS_ENTITY_A_MISSION_ENTITY(who) || isIncidentPed(who))) {
             std::lock_guard<std::mutex> lock(gate);
             if(talkView.epoch==epoch) talkView.line=L"This person is occupied. Try a different contact.";
             return {};
@@ -270,7 +283,7 @@ std::wstring talkAction(const Request& request,Ped me) {
         talkView.line=L"Choose a question.";return {};
     }
     if(!stillTalking(me,state,request.shift)) {
-        speaking.nextCheck=0; monitorTalk(me,state,request.shift,dialogueClerk,dialogueSurrenderMask);return {};
+        speaking.nextCheck=0; monitorTalk(me,state,request.shift,dialogueClerk,dialogueSurrenderMask,dialogueBanana);return {};
     }
     const auto topic=Topic(choice);
     std::lock_guard<std::mutex> lock(gate);

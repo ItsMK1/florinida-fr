@@ -43,7 +43,13 @@ static void loadRowBindings() {
         wchar_t* separator=nullptr;
         auto pageId=wcstol(value,&separator,10);
         if(separator!=value && *separator==L'|' && separator[1] && pageId>=0 && pageId<int(Page::Hotkeys))
+        {
             rowBindings[key]=RowBinding{Page(pageId),separator+1};
+            if(Page(pageId)==Page::Requests && rowBindings[key]->label==L"Rear tow (flatbed)")
+                rowBindings[key]->label=L"Tow truck (hook)";
+            if(Page(pageId)==Page::Workshop && rowBindings[key]->label==L"Toggle ALPR and lidar")
+                rowBindings[key]->label=L"Toggle scanner hardware";
+        }
     }
 }
 static const std::vector<Choice>& hotkeyRows(){
@@ -54,7 +60,8 @@ static const std::vector<Choice>& hotkeyRows(){
         names.push_back(std::move(label));
         rows.push_back({names.back().c_str(),{},"",Tool::EditBinding,id});
     };
-    for(int i=0;i<Count;++i) add(std::wstring(controlLabels[i])+L"  /  "+keyLabel(keys[i]),i);
+    for(int i=0;i<Count;++i) add(std::wstring(controlLabels[i])+L"  /  "+
+        (i==MarkTowKey && keys[i]=='F'?L"F (native)":keyLabel(keys[i])),i);
     for(UINT k=1;k<rowBindings.size();++k) if(rowBindings[k])
         add(rowBindings[k]->label+L"  /  "+keyLabel(k),Count+static_cast<int>(k));
     return rows;
@@ -70,6 +77,7 @@ static void startControlEdit(int id){
     if(id>=0 && id<Count) {
         editingControl=Control(id);
         showBindingPrompt(controlLabels[id],keys[id]);
+        if(id==MarkTowKey)positionNote=L"Tow works on foot. You can share this key with ALPR and lidar. F also enables tow at the doors.";
     } else if(id>=Count && id<Count+255 && rowBindings[id-Count]) {
         editingRow=rowBindings[id-Count];
         showBindingPrompt(editingRow->label,id-Count);
@@ -97,7 +105,12 @@ static bool saveEditedKey(UINT key) {
             positionNote=L"Choose a keyboard key other than a modifier or F2.";return false;
         }
         if(oldKey==key){clearBindingInput();positionNote=L"Binding kept.";return true;}
-        if(key==selectAlt || key==selectMouse || rowBindings[key] || std::find(keys.begin(),keys.end(),key)!=keys.end()) {
+        bool taken=false;
+        for(int i=0;i<Count;++i)if(keys[i]==key){
+            if((editingControl==QuickRadar && i==MarkTowKey) || (editingControl==MarkTowKey && i==QuickRadar))continue;
+            taken=true;break;
+        }
+        if(key==selectAlt || key==selectMouse || rowBindings[key] || taken) {
             positionNote=L"That key is already bound. Choose another.";return false;
         }
     }
@@ -128,7 +141,7 @@ static bool saveEditedKey(UINT key) {
 // Data entry, discussion replies and record actions stay inside their originating menu.
 static bool isFieldPage(Page p) {
     return p==Page::Radio || p==Page::Patrol || p==Page::Custody || p==Page::Traffic || p==Page::Occupants ||
-        p==Page::Requests || p==Page::Workshop || p==Page::StationServices || p==Page::Fleet || p==Page::Armory || p==Page::Locker;
+        p==Page::Requests || p==Page::Workshop || p==Page::StationServices || p==Page::Fleet || p==Page::Armory || p==Page::Locker || p==Page::Lighting;
 }
 static bool handleBindingInput(UINT key,bool down) {
     const bool alt=key==VK_MENU || key==VK_LMENU || key==VK_RMENU;
@@ -137,6 +150,13 @@ static bool handleBindingInput(UINT key,bool down) {
             if(key==VK_ESCAPE){clearBindingInput();positionNote=L"Binding cancelled.";}
             else saveEditedKey(key);
         }
+        return true;
+    }
+    // editKey latches the key through key-up, including keyboard auto-repeat.
+    // Leave the trainer's F2 alone outside an issued unit.
+    if(down && key==VK_F2 && state!=State::Off && !phoneRequested && !enteringNumber &&
+       (opened?menu==Page::Lighting:!ownsHold && patrol::issuedDriver())){
+        patrol::send(patrol::Action::CyclePattern);
         return true;
     }
     if(opened && down && key==VK_F2) {startRowEdit();return true;}

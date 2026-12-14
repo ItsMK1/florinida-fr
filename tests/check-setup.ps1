@@ -30,6 +30,26 @@ function RunSetup([string[]]$Arguments,[bool]$ShouldPass=$true){
 }
 function Require([bool]$Pass,[string]$Reason){if(!$Pass){throw $Reason}}
 function Hash([string]$Path){(Get-FileHash -LiteralPath $Path).Hash}
+$assembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe))
+Require ($assembly.GetName().Version.ToString(3) -ceq $version) 'Unexpected setup version.'
+$payload=$assembly.GetManifestResourceStream('release.zip')
+try{
+    Require ((Get-FileHash -InputStream $payload -Algorithm SHA256).Hash -eq (Hash (Join-Path $project 'out/Florinida FR.zip'))) 'Installer contains a different ZIP.'
+}finally{$payload.Dispose()}
+Add-Type -AssemblyName System.IO.Compression
+$archive=[IO.Compression.ZipArchive]::new($assembly.GetManifestResourceStream('release.zip'),[IO.Compression.ZipArchiveMode]::Read)
+try {
+    foreach($entry in $archive.Entries){
+        Require ($entry.FullName -notmatch '(^/|\\|:|(^|/)\.\.(/|$)|(^|/)(out|logs|vodka)/|\.log$|\.sqlite3|\.wav$)') "Unexpected file in release payload: $($entry.FullName)"
+    }
+    foreach($name in 'RELEASE-NOTES.md','renderer/handset.rc','renderer/handset.png','renderer/key-lento-seal.png',
+        'patrol/incident-actors.inc','patrol/stolen-cars.hpp','patrol/priority-scenes.inc','mdt.hpp','callouts.hpp','radio.cpp'){
+        $stream=$archive.GetEntry($name).Open()
+        try{Require ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -eq (Hash (Join-Path $project $name))) "Missing or stale source file: $name"}
+        finally{$stream.Dispose()}
+    }
+}finally{$archive.Dispose()}
+'PASS: setup version, embedded ZIP, release notes, source files and renderer resources.'
 function VerifyPackage {
     foreach($name in 'Florinida FR.dll','FlorinidaHud.renderer'){
         Require ((Hash (Join-Path $mods $name)) -eq (Hash (Join-Path "$project/out" $name))) "Installed $name differs."
@@ -40,6 +60,11 @@ Require (!(Test-Path -LiteralPath (Join-Path $qa 'mods'))) 'Invalid target chang
 $detected=RunSetup @('--discover',$qa)
 Require (($detected -split '\r?\n') -contains $target) 'Fixture folder was not detected.'
 Require (($detected -split '\r?\n') -contains $second) 'Second launcher was not detected.'
+$null=RunSetup @('--install',$second,$runtime)
+Require ((Hash (Join-Path $second 'mods/Florinida FR.dll')) -eq (Hash (Join-Path $project 'out/Florinida FR.dll'))) 'Series S installation failed.'
+$null=RunSetup @('--uninstall',$second)
+Require (!(Test-Path -LiteralPath (Join-Path $second 'mods/Florinida FR.dll'))) 'Series S uninstall left the plugin behind.'
+'PASS: Series S-only launcher install and removal.'
 $null=RunSetup @('--install',$target,$exe) $false
 Require (@(Get-ChildItem -LiteralPath $mods -Force).Count -eq 0) 'Failed install left files behind.'
 $null=RunSetup @('--install',$target,$runtime)

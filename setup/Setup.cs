@@ -24,6 +24,12 @@ internal static class Setup
         "Florinida FR", "larp-folder.txt");
 
     internal static Stream Payload() { return typeof(Setup).Assembly.GetManifestResourceStream("release.zip"); }
+    internal static string ReleaseNotes()
+    {
+        using (var zip = new ZipArchive(Payload(), ZipArchiveMode.Read))
+        using (var source = new StreamReader(zip.GetEntry("RELEASE-NOTES.md").Open(), Encoding.UTF8))
+            return source.ReadToEnd();
+    }
     internal static Image Artwork(string file)
     {
         using (var zip = new ZipArchive(Payload(), ZipArchiveMode.Read))

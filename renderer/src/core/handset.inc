@@ -1,38 +1,86 @@
-// Original handheld housing. Dimensions use the same 450 x 1120 grid as the radio display.
-void DrawHandset(ImDrawList* dl,float x,float y,float w,float h) {
-    auto p=[&](float u,float v){return ImVec2(x+u*w/450.f,y+v*h/1120.f);};
-    auto box=[&](float l,float t,float r,float b,ImU32 color,float radius){
-        dl->AddRectFilled(p(l,t),p(r,b),color,radius*w/450.f);
-    };
-    constexpr auto rubber=IM_COL32(32,37,40,255),edge=IM_COL32(74,80,82,255),
-        shadow=IM_COL32(15,19,21,255),metal=IM_COL32(90,95,95,255);
-    // Antenna and weather seal, two rotary controls, and the recessed orange emergency key.
-    box(53,12,90,276,shadow,17);box(58,16,83,268,rubber,12);
-    for(int y0=217;y0<267;y0+=9) box(51,float(y0),92,float(y0+4),edge,2);
-    box(40,266,102,317,shadow,9);
-    for(float k:{190.f,301.f}) {
-        box(k,252,k+58,315,shadow,12);box(k+4,251,k+54,294,edge,10);
-        for(int i=0;i<5;++i) box(k+6+9*i,260,k+9+9*i,291,rubber,1);
-        box(k+25,253,k+31,261,IM_COL32(205,209,196,255),2);
+// The supplied photo is a resource in both the HUD and the offline WARP test.
+// Decode once per UI context. The atlas owns the texture across swap-chain resizes.
+static ImFontAtlasRectId LoadHudArt(ImFontAtlas& atlas, int resource) {
+    using Microsoft::WRL::ComPtr;
+    constexpr auto missing = ImFontAtlasRectId_Invalid;
+    HMODULE module = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCWSTR>(&LoadHudArt), &module)) return missing;
+    HRSRC res = FindResourceW(module, MAKEINTRESOURCEW(resource), RT_RCDATA);
+    if (!res) return missing;
+    auto* bytes = static_cast<BYTE*>(LockResource(LoadResource(module, res)));
+    if (!bytes) return missing;
+    struct Apartment {
+        HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        ~Apartment() { if (SUCCEEDED(hr)) CoUninitialize(); }
+    } com;
+    if (FAILED(com.hr) && com.hr != RPC_E_CHANGED_MODE) return missing;
+    ComPtr<IWICImagingFactory> factory;
+    ComPtr<IWICStream> stream;
+    ComPtr<IWICBitmapDecoder> decoder;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    ComPtr<IWICBitmapSource> rgba;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) ||
+        FAILED(factory->CreateStream(&stream)) ||
+        FAILED(stream->InitializeFromMemory(bytes, SizeofResource(module, res))) ||
+        FAILED(factory->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) ||
+        FAILED(decoder->GetFrame(0, &frame))) return missing;
+
+    // At 1440p the 228 px source crop fills 535 px. Use a cubic reconstruction
+    // once, before the GPU's bilinear sampler. Keep the live screen at display resolution.
+    const bool handset = resource == 101;
+    constexpr int scale=3;
+    const WICRect crop=handset ? WICRect{186,18,228,564} : WICRect{0,0,512,512};
+    const int w=handset ? crop.Width*scale : 128, h=handset ? crop.Height*scale : 128;
+    ComPtr<IWICBitmapClipper> clip;
+    ComPtr<IWICBitmapScaler> scaled;
+    std::vector<BYTE> pixels(w*h*4);
+    if (FAILED(factory->CreateBitmapClipper(&clip)) || FAILED(clip->Initialize(frame.Get(), &crop)) ||
+        FAILED(factory->CreateBitmapScaler(&scaled)) ||
+        FAILED(scaled->Initialize(clip.Get(),w,h,handset ? WICBitmapInterpolationModeCubic : WICBitmapInterpolationModeFant)) ||
+        // The scaler can return premultiplied BGRA even for an RGBA source.
+        FAILED(WICConvertBitmapSource(GUID_WICPixelFormat32bppRGBA, scaled.Get(), &rgba)) ||
+        FAILED(rgba->CopyPixels(nullptr,w*4,static_cast<UINT>(pixels.size()),pixels.data())) ||
+        atlas.TexDesiredFormat != ImTextureFormat_RGBA32) return missing;
+    ImFontAtlasRect rect;
+    auto id = atlas.AddCustomRect(w,h,&rect);
+    if (id == missing) return missing;
+    atlas.TexPixelsUseColors = true;
+    for (int y=0; y<h; ++y) {
+        auto* row = static_cast<ImU32*>(atlas.TexData->GetPixelsAt(rect.x,rect.y+y));
+        for (int x=0; x<w; ++x) {
+            const BYTE* p = pixels.data()+4*(y*w+x);
+            if (!handset) {
+                row[x]=IM_COL32(p[0],p[1],p[2],p[3]);
+                continue;
+            }
+            // Cover the sample contacts, including their edges under bilinear filtering.
+            if (x>=45*scale && x<183*scale && y>=256*scale && y<486*scale) {
+                row[x]=IM_COL32(28,32,37,255);
+                continue;
+            }
+            // Key the white studio background. Unblend edge pixels to avoid a white fringe at night.
+            // Use the dark housing colour only near the white backdrop, preserving
+            // the silver trim and the small highlights inside the photo.
+            const auto white=[&](int i,int j) {
+                return i<0 || i>=w || j<0 || j>=h || pixels[4*(j*w+i)+1]>=248;
+            };
+            const int r=scale*2;
+            const bool edge=white(x-r,y)||white(x+r,y)||white(x,y-r)||white(x,y+r);
+            const int alpha=std::clamp((250-int(p[1]))*255/(edge?192:90),0,255);
+            auto channel=[&](int v) { return alpha ? std::clamp(255-(255-v)*255/alpha,0,255) : 36; };
+            row[x]=IM_COL32(channel(p[0]),channel(p[1]),channel(p[2]),alpha);
+        }
     }
-    box(379,283,411,319,IM_COL32(210,100,36,255),6);
-    box(32,309,418,1111,shadow,38);box(36,306,414,1102,edge,35);
-    box(41,311,409,1098,rubber,30);
-    box(24,422,44,552,shadow,7);box(26,432,39,542,edge,5);
-    for(int y0=452;y0<525;y0+=10) box(26,float(y0),37,float(y0+3),rubber,1);
-    box(39,321,411,450,IM_COL32(47,54,57,255),23);
-    for(int row=0;row<7;++row) {
-        float inset=float(abs(3-row))*5.f;
-        box(112+inset,338.f+row*12,339-inset,344.f+row*12,shadow,3);
-        box(115+inset,344.f+row*12,336-inset,345.f+row*12,metal,1);
-    }
-    box(351,351,365,357,IM_COL32(125,198,151,255),3);
-    box(70,450,379,983,shadow,17);box(77,457,372,977,edge,11);box(81,461,368,972,shadow,8);
-    box(145,994,304,1031,shadow,13);box(151,997,298,1026,edge,12);
-    box(197,1009,252,1013,IM_COL32(159,174,174,255),2);
-    for(int i=0;i<4;++i) box(116.f+i*4,1048.f+i*9,334.f-i*4,1051.f+i*9,shadow,2);
-    for(auto side:{57.f,393.f}) for(auto top:{331.f,1070.f}) {
-        dl->AddCircleFilled(p(side,top),5*w/450.f,shadow);
-        dl->AddLine(p(side-2,top+2),p(side+2,top-2),edge,w/450.f);
-    }
+    return id;
+}
+
+static void DrawHandset(Chain& c,ImDrawList* dl,float x,float y,float w,float h) {
+    auto& atlas = *ImGui::GetIO().Fonts;
+    ImFontAtlasRect rect;
+    // Adding a glyph may have repacked the atlas since the previous frame.
+    if (c.handset!=ImFontAtlasRectId_Invalid && atlas.GetCustomRect(c.handset,&rect))
+        dl->AddImage(atlas.TexRef,{x,y},{x+w,y+h},rect.uv0,rect.uv1);
+    else
+        dl->AddRectFilled({x+.15f*w,y+.43f*h},{x+.85f*w,y+.91f*h},IM_COL32(24,27,31,255),.045f*w);
 }

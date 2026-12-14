@@ -34,6 +34,29 @@ try {
     if(!$banner.Image -or $banner.Image.Width -ne 2172){throw 'Banner missing.'}
     $bitmap=New-Object Drawing.Bitmap $win.Width,$win.Height
     try{$win.DrawToBitmap($bitmap,(New-Object Drawing.Rectangle 0,0,$bitmap.Width,$bitmap.Height));$bitmap.Save((Join-Path $qa 'setup-window.png'))}finally{$bitmap.Dispose()}
+    $link=$win.Controls | Where-Object {$_ -is [Windows.Forms.LinkLabel]}
+    if(!$link -or $link.Text -cne "Release notes for $version"){throw 'Missing release notes link.'}
+    $script:notesFailure='Release notes did not open.'
+    $timer.Interval=100
+    $onNotes={
+        foreach($dialog in @([Windows.Forms.Application]::OpenForms)){
+            if($dialog.Owner -eq $win){
+                $timer.Stop()
+                try {
+                    $body=$dialog.Controls | Where-Object {$_.AccessibleName -eq 'Release notes'}
+                    if(!$body.ReadOnly -or !$body.Text.Contains($version)){throw 'Missing release version in packaged notes.'}
+                    $script:notesFailure=$null
+                } catch {$script:notesFailure=$_.Exception.Message}
+                finally {$dialog.Close()}
+                break
+            }
+        }
+    }
+    $timer.add_Tick($onNotes);$timer.Start()
+    [Windows.Forms.IButtonControl].GetMethod('PerformClick').Invoke($link,@())
+    $timer.Stop();$timer.remove_Tick($onNotes)
+    if($script:notesFailure){throw $script:notesFailure}
+    'GUI release notes passed.'
     (Button 'Install').PerformClick()
     PumpUntil {$status.Text.StartsWith('Installed ')}
     'GUI install passed.'

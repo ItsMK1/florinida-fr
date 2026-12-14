@@ -1,5 +1,7 @@
 #pragma once
 #include "gps.hpp"
+#include "patrol/stolen-cars.hpp"
+#include <string>
 #include <algorithm>
 #include <array>
 #include <numeric>
@@ -7,7 +9,49 @@
 #include <string_view>
 
 // Every dispatch destination is relative to the starter town, independent of player position.
-enum class Incident { Report, Shooting, Pursuit, StoreAlarm, Medical };
+enum class Incident { Report, Shooting, Pursuit, StoreAlarm, Medical, Stabbing };
+
+namespace dispatchSites {
+inline constexpr unsigned maxActors=15;
+struct Site { gps::Point point; float z,heading; };
+// GPS takes XY. The script fiber also needs the surveyed elevation and heading in radians.
+inline constexpr std::array<Site,17> sites{{
+    {{-2111.026f,-5225.631f},4.916f,4.989085f},
+    {{-2136.321f,-5542.804f},4.813f,4.385489f},
+    {{-2131.570f,-5715.080f},4.743f,0.575941f},
+    {{-2174.138f,-5674.635f},5.100f,2.310829f},
+    {{-2272.939f,-5508.980f},2.956f,5.720423f},
+    {{-2364.803f,-5588.896f},3.263f,2.139591f},
+    {{-2430.594f,-5673.134f},2.902f,2.152655f},
+    {{-2424.858f,-5867.774f},3.658f,6.280018f},
+    {{-2532.410f,-5946.486f},4.926f,2.678886f},
+    {{-2515.479f,-6012.058f},4.631f,1.133736f},
+    {{-2477.405f,-6121.519f},2.483f,1.840799f},
+    {{-2566.402f,-6238.235f},3.793f,4.203166f},
+    {{-2655.993f,-6355.917f},2.959f,3.286197f},
+    {{-2782.817f,-6199.292f},2.698f,0.990040f},
+    {{-2957.352f,-6493.280f},4.300f,0.233442f},
+    {{-3156.176f,-6572.124f},3.212f,3.460279f},
+    {{-3201.471f,-6672.787f},2.844f,0.912050f},
+}};
+inline const Site* find(gps::Point point){
+    for(const auto& site:sites) if(point.x==site.point.x && point.y==site.point.y) return &site;
+    return nullptr;
+}
+
+struct Rotation {
+    std::array<size_t,sites.size()> order{};
+    size_t cursor=sites.size(),last=sites.size();
+    size_t draw(std::mt19937& rng){
+        if(cursor==order.size()){
+            std::iota(order.begin(),order.end(),size_t{});
+            do { std::shuffle(order.begin(),order.end(),rng); } while(order.front()==last);
+            cursor=0;
+        }
+        return last=order[cursor++];
+    }
+};
+} // namespace dispatchSites
 struct TownCall {
     const char* id;
     const char* mapLabel;
@@ -23,6 +67,7 @@ struct TownCall {
     const wchar_t* localOutcome=nullptr;
     const wchar_t* interview=nullptr;
     Incident incident=Incident::Report;
+    unsigned carIndex=0,actorCount=1;
 };
 // Follow-up stops use the same surveyed town locations as the first response.
 inline constexpr TownCall coolerReturn{"KL-COLD-2", "Dispatch - marina handoff", {-2538.6f,-5858.3f}, L"Brian's marina",
@@ -39,12 +84,12 @@ inline constexpr TownCall keyDesk{"KL-KEYS-2", "Dispatch - property desk", {-276
     L"Arrange verified collection", L"The desk held the matching keys for collection by the resident.", nullptr, nullptr, nullptr, L"Check with the property clerk"};
 
 inline constexpr TownCall keyLentoCalls[]{
-    {"KL-SHOTS","Dispatch - shots fired",{-2151.5f,-5219.f},L"Arrow Gas / Route 1",
-     L"Shots fired. A caller reports a gunman on the forecourt.",L"Respond to Arrow Gas. Locate the marked gunman.",
-     L"Resolve the armed encounter.",L"Transmit disposition",L"Shots fired response concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Shooting},
-    {"KL-PURSUIT","Dispatch - vehicle pursuit",{-2151.5f,-5219.f},L"Route 1 by Arrow Gas",
-     L"A stolen Buffalo was last seen heading along Route 1 by Arrow Gas.",L"Locate the Buffalo on Route 1. Keep visual contact when it flees.",
-     L"Stop the fleeing driver.",L"Transmit disposition",L"Vehicle pursuit concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Pursuit},
+    {"KL-SHOTS","Dispatch - shots fired",dispatchSites::sites.front().point,L"Key Lento",
+     L"Shots fired. Respond to the marked location.",L"Locate the marked suspects and check for injuries.",
+     L"Account for all marked suspects.",L"Transmit disposition",L"Shots fired response concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Shooting},
+    {"KL-PURSUIT","Dispatch - stolen car",dispatchSites::sites.front().point,L"Key Lento",
+     L"Stolen car reported.",L"Locate the stolen car. Keep visual contact if it flees.",
+     L"Stop the fleeing driver.",L"Transmit disposition",L"Stolen car response concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Pursuit},
     {"KL-ALARM","Dispatch - robbery in progress",{-2003.62f,-5352.98f},L"24/7 Supermarket",
      L"Store alarm. The clerk reports two robbers inside the 24/7.",L"Approach the entrance on foot and look inside for the robbers.",
      L"Account for both marked robbers.",L"Transmit disposition",L"Store alarm response concluded.",nullptr,nullptr,nullptr,nullptr,Incident::StoreAlarm},
@@ -88,8 +133,14 @@ inline constexpr TownCall keyLentoCalls[]{
      L"A motorist feels faint after waiting in the heat. The clerk has called for help.",
      L"Meet the patient on the Arrow Gas forecourt and request EMS from beside them.",
      L"Stay with the marked patient while the ambulance responds.",L"Transmit patient disposition",
-     L"Medical assist concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Medical}
+     L"Medical assist concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Medical},
+    {"KL-STAB","Dispatch - stabbing",dispatchSites::sites.front().point,L"Key Lento",
+     L"Caller reports a person attacking pedestrians with a knife.",L"Find the marked suspect and check on injured civilians.",
+     L"Resolve the incident and request EMS for casualties.",L"Transmit disposition",L"Stabbing response concluded.",
+     nullptr,nullptr,nullptr,nullptr,Incident::Stabbing}
 };
+
+inline constexpr bool isShopRobbery(std::string_view id){return id=="KL-ALARM";}
 
 inline const TownCall* townStopById(std::string_view id) {
     for(const auto& call:keyLentoCalls) {
@@ -101,6 +152,7 @@ inline const TownCall* townStopById(std::string_view id) {
 
 class TownDispatch {
 public:
+    explicit TownDispatch(unsigned seed=std::random_device{}()):rng(seed){}
     const TownCall& offer() {
         if(cursor==count) {
             count=0;
@@ -110,19 +162,43 @@ public:
             cursor=0;
         }
         if(order[cursor]==current && cursor+1<count) std::swap(order[cursor],order[cursor+1]);
-        current=order[cursor++];
+        choose(order[cursor++]);
         return active();
     }
     bool choose(size_t index) {
         if(index>=std::size(keyLentoCalls) || keyLentoCalls[index].incident==Incident::Report) return false;
         current=index;
+        chosen=keyLentoCalls[index];
+        auto type=chosen.incident;
+        if(type==Incident::Pursuit || type==Incident::Shooting || type==Incident::Stabbing){
+            auto& rotation=type==Incident::Pursuit?cars:type==Incident::Shooting?shots:stabbings;
+            const auto site=rotation.draw(rng);
+            chosen.destination=dispatchSites::sites[site].point;
+            chosen.location=site==0?L"Arrow Gas / Route 1":L"Key Lento";
+        }
+        // Roll once per offer. Reopening the radio or retrying a spawn must never reroll it.
+        if(type==Incident::Pursuit){
+            chosen.carIndex=std::uniform_int_distribution<unsigned>(0,unsigned(stolen::cars.size()-1))(rng);
+            static const auto reports=[]{
+                std::array<std::wstring,stolen::cars.size()> text;
+                for(size_t i=0;i<text.size();++i)
+                    text[i]=std::wstring(L"Stolen car reported. Look for the ")+stolen::cars[i].name+L".";
+                return text;
+            }();
+            chosen.report=reports[chosen.carIndex].c_str();
+        } else if(type==Incident::Shooting){
+            chosen.actorCount=std::uniform_int_distribution<unsigned>(1,dispatchSites::maxActors)(rng);
+        }
         return true;
     }
-    const TownCall& active() const { return keyLentoCalls[current]; }
+    const TownCall& active() const { return chosen; }
 private:
     std::array<size_t,std::size(keyLentoCalls)> order{};
     size_t count=0,cursor=0;
     size_t current=std::size(keyLentoCalls);
-    std::mt19937 rng{std::random_device{}()};
+    // Menu previews can ask for active() before the first offer.
+    TownCall chosen=keyLentoCalls[0];
+    dispatchSites::Rotation cars,shots,stabbings;
+    std::mt19937 rng;
 };
 

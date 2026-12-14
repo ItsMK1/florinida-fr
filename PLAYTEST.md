@@ -1,48 +1,100 @@
-# Florinida FR public playtest
+# Florinida FR 0.5.0 field guide
 
-## Milestones
+**First shift in Key Lento** · [Controls](#controls) · [Calls](#the-five-calls) · [Known issues](#what-to-expect) · [Report a problem](#report-a-problem)
 
-1. **Stabilize the current features.** Reproduce the reported failures below on the release build. Record the build, result and evidence for each retest before closing its issue.
-2. **Add essential features.** Choose the next patrol tasks from tester reports. Give each addition a success condition and a regression check.
-3. **Add Hamlet Department.** Verify its station, motor pool, units and call coverage from going on duty through shift end.
-4. **Add Vice City Department.** Test the same department workflow in Vice City, including switching departments and keeping MDT history.
+This guide covers the public 0.5.0 feature set from Test 37. The latest field run used VODKA 0.7.0 with the Series X profile. The public installer targets LARP. A full 0.5.0 patrol on each LARP profile is still pending. See [Testing](TESTING.md) for the evidence and limits.
 
-## Known issues and verification status
+## Your first shift
 
-| Area | Last known behavior | What is known about 0.1.1 |
+1. Start Story Mode with a spare save. Once you can move freely, press **T** and choose **Go on duty**. Check the status display for **Available**.
+2. Choose **Set busy** while getting ready. Use **Teleport to Station** if you need a ride. At the station, open **Police services → Station services**. Visit the **Locker** for a uniform, the **Armory** for equipment and the **Vehicle motor pool** for a patrol car.
+3. Try a marked Lowline or Montagne. Check its paint, markings and roof equipment outside. The **Vehicle workshop** offers liveries, paint, roof bar, scanner hardware and wheel options, including a choice to use the current wheels on new units.
+4. Choose **Set available**. Open **Dispatch board** to pick a call or **Request dispatch** for an offer. Choose **Accept call**, close the radio and follow the marker. Use **Set call waypoint again** if you lose the route.
+5. Read the on-scene objective. Check suspect or patient status from the radio. When the objective is complete, choose **File call outcome**, then **Clear scene**. If the scene is stuck, use **Request relief and stand down**.
+6. Choose **Go off duty** for your shift summary. **Shift notebook** keeps up to eight recent call and pursuit reports, plus the end-of-shift summary, until you go on duty again. The **Locker** also offers **Restore story character**.
+
+## Controls
+
+These are fresh-install defaults. Updates preserve custom bindings. Turn on Num Lock for the keypad shortcuts. You can also reach the field actions through the radio.
+
+| Action | Keyboard and mouse | Controller or menu |
 | --- | --- | --- |
-| Stolen Buffalo and traffic-stop flight | Drivers cruised, yielded or stopped with hazards during pursuit. | Driving logic changed. Simulations cover route renewal and cornering. Live speed and behavior need confirmation. |
-| Coroner | The 0.22.0 log shows collection cancelled seconds after dispatch. Earlier runs showed an invisible carrier or a second casualty left behind. | Dispatch, dismount, visibility, multiple-body pickup and departure changed. Simulation passes. Live carry and loading need confirmation. |
-| Driver and passenger exit orders | Occupants repeatedly returned to the vehicle. | Retest both seats independently and together, including during searches. |
-| Prisoner pickup | Transport officer stood beside a cuffed person. Intake could remain unconfirmed. | Physical escort, rear-seat loading and intake need a live retest. |
-| License photo | Some photos were blank, obstructed or captured the vehicle interior. Players reported a hitch. | Retest face framing in both front seats, on foot and after dark. |
-| EMS and fire | EMS sometimes left without treating the patient, or repeated captions. Earlier service vehicles appeared empty or unmarked. | Verify patient outcome, crew visibility, siren, livery and departure in free roam. |
-| Patrol backup and airship | Ground units sometimes stalled or followed the officer without responding to the scene. Helicopter model and spotlight were questioned. | Verify a moving pursuit, a stationary scene and loss of visual contact. |
-| Tow and flatbed | A prior build produced a box truck or an upright load. | Verify the carrier and load visually for both requests. The empty-car shortcut now defaults to Numpad 9. |
-| Store alarm | Earlier playtests found one idle suspect. | Verify interior placement, two suspects and a runner or surrender response after entry. |
-| Radio and compatibility | Phone-state tracking can get out of sync after a scripted opening. | Tap the phone back binding after closing the phone. Series S and Vodka have no confirmed public playtest here. |
+| Open or close the radio | **T** | Click both sticks together |
+| Move, select, go back | **↑ / ↓**, **Enter**, **→** or left click, **←** to go back | D-pad up / down, right to select, left to go back |
+| Act on the current subject or scene | **Num 0** | Follow the current prompt |
+| Freeze, cuff | **Num 1**, **Num 2** | **Police services** and **Custody and transport** |
+| Toggle walking escort, seat a prisoner | **Num 3**, **Num 4** | **Custody and transport** |
+| Open the mobile data terminal (MDT) | **Num 5** | **Police services → Mobile data terminal** |
+| Start a traffic stop or open stop controls | **Num +** | **Traffic stop** |
+| Toggle plate reader and speed display from the driver's seat | **Num 9** | Use **Hotkeys** to check bindings |
+| Mark an empty vehicle near the hood or side | **F** | Right bumper + right stick click, or **Request assistance → Mark vehicle for tow** |
+| Collect a vehicle at the motor pool | **E** at the prompt | **Station services → Vehicle motor pool** |
+| Cycle emergency patterns | **F2** with lights active and radio closed | **Police services → Emergency lighting** |
+| Open coordinate tools | **.** on the main keyboard | Left bumper + right stick click |
 
-## Things to test
+- **On foot**, focus on a person with right mouse or the left trigger. Check the available **F7 / F8** or D-pad left / right actions as custody changes. If the displayed prompt is ambiguous, use the named radio action.
+- **In the radio**, hold **Alt**, type the row number and release **Alt**. Left-click selects the highlighted row regardless of cursor position. On eligible rows **F2** starts rebinding. **Esc** cancels and **Delete** clears the binding. The **Emergency lighting** page reserves **F2** for cycling patterns. Open **Hotkeys** to review controls.
+- **Tools** can display or copy XYZ and XYZH, log a location and teleport to coordinates or a waypoint. These tools work off duty too. For a location-specific bug, copy XYZH so the next run can reproduce the approach.
 
-Use a disposable story save. Record **pass**, **fail**, or **could not test**, plus the build and active profile. A successful test report is useful for rows that still need live confirmation.
+## The five calls
 
-| Test | What a pass looks like |
+**Stolen car**, **Shots fired** and **Stabbing** draw from 17 surveyed locations. Each call type shuffles its own locations, so different calls can send you to the same place. The radio can offer a call every 90 seconds while you are available with the radio closed. **Set busy** pauses offers.
+
+| Call | What to look for | Known limits in 0.5.0 |
+| --- | --- | --- |
+| **Stolen car** | Dispatch names one of 16 equally likely vehicles, including the Buffalo. Approach within 45 m and watch for the driver to take off. | A parked vehicle or your patrol car can block the chosen spot. Stop short of the marker. Back away if you see the obstruction message. A persistent obstruction can require standing down. |
+| **Shots fired** | The call requests 1–15 suspects. Follow individual markers and account for each suspect. Request EMS for injuries. | Tight locations can fit fewer people. Some suspects run away during the encounter. Check the remaining markers before filing. |
+| **Stabbing** | One suspect and one or two civilians. Track the suspect separately from the injured civilians and call EMS. | The scene starts spawning within **40 m** of the marker. Expect a short approach window. |
+| **Store alarm** | Approach the 24/7 on foot. Look for the clerk and two suspects inside, listen for the alarm at the store and check that it stops after cleanup. A banana variant has a 10% chance. | The store can remain **Currently Closed**. Access, staging and alarm playback still need work. Stand down if the entrance remains locked. |
+| **Medical assist** | Respond to Arrow Gas, request EMS and check patient status before clearing. | The Arrow Gas robbery was removed. Medical assist still uses the site. Verify that each patient recovers, especially when there are several. |
+
+## Traffic stops and records
+
+- Follow the intended vehicle in the same lane within 35 m. Press **Num +** or choose **Traffic stop → Pull over vehicle ahead**. Wait for the driver to stop, then approach the window. A driver can flee. Use the marker to follow the pursuit and request backup as needed.
+- **Ask for ID** and **Talk to person** open the roadside interaction. Under **Occupants and searches**, order the driver and passengers out separately, search occupants or check the vehicle's cabin and trunk. Cabin and trunk contents are simulated. Use **End traffic stop** when finished and check that the driver leaves.
+- **Num 9** shows the automatic plate reader and front, rear and patrol speeds in mph. Passive reads are quiet. Request a radio plate check for a spoken response. **Request assistance → Radio traffic** keeps the most recent 24 transmissions.
+- In the **MDT**, use **Tab** to switch desks. Compare the presented ID with the person record. Some IDs are false. Check registration, insurance, alerts, warrants and history. The registered owner can be someone other than the driver. Use the top-row **5** when typing to avoid toggling the terminal.
+- Choose from **15 tickets** and **12 jail charges**. For booking, select the appropriate charges, record evidence for each and confirm intake. Check the court docket and return after the hearing to review the verdict and history. Records are local to the installation.
+
+## Custody and responding units
+
+**Police services → Custody and transport** handles cuffing, searches, walking escort, seating, pickup, jail intake and release. Give a person time to raise both hands. Move close behind them, within about 2.5 m, and let the paired animation finish before starting an escort. You can detain multiple people. Confirm each subject separately.
+
+For a handoff, select **Request prisoner pickup**. Watch for the corrections van and guard, seating of the prisoner and departure. For your own transport, use **Put in car** and **Book at jail intake** at the destination.
+
+| Under **Request assistance** | What to check |
 | --- | --- |
-| Install, update, uninstall | Setup identifies the chosen LARP folder. T opens the radio after installation. After an upgrade, existing bindings, station locations and MDT history work. After removal the mod is gone, records remain and other mods still work. |
-| Station and shifts | Teleport to the motor pool, go on duty, collect the uniform and a patrol car, then return off duty. Cancel a call midway and check for stale markers or crew. |
-| Radio, controls and siren | Navigate with keyboard and controller, bind an action with F2, restart and use it. Check lights only → lights and siren → off. Open and close the game phone between radio actions. |
-| ALPR and lidar | Enable the scanner in the workshop. Follow a moving car, then park with passing traffic. Plate and mph track the selected car and clear when it leaves view. |
-| Traffic stop and pursuit | A compliant driver parks and stays put. A fleeing driver accelerates on an open straight, slows for corners and continues beyond the initial area. The pink marker clears after five seconds. Try both a traffic stop and the dispatched Buffalo. Include the Pursuit AI log lines. |
-| ID and dialogue | Ask a pedestrian, driver and passenger for ID; observe portrait and frame hitch. Verify twice. The result stays consistent and the spoken response matches the MDT. Check follow-ups and end the conversation. |
-| Vehicle exits and towing | Order both occupants out; wait through a vehicle search. Mark the empty car with Numpad 9. F still enters. Ask for tow, repeat with flatbed, and confirm the correct vehicle leaves level on the deck. |
-| Custody and transport | Cuff, search, escort, seat and book one person yourself. Repeat via prisoner pickup. The officer reaches the prisoner, seats them in the rear, drives off and confirms intake. |
-| MDT, evidence and shift report | Look up a person and a plate. File two charges with different evidence. Check each charge, its court result and warrant status after booking. End shift and compare counts with actual actions. |
-| Backup and airship | Request each during a moving pursuit. Confirm a crewed marked car responds to the suspect. Watch the helicopter track a visible suspect with its spotlight and lose contact behind cover. |
-| EMS, fire and coroner | Call EMS for an injured living person. Observe treatment and crew boarding. Call fire near a fire. Place two confirmed casualties near each other outdoors and call the coroner once. Watch both bodies reach the van, crew visible, before departure. |
-| Dispatch and audio | Replay Shots fired, Store alarm, Medical assist and Stolen car. Check the dispatch tone, dialogue, store alarm fade, waypoints, suspect reactions, filing the outcome and clearing the scene. |
+| **Patrol backup** | Each unit has a 50% chance of a Lowline or Montagne. Repeats are possible. Check the motor pool markings and equipment, then watch whether backup stays with a pursuit. |
+| **Airship** | Check the police helicopter and spotlight while the subject moves. |
+| **EMS**, **Fire department**, **Coroner** | Check arrival, service and departure separately. For EMS, check each patient's posture. For the coroner, check collection before the van leaves. |
+| **Tow truck (hook)**, **Load onto flatbed** | Mark an empty vehicle from the front or side. If the hook cannot reach it, use **Cancel recovery** and request a flatbed. Keep the trunk clear of the tow prompt. |
+| **Dismiss responding units** | Check that units disengage and their markers clear. Use **Cancel recovery** for a tow request. |
 
-## Reporting
+## Emergency lighting and preferences
 
-In the installer, select the affected LARP folder and click **Create bug report**. Give the issue a short title and describe the steps, expected result, observed result and frequency. **Submit to GitHub** opens the reviewed title and report in the repository’s issue form. Sign in if prompted, check the draft and click **Create** to post it. For long logs, **Save full diagnostics** gives you a text file you can attach. A short clip is especially helpful for driving, portraits and animations.
+Use your vehicle's siren control to cycle off, lights only, and lights with siren. In an issued patrol car with lights active, **F2** cycles **Scene → Cruise → Parked → Pursuit**. The menu also offers **Pattern / Default**. Changing the pattern should leave siren audio alone.
 
-The full report includes the setup version, installed binary fingerprints, Windows version and up to 80 recent lines from each of the patrol and renderer logs. Missing files are identified. Common path and address lines are omitted. Review free text locally before opening the draft. Opening it sends the displayed title and text to GitHub. Clicking **Create** on GitHub makes the issue public.
+**Police services → Emergency lighting** has separate **Off**, **Low**, **Medium** and **High** levels. **Off** disables emergency lighting. **Low** is the default for a missing setting. At night, compare the roof, road ahead and a nearby wall from the same camera position. In Scene mode, watch the front white and rear amber lighting for flicker.
+
+With the game closed, edit `Florinida FR.ini` in the mods folder to adjust these preferences.
+
+| Section | Setting |
+| --- | --- |
+| `[Dispatch]` | `OfferIntervalSeconds=90` controls automatic offers. Use `0` for manual dispatch only. |
+| `[Audio]` | `Volume` and `StoreAlarmVolume` accept 0–100. `DispatchChime`, `DispatchVoice` and `DialogueVoice` switch individual sounds on or off. Speech uses local Windows voices. The public build uses a generated alarm unless you supply a compatible recording via `BusinessAlarmWav`. |
+| `[MDT]` | `HearingDelayMinutes=5` uses real minutes, including time between sessions. |
+| `[Lighting]` | `EmergencySpill` stores Off through High as 0–3. |
+
+## What to expect
+
+**Good results in recent field runs** include marked motor pool and backup cars, release after traffic stops, pursuit driving, the radio and MDT interfaces, prisoner pickup, EMS recovery and flatbed loading from an awkward angle. These observations span several test builds. A successful run on one profile gives no guarantee for another.
+
+**Still inconsistent** are hands-up poses, paired cuff timing and alignment, escort hand contact and visible cuffs. The prop may show only on the right wrist. Carrying and dropping a restrained person can break the restraint. Check custody status afterward. Crowded roads, multiple patients and vehicle-entry prompts can also interfere with service calls.
+
+**Next work** includes suspects leaving Shots fired, alternate locations for obstructed Stolen car spawns and increasing the Stabbing spawn range to 100 m. The remaining backlog includes store entry and indoor behavior, hook-truck positioning, cuff presentation and emergency brightness, reach and flash synchronization. These changes are outside 0.5.0.
+
+## Report a problem
+
+Open the installer and choose **Create bug report**. Include the version, launcher, Series X or S profile, local time, call name, location, controls used and the last thing you saw. State what you expected and what happened. A short clip helps with lighting and animation issues.
+
+**Submit to GitHub** opens a draft. Review it before choosing **Create** on GitHub. Use **Save report** for a local copy. If setup shortened the draft, **Save full diagnostics** lets you inspect the longer report. Remove personal information and private paths before sharing anything publicly.

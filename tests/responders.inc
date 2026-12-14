@@ -2,16 +2,72 @@
 // endpoints that change state only when their specific native was issued.
 namespace responder_test {
 int patientHealth=35,sceneFires=1;
+int patientMaximum=100;
+bool rising=false;
+bool ragdollActive=false;
+bool unknownPose=false;
+float ragdollSpeed=0;
+unsigned recoverySteps=0;
+unsigned recoveryResets=0,recoveryWalks=0,supportWalks=0,supportTurns=0;
+std::optional<Vector3> partnerPosition,medicPosition;
+Ped supportFocus{};
 bool aboard=false,refuseSeat=false,playerAboard=false;
 bool blockedRoad=false,blockSouth=false;
 int spawnChecks=0,fireWalks=0;bool remoteFire=false;Vector3 firefighter{};
 unsigned airOrders=0,crewRemovals=0,carRemovals=0,carReleases=0;
 uint64_t crewModel=0;Ped partner{46,1};bool pairSpawned=false;int partnerSeat=-2;unsigned serviceLivery=0;
+constexpr unsigned fittings[][2]={{0x659da09b,0x019debe8},{0xe7a4b1f5,0x2a264b7c},
+    {0xf6d94904,0x70635e91},{0x15c4ca9b,0x06498244},{0x32418394,0xeae097db},
+    {0x8d48fd33,0xfd0a6811},{0xf7df3bd4,0xbda35db4}};
+unsigned fitted=0,blockedPart=0;
+unsigned installedSiren=0,preSeatWhites=0;
+constexpr unsigned stationEquipment[][2]={{0x08c08bc7u,0xa20f4fc3u},{0x8a28644cu,0xbae6a806u},{0xa3f3538au,0x454727a6u}};
+unsigned extraFits=0,extraWrites=0;
+bool blockDirectLights=false;
 bool prone=false,dying=false,hostile=false;unsigned revived=0,boardOrders=0,wanderOrders=0,lightDraws=0,heldScene=0,sirenOn=0;
 unsigned backupCombat=0;
+unsigned followOrders=0;
+unsigned chaseOrders=0;
+const Vehicle fleeingVehicle{80,1};
+bool driverSeated=false;
+const Ped crashPassenger{83,1};
+const Ped thirdPatient{84,1};
+int thirdHealth=20;
+bool twoInCar=false,passengerSeated=false;
+int passengerHealth=40;
+std::array<uint64_t,15> patientRoster{};
+bool provideRoster=false;
+unsigned nativeSirenStarts=0;
+int lampMode=0;
+bool missingExitRoad=false;
+std::optional<Vector3> exitPoint;
 uint64_t* invoke() {
     std::fill(std::begin(ret),std::end(ret),0);
     using R=patrol::Responders;
+    if(partnerPosition && current==0x6C660BB25792A0F9ull && args[0]==partner.a){
+        memcpy(ret,&*partnerPosition,sizeof(Vector3));return ret;
+    }
+    if(medicPosition && current==0x6C660BB25792A0F9ull && args[0]==unitDriver.a){
+        memcpy(ret,&*medicPosition,sizeof(Vector3));return ret;
+    }
+    if(missingExitRoad){
+        if(current==0x34DBCCABDC3002B3ull || current==patrol::TrafficStop::roadSide || current==R::onRoad)return ret;
+    }
+    if(exitPoint && current==0x6C660BB25792A0F9ull && args[0]==civilian.a){
+        memcpy(ret,&*exitPoint,sizeof(Vector3));return ret;
+    }
+    if(current==patrol::PatrolSiren::setLights){if(args[2])++nativeSirenStarts;return ret;}
+    if(twoInCar){
+        const bool passenger=args[0]==crashPassenger.a;
+        if(current==0xE5D157829F6B52FEull && (passenger?passengerSeated:driverSeated)){memcpy(ret,&fleeingVehicle,sizeof(fleeingVehicle));return ret;}
+        if(current==0x8F49AC9944BF22DDull && args[0]==fleeingVehicle.a && int(args[2])==0 && passengerSeated){memcpy(ret,&crashPassenger,sizeof(crashPassenger));return ret;}
+        if(current==0xEA19D1F9563AA0E3ull){ret[0]=3;return ret;}
+        if(current==0x5B6F41FD2C24319Eull && args[2]==fleeingVehicle.a){
+            (passenger?passengerSeated:driverSeated)=false;return ret;
+        }
+        if(current==R::health && passenger){ret[0]=passengerHealth;return ret;}
+        if(current==R::heal && passenger){passengerHealth=int(args[2]);return ret;}
+    }
     if(remoteFire){
         if(current==0x6C660BB25792A0F9ull && args[0]==unitDriver.a){memcpy(ret,&firefighter,sizeof(firefighter));return ret;}
         if(current==0x80BB7D9E49B9049Aull){*reinterpret_cast<Vector3*>(args[0])=officerPosition;ret[0]=1;return ret;}
@@ -19,27 +75,125 @@ uint64_t* invoke() {
         if(current==0x1FBF2ED19E1C9F48ull){++fireWalks;return ret;}
     }
     switch(current) {
+        case 0x8173B594DC070A03ull:
+            expect(args.size()==4 && args[0]==player.a && int(args[3])==-1);
+            if(provideRoster)*reinterpret_cast<uintptr_t*>(args.at(2))=reinterpret_cast<uintptr_t>(patientRoster.data());
+            return ret;
+        case 0xE5D157829F6B52FEull:
+            if(provideRoster && (args[0]==civilian.a || args[0]==crashPassenger.a || args[0]==thirdPatient.a))return ret;
+            return call();
+        case R::health:
+            if(provideRoster && args[0]==thirdPatient.a){ret[0]=thirdHealth;return ret;}
+            if(provideRoster && args[0]==crashPassenger.a){ret[0]=passengerHealth;return ret;}
+            ret[0]=args.at(0)==civilian.a?patientHealth:100;return ret;
+        case 0x0D0FF113D58B1E2Aull:ret[0]=rising && args[0]==civilian.a;return ret;
+        case 0xA7E3A4AAB81B1688ull:ret[0]=ragdollActive && args[0]==civilian.a;return ret;
+        case 0x5ACC207E04945AEFull:
+            if(ragdollActive && args[0]==civilian.a){memcpy(ret,&ragdollSpeed,sizeof(float));return ret;}
+            return call();
+        case R::approach:
+            if(args[2]==car.a && (args[0]==partner.a || args[0]==unitDriver.a)){
+                expect(args[4]==9000);return ret;
+            }
+            if(args[0]==partner.a && (args[4]==9000 || args[4]==16000)){
+                expect(args.size()==7 && (!supportFocus.valid() || args[2]==supportFocus.a));
+                ++supportWalks;return ret;
+            }
+            if(args[0]!=civilian.a)return call();
+            expect(args.size()==7 && args[2]==unitDriver.a && args[4]==3000);
+            ++recoverySteps;return ret;
+        case 0xEEACAC53A52DC2BFull:
+            if(args[0]==partner.a){
+                expect(args.size()==8 && (!supportFocus.valid() || args[2]==supportFocus.a));
+                ++supportTurns;return ret;
+            }
+            return call();
+        case patrol::Escort::clearNow:
+            expect(args.size()==4 && args[0]==civilian.a && !args[2] && !args[3] &&
+                   prone && !rising && !dying && patientHealth==patientMaximum);
+            if(cuffs)expect(patrol::stage==patrol::Custody::Cuffed && patrol::suspect==civilian &&
+                patrol::officer==player && ragdollActive && !foreignAttach && !carrierTarget.valid() &&
+                !otherCarrier.valid() && !patrol::playerEscort.person.valid() && !mission);
+            ++recoveryResets;return ret;
+        case 0xD8B095E444631F88ull:
+            expect(args[0]==civilian.a && recoveryResets>recoveryWalks);
+            ++recoveryWalks;return ret;
+        case R::groundChase:
+            expect(args.size()==5 && args[0]==unitDriver.a && args[2]==civilian.a && args[4]==0);
+            ++chaseOrders;return ret;
+        case R::chaseGap:expect(args[0]==unitDriver.a && args.size()==3);return ret;
+        case R::followVehicle: {
+            float speed=0;memcpy(&speed,&args.at(6),sizeof(speed));
+            expect(args.size()==10 && args[0]==unitDriver.a && args[2]==car.a && args[4]==fleeingVehicle.a);
+            expect(speed==testTopSpeed && args[7]==patrol::FlightDrive::avoidTraffic && args[8]==20);
+            ++followOrders;return ret;
+        }
         case 0xA912A57F27C6BAF8ull:ret[0]=dying && args[0]==civilian.a;return ret;
         case 0x3893EDB145357016ull:
-            if(prone && args[0]==civilian.a){ret[0]=args[2]==patrol::style("skel_head")?1:2;return ret;}return call();
+            if(args[0]==civilian.a){if(!unknownPose)ret[0]=args[2]==patrol::style("skel_head")?1:2;return ret;}return call();
         case 0xCB97E35A7D305AF1ull:
-            if(prone && args[0]==civilian.a){Vector3 at{args[2]==1?1.3f:0.f,0,.2f,0};memcpy(ret,&at,sizeof(at));return ret;}return call();
+            if(args[0]==civilian.a){Vector3 at{prone && args[2]==1?1.3f:0.f,0,!prone && args[2]==1?1.7f:.2f,0};memcpy(ret,&at,sizeof(at));return ret;}return call();
         case R::revive:expect(args[0]==civilian.a);dying=false;++revived;return ret;
         case 0xB92F63573DF1AF55ull:
-            if(args[0]==partner.a)partnerSeat=int(args[5]);else aboard=true;
+            if(args[0]==partner.a)partnerSeat=int(args[5]);else aboard=!refuseSeat;
             ++boardOrders;return ret;
         case 0x62CC82FFB7FEBD6Aull:++wanderOrders;return ret;
         case 0xF206D80B2D261FB3ull:++lightDraws;return ret;
         case 0x9959D871B7A60E03ull:ret[0]=hostile && args[0]==civilian.a;return ret;
         case 0xF8453B7B0E991B7Bull:if(args[0]==unitDriver.a && args[2]==civilian.a){++backupCombat;return ret;}return call();
         case 0x4F356FBD18C5D992ull:if(args[0]==unitDriver.a){++heldScene;return ret;}return call();
-        case 0x313396396BBC68B5ull:if(args[2])++sirenOn;return ret;
+        case 0x656F4E4D7BF52DB0ull:expect(!args[2] && !args[3] && !args[4]);return ret;
+        case 0xE2F865451423ED79ull:expect(args[2]==1);return ret;
+        case 0x6AD351829D60F5F1ull:lampMode=int(args[2]);return ret;
+        case 0x313396396BBC68B5ull:expect(lampMode==(args[2]?2:0));if(args[2])++sirenOn;return ret;
         case 0x805BFB3500369134ull:ret[0]=1;return ret;
-        case patrol::installPart: if(args[2]==0xf2ab3402u || args[2]==0xcdd37f04u){serviceLivery=static_cast<unsigned>(args[2]);return ret;}return call();
-        case patrol::getPart: if(args[2]==patrol::liverySlot && (spawnedModel==R::types[2].model || spawnedModel==R::types[3].model)){ret[0]=serviceLivery;return ret;}return call();
+        case patrol::itemSlot:
+            for(const auto& extra:stationEquipment)if(args[0]==extra[1]){ret[0]=extra[0];return ret;}
+            if(args[0]==0x123abc || args[0]==0xf2ab3402u){ret[0]=patrol::liverySlot;return ret;}return call();
+        case patrol::removePart:
+            if(args[2]==0x123abc){serviceLivery=0;return ret;}return call();
+        case patrol::installPart:
+            expect(spawnedModel!=0x58fc7079f9a30abaull);
+            for(unsigned e=0;e<std::size(stationEquipment);++e)if(args[2]==stationEquipment[e][1]){
+                expect(!aboard && !playerAboard);extraFits|=1u<<e;++extraWrites;return ret;
+            }
+            if(args[2]==R::stationSiren){installedSiren=unsigned(args[2]);return ret;}
+            if(args[2]==::fleet::keyLentoLights && blockDirectLights && !presetCount)return ret;
+            if(args[2]==0xfec0d8cau){
+                expect(spawnedModel==::fleet::montagne.model);
+                if(acceptMontagneDecal)installedLivery=unsigned(args[2]);
+                return ret;
+            }
+            if(args[2]==0xec172ba9u && !aboard){
+                expect(args.size()==3 && args[0]==car.a && !playerAboard);
+                ++preSeatWhites;
+                if(factoryPaintTest && !rejectWhite)carPaint=::fleet::stationPaint;
+                return ret;
+            }
+            if(args[2]==0xec172ba9u && factoryPaintTest){
+                expect(args.size()==3);
+                expect(aboard && crewModel==::fleet::keyLentoOfficer);
+                ++paintInstalls;if(!rejectWhite)carPaint=0x07446f7bu;return ret;
+            }
+            if(args[2]==0x123abc){serviceLivery=0x123abc;return ret;}
+            if(args[2]==0xf2ab3402u && (serviceLivery || blockedPart==args[2]))return ret;
+            if(spawnedModel==R::types[2].model)for(unsigned i=0;i<std::size(fittings);++i)
+                if(args[2]==fittings[i][1]){if(args[2]!=blockedPart)fitted|=1u<<i;return ret;}
+            if(args[2]==0xf2ab3402u || args[2]==0xcdd37f04u){serviceLivery=static_cast<unsigned>(args[2]);return ret;}return call();
+        case patrol::getPart:
+            for(unsigned e=0;e<std::size(stationEquipment);++e)if(args[2]==stationEquipment[e][0]){
+                if(extraFits&(1u<<e))ret[0]=stationEquipment[e][1];
+                return ret;
+            }
+            if(args[2]==R::sirenSlot){ret[0]=installedSiren;return ret;}
+            if(args[2]==0xace68306u){ret[0]=carPaint==0x07446f7bu?0xbe2ab100u:0;return ret;}
+            if(spawnedModel==R::types[2].model)for(unsigned i=0;i<std::size(fittings);++i)
+                if(args[2]==fittings[i][0]){if(fitted&(1u<<i))ret[0]=fittings[i][1];return ret;}
+            if(args[2]==patrol::liverySlot && (spawnedModel==R::types[2].model || spawnedModel==R::types[3].model)){ret[0]=serviceLivery;return ret;}return call();
         case patrol::blockAmbientEvents: if(args.at(0)==unitDriver.a || args.at(0)==partner.a)return ret;return call();
         case R::occupiedAt: {
             Vector3 probe{};memcpy(&probe,args.data(),sizeof(probe));
+            if(!args[5])return call(); // Vehicle-only placement query
             expect(args.size()==11 && !args[3] && args[4] && args[5] && !args[6] && !args[7]);
             ++spawnChecks;ret[0]=blockedRoad || (blockSouth && probe.y<officerPosition.y);
             return ret;
@@ -51,13 +205,21 @@ uint64_t* invoke() {
         }
         case patrol::modelOf: ret[0]=args.at(0)==car.a?spawnedModel:crewModel;return ret;
         case R::chase: expect(args.at(0)==unitDriver.a); ++airOrders; return ret;
-        case R::health: ret[0]=args.at(0)==civilian.a?patientHealth:100;return ret;
-        case R::maxHealth: ret[0]=100;return ret;
-        case R::heal: expect(args.at(0)==civilian.a); patientHealth=int(args.at(2));return ret;
+        case R::maxHealth: ret[0]=args[0]==civilian.a?patientMaximum:100;return ret;
+        case R::heal:
+            if(provideRoster && args.at(0)==thirdPatient.a){thirdHealth=int(args.at(2));return ret;}
+            if(provideRoster && args.at(0)==crashPassenger.a){passengerHealth=int(args.at(2));return ret;}
+            expect(args.at(0)==civilian.a); patientHealth=int(args.at(2));return ret;
         case R::fires: ret[0]=sceneFires;return ret;
         case R::extinguish: sceneFires=0;return ret;
         case 0x61E3F9C208A4F29D: if(args[0]==partner.a)partnerSeat=int(args[4]);else aboard=!refuseSeat;return ret;
-        case 0x8F49AC9944BF22DD: if(int(args[2])==partnerSeat && partnerSeat>=-1)memcpy(ret,&partner,sizeof(partner));else if(int(args.at(2))==-1 && aboard) memcpy(ret,&unitDriver,sizeof(unitDriver));return ret;
+        case 0x8F49AC9944BF22DD:
+            if(args[0]==fleeingVehicle.a) {
+                if(driverSeated && int(args[2])==-1)memcpy(ret,&civilian,sizeof(civilian));
+            }
+            else if(int(args[2])==partnerSeat && partnerSeat>=-1)memcpy(ret,&partner,sizeof(partner));
+            else if(int(args.at(2))==-1 && aboard) memcpy(ret,&unitDriver,sizeof(unitDriver));
+            return ret;
         case 0x5B6F41FD2C24319E: if(args[0]==partner.a)partnerSeat=-2;else aboard=false;return ret;
         case 0x4C80A64DFE011982: ret[0]=!(args.at(0)==unitDriver.a && aboard) && !(args[0]==partner.a && partnerSeat>=-1);return ret;
         case 0x355B131B1FAD3E4E: ret[0]=!((aboard && int(args.at(2))==-1) || (playerAboard && int(args.at(2))==0));return ret;
@@ -86,13 +248,15 @@ static void exerciseResponders() {
         for(auto action:{Action::RequestFire,Action::RequestGround,Action::RequestAir,Action::Coroner,Action::Flatbed})
             enqueueLocked(Request{action,0,shift});
         expect(assistanceQueue.size()==8 && message.find(L"full")!=std::wstring::npos);
+        for(int n=0;n<12;++n)enqueueLocked(Request{Action::RequestGround,0,shift});
+        expect(assistanceQueue.size()==20);
         completeRequestLocked();expect(busy && pending && pending->action==Action::MarkTowVehicle);
         processing=std::exchange(pending,{});completeRequestLocked();expect(pending && pending->action==Action::Tow && pending->doorCar==car);
         pending=oldPending;processing=oldProcessing;assistanceQueue=oldQueue;busy=oldBusy;message=oldMessage;
     }
     vh::runtime.call=invoke;
     vh::runtime.spawn=[](uint64_t model,Vector3 p,float,Vehicle* out)->BOOL {
-        spawnedModel=model;pairSpawned=false;aboard=false;partnerSeat=-2;serviceLivery=0;padPosition=p;*out=car;return TRUE;
+        spawnedModel=model;pairSpawned=false;aboard=false;partnerSeat=-2;serviceLivery=0;fitted=0;padPosition=p;*out=car;return TRUE;
     };
     vh::runtime.spawnPed=[](uint64_t key,Vector3,float,Ped* out)->BOOL {crewModel=key;*out=pairSpawned?partner:unitDriver;pairSpawned=true;return TRUE;};
     sync(true,nullptr,{});alive=true;officerPosition={};padOccupied=false;noRoad=false;unitTest=true;
@@ -104,29 +268,473 @@ static void exerciseResponders() {
     expect(Responders::roadApproach(player,curb,start,direction) && start.y>=curb.y && distance(start,curb)>=20.f);
     blockSouth=false;blockedRoad=true;
     expect(!Responders::roadApproach(player,curb,start,direction));
+    expect(!Responders::ambulanceApproach(player,{11,0,0,0},curb,start,direction));
     expect(service.request(Action::RequestEMS,player,shift,appearanceReady).find(L"No clear service road")!=std::wstring::npos);
     expect(!service.units[2].car.valid() && spawnChecks>=12);blockedRoad=false;
-    patientHealth=0;expect(!Responders::injured(civilian) && !service.selectPatient(player).valid());
+    {
+        // The mock road accepts every point, including an occupied lane
+        // directly under the casualty. Reject it and use the closest clear ring.
+        const Vector3 casualty{11.f,0.f,0.f,0};
+        blockSouth=true;
+        expect(Responders::ambulanceApproach(player,casualty,curb,start,direction));
+        expect(curb.y>=0.f && std::abs(distance(casualty,curb)-7.f)<.01f &&
+               distance(curb,officerPosition)>=4.f && distance(start,curb)>=20.f);
+        blockSouth=false;
+    }
+    patientHealth=0;expect(!Responders::injured(civilian) && !service.selectPatient(player,{},false).valid());
     dying=true;expect(Responders::injured(civilian));dying=false;
-    patientHealth=35;mission=true;expect(!service.selectPatient(player).valid());mission=false;
-    const auto oldStory=storyPed;storyPed=civilian;expect(!service.selectPatient(player).valid());storyPed=oldStory;
+    patientHealth=35;mission=true;expect(!service.selectPatient(player,{},false).valid());mission=false;
+    const auto oldStory=storyPed;storyPed=civilian;expect(!service.selectPatient(player,{},false).valid());storyPed=oldStory;
+    {
+        // Reported pattern: 10 -> 150 followed by two 150 -> 150 revives.
+        // Restored health alone must neither restart treatment nor clear EMS.
+        const auto prevSuspect=suspect;
+        const auto prevVehicle=officerCar;
+        const bool prevCuffs=cuffs;
+        suspect={};officerCar={};cuffs=false;
+        Responders::Unit patient;
+        patient.focus=civilian;patient.crew=unitDriver;patient.scene=position(civilian);
+        patientHealth=10;patientMaximum=150;dying=true;prone=true;
+        auto assessPatient=[&]{Responders::work(patient,Action::RequestEMS,player);};
+        assessPatient();assessPatient();
+        expect(patientHealth==150 && !patient.aided && revived==1 && patient.nextRevive);
+        assessPatient();expect(!recoverySteps && revived==1);
+        patient.nextRevive=1;
+        rising=true;prone=false;
+        assessPatient();expect(!recoverySteps && !patient.aided && revived==1);
+        rising=false;prone=true;cuffs=true;
+        assessPatient();expect(!recoverySteps && !patient.aided && revived==1);
+        cuffs=false;
+        assessPatient();assessPatient();
+        expect(recoverySteps==1 && !patient.aided && revived==1);
+        expect(!recoveryResets && !recoveryWalks && patient.recoveryCheck);
+        patient.recoveryCheck=1;
+        rising=true;assessPatient();rising=false;
+        cuffs=true;assessPatient();cuffs=false;
+        suspect=civilian;assessPatient();suspect={};
+        officerCar=car;assessPatient();officerCar={};
+        expect(!recoveryResets && !recoveryWalks && !patient.aided);
+        assessPatient();assessPatient();
+        expect(recoveryResets==1 && recoveryWalks==1 && !patient.recoveryCheck &&
+               !patient.aided && revived==1 && recoverySteps==1);
+        expect(!service.needsCare(civilian)); // No general dispatch to healthy bystanders.
+        auto expired=patient;
+        expired.phase=Responders::Phase::Working;expired.shiftId=shift;
+        expired.partner=partner;expired.car=car;expired.kind=2;expired.markings=true;
+        service.tick(expired,Responders::types[2],player,expired.assessment+30001);
+        expect(!expired.aided && expired.phase==Responders::Phase::Boarding && service.needsCare(civilian));
+        aboard=false;partnerSeat=-2;boardOrders=0;
+        auto retry=Responders::Unit{};
+        retry.focus=civilian;retry.crew=unitDriver;retry.scene=position(civilian);
+        Responders::work(retry,Action::RequestEMS,player);
+        Responders::work(retry,Action::RequestEMS,player);
+        expect(!retry.aided && retry.recoveryStep && revived==1 && recoveryResets==1 && recoverySteps==2);
+        prone=false;
+        assessPatient();expect(patient.aided && revived==1 && !service.needsCare(civilian));
+        service.unconfirmed.clear();
+        // Test 23: health rose from 10 to 150 but physics remained active.
+        patient={};patient.focus=civilian;patient.crew=unitDriver;patient.scene=position(civilian);
+        patientHealth=10;prone=true;ragdollActive=true;
+        assessPatient();assessPatient();
+        expect(patientHealth==150 && revived==2 && !patient.ragdollSince && !patient.aided);
+        patient.nextRevive=1;assessPatient();assessPatient();
+        expect(patient.ragdollSince && !patient.recoveryStep && !patient.recoveryReset);
+        auto elapsed=[&]{patient.ragdollSince=GetTickCount64()-7000;assessPatient();};
+        rising=true;elapsed();rising=false;expect(!patient.ragdollSince);
+        ragdollSpeed=1.f;elapsed();ragdollSpeed=0.f;expect(!patient.ragdollSince);
+        dying=true;elapsed();dying=false;expect(!patient.ragdollSince);
+        cuffs=true;elapsed();cuffs=false;expect(!patient.ragdollSince);
+        suspect=civilian;elapsed();suspect={};expect(!patient.ragdollSince);
+        officerCar=car;elapsed();officerCar={};expect(!patient.ragdollSince);
+        patient.ragdollPosition.x+=1.f;elapsed();expect(patient.ragdollSince && !patient.recoveryReset);
+        expect(recoveryResets==1 && recoveryWalks==1 && recoverySteps==2);
+        elapsed();elapsed();
+        expect(patient.recoveryReset && !patient.aided && recoveryResets==2 && recoveryWalks==1 &&
+               recoverySteps==2 && revived==2);
+        ragdollActive=false;rising=true;prone=false;
+        assessPatient();expect(!patient.aided);
+        rising=false;unknownPose=true;
+        assessPatient();expect(!patient.aided && recoveryResets==2 && revived==2);
+        unknownPose=false;assessPatient();expect(patient.aided && recoveryResets==2);
+        // Test 27: 10 -> 150, feet flagged on the ground, still ragdolled and cuffed.
+        // A prisoner must never receive the ambient step/wander or a task clear mid-carry.
+        const auto oldOfficer=officer;const auto oldStage=stage;const auto oldHold=cuffedHold;
+        const auto priorBlock=reactionBlocked,priorKeep=keepingCivilian;
+        patient={};patient.focus=civilian;patient.crew=unitDriver;patient.scene=position(civilian);
+        suspect=civilian;officer=player;stage=Custody::Cuffed;cuffs=true;cuffedHold={};
+        patientHealth=10;ragdollActive=prone=true;
+        stage=Custody::Dragging;assessPatient();assessPatient();stage=Custody::Cuffed;
+        carrierTarget=civilian;assessPatient();assessPatient();carrierTarget={};
+        expect(revived==2 && patientHealth==10);
+        assessPatient();assessPatient();
+        expect(revived==3 && patientHealth==150 && !patient.aided);
+        patient.nextRevive=1;assessPatient();expect(patient.ragdollSince);
+        auto protectedPatient=[&]{elapsed();expect(!patient.ragdollSince && !patient.recoveryReset && !patient.aided);};
+        mission=true;protectedPatient();mission=false;
+        otherCarrier=unitDriver;protectedPatient();otherCarrier={};
+        carrierTarget=civilian;protectedPatient();carrierTarget={};
+        subjectHeld=true;protectedPatient();subjectHeld=false;
+        foreignAttach=true;protectedPatient();foreignAttach=false;
+        custodyCarry.person=civilian;protectedPatient();custodyCarry={};
+        playerEscort.person=civilian;protectedPatient();playerEscort={};
+        transportEscort().person=civilian;protectedPatient();transportEscort()={};
+        pickupSubject=civilian;protectedPatient();pickupSubject={};
+        officer=unitDriver;protectedPatient();officer=player;
+        cuffs=false;protectedPatient();cuffs=true;
+        liftState=4;protectedPatient();liftState=3;protectedPatient();liftState=0;
+        expect(recoveryResets==2 && revived==3);
+        assessPatient();expect(patient.ragdollSince && !patient.recoveryReset);
+        elapsed();elapsed();
+        expect(patient.recoveryReset && !patient.aided && recoveryResets==3 && revived==3 &&
+               recoverySteps==2 && recoveryWalks==1 && cuffs && !cuffedHold.check);
+        ragdollActive=false;assessPatient();expect(!patient.aided && !cuffedHold.check);
+        prone=false;assessPatient();
+        expect(patient.aided && cuffs && stage==Custody::Cuffed && cuffedHold.check);
+        suspect={};officer=oldOfficer;stage=oldStage;cuffedHold=oldHold;cuffs=false;
+        reactionBlocked=priorBlock;keepingCivilian=priorKeep;
+        puts("EMS reset only the officer's unclaimed cuffed ragdoll once and restored the hold after standing.");
+        Responders::Assignment escaped;
+        escaped.focus=civilian;escaped.crew=unitDriver;escaped.scene=position(civilian);
+        escaped.scene.x+=26.f;patientHealth=35;
+        Responders::treat(escaped,player,1);
+        expect(escaped.unavailable && !escaped.aided && patientHealth==35);
+        puts("EMS required an upright pose after collapse and rejected a still-injured runaway.");
+        puts("EMS reset a stationary full-health ragdoll once and ignored motion, custody, vehicles and get-up.");
+        patientMaximum=100;patientHealth=35;revived=0;recoverySteps=0;
+        suspect=prevSuspect;officerCar=prevVehicle;cuffs=prevCuffs;
+        puts("EMS waited for get-up, reset a failed ambient step once and allowed a prone retry without reviving twice.");
+    }
+    {
+        const auto oldAim=aimed,oldSuspect=suspect,oldDriver=trafficStop.driver;
+        const auto priorCuffs=cuffs;cuffs=false;
+        const auto oldIncident=incidentPeds;
+        aimed={};suspect={};trafficStop.driver={};incidentPeds={};
+        provideRoster=true;patientRoster={};
+        const auto probes=ambientPedQueries;
+        std::vector<Ped> roster;
+        expect(Responders::readNearbyPeds(player,roster) && roster.empty());
+        expect(!service.selectPatient(player,roster,true).valid() && ambientPedQueries==probes);
+        // Two strangers without aim, incident handles, seat or capsule hits.
+        patientRoster={0,0,5,0,0,player.a,player.b,civilian.a,civilian.b,0,0,
+            crashPassenger.a,crashPassenger.b,crashPassenger.a,crashPassenger.b};
+        Responders::Unit pair;
+        expect(Responders::readNearbyPeds(player,roster) && roster.size()==2);
+        pair.focus=service.selectPatient(player,roster,true);
+        expect(pair.focus==civilian || pair.focus==crashPassenger);
+        pair.scene=position(pair.focus);
+        service.collectGroundPatients(pair,player,roster);
+        const auto other=pair.focus==civilian?crashPassenger:civilian;
+        expect(pair.additionalPatients.size()==1 && pair.additionalPatients.front()==other);
+        pair.partner=partner;pair.crew=unitDriver;supportFocus=other;
+        auto pendingPair=pair;
+        partnerPosition=position(other);partnerPosition->x+=8.f;
+        const auto supportAt=GetTickCount64();
+        service.supportPatient(pair,player,supportAt);
+        service.supportPatient(pair,player,supportAt+500);
+        expect(supportWalks==1 && !supportTurns && !pair.aided && pair.second.focus==other &&
+               pair.additionalPatients.empty() && pair.second.beforeAid<0 && pair.second.crew==partner);
+        expect(!Responders::nextPatient(pair,player,supportAt));
+        partnerPosition=position(other);
+        service.supportPatient(pair,player,supportAt+1200);
+        expect(supportWalks==1 && supportTurns==1 && !pair.aided && pair.second.beforeAid>0);
+        // The first patient has recovered. The ambulance cannot leave until
+        // the other medic's patient is treated independently and checked.
+        pair.phase=Responders::Phase::Working;pair.kind=2;pair.car=car;pair.markings=true;pair.aided=true;
+        pair.second.nextTask=supportAt+3000;
+        auto& running=service.units[2];running=pair;
+        service.tick(running,Responders::types[2],player,supportAt+2000);
+        expect(service.treating(other) && !service.treating(pair.focus) && running.phase==Responders::Phase::Working);
+        service.tick(running,Responders::types[2],player,supportAt+3100);
+        expect(!running.second.focus.valid() && !service.treating(other) && running.phase==Responders::Phase::Boarding);
+        expect((other==civilian?patientHealth:passengerHealth)==100 &&
+               (pair.focus==civilian?patientHealth:passengerHealth)<100);
+        running={};aboard=false;partnerSeat=-2;boardOrders=0;patientHealth=35;passengerHealth=40;
+        // A secondary patient who becomes restrained is left untouched.
+        pair=pendingPair;service.supportPatient(pair,player,supportAt);
+        expect(pair.second.focus==other);
+        suspect=other;service.supportPatient(pair,player,supportAt+2500);suspect={};
+        expect(!pair.second.focus.valid() && !pair.aided && patientHealth==35 && passengerHealth==40);
+        pair=pendingPair;
+        pair.recoveryStep=true;pair.recoveryCheck=100;pair.nextRevive=100;
+        pair.ragdollSince=100;pair.recoveryReset=true;
+        expect(Responders::nextPatient(pair,player,GetTickCount64()) && pair.focus==other);
+        expect(!pair.recoveryStep && !pair.recoveryCheck && !pair.nextRevive && !pair.ragdollSince &&
+               !pair.recoveryReset && !pair.supportTarget.valid() &&
+               !pair.nextSupport && !pair.supportFacing);
+        // Three simultaneous casualties. An unresolved second patient must not
+        // prevent the lead from moving on, or disappear during that handoff.
+        running={};running.phase=Responders::Phase::Working;running.kind=2;running.markings=true;
+        running.car=car;running.crew=unitDriver;running.partner=partner;running.shiftId=shift;
+        running.focus=crashPassenger;running.scene=position(crashPassenger);
+        running.additionalPatients={civilian,thirdPatient};
+        supportFocus=civilian;partnerPosition=position(civilian);
+        patientHealth=10;patientMaximum=150;prone=true;ragdollActive=true;
+        const auto sceneAt=GetTickCount64();
+        auto visit=[&](ULONGLONG delta){service.tick(running,Responders::types[2],player,sceneAt+delta);};
+        visit(0);
+        expect(running.beforeAid==40 && running.second.beforeAid==10 && running.second.focus==civilian &&
+               service.treating(civilian) && service.treating(crashPassenger) && service.treating(thirdPatient));
+        visit(1800);
+        expect(passengerHealth==100 && patientHealth==150 && thirdHealth==20 && running.aided &&
+               !running.second.aided && running.second.nextRevive);
+        visit(2200);
+        expect(running.focus==thirdPatient && !running.aided && running.second.focus==civilian &&
+               !service.treating(crashPassenger) && service.treating(civilian));
+        visit(2700);visit(4500);
+        expect(thirdHealth==100 && running.aided && running.phase==Responders::Phase::Working);
+        visit(5000);
+        expect(running.phase==Responders::Phase::Working && service.treating(civilian));
+        visit(31000);
+        expect(running.phase==Responders::Phase::Boarding && !service.treating(civilian) && revived==1);
+        running={};aboard=false;partnerSeat=-2;boardOrders=0;patientHealth=35;passengerHealth=40;
+        patientMaximum=100;revived=0;prone=false;ragdollActive=false;
+        puts("Three casualties shared two medics, independent treatment, queue handoff and bounded secondary timeout.");
+        partnerPosition.reset();supportFocus={};
+        cuffs=priorCuffs;
+        puts("Separate medic walked to a second patient, treated them before boarding and stood down on custody.");
+        expect(ambientPedQueries==probes);
+        patientRoster[2]=513;
+        std::vector<Ped> invalid{civilian};
+        expect(!Responders::readNearbyPeds(player,invalid) && invalid.empty());
+        provideRoster=false;aimed=oldAim;suspect=oldSuspect;trafficStop.driver=oldDriver;incidentPeds=oldIncident;
+        puts("EMS found both untracked patients once, skipped empty-list probes and rejected an oversized roster.");
+    }
+    {
+        Responders::Unit crash;
+        crash.crew=unitDriver;crash.focus=civilian;crash.shiftId=shift;crash.phase=Responders::Phase::Working;
+        twoInCar=driverSeated=passengerSeated=true;
+        service.collectOccupants(crash,player);
+        expect(crash.accidentCar==fleeingVehicle && crash.additionalPatients.size()==1);
+        for(auto p:{civilian,crashPassenger}){
+            expect(crash.focus==p);
+            Responders::work(crash,Action::RequestEMS,player);
+            Responders::work(crash,Action::RequestEMS,player);
+            expect(!crash.aided && !Responders::seatedIn(p,fleeingVehicle));
+            Responders::work(crash,Action::RequestEMS,player);
+            expect(crash.aided);
+            expect(Responders::nextPatient(crash,player,GetTickCount64())==(p==civilian));
+        }
+        expect(patientHealth==100 && passengerHealth==100);
+        twoInCar=false;patientHealth=35;
+        const bool previouslyWounded=wounded;
+        wounded=true; // A downed person in the base fixture has no vehicle.
+        Responders::Unit pair;
+        pair.focus=crashPassenger;pair.scene=position(civilian);
+        const auto previousPeds=incidentPeds;
+        incidentPeds={civilian,civilian};
+        service.collectGroundPatients(pair,player,{});
+        expect(pair.additionalPatients.size()==1 && pair.additionalPatients.front()==civilian);
+        expect(Responders::nextPatient(pair,player,GetTickCount64()) && pair.focus==civilian);
+        incidentPeds=previousPeds;wounded=previouslyWounded;
+        puts("EMS queued a second ground patient once across duplicate observations.");
+        puts("EMS checked both injured occupants and waited for seat exits before clearance.");
+    }
+    static unsigned patrolRolls=0;
+    const auto roll=[](){return ++patrolRolls==3;}; // Lowline, Lowline, Montagne
     for(size_t i=0;i<std::size(Responders::types);++i) {
         const auto& spec=Responders::types[i];auto& unit=service.units[i];
-        const auto dispatched=service.request(spec.action,player,shift,appearanceReady);
+        if(spec.action==Action::RequestGround){
+            carPaint=2;stationPreset=stationWhite=0;rejectWhite=false;
+            installedLightMod=installedSiren=presetCount=preSeatWhites=0;
+        }
+        // Replay Test 28's late obstruction only after the crew model loads.
+        // First block every replacement, then leave other road starts free.
+        static bool streamed=false,blockAllStarts=false;
+        static std::vector<Vector3> lateProbes;
+        if(spec.action==Action::RequestEMS){
+            vh::runtime.call=[]()->uint64_t*{
+                if(current==FleetModel::loaded && args[0]==Responders::types[2].crew)streamed=true;
+                auto* result=responder_test::invoke();
+                if(streamed && current==Responders::occupiedAt && args[5]){
+                    expect(args[2]==0x40c00000u); // 6 metre exclusion
+                    Vector3 point{};memcpy(&point,args.data(),sizeof(point));
+                    lateProbes.push_back(point);
+                    if(blockAllStarts || distance(lateProbes.front(),point)<6.f)result[0]=1;
+                }
+                return result;
+            };
+            blockAllStarts=true;
+            const auto blocked=service.request(spec.action,player,shift,appearanceReady);
+            expect(blocked.find(L"approach became occupied")!=std::wstring::npos && !unit.car.valid());
+            expect(lateProbes.size()>1 && lateProbes.size()<=25); // final check + one 3 x 8 direction search
+            lateProbes.clear();streamed=false;blockAllStarts=false;
+        }
+        const auto dispatched=service.request(spec.action,player,shift,appearanceReady,{},roll);
+        if(spec.action==Action::RequestEMS){
+            vh::runtime.call=responder_test::invoke;
+            expect(lateProbes.size()>=3 && lateProbes.size()<=26 && distance(lateProbes.front(),padPosition)>=6.f);
+            expect(distance(lateProbes.back(),padPosition)<.01f && distance(unit.returnPoint,padPosition)<.01f);
+            expect(std::count_if(lateProbes.begin(),lateProbes.end(),[](Vector3 p){return distance(p,padPosition)<.01f;})>=2);
+            puts("EMS retried a late road obstruction once and rechecked the replacement before dispatch.");
+        }
+        if(spec.action==Action::RequestGround)expect(carPaint==5);
         if(dispatched.find(L"dispatched")==std::wstring::npos)fwprintf(stderr,L"%ls: %ls\n",spec.name,dispatched.c_str());
         expect(dispatched.find(L"dispatched")!=std::wstring::npos);
-        expect(spawnedModel==spec.model && unit.car==car && unit.crew==unitDriver && aboard);
-        expect(service.request(spec.action,player,shift,appearanceReady).find(L"already assigned")!=std::wstring::npos);
+        expect(spawnedModel==(unit.patrolKit?unit.patrolKit->model:spec.model) && unit.car==car && unit.crew==unitDriver && aboard);
+        if(spec.action==Action::RequestGround){
+            // A rejected white must not erase a live finish when the police hardware works.
+            expect(spawnedModel==0xe72c86983fef4c16ull && !presetCount && preSeatWhites==1);
+            expect(installedLightMod==::fleet::keyLentoLights && installedSiren==Responders::stationSiren);
+            expect(unit.patrolKit==&::fleet::marked[0] && fleetSamples.back().find("Backup / dispatched Lowline")==0);
+            unit.finishPaint.update(unit.finishPaint.nextPaint);
+            carPaint=2;
+            unit.finishPaint.update(unit.finishPaint.nextPaint);
+            expect(carPaint==5 && unit.finishPaint.paint.checkAfter);
+            carPaint=2; // The first finish did not stick. Try another eligible white.
+            unit.finishPaint.update(unit.finishPaint.nextPaint);
+            expect(unit.finishPaint.paint.preferred==1);
+            unit.finishPaint.update(unit.finishPaint.nextPaint);
+            expect(carPaint==1);
+            rejectFirstLowline=true;presetCount=0;
+            factoryPaintTest=true;carPaint=0;
+            expect(service.request(spec.action,player,shift,appearanceReady,{},roll).find(L"dispatched")!=std::wstring::npos);
+            expect(kitPresets.back()==0xf8c7de61u && presetCount==2 && carPaint==0x07446f7bu);
+            rejectFirstLowline=false;
+            expect(service.units.size()==5 && service.units.back().car.valid() && unit.car.valid());
+            service.units.pop_back(); // Fixture reuses the same native car and driver handles.
+            installedLivery=0x95751f71;installedRim=0xad78e3e0;installedLightMod=0x5603ac09;carPaint=2;
+            // A fresh Montagne with unsupported direct lights still needs
+            // the full kit. Its late white should survive the fallback.
+            const auto restoreWait=vh::runtime.wait;
+            const auto previousPaintInstalls=paintInstalls;
+            setupFrames=presetCount=0;blockDirectLights=true;rejectWhite=true;
+            vh::runtime.wait=[](DWORD ms){
+                if(!ms)++setupFrames;
+                if(presetCount==1 && setupFrames==presetFrame+3)carPaint=0x07446f7bu;
+            };
+            expect(service.request(spec.action,player,shift,appearanceReady,{},roll).find(L"dispatched")!=std::wstring::npos);
+            vh::runtime.wait=restoreWait;blockDirectLights=false;rejectWhite=false;
+            expect(presetFrame>=3 && setupFrames>=presetFrame+3 && paintInstalls==previousPaintInstalls);
+            const auto logged=[](const char* prefix){
+                return std::any_of(fleetSamples.begin(),fleetSamples.end(),[&](const std::string& line){return line.find(prefix)==0;});
+            };
+            expect(logged("Backup / before base / preset B6213FB3 / primary 00000002"));
+            expect(logged("Backup / station equipment unconfirmed / decal FEC0D8CA / wheels 82A28E34 / bar B7EC0DD7 / emergency 5603AC09"));
+            expect(logged("Backup / after base / preset B6213FB3 / primary 07446F7B / specular BE2AB100"));
+            expect(logged("Backup / after trim / primary 07446F7B / specular BE2AB100"));
+            auto& suv=service.units.back();
+            expect(suv.patrolKit==&::fleet::montagne && unit.patrolKit==&::fleet::marked[0] && suv.markings);
+            expect(spawnedModel==0xab8a9425d879b1c4ull && kitPresets.back()==0xb6213fb3u && carPaint==0x07446f7bu);
+            expect(installedLivery==0xfec0d8ca && installedRim==0x82a28e34 && installedRoof==0xb7ec0dd7 && installedLightMod==0x7e6c0562);
+            expect(fleetSamples.back().find("Backup / dispatched Montagne")==0);
+            // Simulate a late preset overwriting the livery and emergency module.
+            installedLivery=0x95751f71;installedLightMod=0x5603ac09;
+            service.tick(suv,spec,player,suv.checkMarkingsAt);
+            expect(suv.markings && installedLivery==0xfec0d8ca && installedLightMod==0x7e6c0562 && patrolRolls==3);
+            expect(fleetSamples.back().find("Backup / kit verified / Montagne")==0);
+            installedLightMod=0x5603ac09;acceptLightMod=false;
+            expect(!Responders::serviceTrim(suv.car,spec.action,suv.patrolKit) && installedLivery==0xfec0d8ca);
+            Responders::logPatrolKit(suv,false);
+            expect(fleetSamples.back().find("Backup / kit unconfirmed / Montagne")==0);
+            acceptLightMod=true;installedLightMod=0x7e6c0562;
+            // Actual initial primary colours from the three Test 35 dispatches.
+            // The old path erased both paint slots by changing the entire base.
+            aboard=false;
+            for(unsigned initial:{0x8c773885u,0xe99c8fa2u,0x6b8733fau}){
+                const auto& patrolTrim=initial==0xe99c8fa2u?::fleet::marked[0] : ::fleet::montagne;
+                spawnedModel=patrolTrim.model;carPaint=initial;
+                installedLightMod=installedLivery=installedRoof=installedRim=installedSiren=0;
+                extraFits=extraWrites=0;
+                const auto before=presetCount,whites=preSeatWhites;
+                playerAboard=true;
+                expect(!Responders::fitStationUnit(car,patrolTrim,shift,appearanceReady));
+                expect(!installedLivery && carPaint==initial && preSeatWhites==whites);
+                playerAboard=false;
+                expect(Responders::fitStationUnit(car,patrolTrim,shift,appearanceReady));
+                expect(presetCount==before && preSeatWhites==whites+1);
+                expect(stationKitMatches(car,patrolTrim.model,patrolTrim) && carPaint==::fleet::stationPaint);
+                expect(installedLivery==::fleet::stationDecal(patrolTrim) && installedRim==::fleet::stationRim &&
+                    installedLightMod==::fleet::keyLentoLights && installedSiren==Responders::stationSiren);
+                expect(Responders::fitStationUnit(car,patrolTrim,shift,appearanceReady));
+                expect(presetCount==before && preSeatWhites==whites+1 && extraFits==7 && extraWrites==3);
+            }
+            aboard=true;
+            puts("Test 35 Lowline and Montagne: station hardware and white without base swaps, occupied cars untouched.");
+            carPaint=0;Responders::logPatrolKit(suv,false);
+            expect(fleetSamples.back().find("Backup / kit unconfirmed / Montagne")==0);
+            // Replay Test 33: both police kits stripped primary + specular
+            // and all three standalone paint preset attempts failed.
+            static int layerFits=0;
+            const auto queueLayers=[](Vehicle v){expect(v==car);++layerFits;return true;};
+            for(auto patrolTrim:{&::fleet::montagne,&::fleet::marked[0]}){
+                Responders::Unit blank{};
+                blank.car=car;blank.markings=true;blank.patrolKit=patrolTrim;
+                spawnedModel=patrolTrim->model;installedLivery=::fleet::stationDecal(*patrolTrim);
+                carPaint=0;rejectWhite=true;layerFits=0;
+                blank.finishPaint.begin(car);
+                const auto due=blank.finishPaint.nextPaint;
+                expect(due && blank.finishPaint.paint.checkAfter==due && carPaint==0);
+                Responders::checkPatrolFinish(blank,due-1,queueLayers);
+                expect(!layerFits);
+                Responders::checkPatrolFinish(blank,due,queueLayers);
+                expect(layerFits==1 && blank.finishPaint.nextPaint==due+500);
+                Responders::logPatrolKit(blank,false);
+                expect(fleetSamples.back().find("Backup / kit unconfirmed / ")==0);
+                carPaint=0x07446f7bu;
+                Responders::checkPatrolFinish(blank,due+500,queueLayers);
+                Responders::logPatrolKit(blank,false);
+                expect(layerFits==1 && fleetSamples.back().find("Backup / kit verified / ")==0);
+                // A delayed failure can't re-enter the same repair loop.
+                carPaint=0;blank.finishPaint.begin(car);
+                Responders::checkPatrolFinish(blank,blank.finishPaint.nextPaint,queueLayers);
+                expect(layerFits==1);
+                rejectWhite=false;
+            }
+            puts("Both backup models request missing paint layers once and wait for readback.");
+            service.units.pop_back();factoryPaintTest=false;
+            spawnedModel=unit.patrolKit->model;installedLivery=unit.patrolKit->livery;carPaint=1;
+            puts("Patrol backup: independent Lowline, Lowline, Montagne choices, seated station paint, per-unit repairs and readbacks passed.");
+        }
+        if(spec.action==Action::RequestEMS){
+            expect(fitted==127 && unit.checkMarkingsAt);
+            serviceLivery=0x123abc;blockedPart=0xf2ab3402u;
+            expect(!Responders::serviceTrim(unit.car,spec.action) && serviceLivery==0x123abc);
+            blockedPart=0;
+            expect(Responders::serviceTrim(unit.car,spec.action) && serviceLivery==0xf2ab3402u);
+            puts("EMS replaced an occupied decal and restored the old decal on rejection.");
+            fitted=0;blockedPart=fittings[3][1];expect(!Responders::serviceTrim(unit.car,spec.action));
+            blockedPart=0;expect(Responders::serviceTrim(unit.car,spec.action));
+        }
+        if(spec.action==Action::RequestEMS)expect(serviceLivery==0xf2ab3402u);
         if(Responders::twoPerson(spec.action))expect(unit.partner==partner && partnerSeat==0 && unit.markings && serviceLivery!=0);
+        if(spec.action==Action::RequestGround) {
+            const bool wasCuffed=cuffs;cuffs=false;
+            const auto now=GetTickCount64();
+            driverSeated=true;
+            buffaloLocator.start(civilian,fleeingVehicle,now);
+            service.tick(unit,spec,player,now);
+            expect(chaseOrders==1 && !followOrders && unit.focus==civilian && unit.phase==Responders::Phase::EnRoute);
+            service.tick(unit,spec,player,now+500);
+            busyTask=203;service.tick(unit,spec,player,now+3600);busyTask=-1;
+            expect(chaseOrders==1 && !followOrders);
+            service.tick(unit,spec,player,now+5500);
+            expect(followOrders==1 && unit.focus==civilian && unit.followingVehicle);
+            driverSeated=false;
+            const auto original=incidentPeds[0];
+            incidentPeds[0]=civilian;missingExitRoad=true;
+            padPosition=unit.curb;
+            exitPoint=padPosition;exitPoint->x+=90.f;
+            service.tick(unit,spec,player,now+6000);
+            expect(unit.focus==civilian && !unit.pursuitCar.valid() && unit.needsCurb &&
+                   unit.phase==Responders::Phase::EnRoute && aboard);
+            missingExitRoad=false;
+            service.tick(unit,spec,player,now+10500);
+            expect(unit.focus==civilian && !unit.needsCurb && unit.phase==Responders::Phase::EnRoute &&
+                   distance(unit.curb,*exitPoint)<43.f);
+            exitPoint.reset();
+            incidentPeds[0]=original;buffaloLocator={};cuffs=wasCuffed;
+        }
         if(spec.action==Action::RequestAir) {
             padPosition={0,0,50,0};service.nextTick=0;service.update(player,true,shift);
             expect(airOrders>0 && unit.phase==Responders::Phase::Working);
-            expect(spec.model==0x58fc7079f9a30abaull);
+            expect(spec.model==0x58fc7079f9a30abaull && unit.markings && !unit.trimRetries);
             const bool oldCuffs=cuffs;const auto originalActor=incidentPeds[0];cuffs=false;
             incidentPeds[0]=civilian;hasSight=true;service.tick(unit,spec,player,GetTickCount64());
             expect(unit.visual && unit.focus==civilian);
             service.drawSearchlight(true,shift);expect(lightDraws==1);
-            unit.lastSighting=GetTickCount64()-1100;service.drawSearchlight(true,shift);expect(lightDraws==1);
+            hasSight=false;service.tick(unit,spec,player,GetTickCount64()+500);
+            expect(unit.visual && unit.focus==civilian);
+            unit.lastSighting=GetTickCount64()-2000;service.drawSearchlight(true,shift);expect(lightDraws==1);
             hasSight=false;service.tick(unit,spec,player,GetTickCount64());
             expect(!unit.visual && unit.focus==player);service.drawSearchlight(true,shift);expect(lightDraws==1);
             hasSight=true;incidentPeds[0]=originalActor;cuffs=oldCuffs;
@@ -153,10 +761,25 @@ static void exerciseResponders() {
                 expect(!unit.aided && patientHealth==0);prone=true;
                 unit.nextTask=0;service.nextTick=0;service.update(player,true,shift);
                 expect(patientHealth==100 && !unit.aided && unit.phase==Responders::Phase::Working && revived==1);
+                {
+                    auto stalled=unit;
+                    service.tick(stalled,spec,player,stalled.assessment+30001);
+                    expect(!stalled.aided && stalled.phase==Responders::Phase::Boarding);
+                    aboard=false;partnerSeat=-2;boardOrders=0;
+                }
                 prone=false;unit.nextTask=0;service.nextTick=0;service.update(player,true,shift);
-                expect(unit.aided && revived==1 && sirenOn>0);
+                expect(unit.aided && revived==1 && sirenOn>0 && nativeSirenStarts>0);
+                partnerPosition=padPosition;medicPosition=padPosition;medicPosition->x+=9.f;refuseSeat=true;
                 service.nextTick=0;service.update(player,true,shift);
-                expect(unit.phase==Responders::Phase::Boarding && boardOrders>=1);
+                expect(unit.phase==Responders::Phase::Boarding && boardOrders==2 && !aboard && partnerSeat==0);
+                refuseSeat=false;
+                service.tick(unit,spec,player,unit.boardSince+11000);
+                expect(boardOrders==2 && !aboard && unit.nextBoard[0]>unit.boardSince+11000);
+                medicPosition=padPosition;
+                service.tick(unit,spec,player,unit.boardSince+14500);
+                expect(boardOrders==3 && aboard && partnerSeat==0);
+                medicPosition.reset();partnerPosition.reset();
+                puts("Medics boarded independently, without repeating the passenger task or waiting 21 seconds.");
                 service.nextTick=0;service.update(player,true,shift);
                 expect(unit.phase==Responders::Phase::Departing && wanderOrders>0);
                 padPosition.x+=20;service.nextTick=0;service.update(player,true,shift);
@@ -177,7 +800,7 @@ static void exerciseResponders() {
         expect(!unit.car.valid() && !unit.crew.valid());
         playerAboard=false;
     }
-    expect(carReleases==2 && carRemovals==3 && crewRemovals==4);
+    expect(patrolRolls==3 && carReleases==2 && carRemovals==3 && crewRemovals==4);
     expect(service.request(Action::RequestEMS,player,shift,appearanceReady).find(L"injured person")!=std::wstring::npos);
     patientHealth=35;
     refuseSeat=true;

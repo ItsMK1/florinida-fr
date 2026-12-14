@@ -6,6 +6,15 @@ using namespace shvi;
 extern "C" __declspec(dllexport) uint64_t FlorinidaPortrait(uint64_t token){
     return overlay::RequestPortrait(token);
 }
+extern "C" __declspec(dllexport) void FlorinidaBar(float x1,float y1,float x2,float y2,float radius,unsigned level){
+    overlay::ProjectBar(x1,y1,x2,y2,radius,level);
+}
+extern "C" __declspec(dllexport) uint64_t FlorinidaLampMask(unsigned char* pixels,unsigned size){
+    return overlay::ReadLampMask(pixels,size);
+}
+extern "C" __declspec(dllexport) void FlorinidaTablet(float x,float y,float w,float h){
+    draw::List().AddArt(draw::Item::Kind::Tablet,x,y,w,h);
+}
 static void text(const wchar_t* value,float x,float y,float scale,uint32_t color,int align,int font) {
     if (!value || !*value) return;
     int count=WideCharToMultiByte(CP_UTF8,0,value,-1,nullptr,0,nullptr,nullptr);

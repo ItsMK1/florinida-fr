@@ -1,7 +1,7 @@
 // Runs on the radio thread. The patrol fiber publishes only the current custody subject.
 namespace terminal {
 enum class Screen { Home, Name, Matches, Plate, Registration, Person, Tickets, Charges, Proof, Confirm, History, Docket, Case, Keyboard, Letters, Booking, BookingEvidence, BookingReview, PresentedLicense, LicenseCheck, Priors, Warrants, ConfirmWarrant };
-enum class Command { ScreenLink, Contact, Find, RunPlate, OpenPerson, Driver, Offense, Proof, File, OpenCase, Back, Group, Append, Erase, Done,
+enum class Command { ScreenLink, Contact, Find, RunPlate, OpenPerson, OwnedVehicle, Driver, Offense, Proof, File, OpenCase, Back, Group, Append, Erase, Done,
     ToggleCharge, BookingNext, BookingProof, SubmitBooking, ReadAhead, VerifyLicense, RequestWarrant, IssueWarrant };
 using mdt::Text;
 struct Item { Text label; Command cmd; Text value; };
@@ -87,7 +87,8 @@ static void build() {
             const auto index=std::stoul(pages.back().value);
             heading=L"JAIL INTAKE / EVIDENCE";
             summary=Text(mdt::offenses[index].label)+L" | Select the evidence for this charge.";
-            if(patrol::observedCharges(bookingTarget)&(1u<<index))add(mdt::observed[index],Command::BookingProof,L"3");
+            if(*mdt::offenses[index].observation && (patrol::observedCharges(bookingTarget)&(1u<<index)))
+                add(mdt::offenses[index].observation,Command::BookingProof,L"3");
             for(size_t i=0;i<std::size(mdt::evidence);++i) add(mdt::evidence[i],Command::BookingProof,std::to_wstring(i));
             break;
         }
@@ -139,12 +140,13 @@ static void build() {
         }
         case Screen::Registration: {
             heading=L"VEHICLE REGISTRATION";
+            if(!pages.back().value.empty())plate=pages.back().value;
             auto r=db.query("SELECT p.id,p.name FROM people p JOIN plates v ON v.owner=p.id WHERE v.plate=?",{plate}).at(0);
             summary=L"Plate "+plate+L" | Registered to "+r[1]+L" #"+r[0];
             const auto report=db.registration(plate);
             const auto observed=[](const Text& value){return value.empty()?Text(L"Unconfirmed"):value;};
             plateDetails={{L"Insurance",report[0]},{L"Registration",report[1]},{L"Tags",report[2]},{L"BOLO",report[3]},
-                {L"Make",observed(report[4])},{L"Model",observed(report[5])},{L"Color",observed(report[6])}};
+                {L"Make",observed(report[4])},{L"Model",observed(report[5])},{L"Color",observed(report[6])},{L"Registered owner",r[1]}};
             add(L"View registered owner",Command::OpenPerson,r[0]);
             add(L"Identify stopped driver",Command::Driver);
             break;
@@ -164,6 +166,10 @@ static void build() {
             linkTo(L"View case history",Screen::History);
             linkTo(L"Prior convictions",Screen::Priors);
             linkTo(L"Warrant history",Screen::Warrants);
+            const auto cars=db.query("SELECT p.plate,trim(coalesce(r.color,'')||' '||coalesce(r.make,'')||' '||coalesce(r.model,'')) "
+                "FROM plates p LEFT JOIN registrations r ON r.plate=p.plate WHERE p.owner=? ORDER BY p.plate",{person});
+            plateDetails.push_back({L"Registered vehicles",std::to_wstring(cars.size())});
+            for(const auto& car:cars)add(L"Owned  "+car[0]+(car[1].empty()?L"":L"  "+car[1]),Command::OwnedVehicle,car[0]);
             break;
         }
         case Screen::Priors: {
@@ -199,13 +205,15 @@ static void build() {
         case Screen::Proof:
             heading=L"EVIDENCE";
             summary=Text(mdt::offenses[offense].label)+L" | Select evidence.";
-            if(observedFor(person)&(1u<<offense))add(mdt::observed[offense],Command::Proof,L"3");
+            if(*mdt::offenses[offense].observation && (observedFor(person)&(1u<<offense)))
+                add(mdt::offenses[offense].observation,Command::Proof,L"3");
             for(size_t i=0;i<std::size(mdt::evidence);++i) add(mdt::evidence[i],Command::Proof,std::to_wstring(i));
             break;
         case Screen::Confirm: {
             heading=L"REVIEW FILING";
             auto name=db.query("SELECT name FROM people WHERE id=?",{person}).at(0)[0];
             summary=name+L" #"+person+L" | "+mdt::offenses[offense].label+L" | "+mdt::basis(offense,proof);
+            if(mdt::offenses[offense].fine) summary+=L" | $"+std::to_wstring(mdt::offenses[offense].fine);
             if(!plate.empty()) summary+=L" | "+plate;
             add(L"Confirm and schedule hearing",Command::File);
             break;
@@ -267,7 +275,13 @@ static bool back() {
         changePage(licenseReturnPage); return true;
     }
     if(pages.size()<=1) return false;
+    const bool leavingRegistration=screen()==Screen::Registration;
     pages.pop_back();
+    if(leavingRegistration){
+        plate.clear();
+        for(auto it=pages.rbegin();it!=pages.rend();++it)
+            if(it->screen==Screen::Registration){plate=it->value;break;}
+    }
     if(screen()==Screen::Home) {plate.clear();person.clear();}
     refresh();
     return true;
@@ -333,6 +347,30 @@ static void runLicense(){
     logTransmission(line); radioAudio.offer(line); ++shiftIDs;
     go(Screen::LicenseCheck);
 }
+// Run once per explicit lookup. Opening an existing record, repainting the
+// MDT and the continuous ALPR feed must never generate radio chatter.
+static void checkPlate(const Text& key,const patrol::PlateScan& scan={}) {
+    const auto owner=db.identify(key,true);
+    const auto record=db.registration(key,scan.make,scan.model,scan.color);
+    const auto warrants=db.historyCounts(owner).back();
+    const auto license=db.query("SELECT date(expires)>=date('now') FROM license_registry WHERE person=?",{owner});
+    Text reply;
+    if(scan.reportedStolen)reply=L"Vehicle reported stolen. ";
+    if(record[3]==L"Active bulletin")reply+=L"Active bulletin on this plate. ";
+    if(record[2]==L"Expired")reply+=L"Tags expired. ";
+    if(record[1]==L"Active" && record[0]==L"Insured") {
+        if(reply.empty())reply=L"Plate comes back clear. ";
+        reply+=L"Registration and insurance are valid. ";
+    } else {
+        reply+=record[1]==L"Active"?L"Registration active. ":L"Registration suspended. ";
+        reply+=record[0]==L"Insured"?L"Insurance valid. ":L"Insurance lapsed. ";
+    }
+    reply+=warrants==L"0"?L"No warrants on the registered owner.":L"Registered owner has an active warrant.";
+    if(!license.empty())reply+=license.front().front()==L"1"?L" License valid.":L" License expired.";
+    logTransmission(L"Plate "+key+L". "+reply);
+    const auto spoken=patrolAudio::phoneticPlate(key);
+    if(!spoken.empty())radioAudio.offer(L"Copy, stand by for plate check. "+spoken+L". "+reply,false);
+}
 static void choose() {
     auto item=items.at(selected);
     try {
@@ -387,9 +425,10 @@ static void choose() {
                 Text key=item.value.empty()?input:item.value;
                 key.erase(std::remove(key.begin(),key.end(),L' '),key.end());
                 if(key.empty() || key.size()>12){positionNote=L"Enter 1 to 12 plate characters.";return;}
-                db.identify(key,true); plate=key;
-                go(Screen::Registration); break;
+                checkPlate(key); plate=key;
+                go(Screen::Registration,plate); break;
             }
+            case Command::OwnedVehicle: go(Screen::Registration,item.value);break;
             case Command::OpenPerson: go(Screen::Person,item.value); break;
             case Command::Offense: offense=std::stoul(item.value); go(Screen::Proof);break;
             case Command::Proof: proof=std::stoul(item.value); go(Screen::Confirm);break;
@@ -410,17 +449,22 @@ static void choose() {
     } catch(const std::exception&) {positionNote=L"Records request failed. Check storage and retry.";}
 }
 static void receivePlate(const patrol::PlateScan& scan) {
-    if(!std::exchange(plateRequested,false) || !opened || menu!=Page::MDT || screen()!=Screen::Plate) return;
+    if(state==State::Off)return;
+    if(!scan.radioOnly && (!std::exchange(plateRequested,false) || !opened || menu!=Page::MDT || screen()!=Screen::Plate))return;
     try {
         Text key=scan.plate;
         key.erase(std::remove(key.begin(),key.end(),L' '),key.end());
         if(key.empty()) {positionNote=L"No readable plate. Enter the visible plate manually.";return;}
-        db.identify(key,true);
-        db.registration(key,scan.make,scan.model,scan.color);
+        db.open(directory+L"Florinida FR-records.sqlite3");
+        checkPlate(key,scan);
+        if(scan.radioOnly)return;
         plate=key;
-        go(Screen::Registration);
+        go(Screen::Registration,plate);
         refresh();
-    } catch(const std::exception&) {positionNote=L"Could not open the vehicle registration.";}
+    } catch(const std::exception&) {
+        if(scan.radioOnly)inform(L"Dispatch could not check the registration.");
+        else positionNote=L"Could not open the vehicle registration.";
+    }
 }
 static const wchar_t* detail() {
     if(editing() && items.size() && items.front().cmd!=Command::Back) {

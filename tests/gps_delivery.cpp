@@ -6,6 +6,23 @@
 // checks the actual runtime layout and request delivery without executing title code.
 int wmain(int argc, wchar_t** argv) {
     if(argc!=2) return 2;
+    {
+        BYTE component[0x310]{},a[0x28]{},b[0x28]{},meta[0x10]{};
+        const BYTE* items[]{a,b};
+        auto put=[](BYTE* dest,auto value){std::memcpy(dest,&value,sizeof(value));};
+        put(component+0x308,items);put(component+0x304,1u);
+        put(a+0x10,meta);put(a+0x20,0x07446f7bu);a[0x19]=1;
+        put(meta+0xc,0xfdb508cbu);
+        auto read=[&]{return fittedFactoryItem(component,0xfdb508cbu);};
+        if(read()!=0x07446f7bu || fittedFactoryItem(component,0x96853611u))return 71;
+        a[0x19]=0; // Installed child of the paint preset is not a standalone record.
+        if(read()!=0x07446f7bu)return 74;
+        std::memcpy(b,a,sizeof(b));put(b+0x20,0x7607d92bu);put(component+0x304,2u);
+        if(read())return 72;
+        put(component+0x304,1025u);
+        if(read())return 73;
+        puts("Factory paint list read, mismatched slots, pending changes and bad counts passed.");
+    }
     const auto pad=gps::stationLanding({-2767.3f,-6233.2f,580.f});
     if(!pad || std::abs(pad->z-3.661f)>.001f || gps::stationLanding({-2700.f,-6233.f,3.f})) return 19;
     gps::streamPosition=gps::Position{1,2,3.6f};
@@ -48,7 +65,7 @@ int wmain(int argc, wchar_t** argv) {
     auto base=reinterpret_cast<BYTE*>(image);
     // The catalog can contain empty and non-pointer metadata as well as valid paints.
     alignas(16) BYTE catalog[64]{},items[512]{},meta[32]{};
-    unsigned itemOffsets[]{0,64,240};
+    unsigned itemOffsets[]{0,64,240,376};
     auto store=[](BYTE* dst,auto value){memcpy(dst,&value,sizeof(value));};
     store(base+0x0ab83eb8,catalog); store(base+0x0ab83ec0,items);
     store(catalog+0x14,3u); store(catalog+0x18,itemOffsets);
@@ -56,6 +73,51 @@ int wmain(int argc, wchar_t** argv) {
     items[240+0x19]=1; store(items+240+0x10,meta);
     store(meta+0x0c,0xfdb508cbu); store(items+240+0x20,0x11223344u);
     if(fleet::paintCandidates()!=std::vector<unsigned>{0x11223344u}) return 18;
+    alignas(16) unsigned traits[]{0,3};
+    store(catalog+0x14,4u);
+    items[376+0x19]=1;store(items+376+0x20,0x55667788u);
+    store(items+376+0x50,traits);store(items+376+0x2c,2u);
+    if(fleet::paintCandidates(true)!=std::vector<unsigned>{0x11223344u} ||
+       fleet::paintCandidates()!=std::vector<unsigned>{0x11223344u,0x55667788u}) return 19;
+    {
+        // Check actual title signatures but submit only to a recording stub.
+        if(!policePaintLayout(base))return 75;
+        BYTE comp[0x310]{},spec[0x10]{},entry[0x28]{},other[0x10]{},queue[16]{};
+        const BYTE* fitted[]{entry};
+        store(comp+0x304,1u);store(comp+0x308,fitted);
+        store(entry+0x10,other);store(other+0xc,0x805d8f10u);
+        store(items+240+0x20,0x07446f7bu);
+        store(items+376+0x20,0xbe2ab100u);
+        store(items+376+0x10,spec);store(spec+0xc,0xace68306u);
+        items[376+0x19]=0;
+        static unsigned queued[3]{},calls=0;
+        const auto record=[](BYTE*,const BYTE* item,unsigned flags,BYTE expand){
+            if(flags || expand!=item[0x19] || calls>=2){calls=3;return;}
+            queued[calls++]=gps::load<unsigned>(item+0x20);
+        };
+        store(catalog+0x14,3u); // missing specular, no partial repair
+        if(restorePaintPair(base,comp,record) || calls)return 76;
+        store(catalog+0x14,4u);store(spec+0xc,0xfdb508cbu);
+        if(restorePaintPair(base,comp,record) || calls)return 77;
+        store(spec+0xc,0xace68306u);store(other+0xc,0xfdb508cbu);
+        if(restorePaintPair(base,comp,record) || calls)return 78;
+        store(other+0xc,0x805d8f10u);store(comp+0x288,queue);store(queue+0xc,1u);
+        if(restorePaintPair(base,comp,record) || calls)return 79;
+        store(queue+0xc,0u);
+        const auto invalid=reinterpret_cast<const BYTE*>(uintptr_t{1});
+        fitted[0]=invalid;
+        if(restorePaintPair(base,comp,record) || calls)return 81;
+        fitted[0]=entry;store(entry+0x10,invalid);
+        if(restorePaintPair(base,comp,record) || calls)return 82;
+        store(entry+0x10,other);store(items+376+0x10,invalid);
+        if(restorePaintPair(base,comp,record) || calls)return 83;
+        store(items+376+0x10,spec);itemOffsets[3]=0xffffffffu;
+        if(restorePaintPair(base,comp,record) || calls)return 84;
+        itemOffsets[3]=376;
+        if(!restorePaintPair(base,comp,record) || calls!=2 ||
+           queued[0]!=0x07446f7bu || queued[1]!=0xbe2ab100u || items[376+0x19])return 80;
+        puts("Station paint engine signature, paired layers, pointer, offset, pending kit and occupied-slot guards passed.");
+    }
     store(base+0x0ab83eb8,uintptr_t{});store(base+0x0ab83ec0,uintptr_t{});
     auto managerSlot=reinterpret_cast<BYTE**>(base+gps::managerRva);
     *managerSlot=slot;

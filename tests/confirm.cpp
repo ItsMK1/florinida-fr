@@ -10,6 +10,12 @@ struct SentRadioAction {Action action;uint64_t key;Ped target;};
 static std::optional<SentRadioAction> capturedAction;
 static std::optional<Conversation> simulatedReply;
 static bool captureActions=false;
+static bool radarSeat=false;
+static bool testRadarSeat(){return radarSeat;}
+static bool simulatedDriver=false;
+static bool testIssuedDriver(){return simulatedDriver;}
+static bool simulatedSpill=false;
+static bool testLightingActive(){return simulatedSpill;}
 static void sendFromRadio(Action action,uint64_t key=0,Ped target={}) {
     if(captureActions) capturedAction=SentRadioAction{action,key,target};
     else send(action,key,target);
@@ -42,7 +48,13 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #define send sendFromRadio
 #define conversation readRadioConversation
 #define request requestFromRadio
+#define canToggleRadar testRadarSeat
+#define issuedDriver testIssuedDriver
+#define emergencySpillActive testLightingActive
 #include "../radio.cpp"
+#undef emergencySpillActive
+#undef canToggleRadar
+#undef issuedDriver
 #undef request
 #undef conversation
 #undef send
@@ -84,7 +96,9 @@ static void expectRow(const wchar_t* label) {
     require(std::find(drawn.begin(),drawn.end(),label)!=drawn.end());
 }
 #include "radio-requests.inc"
+#include "lighting-menu.inc"
 #include "radio-hotkeys.inc"
+#include "mdt-catalog.inc"
 static void exerciseTerminal() {
     // Use the shipped radio/input paths against an isolated in-memory database.
     terminal::db.open(L":memory:");
@@ -99,10 +113,23 @@ static void exerciseTerminal() {
     require(terminal::key(VK_TAB) && terminal::screen()==terminal::Screen::Name);
     require(terminal::key(VK_TAB) && terminal::screen()==terminal::Screen::Plate);
     pick(L"Run plate of vehicle ahead"); terminal::receivePlate({L"KLP 123",L"Vapid",L"Lowline",L"White"});
+    require(radioTraffic.front().find(L"Plate KLP123.")!=std::wstring::npos);
+    const auto transmission=radioTraffic.front();
     const auto firstPlate=terminal::plateDetails;
     for(const auto& field:firstPlate) expectRow(field.first.c_str());
-    require(firstPlate.size()==7 && firstPlate[5].second==L"Lowline" && firstPlate.back().second==L"White");
-    pick(L"View registered owner"); require(terminal::back() && terminal::plateDetails==firstPlate);
+    require(firstPlate.size()==8 && firstPlate[5].second==L"Lowline" && firstPlate[6].second==L"White" && !firstPlate.back().second.empty());
+    pick(L"View registered owner");pick(L"Owned  KLP123  White Vapid Lowline");
+    require(terminal::plateDetails==firstPlate && terminal::back() && terminal::back() && terminal::plateDetails==firstPlate);
+    require(radioTraffic.front()==transmission);
+    terminal::db.query("UPDATE registrations SET status='Suspended',insurance='Coverage lapsed',tags='Expired',bolo='Active bulletin'");
+    terminal::receivePlate({L"KLP123",L"",L"",L"",true,true});
+    const auto warning=radioTraffic.front();
+    for(auto text:{L"reported stolen",L"Active bulletin",L"Tags expired",L"Registration suspended",L"Insurance lapsed"})
+        require(warning.find(text)!=std::wstring::npos);
+    require(warning.find(L"clear")==std::wstring::npos);
+    terminal::db.query("UPDATE registrations SET status='Active',insurance='Insured',tags='Current',bolo='No active bulletin'");
+    terminal::receivePlate({L"KLP123",L"",L"",L"",true});
+    require(radioTraffic.front().find(L"Plate comes back clear.")!=std::wstring::npos);
     require(terminal::screen()==terminal::Screen::Registration && terminal::plate==L"KLP123");
     terminal::db.query("DELETE FROM registrations"); terminal::db.query("DELETE FROM plates"); terminal::db.query("DELETE FROM people");
     changePage(Page::MDT);
@@ -111,6 +138,7 @@ static void exerciseTerminal() {
     pick(L"On-screen keyboard"); pick(L"ABCDEF"); pick(L"A"); pick(L"Done");
     for(UINT k:{UINT('B'),UINT(VK_SPACE),UINT('1'),UINT('2')}) {require(editKey(k,true));require(editKey(k,false));}
     pick(L"Run entered plate"); require(terminal::plate==L"AB12");
+    require(radioTraffic.front().find(L"Plate AB12.")!=std::wstring::npos);
     pick(L"View registered owner"); auto owner=terminal::person;
     pick(L"Issue a ticket"); pick(L"Speeding  $150"); pick(L"Officer observation");
     pick(L"Confirm and schedule hearing"); expectRow(L"Refresh case status");
@@ -155,6 +183,7 @@ static void exerciseTerminal() {
     terminal::db.fileBooking(owner,terminal::booking.charges,terminal::booking.proof,1001,5,true);
     const auto attached=terminal::db.query("SELECT offense,evidence FROM cases WHERE filed=1001 ORDER BY id");
     require(attached==mdt::Rows{{L"Armed robbery",L"Officer observation"},{L"Assault",L"Witness statement"}});
+    exerciseCatalog(owner,pick);
     menu=Page::Radio; opened=false;
 
     wchar_t temp[MAX_PATH],path[MAX_PATH];
@@ -167,6 +196,8 @@ static void exerciseTerminal() {
         auto card=second.registration(L"KL123",L"Vapid",L"Lowline",L"White");
         require(first.registration(L"KL123")==card);
         first.file(person,L"KL123",0,1,1000,5);
+        first.file(person,L"KL123",26,1,1000,5);
+        first.fileBooking(person,1u<<14,2,1000,5);
     }
     {
         mdt::Database reopened; reopened.open(path);
@@ -174,8 +205,10 @@ static void exerciseTerminal() {
         require(previous[4]==L"Vapid" && previous[5]==L"Lowline" && previous[6]==L"White");
         auto repainted=reopened.registration(L"KL123",{},{},L"Navy");
         require(std::equal(previous.begin(),previous.end()-1,repainted.begin()) && repainted[6]==L"Navy");
-        auto saved=reopened.query("SELECT due,plate,verdict FROM cases").at(0);
+        auto saved=reopened.query("SELECT due,plate,verdict FROM cases WHERE offense='Speeding'").at(0);
         require(saved==mdt::Row{L"1300",L"KL123",L"Pending"});
+        require(reopened.query("SELECT offense,fine,evidence FROM cases WHERE id>1 ORDER BY id")==mdt::Rows{
+            {L"Illegal parking",L"65",L"Officer observation"},{L"Property damage",L"0",L"Corroborated evidence"}});
         reopened.resolve(1300);
         require(reopened.query("SELECT id FROM cases WHERE verdict='Pending'").empty());
     }
@@ -258,14 +291,49 @@ static void arriveAtStop() {
 }
 
 static void exerciseCalls() {
-    TownDispatch rotation;
-    for(int round=0; round<8; ++round) {
-        std::array<bool,5> seen{};
-        for(int offer=0; offer<4; ++offer) {
-            auto type=rotation.offer().incident;
-            require(type!=Incident::Report && !seen[int(type)]);
-            seen[int(type)]=true;
+    require(!townStopById("KL-ARROW") && isShopRobbery("KL-ALARM"));
+    TownDispatch rotation(37);
+    std::array<unsigned,16> cars{};
+    std::array<unsigned,15> counts{};
+    for(size_t index:{1u,0u,13u}){
+        const dispatchSites::Site* previous=nullptr;
+        std::array<bool,17> visited{};
+        for(unsigned roll=0;roll<160000;++roll){
+            if(roll%visited.size()==0)visited={};
+            require(rotation.choose(index));
+            const auto& chosen=rotation.active();
+            const auto* site=dispatchSites::find(chosen.destination);
+            require(site && site!=previous);
+            const auto position=size_t(site-dispatchSites::sites.data());
+            require(!visited[position]);
+            visited[position]=true;previous=site;
+            require(chosen.carIndex<cars.size() && chosen.actorCount>=1 && chosen.actorCount<=counts.size());
+            if(index==1){
+                ++cars[chosen.carIndex];
+                require(std::wstring_view(chosen.report).find(stolen::cars[chosen.carIndex].name)!=std::wstring_view::npos);
+            }
+            if(index==0)++counts[chosen.actorCount-1];
+            else require(chosen.actorCount==1);
         }
+    }
+    // Seeded smoke check for weighting mistakes. Every model expects 10,000 draws.
+    for(auto n:cars)require(n>=9400 && n<=10600);
+    for(auto n:counts)require(n>=10000 && n<=11400);
+    printf("Dispatch simulation, 160000 draws per call. Car counts %u to %u, group counts %u to %u. All 17 locations rotated.\n",
+        *std::min_element(cars.begin(),cars.end()),*std::max_element(cars.begin(),cars.end()),
+        *std::min_element(counts.begin(),counts.end()),*std::max_element(counts.begin(),counts.end()));
+    for(int round=0; round<8; ++round) {
+        // One draw of each active call per dispatch rotation.
+        std::array<bool,std::size(keyLentoCalls)> seen{};
+        for(int offer=0; offer<5; ++offer) {
+            const auto& next=rotation.offer();
+            const auto* definition=townStopById(next.id);
+            require(definition);
+            const auto index=size_t(definition-keyLentoCalls);
+            require(next.incident!=Incident::Report && !seen[index]);
+            seen[index]=true;
+        }
+        require(seen[2] && seen[13]);
     }
     dispatch()=TownDispatch{};
     state=State::Available; menu=Page::Radio; selected=0;
@@ -286,14 +354,17 @@ static void exerciseCalls() {
         for(size_t index=0;index<std::size(keyLentoCalls);++index) {
             changePage(Page::Board);
             auto row=std::find_if(boardRows.begin(),boardRows.end(),[&](const Choice& c){return size_t(c.arg)==index;});
-            require(boardRows.size()==4);
+            require(boardRows.size()==5);
             if(keyLentoCalls[index].incident==Incident::Report) {
                 require(row==boardRows.end() && !dispatch().choose(index));
                 continue;
             }
             require(row!=boardRows.end());
+            if(index==2)require(std::wstring_view(row->label)==L"Store alarm");
+            if(index==13)require(std::wstring_view(row->label)==L"Stabbing");
+            if(index==1)require(std::wstring_view(row->label)==L"Stolen car");
             selected=size_t(row-boardRows.begin()); activate();
-            require(state==State::Offer && &stop()==&keyLentoCalls[index] && menu==Page::Radio);
+            require(state==State::Offer && townStopById(stop().id)==&keyLentoCalls[index] && menu==Page::Radio);
             activate(); require(state==State::EnRoute);
             completeDispatchGps(gps::Result::Set);
             officerLocation={stop().destination.x+45,stop().destination.y,3.8f};
@@ -371,7 +442,7 @@ static void exerciseCalls() {
     fileReport(L"Subjects booked."); clearingBookedCall=true;
     completeDispatchGps(gps::Result::Unconfirmed);
     require(state==State::Available && notebook.size()==1 && !assignedWaypoint && !clearingBookedCall);
-    puts("Four active calls, suspended investigations, distance gating, dispatch timing and shift notebook passed.");
+    puts("Five active calls, suspended investigations, distance gating, dispatch timing and shift notebook passed.");
 }
 
 int main() {
@@ -448,13 +519,41 @@ int main() {
         keys[QuickSeat]=VK_NUMPAD4; keys[QuickMDT]=VK_NUMPAD5; keys[QuickStop]=VK_ADD;
         state=State::Available;
         opened=false;ownsHold=false;phoneRequested=false;
-        keys[MarkTowKey]=VK_NUMPAD9;keys[FieldAction]=VK_NUMPAD0;
+        keys[QuickRadar]=keys[MarkTowKey]=VK_NUMPAD9;keys[FieldAction]=VK_NUMPAD0;
         displayedField={patrol::Action::MarkTowVehicle,{},{30,1},L"Mark for tow",1,true,.5f,.5f};
-        expectRow(L"Num 9   Mark for tow");
+        hud=&captureHud;drawn.clear();paintMenu(testForeground());hud=nullptr;
+        require(std::count(drawn.begin(),drawn.end(),L"Num 9  Mark for tow")==1);
+        displayedField.native=false;
+        hud=&captureHud;drawn.clear();paintMenu(testForeground());hud=nullptr;
+        require(std::count(drawn.begin(),drawn.end(),L"STATUS")==1);
+        require(std::count(drawn.begin(),drawn.end(),L"Num 9  Mark for tow")==1);
+        keys[MarkTowKey]=VK_NUMPAD7;
+        hud=&captureHud;drawn.clear();paintMenu(testForeground());hud=nullptr;
+        require(std::count(drawn.begin(),drawn.end(),L"Num 7  Mark for tow")==1);
+        keys[MarkTowKey]=VK_NUMPAD9;
         require(!capture('F',true) && !capture(VK_NUMPAD0,true));
         require(capture(VK_NUMPAD9,true) && capture(VK_NUMPAD9,false) && keyEvents.front()==MarkTowKey);
-        keyEvents.clear();displayedField={};
+        keyEvents.clear();keys[MarkTowKey]='F';
+        for(bool granted:{false,true}){
+            displayedField.native=granted;
+            require(!capture('F',true) && !capture('F',false) && keyEvents.empty());
+            require(!capture(VK_NUMPAD9,true) && !capture(VK_NUMPAD9,false) && keyEvents.empty());
+            hud=&captureHud;drawn.clear();paintMenu(testForeground());hud=nullptr;
+            require(std::none_of(drawn.begin(),drawn.end(),[](const auto& s){
+                return s.find(L"Mark for tow")!=std::wstring::npos || s.find(L"MARK FOR TOW")!=std::wstring::npos;
+            }));
+        }
+        displayedField={};
         require(!capture(VK_NUMPAD9,true));
+        patrol::radarSeat=true;patrol::captureActions=true;patrol::capturedAction.reset();
+        require(capture(VK_NUMPAD9,true) && capture(VK_NUMPAD9,true) && keyEvents.size()==1 && keyEvents.front()==QuickRadar);
+        require(capture(VK_NUMPAD9,false));tick();
+        require(patrol::capturedAction && patrol::capturedAction->action==patrol::Action::ToggleRadar && !opened);
+        patrol::captureActions=false;patrol::capturedAction.reset();
+        phoneRequested=true;require(!capture(VK_NUMPAD9,true));phoneRequested=false;
+        state=State::Off;require(!capture(VK_NUMPAD9,true));state=State::Available;
+        patrol::radarSeat=false;
+        keys[MarkTowKey]=VK_NUMPAD9;
         for(bool visible:{false,true}) {
             opened=visible; ownsHold=visible; menu=Page::Radio;
             require(capture(VK_F7,true) && capture(VK_F7,false) && keyEvents.front()==Freeze);keyEvents.clear();
@@ -504,6 +603,7 @@ int main() {
         require(contextButton(patrol::BookPrompt,true).action==patrol::Action::Book);
         exerciseRadioLayout();
         exerciseRadioRequests();
+        exerciseLightingMenu();
         exerciseCalls();
         exerciseTerminal();
         exerciseLicenseDatabase();

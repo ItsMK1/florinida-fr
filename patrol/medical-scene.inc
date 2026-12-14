@@ -52,8 +52,7 @@ struct MedicalScene {
     }
     void finish() {
         if(exists(patient)) {
-            if(patient==suspect) releasedWithCustody=patient;
-            else if(patient!=pickupPassenger) {
+            if(patient!=pickupPassenger && !keepSceneSubject(patient)) {
                 if(vh::runtime.exists(blockAmbientEvents)) vh::invoke<void>(blockAmbientEvents,patient,FALSE);
                 if(!IS_ENTITY_DEAD(patient)) CLEAR_PED_TASKS(patient,TRUE,FALSE);
                 vh::invoke<void>(0xE9D4698BB68E2D07ull,&patient);

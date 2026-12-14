@@ -9,6 +9,7 @@ internal sealed class SetupWindow : Form
 {
     readonly ComboBox folders = new ComboBox();
     readonly Label status = new Label();
+    readonly LinkLabel notes = new LinkLabel();
     readonly Button install = new Button(), update = new Button(), remove = new Button();
     readonly Button browse = new Button(), report = new Button(), cancel = new Button();
     bool busy, confirmingRemoval;
@@ -31,6 +32,10 @@ internal sealed class SetupWindow : Form
         banner.SetBounds(0,0,744,248); Controls.Add(banner);
         var label = new Label {Text="LARP launcher folder", AutoSize=true};
         label.Location = new Point(24,264); Controls.Add(label);
+        notes.Text="Release notes for "+Setup.Version;
+        notes.TextAlign=ContentAlignment.MiddleRight;notes.SetBounds(458,260,260,26);
+        notes.LinkClicked+=delegate {try {ShowNotes();} catch(Exception e){MessageBox.Show(this,e.Message,Text);}};
+        Controls.Add(notes);
         folders.SetBounds(24,290,583,32); Controls.Add(folders);
         AddButton(browse, "Browse…", 618,288,100);
         browse.Click += delegate {
@@ -66,7 +71,7 @@ internal sealed class SetupWindow : Form
         remove.Enabled=!busy && present;
         cancel.Visible=confirmingRemoval;
         remove.Text=confirmingRemoval?"Confirm":"Uninstall";
-        folders.Enabled=browse.Enabled=report.Enabled=!busy;
+        folders.Enabled=browse.Enabled=report.Enabled=notes.Enabled=!busy;
         if (busy) return;
         if(confirmingRemoval){status.Text="Remove Florinida FR from the selected folder? Confirm to remove the plugin and HUD. Your settings, MDT records and shared runtime will be kept.";return;}
         status.Text=valid ? (present ? "Existing installation found. Update installs the bundled version, "+Setup.Version+". Close LARP before updating or uninstalling." :
@@ -89,6 +94,28 @@ internal sealed class SetupWindow : Form
                 "Installed "+Setup.Version+". Start your usual LARP launcher.";
         } catch(Exception e) { lastResult=action+" failed. "+e.Message; }
         finally { busy=false;UseWaitCursor=false;RefreshActions();status.Text=lastResult; }
+    }
+    void ShowNotes()
+    {
+        using(var form=new Form {Text=notes.Text,ClientSize=new Size(720,540),MinimumSize=new Size(400,320),
+            StartPosition=FormStartPosition.CenterParent,BackColor=Color.White,Padding=new Padding(20)})
+        using(var heading=new Font(Font,FontStyle.Bold))
+        using(var body=new RichTextBox {AccessibleName="Release notes",Dock=DockStyle.Fill,
+            ReadOnly=true,DetectUrls=false,BackColor=Color.White,BorderStyle=BorderStyle.None,Font=Font})
+        using(var close=new Button {Text="Close",Dock=DockStyle.Bottom,Height=36,DialogResult=DialogResult.OK})
+        using(var source=new StringReader(Setup.ReleaseNotes())) {
+            string line;
+            while((line=source.ReadLine())!=null){
+                bool title=line.StartsWith("#");
+                if(title)line=line.TrimStart('#',' ');
+                if(line.StartsWith("- "))line="\u2022  "+line.Substring(2);
+                body.SelectionFont=title?heading:Font;
+                body.SelectionColor=title?Color.FromArgb(8,71,103):Color.FromArgb(34,46,58);
+                body.AppendText(line.Replace("**","").Replace("\u0060","")+"\n");
+            }
+            body.Select(0,0);form.Controls.Add(body);form.Controls.Add(close);
+            form.CancelButton=close;form.ShowDialog(this);
+        }
     }
     void ShowReport()
     {

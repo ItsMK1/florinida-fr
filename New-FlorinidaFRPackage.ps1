@@ -8,20 +8,22 @@ $sources=[ordered]@{
     'Florinida FR.dll'='out/Florinida FR.dll'
     'FlorinidaHud.renderer'='out/FlorinidaHud.renderer'
 }
-foreach ($name in @('README.md','LICENSE','CREDITS.md','PLAYTEST.md','TESTING.md','CONTRIBUTING.md','.gitignore','.github/ISSUE_TEMPLATE/playtest.yml',
+foreach ($name in @('README.md','RELEASE-NOTES.md','LICENSE','CREDITS.md','PLAYTEST.md','TESTING.md','CONTRIBUTING.md','.gitignore','.github/ISSUE_TEMPLATE/playtest.yml',
     'assets/branding/florinida-fr-logo.png','assets/branding/florinida-fr-banner.png','setup/Setup.cs','setup/SetupWindow.cs','setup/build.ps1',
     'Florinida FR.ini','Florinida FR-station.ini','Install-FlorinidaFR.ps1',
     'Install-patrol-runtime.ps1','New-FlorinidaFRPackage.ps1','build.ps1','radio.cpp','gps.cpp','patrol.cpp',
     'gps.hpp','patrol.hpp','patrol-audio.hpp','callouts.hpp','mdt.hpp','dialogue-menu.inc','hud-menu.inc',
     'mdt-menu.inc','radio-face.inc','radio-hotkeys.inc','patrol/NOTICE.md','patrol/ViceHook-LICENSE.txt',
     'renderer/LICENSE','renderer/README.md','renderer/build.cmd','renderer/api.h','renderer/bridge.cpp',
+    'renderer/handset.rc','renderer/handset.png','renderer/key-lento-seal.png',
+    'tests/check-patrol.ps1','tests/check-setup.ps1','tests/check-setup-window.ps1',
     'renderer/imgui/LICENSE.txt','renderer/minhook/LICENSE.txt','renderer/tests/warp_test.cpp')) {
     $sources[$name]=$name
 }
 # Only source extensions under the build's own source and vendor directories are eligible.
 # Local probes, screenshots, runtime logs and image drafts live outside these locations.
 foreach($file in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'tests') -File | Sort-Object Name) {
-    if($file.Extension -in '.cpp','.inc','.ps1'){$sources["tests/$($file.Name)"]="tests/$($file.Name)"}
+    if($file.Extension -in '.cpp','.inc'){$sources["tests/$($file.Name)"]="tests/$($file.Name)"}
 }
 foreach($dir in 'patrol','renderer/src','renderer/sdk','renderer/imgui','renderer/minhook') {
     foreach($file in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot $dir) -Recurse -File | Sort-Object FullName) {

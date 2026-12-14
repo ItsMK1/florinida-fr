@@ -5,6 +5,24 @@ $out=Join-Path $root 'out'
 $zip=Join-Path $out 'Florinida FR.zip'
 $version=[regex]::Match((Get-Content -LiteralPath (Join-Path $root 'README.md') -TotalCount 1),'\d+\.\d+\.\d+$').Value
 if(!$version){throw 'Missing README release version.'}
+# The setup project can also be built on its own. Never put a new version
+# on an old payload left by a previous build.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$payload=[IO.Compression.ZipFile]::OpenRead($zip)
+try {
+    foreach($name in 'README.md','RELEASE-NOTES.md','Florinida FR.dll','FlorinidaHud.renderer',
+        'Florinida FR.ini','Florinida FR-station.ini','Install-FlorinidaFR.ps1','Install-patrol-runtime.ps1',
+        'setup/Setup.cs','setup/SetupWindow.cs','setup/build.ps1','renderer/handset.rc','renderer/handset.png','renderer/key-lento-seal.png'){
+        $entry=$payload.GetEntry($name)
+        if(!$entry){throw "Missing $name in the installer payload. Run the full build.ps1."}
+        $source=if($name -in 'Florinida FR.dll','FlorinidaHud.renderer'){Join-Path $out $name}else{Join-Path $root $name}
+        $stream=$entry.Open()
+        try{$actual=(Get-FileHash -Algorithm SHA256 -InputStream $stream).Hash}finally{$stream.Dispose()}
+        if($actual -ne (Get-FileHash -Algorithm SHA256 -LiteralPath $source).Hash){
+            throw "Stale $name in the installer payload. Run the full build.ps1."
+        }
+    }
+} finally {$payload.Dispose()}
 $csc=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 if(!(Test-Path -LiteralPath $csc)){throw 'Windows .NET Framework 4.x x64 compiler is required.'}
 $icon=Join-Path $out 'Florinida-FR.ico'

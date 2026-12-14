@@ -1,4 +1,5 @@
 ﻿static const HudApi* hud;
+static void (*tabletFrame)(float,float,float,float)=nullptr;
 static bool hudVisible;
 
 static void clearHud() {
@@ -151,16 +152,62 @@ static void paintMenu(HWND game) {
         rect(x,top,w,32,0x12202de8);
         rect(x,top,4,32,accent);
         text(L"STATUS",x+12,top+8,13,accent,1);
-        text(fitLabel(status,w-86,18),x+74,top+5,18,paper,1);
+        // A granted world interaction can still lose to the game's window
+        // prompt. Keep the actual shortcut in the existing status strip.
+        const bool towKey=!opened && displayedField.label && displayedField.action==patrol::Action::MarkTowVehicle &&
+            keys[MarkTowKey] && keys[MarkTowKey]!='F';
+        const auto towText=towKey?keyLabel(keys[MarkTowKey])+L"  Mark for tow":std::wstring{};
+        const float keyWidth=towKey?173.f:0.f;
+        text(fitLabel(status,w-86-keyWidth,towKey?14.f:18.f),x+74,top+(towKey?8.f:5.f),towKey?14.f:18.f,paper,1);
+        if(towKey)text(fitLabel(towText,keyWidth,14),x+w-10,top+8,14,accent,1,2);
         if(const auto lidar=patrol::lidarReading()) {
-            const float row=top-49;
-            rect(x,row,w,47,0x12202de8);
-            rect(x,row,4,47,0x77bdffff);
-            text(L"FRONT ALPR",x+12,row+3,12,0x77bdffff,1);
-            text(L"LIDAR",x+w-12,row+3,12,0x77bdffff,1,2);
-            const auto plate=lidar->hasTarget?(lidar->plate.empty()?L"Plate unreadable":lidar->plate):L"No target";
-            text(plate,x+12,row+20,18,paper,1);
-            text(lidar->mph?std::to_wstring(*lidar->mph)+L" mph":L"-- mph",x+w-12,row+20,18,paper,1,2);
+            // Independent antenna windows and a constant reference speed for the driver.
+            const float row=top-114,cell=(w-16)/3;
+            // Raised outer case, recessed tinted LED lenses and a separate ALPR strip.
+            rect(x+4,row,w-8,110,0x070707ff);
+            rect(x,row+5,w,100,0x111111ff);
+            rect(x+3,row+3,w-6,103,0x333333ff);
+            rect(x+5,row+5,w-10,99,0x19191aff);
+            rect(x+8,row+3,w-16,2,0x545454ff);
+            for(int k=0;k<4;++k){
+                rect(x,row+14+k*21.f,4,8,0x070707ff);
+                rect(x+w-4,row+14+k*21.f,4,8,0x070707ff);
+            }
+            text(L"PROWLER",x+8+cell*.5f,row+5,12,0xeeeeeeff,1,1);
+            text(L"DUAL DSR",x+8+cell*1.5f,row+6,10,0xbfbfc0ff,1,1);
+            text(L"MPH",x+8+cell*2.5f,row+6,10,0xa9abaaff,1,1);
+            auto window=[&](int i,const wchar_t* label,std::optional<int> mph,uint32_t color){
+                const float cx=x+8+cell*(i+.5f);
+                const uint32_t lens[]={0x241308ff,0x210909ff,0x061c0aff};
+                const uint32_t dim[]={0x381f0bff,0x3b1010ff,0x0a3211ff};
+                rect(cx-cell*.5f+9,row+20,cell-18,42,0x080808ff);
+                rect(cx-cell*.5f+11,row+22,cell-22,38,lens[i]);
+                text(label,cx,row+61,12,0xf1f0efff,1,1);
+                // Seven-segment numerals. An empty return is distinct from a stationary car.
+                constexpr unsigned masks[]={63,6,91,79,102,109,125,7,127,111};
+                int n=mph?std::clamp(*mph,0,999):0;
+                for(int pos=0;pos<3;++pos){
+                    const unsigned bits=!mph?64u:pos && !n?0u:masks[n%10];
+                    n/=10;
+                    const float dx=cx+15-pos*24,dy=row+24;
+                    auto bar=[&](unsigned bit,float a,float b,float bw,float bh){
+                        rect(dx+a,dy+b,bw,bh,bits&bit?color:dim[i]);
+                    };
+                    bar(1,3,0,12,3);bar(2,15,3,3,12);bar(4,15,19,3,12);
+                    bar(8,3,31,12,3);bar(16,0,19,3,12);bar(32,0,3,3,12);bar(64,3,15.5f,12,3);
+                }
+            };
+            window(0,L"FRONT",lidar->front.mph,0xff840dff);
+            window(1,L"REAR",lidar->rear.mph,0xff1818ff);
+            window(2,L"PATROL",lidar->patrolMph,0x26f54aff);
+            auto plate=[&](int i,const patrol::RadarTarget& r){
+                const float cx=x+8+cell*(i+.5f);
+                rect(cx-cell*.5f+3,row+79,cell-6,21,0x090a0aff);
+                text(!r.hasTarget?L"—":r.plate.empty()?L"UNREAD":fitLabel(r.plate,cell-10,13),
+                     cx,row+80,13,r.hasTarget?0xe3e6deff:0x757677ff,1,1);
+            };
+            plate(0,lidar->front);plate(1,lidar->rear);
+            text(L"ALPR",x+8+cell*2.5f,row+80,12,0xccccccff,1,1);
         }
     }
     const bool showingLicense=opened && menu==Page::MDT && !terminal::pages.empty() &&
@@ -173,12 +220,12 @@ static void paintMenu(HWND game) {
         constexpr float top=207.f, bottom=855.f;
         constexpr uint32_t navy=0x142a3aff, white=0xfbfdfdff, charcoal=0x173344ff, teal=0x006a70ff;
         left=(1.f/sx-w)*.5f;
-        rect(-6,top-6,w+12,bottom-top+12,0x11191efa);
+        if(!tabletFrame)rect(-6,top-6,w+12,bottom-top+12,0x11191efa);
         rect(0,top,w,bottom-top,0xecf1f2ff);
         rect(0,top,w,78,navy);
-        hud->badge((left+17)*sx,(top+9)*sy,49*sx,59*sy);
-        text(L"KEY LENTO POLICE",80,top+12,25,white,1);
-        text(L"Mobile data terminal",81,top+44,16,0xc7d8dcff);
+        hud->badge((left+11)*sx,(top+7)*sy,64*sx,64*sy);
+        text(L"KEY LENTO POLICE",86,top+12,25,white,1);
+        text(L"Mobile data terminal",87,top+44,16,0xc7d8dcff);
         SYSTEMTIME time{}; GetLocalTime(&time);
         wchar_t clock[16]{}; swprintf_s(clock,L"%02u:%02u",unsigned(time.wHour),unsigned(time.wMinute));
         text(clock,right,top+25,20,white,1,2);
@@ -235,29 +282,26 @@ static void paintMenu(HWND game) {
         const auto help=terminal::atSectionHome()?L"Tab  Desks     ↑↓  Browse     Enter  Select     ←  Back":L"↑↓  Browse     Enter  Select     ←  Back";
         text(fitLabel(help,w-132,14),15,bottom-27,14,white);
         text(std::to_wstring(rows.empty()?0:selected+1)+L" / "+std::to_wstring(rows.size()),right,bottom-27,14,white,1,2);
+        // Enclose the existing display after drawing it, rounding only its corners.
+        if(tabletFrame)tabletFrame(left*sx,top*sy,w*sx,(bottom-top)*sy);
     } else if(opened && menu!=Page::Tools && menu!=Page::Coordinates && menu!=Page::Dial) {
         paintRadioFace(sx);
     } else if(!opened) {
         std::wstring hint;
         const bool tow=displayedField.label && displayedField.action==patrol::Action::MarkTowVehicle;
-        if(tow && (keys[MarkTowKey] || chords[MarkTowKey])) {
-            const auto binding=keys[MarkTowKey]?keyLabel(keys[MarkTowKey]):std::wstring(L"Controller shortcut");
-            const auto label=binding+L"   Mark for tow";
-            float halfWidth=0;
-            for(auto c:label)halfWidth+=hudAdvance(c,18)*sx*.5f;
-            const float x=std::clamp(displayedField.screenX,halfWidth,1.f-halfWidth);
-            const float top=std::clamp(displayedField.screenY,.025f,.955f);
-            hud->text(label.c_str(),x+sx,top+sy,18.f/(1080.f*.06f),0x141414ff,1,1);
-            hud->text(label.c_str(),x,top,18.f/(1080.f*.06f),paper,1,1);
-        }
-        if(targetMask || (displayedField.label && !tow)) {
+        // Person actions belong to the game's focus list. Keep keyboard
+        // shortcuts active without also drawing a second FR prompt.
+        const auto menuActions=targetMask&(patrol::BookPrompt|patrol::StopEscortPrompt|
+            patrol::RearLeftPrompt|patrol::RearRightPrompt|patrol::FrontPrompt);
+        const bool vehicleHint=displayedField.label && !tow && displayedField.car.valid();
+        if(menuActions || vehicleHint) {
             left=1.f/sx-width-22; y=652;
             rect(0,y-3,width,3,pink);
             for(bool primary:{true,false}) {
-                auto button=contextButton(targetMask,primary);
+                auto button=contextButton(menuActions,primary);
                 if(button.label) note((primary?freezeKey+L" / D-pad Left":cuffKey+L" / D-pad Right")+L"   "+button.label,paper);
             }
-            if(displayedField.label && !tow){
+            if(vehicleHint){
                 const auto binding=fieldHotkeyLabel();
                 if(!binding.empty())note(binding+L"   "+displayedField.label,paper);
             }

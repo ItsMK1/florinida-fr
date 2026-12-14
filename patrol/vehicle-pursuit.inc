@@ -1,8 +1,9 @@
 // Shared by a dispatched pursuit and a driver fleeing a traffic stop.
 struct PursuitLocator {
     Ped driver{};
+    Vehicle vehicle{};
     ULONGLONG until=0;
-    void start(Ped ped,ULONGLONG now) { driver=ped; until=now+5000; }
+    void start(Ped ped,Vehicle car,ULONGLONG now) { driver=ped; vehicle=car; until=now+5000; }
     bool expired(Ped ped,ULONGLONG now) const { return driver.valid() && driver==ped && now>=until; }
 };
 PursuitLocator buffaloLocator,trafficLocator;
@@ -11,27 +12,69 @@ bool chaseMarkerExpired(Ped ped) {
     return buffaloLocator.expired(ped,now) || trafficLocator.expired(ped,now);
 }
 
+struct FootFlight {
+    static constexpr uint64_t fleeing=0xC7E07B7D44331FF4ull;
+    static bool active(Ped p){return (vh::runtime.exists(fleeing) && vh::invoke<bool>(fleeing,p)) || taskRunning(p,55);}
+    static void run(Ped p,Ped me){
+        // dirtracermallrobbery 70fa, after the driver actually exits.
+        TASK_FLEE_PED(p,me,18,0);
+    }
+    ULONGLONG next=0;
+    Vector3 last{};
+    unsigned retries=0;
+    bool observed=false;
+    void begin(Ped p,Ped me,ULONGLONG now){
+        *this={};last=position(p);next=now+3500;
+        noteScenario(p,"driver on foot");
+        if(!active(p))run(p,me);
+        fleetSample("Pursuit / driver on foot");
+    }
+    void update(Ped p,Ped me,ULONGLONG now){
+        if(!next || now<next || underOrder(p) || !IS_PED_ON_FOOT(p) || IS_PED_DEAD_OR_DYING(p,FALSE) || IS_PED_CUFFED(p))return;
+        next=now+3500;
+        const auto at=position(p);
+        const bool moving=distance(at,last)>1.5f;
+        last=at;
+        const bool running=active(p);
+        if(running && !observed)fleetSample("Pursuit / game reports fleeing on foot");
+        observed=running;
+        if(moving){retries=0;return;}
+        if(running || retries>=2)return;
+        ++retries;
+        run(p,me);
+        fleetSample("Pursuit / inactive stationary runner / retry");
+    }
+};
 struct FlightDrive {
+    FootFlight foot;
     // Swerve around moving traffic, steer around stopped cars, pedestrians and
     // objects, and allow lane changes. The old style also set StopForCars.
-    static constexpr int avoidTraffic=4|8|16|32|262144|524288;
+    static constexpr int avoidTraffic=4|8|16|32|524288; // No shortcut links through forecourts.
+    // Both target variants in 3dbf3026 use this mission-8 style.
+    // Keep responder routing independent.
+    static constexpr int escapeStyle=0x00100014;
     static constexpr uint64_t estimatedTopSpeed=0x6EAD60F401AD0CBBull;
-    float escapeSpeed=0,previousSpeed=0,previousHeading=0;
-    static constexpr uint64_t ability=0xFBD03A3C4E6A0057ull,aggression=0x35EFB1C358CE09F7ull;
-    static constexpr uint64_t setStyle=0x827750982531E41Cull,setCruise=0x82CE26F7A3647B42ull,
-        setMaxCruise=0x460F48B9BFB5A556ull,missionType=0x1A12B354ACB51459ull;
-    ULONGLONG nextTune=0,nextSample=0;
-    Vector3 routeGoal{};
-    bool followingRoute=false;
-    void tune(Ped ped) const {
-        vh::invoke<void>(setStyle,ped,avoidTraffic);
-        vh::invoke<void>(setMaxCruise,ped,escapeSpeed);
-        vh::invoke<void>(setCruise,ped,escapeSpeed);
-    }
+    static constexpr uint64_t ability=0xFBD03A3C4E6A0057ull,missionType=0x1A12B354ACB51459ull;
+    Vehicle threat{},candidate{};
+    ULONGLONG candidateSince=0,nextSample=0,nextCheck=0;
+    Vector3 progressPoint{};
+    ULONGLONG progressAt=0,lastOrder=0;
+    bool triedEscape=false;
+    // Preserve the script's speed only if the car's handling isn't readable.
+    static constexpr float scriptSpeed=40.f;
+    float missionSpeed=scriptSpeed;
     static constexpr uint64_t indicator=0x1561A233A564614Aull,brake=0x3B1668EF6E41AE51ull;
     static constexpr uint64_t driveable=0xF09D8C864792D64Eull;
-    ULONGLONG lastMotion=0,disabledSince=0;
+    ULONGLONG disabledSince=0,overturnedSince=0;
     bool takingExit=false;
+    ULONGLONG checkExitAt=0;
+    unsigned exitRetries=0,otherMissionSamples=0;
+    bool repairedGenericTask=false,restartedAtRest=false,trapped=false;
+    void requestExit(Ped driver,Vehicle car,ULONGLONG now){
+        TASK_LEAVE_VEHICLE(driver,car,0,{},0,0);
+        takingExit=true;
+        checkExitAt=now+6000;
+    }
     unsigned pendingObservation=0;
     Ped officer{};
     static void keep(Ped ped,bool value) {
@@ -46,84 +89,137 @@ struct FlightDrive {
             vh::invoke<void>(indicator,car,TRUE,FALSE);
         }
     }
-    void fleeFromOfficer(Ped ped,Vehicle car) const {
+    // Traffic stops alone inherit an existing civilian drive task. Match its
+    // cruise request to the accepted escape mission once, without writing
+    // velocity or overriding the native driver's later braking decisions.
+    void releaseAmbientCruise(Ped ped) const {
+        constexpr uint64_t maximum=0x460F48B9BFB5A556ull;
+        constexpr uint64_t desiredCruise=0x82CE26F7A3647B42ull;
+        if(vh::runtime.exists(maximum))vh::invoke<void>(maximum,ped,missionSpeed);
+        vh::invoke<void>(desiredCruise,ped,missionSpeed);
+        fleetSample("Traffic pursuit / initial cruise matched native escape");
+    }
+    Vehicle currentThreat(Vehicle car) const {
         const auto cruiser=GET_VEHICLE_PED_IS_USING(officer,FALSE);
-        if(cruiser!=car && exists(cruiser))
-            vh::invoke<void>(0x10C943219A6BD81Full,ped,car,cruiser,8,escapeSpeed,avoidTraffic,0.f,0.f,FALSE);
-        else vh::invoke<void>(0x0EA29A856BABAD72ull,ped,car,officer,8,escapeSpeed,avoidTraffic,0.f,0.f,FALSE);
+        return cruiser!=car && exists(cruiser)?cruiser:Vehicle{};
+    }
+    void orderFlight(Ped ped,Vehicle car,ULONGLONG now) {
+        releaseControls(car);
+        threat=currentThreat(car);candidateSince=0;
+        // Read the suspect vehicle only when issuing an escape task. Let
+        // the native driver own throttle, braking and route choice after that.
+        const float top=vh::runtime.exists(estimatedTopSpeed)?vh::invoke<float>(estimatedTopSpeed,car):0.f;
+        const bool estimated=std::isfinite(top) && top>0.f;
+        missionSpeed=estimated?top:scriptSpeed;
+        if(threat.valid())
+            vh::invoke<void>(0x10C943219A6BD81Full,ped,car,threat,8,missionSpeed,escapeStyle,-1.f,-1.f,TRUE);
+        else vh::invoke<void>(0x0EA29A856BABAD72ull,ped,car,officer,8,missionSpeed,escapeStyle,-1.f,-1.f,TRUE);
+        lastOrder=now;otherMissionSamples=0;
+        char order[160];
+        snprintf(order,sizeof(order),"Pursuit / native escape %s / %s %.2f m/s (%.0f mph)",
+                 threat.valid()?"70fa / vehicle":"779c / pedestrian",
+                 estimated?"vehicle estimate":"script fallback",missionSpeed,missionSpeed*2.23694f);
+        fleetSample(order);
     }
     void start(Ped ped,Vehicle car,Ped pursuer,ULONGLONG now,unsigned evidenceMask) {
-        lastMotion=now;disabledSince=0;takingExit=false;
-        officer=pursuer;pendingObservation=evidenceMask;followingRoute=false;
-        nextTune=now+750;nextSample=now+2000;
-        vh::invoke<void>(ability,ped,1.f);
-        vh::invoke<void>(aggression,ped,1.f);
+        *this={};
+        officer=pursuer;pendingObservation=evidenceMask;
+        progressPoint=position(car);progressAt=now;nextSample=now+2000;
         keep(ped,true);
-        releaseControls(car);
-        escapeSpeed=vh::invoke<float>(estimatedTopSpeed,car);
-        // A freshly streamed handling record can report zero. Request full throttle
-        // in that case and replace the task target as soon as handling is available.
-        if(!std::isfinite(escapeSpeed) || escapeSpeed<=0)escapeSpeed=1000.f;
-        previousSpeed=GET_ENTITY_SPEED(car);
-        previousHeading=GET_ENTITY_HEADING(car);
-        fleeFromOfficer(ped,car);
-        tune(ped);
+        orderFlight(ped,car,now);
     }
     void update(Ped ped,Vehicle car,ULONGLONG now) {
-        if(takingExit) return;
+        if(takingExit && now<checkExitAt)return;
         const auto at=position(car);
         const float speed=GET_ENTITY_SPEED(car);
         if(!std::isfinite(speed)) return;
-        if(now>=nextTune) {
-            const auto top=vh::invoke<float>(estimatedTopSpeed,car);
-            if(std::isfinite(top) && top>0)escapeSpeed=top;
-            tune(ped);nextTune=now+2000;
+        constexpr uint64_t upsideDown=0xBE5526B5EF621C25ull;
+        const bool inverted=vh::runtime.exists(upsideDown) && vh::invoke<bool>(upsideDown,car);
+        if(takingExit){
+            // A leave request doesn't mean the driver actually got out. The
+            // caller handles the on-foot transition once the seat is empty.
+            if(GET_PED_IN_VEHICLE_SEAT(car,-1)!=ped)return;
+            checkExitAt=now+6000;
+            const bool usable=!inverted && (!vh::runtime.exists(driveable) || vh::invoke<bool>(driveable,car,FALSE,FALSE));
+            if(usable && (speed>=1.5f || (exitRetries>=2 && !restartedAtRest))){
+                // A newly righted car may be stationary with no driving task.
+                // Allow one restart from rest until meaningful progress.
+                fleetSample("Pursuit / exit aborted / resume native escape");
+                start(ped,car,officer,now,pendingObservation);
+                restartedAtRest=true;
+            }else if(speed<1.5f && exitRetries<2){
+                ++exitRetries;
+                requestExit(ped,car,now);
+                fleetSample("Pursuit / driver still seated / retry exit");
+            }else if(!trapped && exitRetries>=2){
+                trapped=true;
+                fleetSample("Pursuit / driver trapped / automatic exit attempts stopped");
+                report(L"Driver trapped in the vehicle. Check the scene.");
+            }
+            return;
+        }
+        if(inverted){
+            // A transient roll may land back on the wheels. Do not re-task
+            // the driver or accelerate during the roll.
+            if(!overturnedSince)overturnedSince=now;
+            if(speed<1.5f && now-overturnedSince>=3000){
+                requestExit(ped,car,now);
+            }
+            return;
+        }
+        overturnedSince=0;
+        if(now>=nextCheck) {
+            nextCheck=now+250;
+            const auto current=currentThreat(car);
+            if(current==threat)candidateSince=0;
+            else if(!candidateSince || current!=candidate){candidate=current;candidateSince=now;}
+            if(candidateSince && now-candidateSince>=750)orderFlight(ped,car,now);
+        }
+        if(distance(at,progressPoint)>7.f) {
+            progressPoint=at;progressAt=now;triedEscape=false;restartedAtRest=false;
         }
         if(now>=nextSample) {
             const auto mission=vh::invoke<int>(missionType,car);
-            char sample[128];
-            sprintf_s(sample,"Pursuit AI / %.0f mph / target %.0f mph / vehicle mission %d / %s",speed*2.23694f,escapeSpeed*2.23694f,mission,
-                      followingRoute?"escape route":"flight");
+            const bool fleeing=FootFlight::active(ped);
+            const bool driving=taskRunning(ped,227);
+            char sample[240];
+            snprintf(sample,sizeof(sample),"Pursuit AI / %.0f mph / target %.0f mph / native escape / vehicle mission %d / fleeing %d / %.1f s since progress / task227 %d / %s",
+                     speed*2.23694f,missionSpeed*2.23694f,mission,int(fleeing),float(now-progressAt)*.001f,
+                     int(driving),car==buffaloLocator.vehicle?"Stolen car":"traffic stop");
+            // Series X task 227 is shared by several kinds of driving. A
+            // persistent different mission can be hidden behind that task.
+            // Ignore transient readings and never keep resetting a moving AI.
+            if(mission==8 || fleeing){
+                otherMissionSamples=0;repairedGenericTask=false;
+            }else if(now-lastOrder>=4000 && !triedEscape){
+                if(!driving){
+                    orderFlight(ped,car,now);
+                }else if(!repairedGenericTask && mission>=0 && speed>2.f){
+                    if(++otherMissionSamples>=3){
+                        fleetSample("Pursuit / task 227 lost escape mission / restore once");
+                        orderFlight(ped,car,now);
+                        repairedGenericTask=true;
+                    }
+                }else otherMissionSamples=0;
+            }
             {std::lock_guard<std::mutex> lock(gate); pursuitSample=sample;}
-            nextSample=now+8000;
+            nextSample=now+2000;
         }
         if(speed>=13.5f && pendingObservation && closeTo(officer,car,145.f) &&
            HAS_ENTITY_CLEAR_LOS_TO_ENTITY(officer,car,TRUE,FALSE)){
             witnessed(ped,pendingObservation);pendingObservation=0;
         }
-        const bool nearGoal=followingRoute && distance(at,routeGoal)<65.f;
-        const auto heading=GET_ENTITY_HEADING(car);
-        const bool turning=speed>2.f && std::abs(std::remainder(heading-previousHeading,6.283185307f))>.05235988f;
-        const bool accelerating=speed>previousSpeed+.55f;
-        previousHeading=heading;previousSpeed=speed;
-        if((speed>=escapeSpeed*.80f || turning || accelerating) && !nearGoal) {
-            lastMotion=now;disabledSince=0;return;
-        }
         if(speed<.5f && vh::runtime.exists(driveable) && !vh::invoke<bool>(driveable,car,FALSE,FALSE)) {
-            if(!disabledSince) disabledSince=now;
-            if(now-disabledSince>=3500) {TASK_LEAVE_VEHICLE(ped,car,0,{},0,0);takingExit=true;}
+            if(!disabledSince)disabledSince=now;
+        } else disabledSince=0;
+        const auto stalled=now-progressAt;
+        if((disabledSince && now-disabledSince>=3500) || (stalled>=12000 && speed<1.5f)) {
+            requestExit(ped,car,now);
             return;
         }
-        disabledSince=0;
-        if(!nearGoal && now-lastMotion<4000) return;
-        // A siren can replace ordinary traffic behavior with a yield task. Let an
-        // accelerating driver continue, but give a stalled car a fresh road route.
-        releaseControls(car);
-        const auto from=position(officer);
-        const float dx=at.x-from.x,dy=at.y-from.y,length=std::hypot(dx,dy);
-        const auto goal=length>2.f?Vector3{at.x+360.f*dx/length,at.y+360.f*dy/length,at.z,0}:
-            GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car,{0,360.f,0,0});
-        alignas(16) Vector3 road{};
-        alignas(16) float nodeHeading=0;
-        if((nearGoal || !followingRoute) && vh::runtime.exists(0x34DBCCABDC3002B3ull) &&
-           GET_CLOSEST_VEHICLE_NODE_WITH_HEADING(goal,reinterpret_cast<Any>(&road),reinterpret_cast<Any>(&nodeHeading),1,3.f,FALSE) &&
-           distance(at,road)>100.f && distance(road,goal)<85.f){
-            TASK_VEHICLE_DRIVE_TO_COORD(ped,car,road,escapeSpeed,0,GET_ENTITY_MODEL(car),avoidTraffic,4.f,0.f);
-            followingRoute=true;routeGoal=road;
-        } else {
-            fleeFromOfficer(ped,car);
-            followingRoute=false;
+        if(!triedEscape && !disabledSince && stalled>=3500 && speed<2.f) {
+            triedEscape=true;
+            if(now-lastOrder>=3000)orderFlight(ped,car,now);
         }
-        tune(ped);nextTune=now+750;lastMotion=now;
     }
 };

@@ -16,28 +16,55 @@ using Rows = std::vector<Row>;
 struct License {
     Text number,first,last,address,dob,expires,issued,sex,height,licenseClass,restrictions,endorsements;
 };
-struct Offense { const wchar_t* label; int fine; };
+struct Offense {
+    const wchar_t* label;
+    int fine;
+    const wchar_t* observation=L"";
+};
+// Indexes are evidence mask bits. Keep the original IDs 0-6 stable.
 inline constexpr Offense offenses[]{
-    {L"Speeding",150},{L"Failure to yield",125},{L"Unsafe operation",200},
-    {L"Vehicle theft",0},{L"Evading arrest",0},{L"Armed robbery",0},{L"Assault",0}
+    {L"Speeding",150},
+    {L"Failure to yield",125,L"Driver fled the signaled traffic stop"},
+    {L"Unsafe operation",200},
+    {L"Vehicle theft",0,L"Identified at the wheel of the reported stolen car"},
+    {L"Evading arrest",0,L"Driver fled from the officer"},
+    {L"Armed robbery",0,L"Armed suspect engaged the officer inside the alarmed store"},
+    {L"Assault",0,L"Witnessed the suspect attack another person"},
+    {L"Aggravated assault",0},
+    {L"Attempted murder",0},
+    {L"Homicide",0},
+    {L"Resisting arrest",0},
+    {L"Hit and run",0},
+    {L"Burglary",0},
+    {L"Theft",0},
+    {L"Property damage",0},
+    {L"Running a red light",175},
+    {L"Failure to stop",125},
+    {L"Unsafe lane change",120},
+    {L"Improper turn",100},
+    {L"Following too closely",120},
+    {L"Wrong-way driving",225},
+    {L"Driving without lights",90},
+    {L"Expired tags",85},
+    {L"Suspended registration",200},
+    {L"Lapsed insurance",175},
+    {L"Blocking a driveway",75},
+    {L"Illegal parking",65}
 };
 inline constexpr const wchar_t* evidence[]{L"Witness statement",L"Officer observation",L"Corroborated evidence"};
-// Specific observations are offered only when recorded for this person during play.
-inline constexpr const wchar_t* observed[]{L"",L"Driver fled the signaled traffic stop",L"",
-    L"Identified at the wheel of the dispatched stolen Buffalo",L"Driver fled from the officer",
-    L"Armed suspect engaged the officer inside the alarmed store",L"Armed suspect engaged the officer"};
 inline Text basis(size_t offense,size_t proof){
     if(offense>=std::size(offenses))throw std::invalid_argument("Unknown offense");
     if(proof<std::size(evidence))return evidence[proof];
-    if(proof==3 && *observed[offense])return observed[offense];
+    if(proof==3 && *offenses[offense].observation)return offenses[offense].observation;
     throw std::invalid_argument("Invalid evidence");
 }
-inline unsigned criminalCharges() {
+inline constexpr unsigned criminalCharges() {
     static_assert(std::size(offenses)<=32);
     unsigned mask=0;
     for(size_t i=0;i<std::size(offenses);++i) if(!offenses[i].fine) mask|=1u<<i;
     return mask;
 }
+static_assert((criminalCharges()>>16)==0,"BookingForm packs two evidence bits per charge ID.");
 
 class Database {
     sqlite3* db=nullptr;
@@ -172,10 +199,11 @@ public:
                        shown.issued,shown.sex,shown.height,shown.licenseClass,shown.restrictions,shown.endorsements}).empty();
     }
     Text file(const Text& person,const Text& plate,size_t offense,size_t proof,time_t now,unsigned minutes) {
+        const auto evidenceText=basis(offense,proof);
         const auto& item=offenses[offense];
         // An observed plate identifies a registered owner, never an inferred driver.
         query("INSERT INTO cases(person,plate,offense,fine,evidence,filed,due,threshold) VALUES(?,nullif(?,''),?,?,?,?,?,?)",
-            {person,plate,item.label,std::to_wstring(item.fine),basis(offense,proof),std::to_wstring(now),
+            {person,plate,item.label,std::to_wstring(item.fine),evidenceText,std::to_wstring(now),
              std::to_wstring(now+60LL*minutes),std::to_wstring(45+20*(proof>2?2:proof))});
         return std::to_wstring(sqlite3_last_insert_rowid(db));
     }

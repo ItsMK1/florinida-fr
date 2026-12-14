@@ -53,6 +53,9 @@ struct Status {
 bool Install(draw::DrawList* list);
 Status GetStatus();
 std::uint64_t RequestPortrait(std::uint64_t token);
+// Normalized roof-bar endpoints. Radius is 20 cm projected as a fraction of screen height.
+void ProjectBar(float x1,float y1,float x2,float y2,float radius,unsigned level);
+uint64_t ReadLampMask(unsigned char* pixels,unsigned size);
 
 struct PresentContext {
     std::uint32_t width, height, format, backBufferIndex;

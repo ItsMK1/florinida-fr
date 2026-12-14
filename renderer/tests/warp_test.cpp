@@ -7,6 +7,7 @@
 //   shvi_overlay_warp late    swap chain created first (ExecuteCommandLists fallback)
 //   shvi_overlay_warp fp16    R16G16B16A16_FLOAT swap chain (scRGB composite)
 //   shvi_overlay_warp fault   a second present callback faults; it is dropped, drawing goes on
+//   shvi_overlay_warp bar     check actual lightbar pixels, also bar-bgra, bar-r10, bar-fp16
 #include "core/overlay_d3d12.h"
 #include "engine/draw.h"
 #include "shvi/shvi.h"
@@ -21,6 +22,8 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+
+extern "C" void FlorinidaBar(float x1,float y1,float x2,float y2,float radius,unsigned level);
 
 namespace {
 
@@ -229,9 +232,62 @@ shvi::draw::DrawList* g_list = nullptr;
 bool g_ticking = true;
 uint64_t photoToken=0;
 bool validCrop=false, greenSubject=true;
+bool barScene=false, lampsLit=true;
+int barLevel=0;  // -1 stops publishing the bar while the rest of the HUD keeps ticking
+bool crossedEdge=false;
+enum class BarPattern { RedBlue, AmberWhite, Yellow, White, Dark, Daylight, HDR, Night, Offset };
+BarPattern barPattern=BarPattern::RedBlue;
+
+void DrawWarmBar(D3D12_CPU_DESCRIPTOR_HANDLE rtv) {
+    const float dark[]{.06f,.06f,.07f,1},amber[]{.95f,.56f,.03f,1.f/3},yellow[]{.95f,.84f,.12f,1.f/3};
+    const float white[]{.90f,.91f,.92f,2.f/3},green[]{.1f,.93f,.1f,1};
+    const float warmPaint[]{.59f,.39f,.04f,1},redPaint[]{145.f/255,40.f/255,35.f/255,1};
+    auto patch=[&](D3D12_RECT area,const float* color){g.list->ClearRenderTargetView(rtv,color,1,&area);};
+    g.list->ClearRenderTargetView(rtv,dark,0,nullptr);
+    if(barPattern==BarPattern::Night || barPattern==BarPattern::Offset) {
+        // Already saturated LEDs on uncoloured bodywork. Off-centre case
+        // models a slightly shifted bounds estimate, not a second source.
+        const float red[]{1,0,0,1},blue[]{0,0,1,1};
+        const LONG y=barPattern==BarPattern::Offset?190:180;
+        if(lampsLit)patch({275,y-2,289,y+3},red);
+        if(barPattern==BarPattern::Night && lampsLit)patch({351,178,365,183},blue);
+        return;
+    }
+    if(barPattern==BarPattern::HDR){
+        const float hdrWhite[]{2.45f,2.45f,2.45f,1},hdrAmber[]{2.2f,1.30f,.1f,1};
+        patch({273,177,291,183},hdrAmber);
+        patch({348,177,366,183},hdrWhite);
+        return;
+    }
+    if(barPattern==BarPattern::Daylight){
+        // A broad yellow panel, bright white edge, and a narrow glint on pale paint.
+        const float pale[]{.82f,.82f,.82f,1};
+        patch({265,140,300,220},yellow);
+        patch({310,178,334,230},white);
+        patch({342,140,375,220},pale);
+        patch({348,177,366,183},white);
+        return;
+    }
+    if(barPattern==BarPattern::AmberWhite || barPattern==BarPattern::Yellow)
+        patch({273,177,291,183},barPattern==BarPattern::Yellow?yellow:amber);
+    if(barPattern==BarPattern::AmberWhite || barPattern==BarPattern::White)
+        patch({348,177,366,183},white);
+    patch({314,177,326,183},green);
+    patch({273,199,291,207},warmPaint);
+    patch({273,210,291,218},redPaint);
+    patch({348,199,366,207},white);    // white paint directly below the bar
+    patch({348,230,366,236},white);    // unrelated headlamp inside the High crop
+}
 void Tick() {
     if (!g_ticking || !g_list) return;
+    if(barScene) {
+        // A red HUD element crossing the bar must not be boosted with the scene.
+        g_list->AddRect(.464f,.48f,.018f,.04f,0xD82018FFu);
+        g_list->Publish();
+        return;
+    }
     g_list->AddRect(0.25f, 0.25f, 0.5f, 0.5f, 0xFF0000FFu);
+    g_list->AddArt(shvi::draw::Item::Kind::Tablet,.25f,.25f,.5f,.5f);
     g_list->AddArt(shvi::draw::Item::Kind::Handset,0.02f,0.08f,0.20f,0.85f);
     g_list->AddArt(shvi::draw::Item::Kind::Badge,0.78f,0.24f,0.20f,0.5f);
     g_list->AddArt(shvi::draw::Item::Kind::LicensePaper,.30f,.025f,.4f,.15f);
@@ -254,7 +310,29 @@ int Frame() {
     g.list->ResourceBarrier(1, &b);
     const float blue[4] = {0, 0, 1, 1};
     g.list->ClearRenderTargetView(rtv, blue, 0, nullptr);
-    if(photoToken) {
+    if(barScene && barPattern!=BarPattern::RedBlue) {
+        DrawWarmBar(rtv);
+    } else if(barScene) {
+        const float dim=lampsLit?1.f:.1f;
+        const float red[]{dim*220/255,dim*28/255,dim*22/255,1.f/3};
+        const float blueLamp[]{dim*15/255,dim*55/255,dim*240/255,2.f/3};
+        const float redSurface[]{145.f/255,40.f/255,35.f/255,1};
+        const float warmPaint[]{.59f,.39f,.04f,1};
+        const D3D12_RECT warmPatch{272,209,292,216};
+        const float neutral[]{.72f,.72f,.72f,1};
+        const D3D12_RECT left[]{ {272,173,292,187}, {272,53,292,67} };
+        const D3D12_RECT right{348,173,368,187};
+        const D3D12_RECT panels[]{ {272,201,292,248}, {348,201,368,208} };
+        g.list->ClearRenderTargetView(rtv,neutral,0,nullptr);
+        g.list->ClearRenderTargetView(rtv,red,2,left);  // identical red lamp far outside the bar
+        g.list->ClearRenderTargetView(rtv,blueLamp,1,&right);
+        g.list->ClearRenderTargetView(rtv,redSurface,2,panels);
+        g.list->ClearRenderTargetView(rtv,warmPaint,1,&warmPatch);
+        if(crossedEdge){
+            const D3D12_RECT edge{180,170,460,250};
+            g.list->ClearRenderTargetView(rtv,red,1,&edge);
+        }
+    } else if(photoToken) {
         const auto d=bb->GetDesc();
         D3D12_RECT subject{LONG(d.Width/4),LONG(d.Height/4),LONG(d.Width/3),LONG(d.Height/3)};
         float color[]{greenSubject?0.f:.5f,greenSubject?.5f:0.f,0.f,0.f};
@@ -267,6 +345,7 @@ int Frame() {
     ID3D12CommandList* lists[] = {g.list};
     g.queue->ExecuteCommandLists(1, lists);
     bb->Release();
+    if(barScene && barLevel>=0) FlorinidaBar(.42f,.5f,.58f,.5f,12.f/360,static_cast<unsigned>(barLevel));
     REQUIRE_HR(g.swapChain->Present(0, 0));
     WaitIdle();
     return 0;
@@ -275,6 +354,226 @@ int Frame() {
 int Frames(int n) {
     for (int k = 0; k < n; ++k)
         if (int rc = Frame()) return rc;
+    return 0;
+}
+
+int BarPixels() {
+    barScene=true;
+    if(int rc=Frames(3))return rc;
+    // Frame waits for queue completion. The *next* Present consumes that
+    // strip. An all-zero strip still carries a valid timestamp, unlike Off.
+    constexpr unsigned lampRed=1,lampBlue=2,lampAmber=4,lampWhite=8;
+    unsigned char strip[16*4];
+    auto maskAbsent=[&]{CHECK(ov::ReadLampMask(strip,sizeof(strip))==0);};
+    auto checkMask=[&](unsigned left,unsigned right){
+        std::memset(strip,0xff,sizeof(strip));
+        CHECK(ov::ReadLampMask(strip,sizeof(strip))!=0);
+        unsigned halves[2]{};
+        for(unsigned i=0;i<16;i++)
+            for(unsigned channel=0;channel<4;channel++)
+                if(strip[4*i+channel]) halves[i/8]|=1u<<channel;
+        CHECK(halves[0]==left);
+        CHECK(halves[1]==right);
+    };
+    maskAbsent();
+    // Convert FP16 and UNORM readbacks to the same scale for comparisons.
+    auto sample=[](UINT x,UINT y=180){
+        Pixel p=ReadPixel(x,y);
+        if(g.format==DXGI_FORMAT_R16G16B16A16_FLOAT)
+            p={255*p.r,255*p.g,255*p.b,255*p.a};
+        return p;
+    };
+    auto same=[](const Pixel& p,const Pixel& expected){
+        const bool ok=IsColor(p,expected.r,expected.g,expected.b,expected.a);
+        if(!ok){PrintPixel("expected",expected); PrintPixel("actual",p);}
+        CHECK(ok);
+    };
+    const auto red=sample(282),blue=sample(358),hud=sample(303),gray=sample(320),panel=sample(282,204);
+    const auto warmPatch=sample(282,212);
+    same(red,{220,28,22,85});same(blue,{15,55,240,170});
+    same(panel,{145,40,35,255});
+    CHECK(hud.r>hud.g+100 && gray.r>150 && gray.r==gray.b);
+    auto checkOff=[&]{
+        same(sample(282),red);same(sample(358),blue);
+        same(sample(282,204),panel);
+    };
+    Pixel lastRed=red,lastBlue=blue,lastSpill=panel;
+    for(int level:{1,2,3}){
+        barLevel=level;
+        if(int rc=Frame())return rc;
+        maskAbsent(); // pending data from the previous level is invalid
+        if(int rc=Frames(2))return rc;
+        checkMask(lampRed,lampBlue);
+        const Pixel r=sample(282),b=sample(358),spill=sample(282,204);
+        std::printf("  level %d",level);PrintPixel("red",r);PrintPixel("blue",b);PrintPixel("spill",spill);
+        if(level==1){
+            CHECK(r.r<red.r*.85f && b.b<blue.b*.85f && r.r>red.r*.45f && b.b>blue.b*.45f);
+        } else {
+            CHECK(r.r>red.r && b.b>blue.b);
+            CHECK(r.r>=lastRed.r && r.r+r.g+r.b>lastRed.r+lastRed.g+lastRed.b+1.f);
+            CHECK(b.b>=lastBlue.b && b.r+b.g+b.b>lastBlue.r+lastBlue.g+lastBlue.b+1.f);
+        }
+        CHECK(r.r>r.g && r.r>r.b && b.b>b.r && b.b>b.g);
+        CHECK(r.g<=red.g*1.55f+1 && r.b<=red.b*1.55f+1);
+        CHECK(b.r<=blue.r*1.55f+1 && b.g<=blue.g*1.55f+1);
+        CHECK(std::fabs(r.a-red.a)<1.f && std::fabs(b.a-blue.a)<1.f);
+        if(level==1)same(spill,panel);
+        else CHECK(spill.r>lastSpill.r && spill.r>spill.g && spill.r>spill.b);
+        // At this scale the second patch is beyond Low, the third beyond Medium.
+        if(level==1)same(sample(282,224),panel);
+        else CHECK(sample(282,224).r>panel.r);
+        if(level<3)same(sample(282,242),panel);
+        else CHECK(sample(282,242).r>panel.r);
+        same(sample(358,204),panel);  // no red spill under the blue lamp
+        same(sample(282,212),warmPatch); // no amber spill under red
+        same(sample(320),gray);same(sample(303),hud);same(sample(282,60),red);
+        lastRed=r;lastBlue=b;lastSpill=spill;
+    }
+    // Steady Scene must not mistake a red or blue reflection for a lamp.
+    barLevel=0x103;
+    if(int rc=Frames(3))return rc;
+    checkMask(0,0);
+    checkOff();
+    // Vehicle-left can be screen-right. Reverse just the endpoints for one
+    // capture and consume the completed strip on the following Present.
+    barLevel=-1;
+    FlorinidaBar(.58f,.5f,.42f,.5f,12.f/360,3);
+    if(int rc=Frame())return rc;
+    barLevel=3;
+    if(int rc=Frame())return rc;
+    checkMask(lampBlue,lampRed);
+    // The first unlit frame after a flash must have no residual light.
+    lampsLit=false;
+    if(int rc=Frame())return rc;
+    same(sample(282),{22,2.8f,2.2f,85});same(sample(358),{1.5f,5.5f,24,170});
+    same(sample(282,204),panel);
+    if(int rc=Frame())return rc;
+    checkMask(0,0);
+    lampsLit=true;barLevel=0;
+    if(int rc=Frame())return rc;
+    maskAbsent();
+    checkOff();
+    barLevel=3;
+    if(int rc=Frames(2))return rc;
+    checkMask(lampRed,lampBlue);
+    CHECK(ov::RequestPortrait(7)!=7);
+    if(int rc=Frame())return rc;
+    maskAbsent();
+    CHECK(ov::RequestPortrait(0)==7);
+    checkOff();
+    if(int rc=Frame())return rc;
+    maskAbsent(); // the strip submitted before the portrait is discarded
+    same(sample(282),lastRed);same(sample(358),lastBlue);
+    // A red object crossing only half the bar must not light up like an LED.
+    crossedEdge=true;
+    if(int rc=Frame())return rc;
+    same(sample(282),red);
+    crossedEdge=false;
+    barLevel=-1;
+    Sleep(250);
+    if(int rc=Frame())return rc;
+    maskAbsent();
+    checkOff();
+
+    // A warm amber LED can also trip a simple red threshold. Check the actual
+    // lamp, the matching reflection and unrelated paint in the same section.
+    barPattern=BarPattern::AmberWhite;barLevel=0;
+    if(int rc=Frame())return rc;
+    const Pixel amber=sample(282),white=sample(358),green=sample(320),warm=sample(282,204);
+    same(amber,{242.25f,142.8f,7.65f,85});same(white,{229.5f,232.05f,234.6f,170});
+    same(warm,warmPatch);
+    auto unchanged=[&]{
+        same(sample(282,214),panel);same(sample(320),green);
+        same(sample(358,204),white);same(sample(358,233),white);
+    };
+    auto brighter=[](Pixel p,Pixel previous){
+        CHECK(p.r+p.g+p.b>previous.r+previous.g+previous.b+1.f);
+        CHECK(std::fabs(p.a-previous.a)<1.f);
+    };
+    Pixel prevAmber=amber,prevWhite=white,prevWarm=warm;
+    for(int level:{1,2,3}){
+        barLevel=level;
+        if(int rc=Frames(2))return rc;
+        checkMask(lampAmber,lampWhite);
+        const Pixel a=sample(282),w=sample(358),surface=sample(282,204);
+        std::printf("  level %d",level);PrintPixel("amber",a);PrintPixel("white",w);
+        if(level==1){
+            CHECK(a.r<amber.r*.85f && w.g<white.g*.85f && a.r>amber.r*.45f && w.g>white.g*.45f);
+            same(surface,warm);
+        } else {
+            brighter(a,amber);brighter(w,white);
+            brighter(a,prevAmber);brighter(w,prevWhite);brighter(surface,prevWarm);
+        }
+        CHECK(a.r>a.g && a.g>a.b);
+        CHECK(std::max({w.r,w.g,w.b})-std::min({w.r,w.g,w.b})<10.f);
+        unchanged();
+        prevAmber=a;prevWhite=w;prevWarm=surface;
+    }
+    barLevel=0x103;
+    if(int rc=Frames(3))return rc;
+    checkMask(lampAmber,lampWhite);
+    same(sample(282),prevAmber);same(sample(358),prevWhite);unchanged();
+    const Pixel dark{15.3f,15.3f,17.85f,255};
+    barPattern=BarPattern::Night;
+    Pixel nearRed=dark,nearBlue=dark;
+    for(int level:{0,1,2,3}) {
+        barLevel=level;
+        if(int rc=Frame())return rc;
+        const auto r=sample(282,186),b=sample(358,186),roof=sample(282,222);
+        std::printf("  night %d",level);PrintPixel("red halo",r);PrintPixel("blue halo",b);PrintPixel("roof",roof);
+        if(!level){same(r,dark);same(b,dark);continue;}
+        if(level==1){
+            same(r,dark);same(b,dark);
+            CHECK(sample(282).r<210 && sample(358).b<210);
+            same(roof,dark);continue;
+        }
+        CHECK(r.r>=nearRed.r+10 && b.b>=nearBlue.b+10);
+        CHECK(r.r>r.b+8 && b.b>b.r+8);
+        // Glow follows individual saturated LEDs. The gap between lamps
+        // and uncoloured roof stay dark, even under a lit detector cell.
+        // A saturated channel can still gain intensity on the floating-point
+        // swap chain. Neither format should acquire any of the other hues.
+        const float core=g.format==DXGI_FORMAT_R16G16B16A16_FLOAT?255.f*(1.f+.17f*(level==3?2.65f:2.f)):255.f;
+        same(sample(282),{core,0,0,255});same(sample(358),{0,0,core,255});
+        same(sample(294),dark);same(sample(320),dark);same(sample(345),dark);
+        same(sample(282,188),dark);same(sample(358,188),dark);
+        same(roof,dark);same(sample(282,242),dark);
+        same(sample(282,60),dark);
+        nearRed=r;nearBlue=b;
+    }
+    lampsLit=false;
+    if(int rc=Frame())return rc;
+    same(sample(282,186),dark);same(sample(358,186),dark);same(sample(282,222),dark);
+    lampsLit=true;barPattern=BarPattern::Offset;
+    if(int rc=Frame())return rc;
+    CHECK(sample(282,196).r>dark.r+10);
+    same(sample(282,180),dark); // glow moved with the lamp
+    same(sample(358,196),dark);
+    barPattern=BarPattern::Dark;
+    if(int rc=Frames(2))return rc;
+    checkMask(0,0);
+    same(sample(282),dark);same(sample(358),dark);same(sample(282,204),warm);unchanged();
+    barPattern=BarPattern::Yellow;
+    if(int rc=Frame())return rc;
+    brighter(sample(282),{242.25f,214.2f,30.6f,85});brighter(sample(282,204),warm);
+    same(sample(358),dark);unchanged();
+    barPattern=BarPattern::White;
+    if(int rc=Frame())return rc;
+    same(sample(358),prevWhite);same(sample(282),dark);same(sample(282,204),warm);unchanged();
+    barPattern=BarPattern::Daylight;
+    if(int rc=Frame())return rc;
+    same(sample(282),{242.25f,214.2f,30.6f,85});same(sample(320),white);same(sample(358),white);
+    if(g.format==DXGI_FORMAT_R16G16B16A16_FLOAT){
+        // FP16 can carry light values above 1, including the HUD's 2.5 paper white.
+        barPattern=BarPattern::HDR;barLevel=0;
+        if(int rc=Frame())return rc;
+        const Pixel a=sample(282),w=sample(358);
+        barLevel=3;
+        if(int rc=Frame())return rc;
+        CHECK(sample(282).r>a.r && sample(282).g>a.g);
+        CHECK(sample(358).r>w.r && sample(358).b>w.b);
+    }
+    CHECK(!ov::GetStatus().disabled);
     return 0;
 }
 
@@ -348,9 +647,9 @@ int ExtraMode(const std::string& mode) {
 int Run(const std::string& mode) {
     shvi::draw::DrawList list;
     const bool late = mode == "late";
-    if (mode == "fp16" || mode=="photo-fp16") g.format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-    if(mode=="photo-r10") g.format=DXGI_FORMAT_R10G10B10A2_UNORM;
-    if(mode=="photo-bgra") g.format=DXGI_FORMAT_B8G8R8A8_UNORM;
+    if (mode == "fp16" || mode=="photo-fp16" || mode=="bar-fp16") g.format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    if(mode=="photo-r10" || mode=="bar-r10") g.format=DXGI_FORMAT_R10G10B10A2_UNORM;
+    if(mode=="photo-bgra" || mode=="bar-bgra") g.format=DXGI_FORMAT_B8G8R8A8_UNORM;
 
     ov::Slots slots = ov::VtableSlots();
     CHECK(slots.scPresent == 8);
@@ -367,6 +666,7 @@ int Run(const std::string& mode) {
     g_list = &list;
     if (mode == "fault") CHECK(ov::RegisterPresent(&FaultingCallback, nullptr) == SHVI_OK);
     CHECK(ov::RegisterPresent(&ReadbackCallback, nullptr) == SHVI_OK);
+    if(mode.rfind("bar",0)==0)return BarPixels();
     if(mode.rfind("photo",0)==0) {
         bool fp=g.format==DXGI_FORMAT_R16G16B16A16_FLOAT;
         float middle=fp?.5f:128.f, red=fp?2.5f:255.f, epsilon=fp?.02f:2.f;
@@ -427,11 +727,26 @@ int Run(const std::string& mode) {
         CHECK(std::fabs(centre.r - 2.5f) < 0.05f && std::fabs(centre.g) < 0.05f && std::fabs(centre.b) < 0.05f);
         CHECK(std::fabs(corner.r) < 0.05f && std::fabs(corner.b - 1.0f) < 0.05f);
     } else {
-        const Pixel shell = ReadPixel(31,199), crest = ReadPixel(563,136);
+        const Pixel shell = ReadPixel(31,199), crest = ReadPixel(555,176);
         const Pixel paper=ReadPixel(240,28);
         CHECK(paper.r>160 && paper.g>180 && paper.b>150);
         CHECK(shell.r > 20 && std::fabs(shell.r-shell.b) < 35);
-        CHECK(crest.r > 150 && crest.r > crest.b);
+        // The handset resource leaves the world visible beside the antenna.
+        // The sample messages must never show through an empty live LCD.
+        CHECK(IsColor(ReadPixel(78,70),0,0,255,255));
+        const auto antenna=ReadPixel(33,70);
+        CHECK(antenna.r>20 && antenna.r<140 && std::fabs(antenna.r-antenna.b)<35);
+        CHECK(IsColor(ReadPixel(77,240),28,32,37,255));
+        const auto bezel=ReadPixel(320,86);
+        CHECK(bezel.r<25 && bezel.g<25 && bezel.b<30);
+        CHECK(IsColor(ReadPixel(320,95),255,0,0,255));
+        // At 640x360 the seal occupies a 128px square starting at (499,112).
+        // Check the gold rim as well as the central shield to catch BGR swaps.
+        CHECK(IsColor(ReadPixel(502,118),0,0,255,255));
+        const Pixel rim=ReadPixel(516,176);
+        if(rim.r<=rim.b || crest.b<=crest.r){PrintPixel("gold rim",rim);PrintPixel("shield",crest);}
+        CHECK(rim.r>175 && rim.g>105 && rim.g<200 && rim.b<90);
+        CHECK(crest.b>crest.r && crest.g>crest.r && crest.r>60);
         if (!IsColor(centre, 255, 0, 0, 255)) PrintPixel("centre", centre);
         if (!IsColor(corner, 0, 0, 255, 255)) PrintPixel("corner", corner);
         CHECK(IsColor(centre, 255, 0, 0, 255));
@@ -457,6 +772,7 @@ int Run(const std::string& mode) {
         } else {
             if (!IsColor(centre, 255, 0, 0, 255)) PrintPixel("centre after resize", centre);
             CHECK(IsColor(centre, 255, 0, 0, 255));
+            CHECK(IsColor(ReadPixel(38,129),28,32,37,255));
         }
     }
     CHECK(ov::UnregisterPresent(&ReadbackCallback, nullptr) == SHVI_OK);
@@ -468,9 +784,12 @@ int Run(const std::string& mode) {
 int main(int argc, char** argv) {
     std::string mode = argc > 1 ? argv[1] : "early";
     static const char* modes[] = {"early", "late", "fp16", "fault", "drawfault", "closefault", "disable", "stale",
-                                  "recreate","photo","photo-bgra","photo-fp16","photo-r10"};
+                                  "recreate","photo","photo-bgra","photo-fp16","photo-r10",
+                                  "bar","bar-bgra","bar-r10","bar-fp16"};
     if (std::find(std::begin(modes), std::end(modes), mode) == std::end(modes)) {
-        std::printf("usage: shvi_overlay_warp early|late|fp16|fault|drawfault|closefault|disable|stale|recreate\n");
+        std::printf("usage: shvi_overlay_warp");
+        for(auto choice:modes)std::printf(" %s",choice);
+        std::printf("\n");
         return 2;
     }
     int rc = Run(mode);

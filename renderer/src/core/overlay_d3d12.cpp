@@ -11,6 +11,8 @@
 #include <imgui.h>
 #include <imgui_impl_dx12.h>
 #include <windows.h>
+#include <wincodec.h>
+#include <wrl/client.h>
 
 #include <cfloat>
 #include <cmath>
@@ -28,6 +30,34 @@ static std::atomic<uint64_t> wantedPhoto{},readyPhoto{};
 uint64_t RequestPortrait(uint64_t token){
     wantedPhoto.store(token);
     return readyPhoto.load();
+}
+struct BarProjection {
+    float x1,y1,x2,y2,radius;
+    unsigned level;
+    ULONGLONG timestamp;
+};
+static SRWLOCK barLock=SRWLOCK_INIT;
+static BarProjection projectedBar{};
+// One completed 16 x 1 strip in vehicle-left to vehicle-right order.
+// Never wait for GPU completion or call game natives from Present.
+static unsigned char lampPixels[16*4]{};
+static ULONGLONG lampTime=0,barStart=0;
+uint64_t ReadLampMask(unsigned char* pixels,unsigned size){
+    if(!pixels || size!=sizeof(lampPixels) || !TryAcquireSRWLockShared(&barLock))return 0;
+    const auto stamp=lampTime;
+    if(stamp)std::memcpy(pixels,lampPixels,sizeof(lampPixels));
+    ReleaseSRWLockShared(&barLock);
+    return stamp;
+}
+void ProjectBar(float x1,float y1,float x2,float y2,float radius,unsigned level){
+    AcquireSRWLockExclusive(&barLock);
+    const auto now=GetTickCount64();
+    if(!level || level!=projectedBar.level || now-projectedBar.timestamp>120){
+        lampTime=0;
+        barStart=now;
+    }
+    projectedBar={x1,y1,x2,y2,radius,level,now};
+    ReleaseSRWLockExclusive(&barLock);
 }
 namespace {
 
@@ -63,6 +93,15 @@ struct BufferState {
     UINT64 fenceValue = 0;
 };
 
+// One outstanding classification strip for surface lights and diagnostics.
+struct BarSamples {
+    ID3D12Resource* data=nullptr;
+    UINT64 pending=0;
+    ULONGLONG nextReport=0,projectedAt=0;
+    unsigned level=0,count=0,dark=0,hit[4]{};
+    float span=0,radius=0;
+};
+
 constexpr UINT kSrvDescriptors = 64;
 
 // The one swap chain the overlay draws on, and everything it built for it.
@@ -88,6 +127,8 @@ struct Chain {
 
     // Dear ImGui
     ImGuiContext* imgui = nullptr;
+    ImFontAtlasRectId handset = ImFontAtlasRectId_Invalid;
+    ImFontAtlasRectId seal = ImFontAtlasRectId_Invalid;
     ImFont* fonts[draw::kFontCount] = {};  // regular, bold, display; null falls back to the regular face
     ID3D12DescriptorHeap* srvHeap = nullptr;
     UINT srvSize = 0;
@@ -111,6 +152,12 @@ struct Chain {
     ID3D12DescriptorHeap* portraitRtv = nullptr;
     ID3D12PipelineState* portraitPso = nullptr;
     UINT64 requestedPortrait = 0, capturedPortrait = 0;
+    ID3D12Resource *barCrop=nullptr,*barMask=nullptr;
+    ID3D12DescriptorHeap* barRtv=nullptr;
+    ID3D12RootSignature* barRoot=nullptr;
+    ID3D12PipelineState *barDetect=nullptr,*barEnhance=nullptr;
+    BarSamples barSamples;
+    bool barFailed=false;
 };
 
 struct Global {
@@ -224,6 +271,16 @@ void ReleaseBuffers(Chain& c) {
     SafeRelease(c.portrait);
     SafeRelease(c.portraitRtv);
     SafeRelease(c.portraitPso); // conversion depends on the chain's colour format
+    SafeRelease(c.barCrop);
+    SafeRelease(c.barMask);
+    SafeRelease(c.barSamples.data);
+    c.barSamples={};
+    ProjectBar(0,0,0,0,0,0);
+    SafeRelease(c.barRtv);
+    SafeRelease(c.barDetect);
+    SafeRelease(c.barEnhance);
+    SafeRelease(c.barRoot);
+    c.barFailed=false;
     c.requestedPortrait = c.capturedPortrait = 0;
     if (c.offscreenSrv) {
         SIZE_T i = (c.offscreenSrvCpu.ptr - c.srvHeap->GetCPUDescriptorHandleForHeapStart().ptr) / c.srvSize;
@@ -235,7 +292,7 @@ void ReleaseBuffers(Chain& c) {
 
 void SrvAlloc(ImGui_ImplDX12_InitInfo* info, D3D12_CPU_DESCRIPTOR_HANDLE* cpu, D3D12_GPU_DESCRIPTOR_HANDLE* gpu) {
     auto* c = static_cast<Chain*>(info->UserData);
-    for (UINT i = 0; i < kSrvDescriptors - 2; ++i) { // last two belong to the portrait capture
+    for (UINT i = 0; i < kSrvDescriptors - 4; ++i) { // last four reserved for light bar and portrait
         if (c->srvUsed[i]) continue;
         c->srvUsed[i] = true;
         *cpu = c->srvHeap->GetCPUDescriptorHandleForHeapStart();
@@ -308,34 +365,45 @@ float4 photo(V i) : SV_Target {
 }
 )";
 
-bool BuildBlitRoot(Chain& c) {
-    if (c.compositeRoot) return true;
+#include "lightbar-hlsl.inc"
+bool BuildBlitRoot(Chain& c,bool bar) {
+    auto& root=bar?c.barRoot:c.compositeRoot;
+    if (root) return true;
     D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0, 0, 0};
-    D3D12_ROOT_PARAMETER param{};
-    param.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    param.DescriptorTable.NumDescriptorRanges = 1;
-    param.DescriptorTable.pDescriptorRanges = &range;
-    param.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    D3D12_ROOT_PARAMETER param[3]{};
+    param[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    param[0].DescriptorTable.NumDescriptorRanges = 1;
+    param[0].DescriptorTable.pDescriptorRanges = &range;
+    param[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    D3D12_DESCRIPTOR_RANGE mask{D3D12_DESCRIPTOR_RANGE_TYPE_SRV,1,1,0,0};
+    param[1]=param[0];
+    param[1].DescriptorTable.pDescriptorRanges=&mask;
+    param[2].ParameterType=D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+    param[2].Constants={0,0,12};
+    param[2].ShaderVisibility=D3D12_SHADER_VISIBILITY_PIXEL;
     D3D12_STATIC_SAMPLER_DESC sampler{};
     sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_POINT;
     sampler.AddressU = sampler.AddressV = sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
     sampler.MaxLOD = D3D12_FLOAT32_MAX;
     sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    D3D12_ROOT_SIGNATURE_DESC rd{1, &param, 1, &sampler, D3D12_ROOT_SIGNATURE_FLAG_NONE};
+    D3D12_ROOT_SIGNATURE_DESC rd{bar?3u:1u, param, 1, &sampler, D3D12_ROOT_SIGNATURE_FLAG_NONE};
     ID3DBlob* blob = nullptr;
     ID3DBlob* errors = nullptr;
     HRESULT hr = D3D12SerializeRootSignature(&rd, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &errors);
     SafeRelease(errors);
     if (FAILED(hr)) return false;
     hr = c.device->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(),
-                                       IID_PPV_ARGS(&c.compositeRoot));
+                                       IID_PPV_ARGS(&root));
     SafeRelease(blob);
     return SUCCEEDED(hr);
 }
-bool BuildBlitPipeline(Chain& c,bool photo=false) {
-    auto& pipeline=photo?c.portraitPso:c.compositePso;
+enum class Blit { Composite, Photo, Detect, Enhance };
+bool BuildBlitPipeline(Chain& c,Blit mode=Blit::Composite) {
+    const bool photo=mode==Blit::Photo,detect=mode==Blit::Detect,enhance=mode==Blit::Enhance;
+    const bool bar=detect || enhance;
+    auto& pipeline=detect?c.barDetect:enhance?c.barEnhance:photo?c.portraitPso:c.compositePso;
     if(pipeline) return true;
-    if(!BuildBlitRoot(c)) return false;
+    if(!BuildBlitRoot(c,bar)) return false;
     ID3DBlob* errors=nullptr;
     char white[32];
     std::snprintf(white, sizeof(white), "%.4f", kScRgbWhite);
@@ -344,7 +412,8 @@ bool BuildBlitPipeline(Chain& c,bool photo=false) {
     ID3DBlob* ps = nullptr;
     bool ok = SUCCEEDED(D3DCompile(kCompositeHlsl, sizeof(kCompositeHlsl) - 1, nullptr, defines, nullptr, "vs",
                                    "vs_5_0", 0, 0, &vs, nullptr)) &&
-              SUCCEEDED(D3DCompile(kCompositeHlsl, sizeof(kCompositeHlsl) - 1, nullptr, defines, nullptr, photo?"photo":"ps",
+              SUCCEEDED(D3DCompile(bar?kBarHlsl:kCompositeHlsl, (bar?sizeof(kBarHlsl):sizeof(kCompositeHlsl)) - 1,
+                                   nullptr, defines, nullptr, detect?"detect":enhance?"enhance":photo?"photo":"ps",
                                    "ps_5_0", 0, 0, &ps, &errors));
     if (errors) {
         SHVI_LOG("overlay: composite shader: %s", static_cast<const char*>(errors->GetBufferPointer()));
@@ -352,25 +421,26 @@ bool BuildBlitPipeline(Chain& c,bool photo=false) {
     }
     if (ok) {
         D3D12_GRAPHICS_PIPELINE_STATE_DESC pd{};
-        pd.pRootSignature = c.compositeRoot;
+        pd.pRootSignature = bar?c.barRoot:c.compositeRoot;
         pd.VS = {vs->GetBufferPointer(), vs->GetBufferSize()};
         pd.PS = {ps->GetBufferPointer(), ps->GetBufferSize()};
         auto& bl = pd.BlendState.RenderTarget[0];
-        bl.BlendEnable = !photo;
+        bl.BlendEnable = mode==Blit::Composite;
         bl.SrcBlend = D3D12_BLEND_ONE;
         bl.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
         bl.BlendOp = D3D12_BLEND_OP_ADD;
         bl.SrcBlendAlpha = D3D12_BLEND_ONE;
         bl.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
         bl.BlendOpAlpha = D3D12_BLEND_OP_ADD;
-        bl.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+        bl.RenderTargetWriteMask = enhance ? (D3D12_COLOR_WRITE_ENABLE_RED|D3D12_COLOR_WRITE_ENABLE_GREEN|D3D12_COLOR_WRITE_ENABLE_BLUE)
+                                         : D3D12_COLOR_WRITE_ENABLE_ALL;
         pd.SampleMask = UINT_MAX;
         pd.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
         pd.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
         pd.RasterizerState.DepthClipEnable = TRUE;
         pd.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
         pd.NumRenderTargets = 1;
-        pd.RTVFormats[0] = photo?DXGI_FORMAT_R8G8B8A8_UNORM:DXGI_FORMAT_R16G16B16A16_FLOAT;
+        pd.RTVFormats[0] = enhance?c.format:(photo || detect)?DXGI_FORMAT_R8G8B8A8_UNORM:DXGI_FORMAT_R16G16B16A16_FLOAT;
         pd.SampleDesc.Count = 1;
         ok = SUCCEEDED(c.device->CreateGraphicsPipelineState(&pd, IID_PPV_ARGS(&pipeline)));
     }
@@ -406,7 +476,8 @@ bool BuildOffscreen(Chain& c) {
     return true;
 }
 
-// Builds the per-buffer state (and, the first time, ImGui) for desc d.
+#include "handset.inc"
+
 // Menu faces from the system font folder: Segoe UI, Segoe UI Bold, Bahnschrift (a narrow display face for
 // titles). A missing file falls back to the built-in vector font, so text always draws. The SDK's
 // ui::TextWidth uses these faces' advance widths to fit labels into a panel.
@@ -426,6 +497,7 @@ void LoadFonts(Chain& c, ImGuiIO& io) {
     SHVI_LOG("overlay: fonts %s / %s / %s", c.fonts[0] ? "regular" : "-", c.fonts[1] ? "bold" : "-", c.fonts[2] ? "display" : "-");
 }
 
+// Builds the per-buffer state (and, the first time, ImGui) for desc d.
 bool Build(Chain& c, const DXGI_SWAP_CHAIN_DESC1& d) {
     c.width = d.Width;
     c.height = d.Height;
@@ -457,6 +529,10 @@ bool Build(Chain& c, const DXGI_SWAP_CHAIN_DESC1& d) {
         io.IniFilename = nullptr;
         io.LogFilename = nullptr;
         LoadFonts(c, io);
+        c.handset = LoadHudArt(*io.Fonts,101);
+        c.seal = LoadHudArt(*io.Fonts,102);
+        if (c.handset == ImFontAtlasRectId_Invalid) SHVI_LOG("overlay: radio housing unavailable");
+        if (c.seal == ImFontAtlasRectId_Invalid) SHVI_LOG("overlay: department seal unavailable");
         ImGui::SetCurrentContext(prev);
     }
     if (!c.srvHeap) {
@@ -491,7 +567,7 @@ bool Build(Chain& c, const DXGI_SWAP_CHAIN_DESC1& d) {
     }
     // Compile the portrait pass during HUD initialization so the first ID does
     // not have to compile shaders while the officer is waiting at a window.
-    BuildBlitPipeline(c,true);
+    BuildBlitPipeline(c,Blit::Photo);
     c.built = true;
     return true;
 }
@@ -499,8 +575,6 @@ bool Build(Chain& c, const DXGI_SWAP_CHAIN_DESC1& d) {
 ImU32 Col(std::uint32_t rgba) {
     return IM_COL32((rgba >> 24) & 0xFF, (rgba >> 16) & 0xFF, (rgba >> 8) & 0xFF, rgba & 0xFF);
 }
-
-#include "handset.inc"
 
 // Original department insignia: a gold-edged shield with a lighthouse above two waves.
 void DrawBadge(ImDrawList* dl, float x, float y, float w, float h) {
@@ -520,11 +594,17 @@ void DrawBadge(ImDrawList* dl, float x, float y, float w, float h) {
 }
 
 #include "portrait.inc"
+#include "lightbar.inc"
 #include "license-paper.inc"
+#include "tablet.inc"
 
 void DrawItems(Chain& c, ImDrawList* dl, const draw::Frame& frame, float W, float H) {
     ImFont* fallback = c.fonts[draw::kFontRegular] ? c.fonts[draw::kFontRegular] : ImGui::GetFont();
     for (const draw::Item& it : frame) {
+        if(it.kind==draw::Item::Kind::Tablet) {
+            DrawTablet(dl,it.x*W,it.y*H,it.w*W,it.h*H);
+            continue;
+        }
         if(it.kind==draw::Item::Kind::LicensePaper) {
             DrawLicensePaper(dl,it.x*W,it.y*H,it.w*W,it.h*H);
             continue;
@@ -535,11 +615,17 @@ void DrawItems(Chain& c, ImDrawList* dl, const draw::Frame& frame, float W, floa
             continue;
         }
         if (it.kind == draw::Item::Kind::Handset) {
-            DrawHandset(dl,it.x*W,it.y*H,it.w*W,it.h*H);
+            DrawHandset(c,dl,it.x*W,it.y*H,it.w*W,it.h*H);
             continue;
         }
         if (it.kind == draw::Item::Kind::Badge) {
-            DrawBadge(dl,it.x*W,it.y*H,it.w*W,it.h*H);
+            auto& atlas = *ImGui::GetIO().Fonts;
+            ImFontAtlasRect rect;
+            if(c.seal!=ImFontAtlasRectId_Invalid && atlas.GetCustomRect(c.seal,&rect)){
+                const float d=std::min(it.w*W,it.h*H);
+                const float x=std::round(it.x*W+(it.w*W-d)*.5f),y=std::round(it.y*H+(it.h*H-d)*.5f);
+                dl->AddImage(atlas.TexRef,{x,y},{x+d,y+d},rect.uv0,rect.uv1);
+            } else DrawBadge(dl,it.x*W,it.y*H,it.w*W,it.h*H);
             continue;
         }
         ImFont* font = it.font >= 0 && it.font < draw::kFontCount && c.fonts[it.font] ? c.fonts[it.font] : fallback;
@@ -663,14 +749,23 @@ void DrawFrame(void* p) {
     }
     const bool stale=now-G->generationSeenAt>kStaleFrameMs;
     if(const auto token=wantedPhoto.load()){
+        SkipLightBar(c);
         draw::Item photo;photo.token=token;
         photo.cropH=.84f;photo.cropW=(std::min)(1.f,photo.cropH*.8f*float(d.Height)/float(d.Width));
         photo.cropX=(1-photo.cropW)*.5f;photo.cropY=(1-photo.cropH)*.5f;
         CapturePortrait(c,bb,photo);
         if(c.capturedPortrait==token)readyPhoto.store(token);
-    } else if(frame && !stale) {
-        auto request=std::find_if(frame->rbegin(),frame->rend(),[](const draw::Item& it){return it.kind==draw::Item::Kind::Portrait;});
-        if(request!=frame->rend() && request->cropW>0.f) CapturePortrait(c,bb,*request);
+    } else {
+        const draw::Item* photo=nullptr;
+        if(frame && !stale){
+            auto request=std::find_if(frame->rbegin(),frame->rend(),[](const draw::Item& it){return it.kind==draw::Item::Kind::Portrait;});
+            if(request!=frame->rend()) photo=&*request;
+        }
+        if(!photo) EnhanceLightBar(c,bb,rtv);
+        else {
+            SkipLightBar(c);
+            if(photo->cropW>0.f) CapturePortrait(c,bb,*photo);
+        }
     }
     D3D12_CPU_DESCRIPTOR_HANDLE imguiRtv = rtv;
     if (composite) {
