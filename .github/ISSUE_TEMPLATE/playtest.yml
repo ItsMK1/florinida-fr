@@ -8,7 +8,7 @@ body:
       label: Setup diagnostic report or manual details
       description: Setup’s Submit to GitHub button fills this field for you. Review the report before posting, or describe the issue here if you opened this form manually.
       placeholder: |
-        Mod build / LARP version / active Series X or S profile:
+        Mod build / launcher and version (LARP or VODKA) / Series X or S profile:
         Call, location and starting state:
         Input device and other mods:
         Steps to reproduce:

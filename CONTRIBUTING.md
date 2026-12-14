@@ -6,7 +6,7 @@ For a gameplay report use the [playtest guide](PLAYTEST.md). For a code change, 
 
 Build on 64-bit Windows with Visual Studio 2022 C++ x64 tools, Windows SDK, Windows PowerShell and the .NET Framework 4.x compiler. From the source root run `.\build.ps1`. It creates the mod, manual ZIP and branded setup EXE in `out`. To rebuild packaging against existing binaries, run `.\New-FlorinidaFRPackage.ps1` followed by `.\setup\build.ps1`.
 
-Run `.\tests\check-patrol.ps1 -LarpFolder 'path to your test LARP installation'` for the game integrations and simulations. Run `.\tests\check-setup.ps1 -ReferenceMods 'path to your test LARP mods folder'` for installer lifecycle tests against disposable directories. The latter reads the supported ViceHook binary from that folder to exercise fresh installation offline. Use a separate test installation and save for in-game checks.
+The [test guide](TESTING.md#building-and-checking-a-candidate) covers both launcher paths. Supply `-LarpFolder` and `-VodkaFolder` together to run the same plugin against both runtimes. The installer tests use `-ReferenceMods` and `-VodkaReferenceMods` to read the corresponding ViceHook files for disposable installs. Use separate game and save folders for live checks.
 
 Keep game files, saves, databases, personal configs, logs and local build output outside pull requests. Preserve the notices for reused work and identify the source and license of any new dependency. See [credits](CREDITS.md).
 

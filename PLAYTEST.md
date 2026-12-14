@@ -1,12 +1,23 @@
-# Florinida FR 0.5.0 field guide
+# Florinida FR 0.5.1 field guide
 
 **First shift in Key Lento** · [Controls](#controls) · [Calls](#the-five-calls) · [Known issues](#what-to-expect) · [Report a problem](#report-a-problem)
 
-This guide covers the public 0.5.0 feature set from Test 37. The latest field run used VODKA 0.7.0 with the Series X profile. The public installer targets LARP. A full 0.5.0 patrol on each LARP profile is still pending. See [Testing](TESTING.md) for the evidence and limits.
+One installer covers **LARP and VODKA**. The same plugin and HUD run on both. The input checks used simulated controls. Live patrols on 0.5.1 still need confirmation, including VODKA 0.7.3. See [Testing](TESTING.md) for the December 15, 2026 test notes.
+
+## Install or update
+
+Close the game. Run **FlorinidaFR-Setup-0.5.1.exe** and check the selected folder before choosing **Install** or **Update**. Use **Browse** if Setup found a different copy. Choose the launcher folder itself, one level above `mods`.
+
+| Launcher | Folder contains | Before starting |
+| --- | --- | --- |
+| LARP | `series-x.cmd` or `series-s.cmd` | Start your usual Series X or Series S profile. Keep trainer input enabled. |
+| VODKA | `vodka.exe` | Enable native mods and check the optional extra mods folder for duplicate copies. Keep the original executable name. |
+
+Setup keeps an existing ViceHook installation. If it is missing, Setup downloads and verifies ViceHook 0.3.2 for LARP or 0.3.3 for VODKA. Updates preserve your controls, station settings and MDT records. To use both launchers, run the same installer for each folder. Each installation keeps its own records.
 
 ## Your first shift
 
-1. Start Story Mode with a spare save. Once you can move freely, press **T** and choose **Go on duty**. Check the status display for **Available**.
+1. Start Story Mode with a spare save. Once you can move freely, press **T**, highlight **Go on duty** and press **Enter**. Check for **Available**. Close and reopen the radio with **T**. On a controller, try clicking both sticks together.
 2. Choose **Set busy** while getting ready. Use **Teleport to Station** if you need a ride. At the station, open **Police services → Station services**. Visit the **Locker** for a uniform, the **Armory** for equipment and the **Vehicle motor pool** for a patrol car.
 3. Try a marked Lowline or Montagne. Check its paint, markings and roof equipment outside. The **Vehicle workshop** offers liveries, paint, roof bar, scanner hardware and wheel options, including a choice to use the current wheels on new units.
 4. Choose **Set available**. Open **Dispatch board** to pick a call or **Request dispatch** for an offer. Choose **Accept call**, close the radio and follow the marker. Use **Set call waypoint again** if you lose the route.
@@ -40,11 +51,11 @@ These are fresh-install defaults. Updates preserve custom bindings. Turn on Num 
 
 **Stolen car**, **Shots fired** and **Stabbing** draw from 17 surveyed locations. Each call type shuffles its own locations, so different calls can send you to the same place. The radio can offer a call every 90 seconds while you are available with the radio closed. **Set busy** pauses offers.
 
-| Call | What to look for | Known limits in 0.5.0 |
+| Call | What to look for | What to check in 0.5.1 |
 | --- | --- | --- |
-| **Stolen car** | Dispatch names one of 16 equally likely vehicles, including the Buffalo. Approach within 45 m and watch for the driver to take off. | A parked vehicle or your patrol car can block the chosen spot. Stop short of the marker. Back away if you see the obstruction message. A persistent obstruction can require standing down. |
-| **Shots fired** | The call requests 1–15 suspects. Follow individual markers and account for each suspect. Request EMS for injuries. | Tight locations can fit fewer people. Some suspects run away during the encounter. Check the remaining markers before filing. |
-| **Stabbing** | One suspect and one or two civilians. Track the suspect separately from the injured civilians and call EMS. | The scene starts spawning within **40 m** of the marker. Expect a short approach window. |
+| **Stolen car** | Dispatch names one of 16 equally likely vehicles. Follow the vehicle marker if the car appears on a nearby road. Approach within 45 m of the car to start the pursuit. | If the original spot stays blocked for two checks, dispatch searches for a clear lane within 40 m. After four unsuccessful searches the range expands to 75 m. If every lane is blocked, dispatch waits and retries. |
+| **Shots fired** | The call requests 1–15 suspects. Tight locations can fit fewer. Check the individual markers and request EMS for injuries. | If the game reports a suspect fleeing after leaving the encounter, the mod can retry that person's task twice. Surrender, custody and release take priority. Report anyone who still disappears from the scene. |
+| **Stabbing** | One suspect and up to two civilians. Track the suspect separately from the injured civilians and call EMS. | Placement can begin at **100 m**. The radio still registers arrival at **40 m**. Record how close you were when the first people appeared. |
 | **Store alarm** | Approach the 24/7 on foot. Look for the clerk and two suspects inside, listen for the alarm at the store and check that it stops after cleanup. A banana variant has a 10% chance. | The store can remain **Currently Closed**. Access, staging and alarm playback still need work. Stand down if the entrance remains locked. |
 | **Medical assist** | Respond to Arrow Gas, request EMS and check patient status before clearing. | The Arrow Gas robbery was removed. Medical assist still uses the site. Verify that each patient recovers, especially when there are several. |
 
@@ -87,11 +98,18 @@ With the game closed, edit `Florinida FR.ini` in the mods folder to adjust these
 
 ## What to expect
 
-**Good results in recent field runs** include marked motor pool and backup cars, release after traffic stops, pursuit driving, the radio and MDT interfaces, prisoner pickup, EMS recovery and flatbed loading from an awkward angle. These observations span several test builds. A successful run on one profile gives no guarantee for another.
+**Earlier field runs** through Test 37 included marked motor pool and backup cars, release after traffic stops, pursuit driving, working radio and MDT interfaces, prisoner pickup, EMS recovery and flatbed loading from an awkward angle. Test 37 used VODKA 0.7.0 with Series X. Check these features again on your launcher.
 
 **Still inconsistent** are hands-up poses, paired cuff timing and alignment, escort hand contact and visible cuffs. The prop may show only on the right wrist. Carrying and dropping a restrained person can break the restraint. Check custody status afterward. Crowded roads, multiple patients and vehicle-entry prompts can also interfere with service calls.
 
-**Next work** includes suspects leaving Shots fired, alternate locations for obstructed Stolen car spawns and increasing the Stabbing spawn range to 100 m. The remaining backlog includes store entry and indoor behavior, hook-truck positioning, cuff presentation and emergency brightness, reach and flash synchronization. These changes are outside 0.5.0.
+**Still under review** are store entry and indoor behavior, hook-truck positioning, cuff presentation and emergency brightness, reach and flash synchronization.
+
+## If the radio will not open
+
+Put the game phone away. Check `mods/Florinida FR.log` for **0.5.1** and the latest **Input** line.
+
+- On **VODKA**, expect `Input / VODKA`. If you see the LARP trainer warning, check for an older plugin in the extra mods folder and confirm you updated the folder containing the active `vodka.exe`. VODKA does not need `LARP_TRAINER`.
+- On **LARP**, expect `Input / LARP`. Close any competing trainer menu and verify the launcher has trainer input enabled. If necessary, check that the launch script sets `LARP_TRAINER=1`.
 
 ## Report a problem
 

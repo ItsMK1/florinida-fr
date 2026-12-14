@@ -36,11 +36,15 @@ internal static class Setup
         using (var source = zip.GetEntry("assets/branding/florinida-fr-" + file + ".png").Open())
         using (var image = Image.FromStream(source)) return new Bitmap(image);
     }
-    internal static bool Valid(string root)
+    internal const string ChooseLauncher = "Choose the folder containing vodka.exe, series-x.cmd or series-s.cmd.";
+    internal static string Launcher(string root)
     {
-        return !String.IsNullOrWhiteSpace(root) && (File.Exists(Path.Combine(root, "series-x.cmd")) ||
-            File.Exists(Path.Combine(root, "series-s.cmd")));
+        if (!Directory.Exists(root)) return null;
+        if (File.Exists(Path.Combine(root, "vodka.exe"))) return "VODKA";
+        if (File.Exists(Path.Combine(root, "series-x.cmd")) || File.Exists(Path.Combine(root, "series-s.cmd"))) return "LARP";
+        return null;
     }
+    internal static bool Valid(string root) { return Launcher(root) != null; }
     internal static bool Installed(string root)
     {
         return Valid(root) && new[]{Plugin,Renderer}.Any(f => File.Exists(Path.Combine(root, "mods", f)));
@@ -55,13 +59,15 @@ internal static class Setup
         var found = new List<string>();
         Action<string> add = p => {
             if (Valid(p)) {
-                string normalized = new DirectoryInfo(p).FullName.TrimEnd(Path.DirectorySeparatorChar);
+                string normalized = new DirectoryInfo(p).FullName;
+                if (normalized.Length > Path.GetPathRoot(normalized).Length) normalized = normalized.TrimEnd('\\','/');
                 if (!found.Contains(normalized, StringComparer.OrdinalIgnoreCase)) found.Add(normalized);
             }
         };
         try { if (File.Exists(Preference)) add(File.ReadAllText(Preference).Trim()); }
         catch (IOException) { } catch (UnauthorizedAccessException) { }
-        foreach (var process in Process.GetProcessesByName("larp"))
+        foreach (var name in new[]{"larp","vodka","vodka-launcher"})
+        foreach (var process in Process.GetProcessesByName(name))
         using (process) {
             try {
                 var bin = new FileInfo(process.MainModule.FileName).Directory;
@@ -85,7 +91,7 @@ internal static class Setup
     static string Quote(string path) { return "\"" + path + "\""; }
     internal static string Change(string operation, string folder, string runtime)
     {
-        if (!Valid(folder)) throw new IOException("Choose the folder containing series-x.cmd or series-s.cmd.");
+        if (!Valid(folder)) throw new IOException(ChooseLauncher);
         if (!new[]{"Install","Update","Uninstall"}.Contains(operation)) throw new ArgumentException("Unknown operation.");
         string root = Path.GetFullPath(folder);
         if (root.Length > Path.GetPathRoot(root).Length) root = root.TrimEnd('\\','/');
@@ -104,7 +110,7 @@ internal static class Setup
             info.EnvironmentVariables["PSModulePath"] = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules");
             info.WorkingDirectory = temp;
             info.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command " +
-                Quote("$ErrorActionPreference='Stop'; try { & './Install-FlorinidaFR.ps1' -LarpFolder $env:FR_SETUP_ROOT " +
+                Quote("$ErrorActionPreference='Stop'; try { & './Install-FlorinidaFR.ps1' -LauncherFolder $env:FR_SETUP_ROOT " +
                 "-RuntimeFile $env:FR_SETUP_RUNTIME -Operation " + operation +
                 " } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }");
             using (var process = Process.Start(info)) {
@@ -184,15 +190,17 @@ internal static class Setup
     }
     internal static string Report(string root, string lastResult)
     {
+        string launcher = Launcher(root);
         var text = new StringBuilder("Florinida FR playtest report\r\n");
         text.AppendLine("Setup version: " + Version).AppendLine("Collected (UTC): " + DateTime.UtcNow.ToString("u"))
             .AppendLine("Windows version: " + Environment.OSVersion.Version)
-            .AppendLine("LARP version / active profile (Series X or S): [fill in]")
+            .AppendLine("Launcher: " + (launcher ?? "unknown"))
+            .AppendLine("Launcher version / active profile (Series X or S): [fill in]")
             .AppendLine("Feature / call / location: [fill in]").AppendLine("Steps from going on duty: 1. ... 2. ...")
             .AppendLine("Expected: ...").AppendLine("Observed: ...").AppendLine("Frequency (e.g. 2 of 3): ...")
             .AppendLine("Input device / other enabled mods: ...");
         if (!String.IsNullOrWhiteSpace(lastResult)) text.AppendLine("Last setup result: " + PublicLine(lastResult));
-        if (!Valid(root)) return text.AppendLine("No recognized LARP folder selected.").ToString();
+        if (launcher == null) return text.AppendLine("No recognized launcher folder selected.").ToString();
         var mods = Path.Combine(root, "mods");
         using (var zip = new ZipArchive(Payload(), ZipArchiveMode.Read))
             foreach (string name in new[]{Plugin, Renderer, "ViceHook.dll"}) {

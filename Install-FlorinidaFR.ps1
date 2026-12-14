@@ -1,18 +1,19 @@
-param([string]$LarpFolder, [switch]$SkipPatrolRuntime,
+param([Alias('LarpFolder')][string]$LauncherFolder, [switch]$SkipPatrolRuntime,
     [ValidateSet('Auto','Install','Update','Uninstall')][string]$Operation='Auto',
     [string]$RuntimeFile)
 $ErrorActionPreference='Stop'
-if(!$LarpFolder){$LarpFolder=Read-Host 'LARP folder containing your Series X or Series S launcher'}
-$root=(Resolve-Path -LiteralPath $LarpFolder).Path
-if(![IO.File]::Exists((Join-Path $root 'series-x.cmd')) -and ![IO.File]::Exists((Join-Path $root 'series-s.cmd'))){
-    throw 'Select the LARP launcher folder.'
+if(!$LauncherFolder){$LauncherFolder=Read-Host 'Launcher folder containing vodka.exe, series-x.cmd or series-s.cmd'}
+$root=(Resolve-Path -LiteralPath $LauncherFolder).Path
+$vodka=[IO.File]::Exists((Join-Path $root 'vodka.exe'))
+if(!$vodka -and ![IO.File]::Exists((Join-Path $root 'series-x.cmd')) -and ![IO.File]::Exists((Join-Path $root 'series-s.cmd'))){
+    throw 'Choose the folder containing vodka.exe, series-x.cmd or series-s.cmd.'
 }
 $mods=Join-Path $root 'mods'
-$runner=Join-Path $root 'bin/larp.exe'
-foreach($process in Get-Process -Name larp -ErrorAction SilentlyContinue){
-    if($process.Path -eq $runner){throw 'Close LARP in the selected installation and try again.'}
+$runners=@('bin/larp.exe','larp.exe','vodka.exe') | ForEach-Object { Join-Path $root $_ }
+foreach($process in Get-Process -Name larp,vodka -ErrorAction SilentlyContinue){
+    if($process.Path -in $runners){throw 'Close the game in the selected installation and try again.'}
 }
-if((Test-Path -LiteralPath $mods) -and ((Get-Item -LiteralPath $mods).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Select a LARP folder with a regular mods directory.'}
+if((Test-Path -LiteralPath $mods) -and ((Get-Item -LiteralPath $mods).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Select a launcher folder with a regular mods directory.'}
 if($Operation -ne 'Uninstall' -and [IO.File]::Exists((Join-Path $mods 'TKFR.dll'))){throw 'Move the old TKFR.dll out of mods, then run the installer again.'}
 $binaries=@('Florinida FR.dll','FlorinidaHud.renderer')
 $configs=@('Florinida FR.ini','Florinida FR-station.ini')
@@ -69,7 +70,7 @@ try {
         $committed+=$item
     }
     if(!$SkipPatrolRuntime -and ![IO.File]::Exists((Join-Path $mods 'ViceHook.dll'))){
-        & (Join-Path $PSScriptRoot 'Install-patrol-runtime.ps1') -LarpFolder $root -RuntimeFile $RuntimeFile
+        & (Join-Path $PSScriptRoot 'Install-patrol-runtime.ps1') -LauncherFolder $root -RuntimeFile $RuntimeFile
     }
 } catch {
     [Array]::Reverse($committed)
@@ -83,4 +84,6 @@ try {
     $lock.Dispose()
 }
 foreach($item in $committed){if($item.Replaced){[IO.File]::Delete($item.Backup)}}
-Write-Host "Florinida FR installed in $mods. Start your usual LARP launcher."
+Write-Host "Florinida FR installed in $mods."
+if($vodka){Write-Host 'Enable native mods in VODKA and launch the game.'}
+else{Write-Host 'Start your usual LARP launcher.'}

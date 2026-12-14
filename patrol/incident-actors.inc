@@ -14,6 +14,11 @@ struct ActorInventory {
     bool selected=false,fallback=false;
 };
 std::array<ActorInventory,actorLimit> actorInventory{};
+struct EncounterCheck {
+    ULONGLONG next=0; // Zero also retires a subject the officer has released.
+    unsigned retries=0;
+};
+std::array<EncounterCheck,actorLimit> encounterChecks{};
 
 void resetActors() {
     for(auto& person:incidentCivilians) {
@@ -21,7 +26,7 @@ void resetActors() {
             vh::invoke<void>(0xE9D4698BB68E2D07ull,&person);
         person={};
     }
-    actorTarget={}; placementPass=combatIssued=0; actorInventory={};
+    actorTarget={}; placementPass=combatIssued=0; actorInventory={}; encounterChecks={};
 }
 
 void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
@@ -102,8 +107,26 @@ void actorTick(size_t i,Ped me,Ped ped) {
     const bool stabbing=call->incident==Incident::Stabbing;
     if(!stabbing && call->incident!=Incident::Shooting)return;
     const unsigned bit=1u<<i;
-    if((surrenderMask&bit) || (!stabbing && (combatIssued&bit)))return;
+    if(surrenderMask&bit)return;
     const auto now=GetTickCount64();
+    if(!stabbing && (combatIssued&bit)) {
+        // A submitted task can be displaced by native flight. Only recover a
+        // confirmed interruption. Moving or taking cover can be normal AI.
+        auto& check=encounterChecks[i];
+        if(!check.next || now<check.next || ped==pickupPassenger)return;
+        check.next=now+1500;
+        constexpr uint64_t inCombat=0x9959D871B7A60E03ull;
+        if(!vh::runtime.exists(FootFlight::fleeing) || !vh::runtime.exists(inCombat) ||
+           !vh::invoke<bool>(FootFlight::fleeing,ped) || vh::invoke<bool>(inCombat,ped,me) ||
+           !IS_PED_ON_FOOT(ped) || !IS_PED_ARMED(ped,4))return;
+        TASK_COMBAT_PED(ped,me,0,0,0,0);
+        ++check.retries;
+        check.next=check.retries<2?now+3500:0;
+        char note[112];
+        sprintf_s(note,"KL-SHOTS / actor %u fleeing, encounter inactive / task retry %u",unsigned(i+1),check.retries);
+        fleetSample(note);
+        return;
+    }
     auto standDown=[&] {
         if(stabbing)actorTarget={};
         if(combatIssued&bit)CLEAR_PED_TASKS(ped,TRUE,FALSE);
@@ -154,6 +177,7 @@ void actorTick(size_t i,Ped me,Ped ped) {
     }
     TASK_COMBAT_PED(ped,target,0,0,0,0);
     if(stabbing)actorTarget=target;
+    else encounterChecks[i].next=now+1500;
     if(!combatIssued) {
         instruction=stabbing?L"Knife attack in progress. Protect the civilians.":L"Shots fired. Resolve the encounter.";
         report(instruction);

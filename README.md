@@ -1,23 +1,28 @@
-# Florinida FR 0.5.0
+# Florinida FR 0.5.1
 
 ![Florinida FR patrol cruiser on a coastal causeway](assets/branding/florinida-fr-banner.png)
 
 Patrol Key Lento in GTA VI single-player. Take dispatch calls, stop drivers, call backup, transport prisoners and follow your cases through the court docket.
 
-**[Download the Windows installer](https://github.com/ItsMK1/florinida-fr/releases/download/v0.5.0/FlorinidaFR-Setup-0.5.0.exe)** · [All files and checksums](https://github.com/ItsMK1/florinida-fr/releases/tag/v0.5.0) · [Release notes and known issues](RELEASE-NOTES.md)
+**LARP + VODKA** · [Release notes and known issues](RELEASE-NOTES.md) · [Public releases](https://github.com/ItsMK1/florinida-fr/releases)
 
 [First shift](#your-first-shift) · [Controls](#controls) · [Dispatch](#dispatch) · [Traffic stops](#traffic-stops) · [Custody](#custody-and-booking) · [MDT](#mobile-data-terminal) · [Support](#troubleshooting)
 
 ## Install or update
 
-You need Windows x64, a working **LARP** installation and the Scarlett **1.0.2.1** game build. Setup recognizes a folder with `series-x.cmd` or `series-s.cmd`. Use the profile you normally play. Setup leaves that choice to you. The latest live testing was on Series X. Full Series S gameplay remains unverified.
+Use **FlorinidaFR-Setup-0.5.1.exe** on Windows x64 with Scarlett **1.0.2.1**. Both launchers use the same mod and HUD. The game and launcher are distributed separately.
 
-1. Close LARP. If you have an old TKFR installation, move `TKFR.dll` out of `mods` before continuing.
-2. Run **FlorinidaFR-Setup-0.5.0.exe**. Choose the folder containing your launcher scripts. If you see several installations, use **Browse** to select the one you play.
-3. Choose **Install** for a new installation or **Update** for an existing one. Setup installs the plugin and HUD together. It downloads a verified ViceHook runtime if missing and keeps an existing one. Updating preserves your settings, station locations and MDT database.
-4. Start your usual Series X or Series S launcher. Load free roam in Key Lento. The mod starts off duty.
+1. Close the game. Move any old `TKFR.dll` out of the active mods folders.
+2. Run Setup. Choose your launcher folder and confirm the launcher name shown. Use **Browse** if it isn't listed.
+3. Select **Install** or **Update**. Setup keeps your settings, stations, MDT records and existing ViceHook. If ViceHook is missing, Setup downloads the appropriate version and checks it before installing.
+4. Launch your usual profile, load free roam, put the phone away and press **T**. The mod starts off duty.
 
-The public installer targets LARP. The development playtest used a separate VODKA 0.7.0 input bridge. This installer does not configure VODKA. The game and launcher are distributed separately.
+| Launcher | Folder to select | Fresh ViceHook | Before starting |
+| --- | --- | --- | --- |
+| LARP | Folder containing `series-x.cmd` or `series-s.cmd` | 0.3.2 | Use the trainer-enabled launcher script for your profile. |
+| VODKA | Folder containing `vodka.exe` | 0.3.3 | Enable native mods. Check the extra mods folder for an older copy of the plugin. |
+
+If you use both launchers, run the same installer once per folder. Each installation keeps its own records and controls. VODKA no longer requires LARP trainer input. The last live tests used a development build on VODKA 0.7.0, Series X. Full live verification of 0.5.1 on VODKA 0.7.3 and Series S is pending.
 
 ## Your first shift
 
@@ -81,9 +86,9 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 
 | Call | What to expect |
 | --- | --- |
-| Stolen car | The briefing names one of 16 cars, each with a 6.25% chance. The driver waits for you to approach within 45 metres. The pursuit uses the car's estimated maximum speed and the game's driving AI. |
-| Shots fired | Dispatch requests 1–15 suspects. The radio tracks the people actually placed. Limited space can reduce the count. Resolve each marked suspect. |
-| Stabbing | At 40 metres a suspect and up to two civilians appear. Check the civilians for injuries. Only the suspect counts toward resolution. |
+| Stolen car | The briefing names one of 16 cars, each with a 6.25% chance. If the assigned spot stays occupied, dispatch searches nearby lanes. Follow the vehicle marker and approach within 45 metres. The pursuit uses the car's estimated maximum speed and the game's driving AI. |
+| Shots fired | Dispatch requests 1–15 suspects. The radio tracks the people actually placed. Limited space can reduce the count. The scene rechecks a fleeing suspect who dropped out of the encounter. Resolve each marked suspect. |
+| Stabbing | Placement begins within 100 metres, with arrival at 40 metres. Look for one suspect and up to two civilians. Check the civilians for injuries. Only the suspect counts toward resolution. |
 | Store alarm | Two suspects and a clerk at the 24/7. Approach on foot. The shop can stay closed. The separate Arrow Gas robbery has been removed. |
 | Medical assist | Meet the patient at Arrow Gas and request EMS. |
 
@@ -125,8 +130,9 @@ The `[Audio]` section controls dispatch speech, dialogue, chimes and alarm volum
 
 ## Troubleshooting
 
-- **Radio won't open** — Put the game phone away, tap its back binding and try T again in free roam. Check `mods/Florinida FR.log` for 0.5.0 and `mods/ViceHook.log` for the loaded build.
-- **Stalled call** — If the stolen car marker is occupied, leave space at the marker. If it stays blocked, stand down and request another call. The 24/7 can remain locked. See [known issues and next fixes](RELEASE-NOTES.md).
+- **Radio won't open** — Put the game phone away, tap its back binding and try T again in free roam. Check the latest lines in `mods/Florinida FR.log` for **0.5.1** and `Input / VODKA` or `Input / LARP`. Check `mods/ViceHook.log` for runtime errors.
+- **LARP trainer message on VODKA** — Check that Setup updated the folder containing the `vodka.exe` you actually run. In **Mods**, check the optional extra folder for duplicate plugins. Keep a single copy of the updated DLL and matching renderer. Restart the game.
+- **Stalled call** — If all nearby lanes are occupied, leave room for dispatch to retry. You can also stand down and request another call. The 24/7 can remain locked. See [known issues and next fixes](RELEASE-NOTES.md).
 - **Update or uninstall** — Use the same Setup executable. Uninstall keeps your records, settings, logs and the shared ViceHook runtime. The [developer guide](TESTING.md) covers package checks and building from source.
 - **Report a problem** — In Setup choose **Create bug report**, review the preview, then **Submit to GitHub**. This opens a draft. Check it before clicking **Create**. You can also [file a report manually](https://github.com/ItsMK1/florinida-fr/issues/new?template=playtest.yml).
 

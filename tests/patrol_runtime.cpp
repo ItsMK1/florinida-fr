@@ -11,7 +11,8 @@
 // Check the installed backend against an inert copy of LARP's real mapped image.
 // The title is never entered and no native is executed.
 int wmain(int argc,wchar_t** argv) {
-    if(argc!=5) return 2;
+    if(argc!=5 && argc!=6) return 2;
+    const bool vodka=argc==6 && !wcscmp(argv[5],L"vodka");
     auto image=LoadLibraryExW(argv[1],nullptr,DONT_RESOLVE_DLL_REFERENCES);
     if(!image) return 3;
     if(!promptLabel::compatible(reinterpret_cast<const BYTE*>(image))){puts("Interaction label layout mismatch.");return 12;}
@@ -24,6 +25,9 @@ int wmain(int argc,wchar_t** argv) {
     auto base=reinterpret_cast<void*(*)()>(GetProcAddress(lib,"getGameBase"));
     if(!version || !exists || !base || !GetProcAddress(lib,"spawnVehicle") || !GetProcAddress(lib,"spawnPed")) return 5;
     printf("Optional duffel object spawner: %s.\n",GetProcAddress(lib,"spawnObject")?"available":"unavailable");
+    if(vodka && (!GetProcAddress(lib,"getPadState") || !GetProcAddress(lib,"blockGameInput"))) {
+        puts("Missing VODKA controller exports.");return 13;
+    }
     bool scanned=false;
     auto logPath=std::filesystem::path(argv[2]).parent_path()/L"ViceHook.log";
     for(int i=0;i<150 && !scanned;++i) {
@@ -31,7 +35,7 @@ int wmain(int argc,wchar_t** argv) {
         std::ifstream log(logPath);
         std::string line;
         while(std::getline(log,line)) {
-            if(line.find("ViceHook 0.3.2")!=line.npos) scanned=false;
+            if(line.find("ViceHook 0.")!=line.npos) scanned=false;
             if(line.find("natives bound:")!=line.npos) scanned=true;
         }
         scanned=scanned && version()!=0;
@@ -47,7 +51,7 @@ int wmain(int argc,wchar_t** argv) {
         if(!exists(id)){printf("Missing %016llX\n",id);++missing;}
     }
     fclose(ids);
-    printf("%d/%d native identifiers resolved by the runtime in the LARP image.\n",count-missing,count);
+    printf("%d/%d native identifiers resolved with the %s runtime.\n",count-missing,count,vodka?"VODKA":"LARP");
     if(missing || !count) return 1;
     auto start=std::filesystem::file_size(logPath);
     HMODULE tkfr=LoadLibraryW(argv[4]);

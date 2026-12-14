@@ -12,7 +12,7 @@ $payload=[IO.Compression.ZipFile]::OpenRead($zip)
 try {
     foreach($name in 'README.md','RELEASE-NOTES.md','Florinida FR.dll','FlorinidaHud.renderer',
         'Florinida FR.ini','Florinida FR-station.ini','Install-FlorinidaFR.ps1','Install-patrol-runtime.ps1',
-        'setup/Setup.cs','setup/SetupWindow.cs','setup/build.ps1','renderer/handset.rc','renderer/handset.png','renderer/key-lento-seal.png'){
+        'setup/Setup.cs','setup/SetupWindow.cs','setup/build.ps1','patrol/menu-input.hpp','renderer/handset.rc','renderer/handset.png','renderer/key-lento-seal.png'){
         $entry=$payload.GetEntry($name)
         if(!$entry){throw "Missing $name in the installer payload. Run the full build.ps1."}
         $source=if($name -in 'Florinida FR.dll','FlorinidaHud.renderer'){Join-Path $out $name}else{Join-Path $root $name}

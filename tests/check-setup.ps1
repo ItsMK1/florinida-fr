@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$ReferenceMods)
+param([Parameter(Mandatory)][string]$ReferenceMods,[string]$VodkaReferenceMods)
 $ErrorActionPreference='Stop'
 $project=Split-Path $PSScriptRoot -Parent
 $version=[regex]::Match((Get-Content -LiteralPath (Join-Path $project 'README.md') -TotalCount 1),'\d+\.\d+\.\d+$').Value
@@ -11,6 +11,10 @@ $mods=Join-Path $target 'mods'
 $null=New-Item -Type File -Path (Join-Path $target 'series-x.cmd')
 $second=(New-Item -Type Directory -Path (Join-Path $qa 'Second launcher')).FullName
 $null=New-Item -Type File -Path (Join-Path $second 'series-s.cmd')
+$vodkaRoot=(New-Item -Type Directory -Path (Join-Path $qa 'Native mods & spaces')).FullName
+$null=New-Item -Type File -Path (Join-Path $vodkaRoot 'vodka.exe')
+$vodkaMods=Join-Path $vodkaRoot 'mods'
+$null=New-Item -Type File -Path (Join-Path $qa 'vodka-launcher.exe')
 function RunSetup([string[]]$Arguments,[bool]$ShouldPass=$true){
     $info=New-Object Diagnostics.ProcessStartInfo
     $info.FileName=$exe
@@ -43,6 +47,8 @@ try {
         Require ($entry.FullName -notmatch '(^/|\\|:|(^|/)\.\.(/|$)|(^|/)(out|logs|vodka)/|\.log$|\.sqlite3|\.wav$)') "Unexpected file in release payload: $($entry.FullName)"
     }
     foreach($name in 'RELEASE-NOTES.md','renderer/handset.rc','renderer/handset.png','renderer/key-lento-seal.png',
+        'Install-FlorinidaFR.ps1','Install-patrol-runtime.ps1','setup/Setup.cs','setup/SetupWindow.cs',
+        'patrol/menu-input.hpp','tests/menu-host.inc',
         'patrol/incident-actors.inc','patrol/stolen-cars.hpp','patrol/priority-scenes.inc','mdt.hpp','callouts.hpp','radio.cpp'){
         $stream=$archive.GetEntry($name).Open()
         try{Require ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -eq (Hash (Join-Path $project $name))) "Missing or stale source file: $name"}
@@ -50,9 +56,9 @@ try {
     }
 }finally{$archive.Dispose()}
 'PASS: setup version, embedded ZIP, release notes, source files and renderer resources.'
-function VerifyPackage {
+function VerifyPackage([string]$Folder=$mods) {
     foreach($name in 'Florinida FR.dll','FlorinidaHud.renderer'){
-        Require ((Hash (Join-Path $mods $name)) -eq (Hash (Join-Path "$project/out" $name))) "Installed $name differs."
+        Require ((Hash (Join-Path $Folder $name)) -eq (Hash (Join-Path "$project/out" $name))) "Installed $name differs."
     }
 }
 $null=RunSetup @('--install',$qa,$runtime) $false
@@ -60,6 +66,37 @@ Require (!(Test-Path -LiteralPath (Join-Path $qa 'mods'))) 'Invalid target chang
 $detected=RunSetup @('--discover',$qa)
 Require (($detected -split '\r?\n') -contains $target) 'Fixture folder was not detected.'
 Require (($detected -split '\r?\n') -contains $second) 'Second launcher was not detected.'
+Require (($detected -split '\r?\n') -contains $vodkaRoot) 'VODKA was not detected.'
+Require (($detected -split '\r?\n') -notcontains $qa) 'Accepted vodka-launcher.exe without vodka.exe.'
+$null=RunSetup @('--install',$vodkaRoot,$runtime) $false
+Require (@(Get-ChildItem -LiteralPath $vodkaMods -Force).Count -eq 0) 'VODKA accepted the wrong offline runtime or did not roll back.'
+$hookPath=Join-Path $vodkaMods 'ViceHook.dll'
+if($VodkaReferenceMods){
+    $vodkaRuntime=(Resolve-Path -LiteralPath (Join-Path $VodkaReferenceMods 'ViceHook.dll')).Path
+    Require ((Hash $vodkaRuntime) -eq 'DA1BB82BD28F41F60917CDF51F425BAD1BBF75F88911474B2432B2610F53CB57') 'Expected VODKA reference runtime 0.3.3.'
+    $null=RunSetup @('--install',$vodkaRoot,$vodkaRuntime)
+    Require ((Hash $hookPath) -eq (Hash $vodkaRuntime)) 'Incorrect VODKA runtime.'
+}else{
+    Copy-Item -LiteralPath $runtime -Destination $hookPath
+    $null=RunSetup @('--install',$vodkaRoot)
+    'Pass -VodkaReferenceMods to also check fresh VODKA runtime installation.'
+}
+VerifyPackage $vodkaMods
+$vodkaReport=Join-Path $qa 'vodka-report.txt'
+$null=RunSetup @('--report',$vodkaRoot,$vodkaReport)
+Require ([IO.File]::ReadAllText($vodkaReport).Contains('Launcher: VODKA')) 'VODKA report identifies the wrong launcher.'
+$unchanged=@{}
+foreach($name in 'Florinida FR.ini','Florinida FR-station.ini','Florinida FR-records.sqlite3','ViceHook.dll'){
+    $file=Join-Path $vodkaMods $name
+    [IO.File]::WriteAllText($file,'preserve '+$name)
+    $unchanged[$name]=Hash $file
+}
+$null=RunSetup @('--update',$vodkaRoot,$runtime)
+VerifyPackage $vodkaMods
+$null=RunSetup @('--uninstall',$vodkaRoot)
+foreach($name in $unchanged.Keys){Require ((Hash (Join-Path $vodkaMods $name)) -eq $unchanged[$name]) "VODKA changed $name."}
+Require (@(Get-ChildItem -LiteralPath $vodkaMods -Force).Count -eq $unchanged.Count) 'VODKA uninstall left unexpected files.'
+'PASS: VODKA discovery, runtime selection, identical plugin and HUD, report, update and uninstall.'
 $null=RunSetup @('--install',$second,$runtime)
 Require ((Hash (Join-Path $second 'mods/Florinida FR.dll')) -eq (Hash (Join-Path $project 'out/Florinida FR.dll'))) 'Series S installation failed.'
 $null=RunSetup @('--uninstall',$second)
@@ -96,7 +133,7 @@ $report=Join-Path $qa 'report.txt'
 [IO.File]::WriteAllLines((Join-Path $mods 'Florinida FR.log'),@('Pursuit AI / 42 mph',"private path $target"))
 $null=RunSetup @('--report',$target,$report)
 $body=[IO.File]::ReadAllText($report)
-Require ($body.Contains("$version verified") -and $body.Contains('Pursuit AI / 42 mph') -and
+Require ($body.Contains('Launcher: LARP') -and $body.Contains("$version verified") -and $body.Contains('Pursuit AI / 42 mph') -and
     !$body.Contains($target) -and !$body.Contains('Unique tester data') -and $body.Contains('(no log yet)')) 'Diagnostic report mismatch.'
 $null=RunSetup @('--report',$target,$report) $false
 $lock=[IO.File]::Open((Join-Path $mods 'FlorinidaHud.renderer'),'Open','Read','None')

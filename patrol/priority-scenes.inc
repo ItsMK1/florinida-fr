@@ -307,7 +307,7 @@ struct PriorityScene {
         resetActors(); actorCount=1;
         runnerMask=surrenderMask=armedMask=shopSightings=0; shopContactSince=0; flight={}; buffaloLocator={}; hadVisual=true; sightTime=0; street=0; streetUpdate=0;
         if(pinnedRoom) vh::invoke<void>(unpinRoom,pinnedRoom);
-        pinnedRoom=0; nextStream=0; retry=0; buffaloAttempts=0; spawnMetres=-1; walked.reset(); storeInterior=0; closeCasualties=0; results={}; nextModel={0,1};
+        pinnedRoom=0; nextStream=0; retry=0; buffaloAttempts=blockedSiteChecks=0; spawnMetres=-1; walked.reset(); storeInterior=0; closeCasualties=0; results={}; nextModel={0,1};
         shopTracked=shopStreamReached=shopPlacementReached=false; lastShopWait={};
         instruction=L"Approach the assigned location.";
         std::lock_guard<std::mutex> lock(gate);
@@ -413,7 +413,7 @@ struct PriorityScene {
         if(std::hypot(source.x-arrowForecourt.x,source.y-arrowForecourt.y)<25.f)source.z=arrowForecourt.z;
         return source;
     }
-    unsigned buffaloAttempts=0;
+    unsigned buffaloAttempts=0,blockedSiteChecks=0;
     static bool clearForBuffalo(Vector3 point,float radius){
         constexpr uint64_t occupied=0xBC7CEFEA7DA35C12ull;
         // Check people as well as traffic. Never move or delete ambient entities.
@@ -429,6 +429,8 @@ struct PriorityScene {
         unsigned invalid=0,tooClose=0,blocked=0;
         if(requireRoad)++buffaloAttempts;
         const size_t count=requireRoad?std::size(probes):9;
+        // Search inside the arrival radius first. Expand only when those lanes stay full.
+        const float roadLimit=site && buffaloAttempts<=4 ? 40.f : 75.f;
         // On a failed creation or bad placement, don't keep picking exactly
         // the same node. Prefer the closest probes on the first attempt.
         const auto start=requireRoad?(buffaloAttempts-1)%count:0;
@@ -442,7 +444,7 @@ struct PriorityScene {
             if(!GET_CLOSEST_VEHICLE_NODE_WITH_HEADING(sample,reinterpret_cast<Any>(&candidate),
                     reinterpret_cast<Any>(direction),1,3.f,FALSE) ||
                !gps::validDestination({candidate.x,candidate.y,candidate.z}) || !std::isfinite(direction[0]) ||
-               std::hypot(anchor.x-candidate.x,anchor.y-candidate.y)>(requireRoad?75.f:45.f) ||
+               std::hypot(anchor.x-candidate.x,anchor.y-candidate.y)>(requireRoad?roadLimit:45.f) ||
                (requireRoad && std::abs(candidate.z-anchor.z)>5.f)){++invalid;continue;}
             if(distance(here,candidate)<(requireRoad?8.f:4.f)){++tooClose;continue;}
             if(requireRoad?!clearForBuffalo(candidate,3.5f):vehicleAtPoint(candidate,3.5f)){++blocked;continue;}
@@ -719,14 +721,23 @@ struct PriorityScene {
             alignas(16) Vector3 road{};
             alignas(16) float heading=0;
             if(!exists(vehicle)) {
-                // Keep the surveyed lane, elevation and heading through retries.
+                // Give passing traffic two checks to clear the surveyed position.
                 if(site){
                     road={site->point.x,site->point.y,site->z,0};
                     heading=site->heading;
                     if(distance(here,road)<5.f || !clearForBuffalo(road,3.5f)){
-                        if(++buffaloAttempts%10==1)fleetSample("Stolen car / surveyed point occupied / retrying");
-                        instruction=L"Stolen car location obstructed. Leave room at the marker."; return;
-                    }
+                        if(++blockedSiteChecks<=2) {
+                            if(blockedSiteChecks==1) fleetSample("Stolen car / surveyed point occupied / rechecking");
+                            instruction=L"Stolen car location occupied. Checking nearby lanes."; return;
+                        }
+                        if(!clearRoad(anchor,here,road,heading,true)){
+                            instruction=L"No clear lane yet. Searching nearby roads."; return;
+                        }
+                        char diversion[120];
+                        sprintf_s(diversion,"Stolen car / alternate lane %.1f m from blocked site / check %u",
+                                  distance(anchor,road),blockedSiteChecks);
+                        fleetSample(diversion);
+                    } else blockedSiteChecks=0;
                 } else if(!clearRoad(pursuitAnchor(anchor),here,road,heading,true)) {
                     if(std::hypot(anchor.x-arrowForecourt.x,anchor.y-arrowForecourt.y)>=25.f ||
                        distance(here,arrowForecourt)<8.f || !clearForBuffalo(arrowForecourt,4.5f)) {
@@ -782,7 +793,8 @@ struct PriorityScene {
             sightTime=GetTickCount64(); lastSeen=position(driver);
             driverWaiting=true; started=true;
             fleetSample("Stolen car / vehicle and driver seat confirmed");
-            instruction=L"Occupied stolen car located. Approach the vehicle marker.";
+            instruction=blockedSiteChecks>2 ? L"Stolen car located nearby. Follow the vehicle marker."
+                                            : L"Occupied stolen car located. Approach the vehicle marker.";
             report(instruction);
             return;
         }
@@ -842,9 +854,8 @@ struct PriorityScene {
                 }
             }
             const bool stream=range<=sceneStreamingRadius && now>=nextStream;
-            // Start the short civilian encounter at the radio's arrival radius.
-            const float placementRange=call->incident==Incident::Stabbing?40.f:suspectSpawnRadius;
-            const bool place=range<=placementRange && now>=retry;
+            // Scene placement is independent of the radio's 40 m arrival check.
+            const bool place=range<=suspectSpawnRadius && now>=retry;
             if(stream || place) {
                 // The surveyed elevation is a search seed only. A room or
                 // enclosed floor must still be verified before spawning.
@@ -874,7 +885,8 @@ struct PriorityScene {
                 if(started) {
                     if(call->incident!=Incident::StoreAlarm || clerkPlaced) releaseModels();
                     const auto officerPos=position(me);
-                    spawnMetres=static_cast<int>(std::lround(std::hypot(officerPos.x-origin.x,officerPos.y-origin.y)));
+                    const auto placed=blockedSiteChecks>2 ? position(vehicle) : origin;
+                    spawnMetres=static_cast<int>(std::lround(std::hypot(officerPos.x-placed.x,officerPos.y-placed.y)));
                 }
                 if(!started) {
                     if(call->incident==Incident::StoreAlarm) shopWait();
@@ -928,6 +940,7 @@ struct PriorityScene {
             auto& result=results[i];
             if(releasedFromStop[i]) {
                 releasedFromStop[i]=false; result=Result::Pending; runnerMask&=~(1u<<i);surrenderMask&=~(1u<<i);armedMask&=~(1u<<i);
+                if(call->incident==Incident::Shooting) encounterChecks[i]={};
             }
             // A wounded actor may recover, be cuffed and enter transport after first being reported down.
             if(result==Result::Down && underOrder(ped) && hasCustodyRestraint(ped)) result=Result::Cuffed;

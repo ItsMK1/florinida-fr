@@ -5,7 +5,7 @@
 // Load a local copy of LARP's cached game PE as an uninitialized image. This
 // checks the actual runtime layout and request delivery without executing title code.
 int wmain(int argc, wchar_t** argv) {
-    if(argc!=2) return 2;
+    if(argc!=2 && argc!=3) return 2;
     {
         BYTE component[0x310]{},a[0x28]{},b[0x28]{},meta[0x10]{};
         const BYTE* items[]{a,b};
@@ -186,7 +186,7 @@ int wmain(int argc, wchar_t** argv) {
             return registered?CreateWindowExW(WS_EX_NOACTIVATE,cls.lpszClassName,caption,
                 (parent?WS_CHILD:WS_POPUP)|WS_VISIBLE,-30000,-30000,1,1,parent,nullptr,cls.hInstance,nullptr):nullptr;
         };
-        window=make(L"Americas | LarpCity v1.2.4 40 fps 25.0 ms/frame 1234 draws/frame");
+        window=make(argc==3?argv[2]:L"Americas | LarpCity v1.2.4 40 fps 25.0 ms/frame 1234 draws/frame");
         other=make(L"Settings");
         child=make(L"Americas",window);
         legacy=make(L"Legacy title");

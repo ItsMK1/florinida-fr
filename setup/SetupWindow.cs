@@ -30,7 +30,7 @@ internal sealed class SetupWindow : Form
         var banner = new PictureBox {Image = Setup.Artwork("banner"), SizeMode = PictureBoxSizeMode.Zoom,
             BackColor = Color.FromArgb(8,28,48)};
         banner.SetBounds(0,0,744,248); Controls.Add(banner);
-        var label = new Label {Text="LARP launcher folder", AutoSize=true};
+        var label = new Label {Text="LARP or VODKA launcher folder", AutoSize=true};
         label.Location = new Point(24,264); Controls.Add(label);
         notes.Text="Release notes for "+Setup.Version;
         notes.TextAlign=ContentAlignment.MiddleRight;notes.SetBounds(458,260,260,26);
@@ -39,7 +39,7 @@ internal sealed class SetupWindow : Form
         folders.SetBounds(24,290,583,32); Controls.Add(folders);
         AddButton(browse, "Browse…", 618,288,100);
         browse.Click += delegate {
-            using (var dialog = new FolderBrowserDialog {Description="Select the folder containing series-x.cmd or series-s.cmd", ShowNewFolderButton=false}) {
+            using (var dialog = new FolderBrowserDialog {Description=Setup.ChooseLauncher, ShowNewFolderButton=false}) {
                 if (Directory.Exists(folders.Text)) dialog.SelectedPath=folders.Text;
                 if (dialog.ShowDialog(this)==DialogResult.OK) folders.Text=dialog.SelectedPath;
             }
@@ -65,7 +65,8 @@ internal sealed class SetupWindow : Form
     }
     void RefreshActions()
     {
-        bool valid=Setup.Valid(folders.Text), present=Setup.Installed(folders.Text);
+        string launcher=Setup.Launcher(folders.Text);
+        bool valid=launcher!=null, present=Setup.Installed(folders.Text);
         install.Enabled=!busy && valid && !present;
         update.Enabled=!busy && present && !confirmingRemoval;
         remove.Enabled=!busy && present;
@@ -74,15 +75,22 @@ internal sealed class SetupWindow : Form
         folders.Enabled=browse.Enabled=report.Enabled=notes.Enabled=!busy;
         if (busy) return;
         if(confirmingRemoval){status.Text="Remove Florinida FR from the selected folder? Confirm to remove the plugin and HUD. Your settings, MDT records and shared runtime will be kept.";return;}
-        status.Text=valid ? (present ? "Existing installation found. Update installs the bundled version, "+Setup.Version+". Close LARP before updating or uninstalling." :
-            "Ready to install. Close LARP first. A fresh install downloads the verified ViceHook runtime if needed.") :
-            (folders.Items.Count>1 && folders.Text.Length==0 ? "Multiple installations found. Select the one you want." :
-             "Choose the folder containing series-x.cmd or series-s.cmd.");
+        if(!valid){
+            status.Text=folders.Items.Count>1 && folders.Text.Length==0 ?
+                "Multiple installations found. Select the one you want." : Setup.ChooseLauncher;
+            return;
+        }
+        string dependency=File.Exists(Path.Combine(folders.Text,"mods","ViceHook.dll")) ?
+            "Setup will keep your existing ViceHook." :
+            "Setup will download and verify ViceHook "+(launcher=="VODKA" ? "0.3.3." : "0.3.2.");
+        status.Text=launcher+" detected. Close the game before "+(present?"updating or uninstalling.":"installing.")+
+            Environment.NewLine+dependency;
     }
     async Task Apply(string action)
     {
         if(busy)return;
         string root=folders.Text;
+        string launcher=Setup.Launcher(root);
         if(action=="Uninstall" && !confirmingRemoval){confirmingRemoval=true;RefreshActions();return;}
         confirmingRemoval=false;
         busy=true;RefreshActions();status.Text=action+" in progress…";UseWaitCursor=true;
@@ -90,8 +98,9 @@ internal sealed class SetupWindow : Form
             await Task.Run(()=>Setup.Change(action,root,null));
             Setup.Remember(root);
             lastResult= action=="Uninstall" ? "Uninstalled. Settings, records and shared runtime kept." :
-                action=="Update" ? "Updated to "+Setup.Version+". Start your usual LARP launcher." :
-                "Installed "+Setup.Version+". Start your usual LARP launcher.";
+                (action=="Update" ? "Updated to " : "Installed ")+Setup.Version+". "+
+                (launcher=="VODKA" ? "Enable native mods in VODKA. Check the extra mods folder for duplicate copies before launching." :
+                    "Start your usual LARP launcher.");
         } catch(Exception e) { lastResult=action+" failed. "+e.Message; }
         finally { busy=false;UseWaitCursor=false;RefreshActions();status.Text=lastResult; }
     }

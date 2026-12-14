@@ -1,5 +1,5 @@
 #include <windows.h>
-#include <Xinput.h>
+#include "patrol/menu-input.hpp"
 #include <array>
 #include <deque>
 #include <cstdio>
@@ -384,11 +384,12 @@ static ContextButton contextButton(unsigned mask,bool primary) {
 static ULONGLONG noticeUntil;
 
 // The v1 menu_share Page in LARP 33974a0. LARP owns the mapping for process lifetime.
-struct MenuPage { LONG magic,version,buttons,open,heartbeat; };
+using MenuPage=menuInput::Page;
 static MenuPage* page;
 static bool ownsHold;
 static bool pickupAvailable() { return nearPickup && !opened && !ownsHold && !phoneRequested; }
 static MenuPage* findPage() {
+    if(menuInput::isVodka()) return &menuInput::local;
     auto p=reinterpret_cast<MenuPage*>(0x5A524F580000ull);
     MEMORY_BASIC_INFORMATION info{};
     if (!VirtualQuery(p,&info,sizeof(info)) || info.AllocationBase!=p ||
@@ -1143,10 +1144,7 @@ static void tick() {
     if(std::exchange(pasteRequested,false) && menu==Page::Coordinates) pasteXYZ();
     std::array<bool,Count> pressed{};
     // Convert the published GameInput button layout to the INI's XInput mask format.
-    constexpr WORD masks[]{XINPUT_GAMEPAD_START,XINPUT_GAMEPAD_BACK,XINPUT_GAMEPAD_A,XINPUT_GAMEPAD_B,
-        XINPUT_GAMEPAD_X,XINPUT_GAMEPAD_Y,XINPUT_GAMEPAD_DPAD_UP,XINPUT_GAMEPAD_DPAD_DOWN,
-        XINPUT_GAMEPAD_DPAD_LEFT,XINPUT_GAMEPAD_DPAD_RIGHT,XINPUT_GAMEPAD_LEFT_SHOULDER,
-        XINPUT_GAMEPAD_RIGHT_SHOULDER,XINPUT_GAMEPAD_LEFT_THUMB,XINPUT_GAMEPAD_RIGHT_THUMB};
+    constexpr auto& masks=menuInput::buttons;
     LONG raw=page ? InterlockedCompareExchange(&page->buttons,0,0) : 0;
     UINT pad=0;
     for (size_t i=0;i<std::size(masks);++i) if (raw & (1L<<i)) pad|=masks[i];
@@ -1329,7 +1327,9 @@ static DWORD WINAPI run(void* module) {
     const auto volume=binding(L"Audio",L"Volume",70,100);
     if(!radioAudio.start(volume,binding(L"Audio",L"DispatchChime",1,1)!=0,binding(L"Audio",L"DispatchVoice",1,1)!=0,
                          binding(L"Audio",L"DialogueVoice",1,1)!=0)) record("Windows speech unavailable / text and dispatch chime available");
-    record("Florinida FR 0.5.0 / OFF DUTY / D3D12 menu");
+    record("Florinida FR 0.5.1 / OFF DUTY / D3D12 menu");
+    record(menuInput::isVodka() ? "Input / VODKA / local menu and ViceHook controller"
+                                : "Input / LARP / trainer menu");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }
     keyboardHook=SetWindowsHookExW(WH_KEYBOARD_LL,keyInput,(HMODULE)module,0);
     bool needsMouse=(selectAlt && selectAlt<=VK_XBUTTON2) || (selectMouse && selectMouse<=VK_XBUTTON2);

@@ -220,7 +220,8 @@ bool titleWindow(HWND game) {
     const int length=InternalGetWindowText(game,text,static_cast<int>(std::size(text)));
     if(length<=0) return false;
     const std::wstring_view caption(text,static_cast<size_t>(length));
-    return caption==L"Americas" || caption.find(L" | LarpCity ")!=std::wstring_view::npos;
+    return caption==L"Americas" || caption.find(L" | LarpCity ")!=std::wstring_view::npos ||
+           caption==L"larp" || caption.find(L"larp | larp ")==0 || caption.find(L"Americas | larp ")==0;
 }
 // The TKFR input thread owns the request lifecycle. The one-shot callback runs
 // on the same process's LARP title-window thread when it pumps its next message.

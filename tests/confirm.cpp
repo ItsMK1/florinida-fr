@@ -445,7 +445,9 @@ static void exerciseCalls() {
     puts("Five active calls, suspended investigations, distance gating, dispatch timing and shift notebook passed.");
 }
 
-int main() {
+#include "menu-host.inc"
+
+int main(int argc,char** argv) {
     try {
         terminal::db.open(L":memory:");
         keys[Select]=VK_RIGHT;
@@ -456,14 +458,18 @@ int main() {
         require(parseXYZ(L" -7  0  +3.25 ",value) && value.x==-7 && value.z==3.25f);
         for(auto invalid:{L"",L"1,2",L"1,,2,3",L"1,2,3,4",L"nan,0,0",L"0 inf 0",L"1 2 3junk",L"1e38 0 0"})
             require(!parseXYZ(invalid,value));
-        MenuPage input{};
-        page=&input;
         wasFocused=true;
         keys[ToolsToggle]=VK_OEM_PERIOD;
         keys[Toggle]=GetPrivateProfileIntW(L"Keyboard",L"Toggle",0,L".\\Florinida FR.ini");
         keys[Down]=VK_DOWN;
         keys[Up]=VK_UP;
         keys[Back]=VK_LEFT;
+        if(argc==2) {
+            require(!strcmp(argv[1],"larp") || !strcmp(argv[1],"vodka"));
+            checkHostMenu(!strcmp(argv[1],"vodka")); return 0;
+        }
+        MenuPage input{};
+        page=&input;
         auto tap=[](UINT key){require(capture(key,true) && capture(key,false)); tick();};
         tap(VK_OEM_PERIOD);
         require(menu==Page::Tools && state==State::Off);

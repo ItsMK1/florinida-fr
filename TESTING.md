@@ -1,38 +1,42 @@
-# Florinida FR 0.5.0 testing
+# Florinida FR 0.5.1 testing
 
 For controls, call descriptions and player workarounds, see the [field guide](PLAYTEST.md). For changes in the public package, see the [release notes](RELEASE-NOTES.md).
 
 ## What the results cover
 
-The 0.5.0 gameplay baseline is Test 37. The in-game observations below came from **VODKA 0.7.0, Series X**. The installer targets **LARP** folders with `series-x.cmd` or `series-s.cmd`. It leaves profile selection to the player. The public package still needs a full live patrol on each LARP profile.
+**December 15, 2026.** The 0.5.1 candidate combines the Test 38 dispatch changes with a single plugin and HUD for LARP and VODKA. Setup recognizes `series-x.cmd` or `series-s.cmd` for LARP and `vodka.exe` for VODKA. It preserves an existing ViceHook. When missing, it installs the verified 0.3.2 build on LARP or 0.3.3 on VODKA.
+
+At runtime, the [input adapter](patrol/menu-input.hpp) identifies the host executable. LARP uses its trainer page. VODKA uses a local menu and reads controller input through ViceHook. The [VODKA 0.7.3 executable name](https://github.com/skuza-oss/vodka/blob/v0.7.3/apps/larp/Cargo.toml#L10-L12) and [window caption format](https://github.com/skuza-oss/vodka/blob/v0.7.3/crates/larp-gpu/src/host.rs#L16035-L16045) match the names used by the checks. This is a source comparison. Live 0.5.1 gameplay on both launchers, including VODKA 0.7.3, remains unverified.
 
 The gameplay code targets Scarlett **1.0.2.1**. The runtime version check in [patrol.cpp](patrol.cpp) expects `0x6af783d4`. The image checks in [gps.cpp](gps.cpp) also validate the loaded image. Earlier Series X and Series S fixtures shared this title image. Recognizing a launcher folder, resolving native IDs and completing an in-game shift are separate results. Other title builds and profile-specific performance remain unverified.
 
-### Field evidence
+### Earlier field evidence and 0.5.1 retests
+
+Test 37 ran on **VODKA 0.7.0, Series X**, on December 14, 2026 (UTC). That development build had its own input adapter. The public 0.5.0 build used LARP input.
 
 | Feature | Observation | Next check |
 | --- | --- | --- |
-| Stolen car | On one Futo call the same position remained obstructed across 13 retries over roughly a minute. A Bison call also encountered a blocked spot. | Keep the marker clear on the first run, then try an occupied location. Record the vehicle, location and time until success or stand-down. The 0.5.0 logic retries the original position. |
-| Shots fired | One call requested eight suspects. The player reported some leaving the encounter. | Compare the requested and placed counts with the individual markers. Track anyone who leaves and check whether the outcome can still be filed. |
-| Stabbing | A placement was logged about 9 m from the player. The scene progressed to custody. The trigger in this version is 40 m. | Approach slowly from outside 100 m and record the first visible actors and distance. A trigger radius describes when placement becomes eligible. Actual appearance can be closer. |
+| VODKA radio | A player using the public 0.5.0 build on VODKA 0.7.3 saw the LARP trainer warning while trying to go on duty. An offline test reproduced the warning without a trainer page. | Check the selected host in the log. Open the radio, go on duty, close it and reopen it. Confirm that the game regains normal controls after closing. |
+| Stolen car | The Futo at (-2655.993, -6355.917) logged an obstruction 13 times over roughly a minute. A Bison at (-2566.402, -6238.235) also hit a blocked spot. | After two blocked checks, watch for `alternate lane` and `vehicle and driver seat confirmed`. The first four lane searches stay within 40 m. Later searches allow 75 m. Verify the model, driver and marker. Full lanes can still delay placement. |
+| Shots fired | One call requested eight suspects. The player reported some leaving the encounter. The original log did not capture the reason. | Match each `KL-SHOTS / actor` retry to a suspect. Only confirmed flight after leaving the encounter should trigger recovery. Check the two-retry limit per person and make sure surrendered, detained and released people stay out of it. |
+| Stabbing | Test 37 used a 40 m trigger. One placement was logged at about 9 m. The scene progressed to custody. | Approach from outside 100 m. Placement is now eligible at 100 m. Compare the first visible people, the logged placement distance and the separate 40 m arrival. Streaming and finding a valid surface can delay placement. |
 | Earlier patrol tests | Marked backup, prisoner pickup, EMS recovery and flatbed loading worked in recent playtests. Cuff timing, right-wrist-only cuffs, lighting and hook recovery still had mixed results. | Repeat the observable steps below on the installed release. Treat the older results as a baseline. |
-
-The first three rows describe existing behavior. Alternate car placement, changes to fleeing suspects and a 100 m Stabbing trigger belong to follow-up work.
 
 ### Offline evidence
 
-The Test 37 checks resolved **261 of 261** native identifiers against the cached image. That establishes lookup availability. Each action still needs a gameplay check for correct arguments, timing and visible results.
+The Test 38 development checks resolved **261 of 261** native identifiers against the cached image. That establishes lookup availability. Each action still needs a gameplay check for correct arguments, timing and visible results.
 
-- **Dispatch and placement.** The simulations covered 16 models × 17 locations, including headings, for 272 combinations. They also exercised streaming delays, an occupied spawn point and loss of the driver's seat. The blocked test verifies that 0.5.0 preserves its original model and position through retries. A permanently blocked position can still stall the call.
+- **Input.** The [menu harness](tests/menu-host.inc) runs under each host filename with simulated key presses. It exercises **T → Go on duty → Enter → Available**, closing and reopening the radio. It supplies a trainer page only for LARP. The VODKA path also simulates controller toggling and release of controller navigation. This leaves actual hardware, focus changes and other mods to the live pass.
+- **Dispatch and placement.** The [stolen car simulations](tests/stolen-spawn.inc) cover 16 models × 17 locations with brief obstructions and streaming delays. Persistent obstructions at 2 m and 72 m add 544 cases. These check missing roads, elevated lanes, blocked lanes, the expanded search boundary and marker position. Traffic density and actual road geometry still need field checks.
 - **Variation.** Seeded runs made 160,000 selections per variable call type. Each type has its own location shuffle. Two consecutive cars can be identical because model selection is independent. See [call locations](callouts.hpp) and [vehicle choices](patrol/stolen-cars.hpp).
-- **Actors and cleanup.** Simulations exercised a group of 15, reduced placement space, civilian eligibility for EMS and removal of scene state. They cannot establish pathfinding, flight behavior or frame rate on a busy street.
+- **Actors and cleanup.** [Actor simulations](tests/incident-actors.inc) cover 15 suspects, reduced placement space, confirmed flight, retry limits, custody exemptions, the 101 m and 100 m placement boundary, civilian eligibility for EMS and cleanup. They cannot establish pathfinding, flight behavior or frame rate on a busy street.
 - **Records.** The simulated ticket, evidence, booking and persistence paths cover the expanded [MDT catalog](mdt.hpp). Verify the same person and case after a live restart.
 
 ## Repeatable live checks
 
 Use a separate save and identify the profile, launcher version, game version, mod startup line and any other active plugins. Run each pass with one profile at a time. Record the last successful step and what failed. A radio acknowledgement alone is insufficient for a unit arrival or completed action.
 
-1. **First launch and input.** Open the radio with T, then with both stick clicks. Check arrow and D-pad navigation, back, mouse selection and rebinding. Confirm that the normal phone and vehicle controls return after closing the radio. On an upgrade, verify that custom bindings survived.
+1. **First launch and input.** Verify `Input / LARP` or `Input / VODKA` in the latest startup log. Open the radio with T and choose Go on duty. Check for Available. Close and reopen with both stick clicks. Check arrow and D-pad navigation, back, mouse selection and rebinding. Confirm normal phone and vehicle controls return after closing. On an upgrade, verify that custom bindings survived.
 2. **Station and vehicle.** Go on duty and set busy. Collect one Lowline and one Montagne in turn. Check markings, roof equipment and wheel choice after driving away. Request backup several times and compare both types to the motor pool. A 50/50 draw allows repeats.
 3. **Emergency lighting.** At night, park beside a wall and keep the camera fixed. Compare Off, Low, Medium and High. Repeat F2 through Scene, Cruise, Parked and Pursuit with lights only, then with siren. Record the lamps, roof, road and wall separately. Watch for spill during dark intervals or flicker under steady amber and white lamps.
 4. **Traffic and records.** Stop a vehicle, check a driver's ID and run the plate. Compare driver and registered owner. Check the portrait at a window and on foot. Issue a ticket and reopen it. End the stop, confirm the driver moves and try another stop. Compare a fleeing driver with the Stolen car pursuit.
@@ -49,16 +53,17 @@ Use Windows x64, Windows PowerShell 5.1, Visual Studio C++ x64 build tools with 
 .\build.ps1
 ```
 
-The output directory contains `Florinida FR.dll`, `FlorinidaHud.renderer`, `Florinida FR.zip` and `FlorinidaFR-Setup-0.5.0.exe`. Build the ZIP and installer together so they carry the same gameplay files.
+The output directory contains `Florinida FR.dll`, `FlorinidaHud.renderer`, `Florinida FR.zip` and `FlorinidaFR-Setup-0.5.1.exe`. Build the ZIP and installer together so they carry the same gameplay files.
 
-For the automated checks use a test LARP folder containing the supported cached image under `cache\images\larp-image-b99f876b74d4a77f.dll` and the verified `mods\ViceHook.dll`. The patrol script rebuilds the package. Run it **before** inspecting or approving final artifact hashes.
+For a two-launcher check, prepare both test folders with the supported cached image at `cache\images\larp-image-b99f876b74d4a77f.dll` and the corresponding verified `mods\ViceHook.dll`. The setup tests use 0.3.2 for LARP and 0.3.3 for VODKA. The patrol script rebuilds the package. Run it **before** inspecting or approving final artifact hashes.
 
 ```powershell
 $launcher = Read-Host 'Test LARP folder'
+$vodka = Read-Host 'Test VODKA folder'
 $mods = Join-Path $launcher 'mods'
-.\tests\check-patrol.ps1 -LarpFolder $launcher
-.\tests\check-setup.ps1 -ReferenceMods $mods
-powershell.exe -NoProfile -STA -File .\tests\check-setup-window.ps1 -ReferenceMods $mods
+.\tests\check-patrol.ps1 -LarpFolder $launcher -VodkaFolder $vodka
+.\tests\check-setup.ps1 -ReferenceMods $mods -VodkaReferenceMods (Join-Path $vodka 'mods')
+powershell.exe -NoProfile -STA -File .\tests\check-setup-window.ps1 -ReferenceMods $mods -VodkaReferenceMods (Join-Path $vodka 'mods')
 ```
 
 | Check | What it establishes |
@@ -67,12 +72,12 @@ powershell.exe -NoProfile -STA -File .\tests\check-setup-window.ps1 -ReferenceMo
 | `tests/check-setup.ps1` | Installer behavior against disposable launcher folders. The reference runtime must match the hash accepted by the fixture. |
 | `tests/check-setup-window.ps1` | WinForms actions in a single-threaded apartment. Also inspect the actual packaged window and exercise its controls manually. |
 
-Check fresh install and update separately. Confirm the displayed release number, installed payload files, existing records, custom controls, station settings and missing lighting default. Confirm uninstall behavior using disposable data. Test the bug report draft without posting a public issue.
+Check fresh install and update separately on each launcher. Confirm the displayed release number and launcher. Verify that both installations use identical plugin and HUD files. Check that updates preserve the existing runtime, records, custom controls and station settings. Check the missing lighting default. Confirm uninstall behavior using disposable data. Test the bug report draft without posting a public issue.
 
 An independent reviewer should exercise the exact candidate and record the outcome plus both hashes. A rebuild requires another review. Compare the downloads after publication with those approved hashes.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath 'out\Florinida FR.zip','out\FlorinidaFR-Setup-0.5.0.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath 'out\Florinida FR.zip','out\FlorinidaFR-Setup-0.5.1.exe'
 ```
 
 ## Diagnostics

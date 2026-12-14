@@ -1,5 +1,5 @@
 # Run with Windows PowerShell 5.1 -STA to exercise the shipped WinForms button handlers.
-param([Parameter(Mandatory)][string]$ReferenceMods)
+param([Parameter(Mandatory)][string]$ReferenceMods,[string]$VodkaReferenceMods)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Web
 $root=Split-Path $PSScriptRoot -Parent
@@ -9,6 +9,10 @@ $qa=(New-Item -ItemType Directory -Path (Join-Path $root ('out/setup-ui-'+[guid]
 $mods=(New-Item -ItemType Directory -Path (Join-Path $qa 'mods')).FullName
 [IO.File]::WriteAllText((Join-Path $qa 'series-s.cmd'),'')
 Copy-Item -LiteralPath (Join-Path $ReferenceMods 'ViceHook.dll') -Destination $mods
+$vodkaRoot=(New-Item -ItemType Directory -Path (Join-Path $qa 'Second launcher')).FullName
+[IO.File]::WriteAllText((Join-Path $vodkaRoot 'vodka.exe'),'')
+$vodkaMods=(New-Item -ItemType Directory -Path (Join-Path $vodkaRoot 'mods')).FullName
+if(!$VodkaReferenceMods){$VodkaReferenceMods=$ReferenceMods}
 $pref=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Florinida FR/larp-folder.txt'
 $before=if([IO.File]::Exists($pref)){[IO.File]::ReadAllText($pref)}
 $assembly=[Reflection.Assembly]::LoadFrom($exe)
@@ -28,6 +32,26 @@ try {
     $win.ShowInTaskbar=$false;$win.Opacity=0;$win.Show()
     $folders=$win.Controls | Where-Object {$_ -is [Windows.Forms.ComboBox]}
     $status=$win.Controls | Where-Object {$_.AccessibleRole -eq 'StatusBar'}
+    $folders.Text=$vodkaRoot
+    if(!(Button 'Install').Enabled -or !$status.Text.Contains('VODKA detected') -or !$status.Text.Contains('0.3.3')){throw 'Missing fresh VODKA setup guidance.'}
+    Copy-Item -LiteralPath (Join-Path $VodkaReferenceMods 'ViceHook.dll') -Destination $vodkaMods
+    $folders.Text=$qa
+    if(!$status.Text.Contains('LARP detected')){throw 'Missing LARP setup guidance.'}
+    $folders.Text=$vodkaRoot
+    if(!$status.Text.Contains('keep your existing ViceHook')){throw 'Wrong VODKA runtime guidance.'}
+    (Button 'Install').PerformClick()
+    PumpUntil {$status.Text.StartsWith('Installed ')}
+    if(!$status.Text.Contains('VODKA') -or !$status.Text.Contains('native mods')){throw 'Missing VODKA startup guidance.'}
+    foreach($name in 'Florinida FR.dll','FlorinidaHud.renderer'){
+        if((Get-FileHash -LiteralPath (Join-Path $vodkaMods $name)).Hash -ne (Get-FileHash -LiteralPath (Join-Path "$root/out" $name)).Hash){throw "Unexpected VODKA $name."}
+    }
+    (Button 'Update').PerformClick()
+    PumpUntil {$status.Text.StartsWith('Updated ')}
+    if(!$status.Text.Contains('VODKA')){throw 'Wrong post-update instructions for VODKA.'}
+    (Button 'Uninstall').PerformClick();(Button 'Confirm').PerformClick()
+    PumpUntil {$status.Text.StartsWith('Uninstalled.')}
+    if([IO.File]::Exists((Join-Path $vodkaMods 'Florinida FR.dll'))){throw 'VODKA GUI uninstall failed.'}
+    'GUI VODKA install, update and removal passed.'
     $folders.Text=$qa
     if(!(Button 'Install').Enabled -or (Button 'Update').Enabled){throw 'Wrong fresh-install actions.'}
     $banner=$win.Controls | Where-Object {$_ -is [Windows.Forms.PictureBox]}
@@ -119,7 +143,7 @@ try {
     "PASS: branded window, install, update, editable diagnostic preview and confirmed uninstall. Screenshot: $qa"
 }finally{
     $timer.Dispose();$win.Close();$win.Dispose()
-    if([IO.File]::Exists($pref) -and [IO.File]::ReadAllText($pref) -eq $qa){
+    if([IO.File]::Exists($pref) -and [IO.File]::ReadAllText($pref) -in @($qa,$vodkaRoot)){
         if($null -eq $before){[IO.File]::Delete($pref)}else{[IO.File]::WriteAllText($pref,$before)}
     }
 }

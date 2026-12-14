@@ -1,4 +1,5 @@
 #include "patrol.hpp"
+#include "patrol/menu-input.hpp"
 #include "callouts.hpp"
 #include "patrol/natives.hpp"
 #include "patrol/casualty-query.hpp"
@@ -222,11 +223,13 @@ void drawEmergencySpill(bool duty);
 void runDutyWanted() {
     DutyWanted wanted;
     const bool stagedSiren=dutySiren.supported();
+    const bool vodkaInput=menuInput::isVodka();
     uint64_t lastMissing=0;
     for(;;) {
         bool duty;unsigned generation;
         { std::lock_guard<std::mutex> lock(gate); duty=desired.duty;generation=shift; }
         try {
+            if(vodkaInput) menuInput::adapter.poll(menuInput::local,GetTickCount64());
             wanted.update(duty);
             lastMissing=0;
         } catch(const vh::Missing& missing) {
@@ -2418,6 +2421,15 @@ void connect() {
     bind(rt.exists,"nativeExists"); bind(rt.spawn,"spawnVehicle"); bind(rt.spawnPed,"spawnPed"); bind(rt.spawnObject,"spawnObject");
     if(!rt.registerScript || !rt.wait || !rt.version || !rt.begin || !rt.push || !rt.call || !rt.exists) return;
     if(rt.version()!=0x6af783d4) return;
+    // The host can load Florinida before ViceHook. Bind only after the hook is ready.
+    if(menuInput::isVodka()) {
+        bind(menuInput::adapter.read,"getPadState");
+        bind(menuInput::adapter.block,"blockGameInput");
+        if(!menuInput::adapter.read || !menuInput::adapter.block) {
+            menuInput::adapter={};
+            fleetSample("Input / ViceHook controller functions missing / keyboard only");
+        }
+    }
     registered=true;
     rt.registerScript(owner,runDutyWanted);
     rt.registerScript(owner,run);
