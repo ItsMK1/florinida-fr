@@ -1,25 +1,36 @@
 param([Alias('LarpFolder')][string]$LauncherFolder,[string]$RuntimeFile,
-    [switch]$CheckOnly,[switch]$RepairViceHook)
+    [switch]$CheckOnly,[switch]$RepairViceHook,[switch]$IdentifyLauncher)
 $ErrorActionPreference='Stop'
+function Get-FlorinidaLauncher([string]$Folder) {
+    if([IO.File]::Exists((Join-Path $Folder 'vodka.exe'))){return 'VODKA'}
+    if([IO.File]::Exists((Join-Path $Folder 'launcher.cmd'))){
+        $missing=foreach($file in 'larp.exe','launch.ps1','launcher.ps1','tracks.ps1'){
+            if(![IO.File]::Exists((Join-Path $Folder "bin/$file"))){$file}
+        }
+        if(!$missing){return 'LARP Frontier'}
+    }
+    if([IO.File]::Exists((Join-Path $Folder 'series-x.cmd')) -or [IO.File]::Exists((Join-Path $Folder 'series-s.cmd'))){return 'LARP'}
+}
 if (!$LauncherFolder) {
     $parent=Split-Path $PSScriptRoot -Parent
-    foreach($file in 'vodka.exe','series-x.cmd','series-s.cmd'){
-        if([IO.File]::Exists((Join-Path $parent $file))){$LauncherFolder=$parent;break}
-    }
+    if(Get-FlorinidaLauncher $parent){$LauncherFolder=$parent}
 }
-if (!$LauncherFolder) {$LauncherFolder=Read-Host 'Launcher folder containing vodka.exe, series-x.cmd or series-s.cmd'}
+if (!$LauncherFolder) {$LauncherFolder=Read-Host 'LARP, LARP Frontier or VODKA launcher folder'}
 $root=(Resolve-Path -LiteralPath $LauncherFolder).Path
-$vodka=[IO.File]::Exists((Join-Path $root 'vodka.exe'))
+$launcher=Get-FlorinidaLauncher $root
+if(!$launcher){throw 'Choose a LARP, LARP Frontier (launcher.cmd and bin) or VODKA installation.'}
+if($IdentifyLauncher){return $launcher}
+$vodka=$launcher -eq 'VODKA'
 if ($vodka) {
     # The 0.11.0-alpha LARP ZIP also contains the exact ViceHook 0.3.3 used with VODKA.
     $release='0.11.0-alpha'
     $zipHash='62445E2197A55662655D963144290CD380A122E01D7E3689A072107523CEB257'
     $expected='DA1BB82BD28F41F60917CDF51F425BAD1BBF75F88911474B2432B2610F53CB57'
-} elseif ([IO.File]::Exists((Join-Path $root 'series-x.cmd')) -or [IO.File]::Exists((Join-Path $root 'series-s.cmd'))) {
+} else {
     $release='0.8.1-alpha'
     $zipHash='A476F1FB63385C77592C0D17C3838B9E50D9C19D7D3DAD8A2369A8097FA70477'
     $expected='895899F745180FC138B4AB8BCC58932351713369DE11974540F043591551E9B8'
-} else {throw 'Choose the folder containing vodka.exe, series-x.cmd or series-s.cmd.'}
+}
 $mods=Join-Path $root 'mods'
 if ((Test-Path -LiteralPath $mods) -and ((Get-Item -LiteralPath $mods).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Select a launcher folder with a regular mods directory.'}
 $dll=Join-Path $mods 'ViceHook.dll'

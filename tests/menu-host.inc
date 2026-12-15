@@ -4,10 +4,17 @@ static void checkHostMenu(bool vodka) {
     require(menuInput::isVodka()==vodka);
     require(keys[Toggle]=='T');
     auto tap=[](UINT key) {require(capture(key,true) && capture(key,false)); tick();};
-    require(!page && (findPage()!=nullptr)==vodka);
+    require(!page);
     if(!vodka) {
+        // Frontier disables the optional controller mapping by default.
         tap('T');
-        require(!opened && !ownsHold && state==State::Off && notice.find(L"LARP_TRAINER")!=notice.npos);
+        require(opened && ownsHold && page==&menuInput::local && page->open==1);
+        tap(VK_DOWN);require(selected==1);
+        tap(VK_UP);require(selected==0);
+        tap(VK_RETURN);require(state==State::Available);
+        if(opened)tap('T');
+        require(!ownsHold && !menuInput::local.open);
+        tap('T');require(opened && state==State::Available);
         auto requested=reinterpret_cast<MenuPage*>(0x5A524F580000ull);
         auto trainer=static_cast<MenuPage*>(VirtualAlloc(requested,sizeof(MenuPage),
             MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
@@ -15,6 +22,13 @@ static void checkHostMenu(bool vodka) {
         trainer->magic=0x5A524F58;
         trainer->version=2;
         require(!findPage());
+        // A late mapping must not steal the current menu or receive its release.
+        trainer->open=1;
+        tap('T');
+        require(!opened && !menuInput::local.open && trainer->open==1);
+        tap('T');
+        require(!opened && !ownsHold && trainer->open==1 && trainer->heartbeat==0);
+        state=State::Off;
         trainer->version=1;
         trainer->open=1;
         tap('T');
@@ -56,6 +70,6 @@ static void checkHostMenu(bool vodka) {
     } else {
         require(VirtualFree(page,0,MEM_RELEASE)!=FALSE);
         page=nullptr;
-        puts("LARP: late trainer, invalid version, other owner, T > Go on duty > Available and reopen passed.");
+        puts("LARP + Frontier: keyboard duty without trainer, late trainer, invalid version, other owner and standard duty passed.");
     }
 }

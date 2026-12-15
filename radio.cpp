@@ -392,7 +392,11 @@ static MenuPage* findPage() {
     if(menuInput::isVodka()) return &menuInput::local;
     auto p=reinterpret_cast<MenuPage*>(0x5A524F580000ull);
     MEMORY_BASIC_INFORMATION info{};
-    if (!VirtualQuery(p,&info,sizeof(info)) || info.AllocationBase!=p ||
+    if (!VirtualQuery(p,&info,sizeof(info))) return nullptr;
+    // Frontier normally leaves the optional controller page unmapped. Keyboard
+    // and mouse work independently. Never treat an unknown mapping as our own.
+    if (info.State==MEM_FREE) return &menuInput::local;
+    if (info.AllocationBase!=p ||
         info.State!=MEM_COMMIT || info.Protect!=PAGE_READWRITE || info.RegionSize<sizeof(*p)) return nullptr;
     if (InterlockedCompareExchange(&p->magic,0,0)!=0x5A524F58 ||
         InterlockedCompareExchange(&p->version,0,0)!=1) return nullptr;
@@ -603,7 +607,7 @@ static void toggle(Page target) {
     bool inTools=menu==Page::Tools || menu==Page::Dial || menu==Page::Coordinates;
     if (opened && inTools==(target==Page::Tools)) { closeRadio(); return; }
     if (phoneRequested) { inform(L"Put the phone away before opening the menu."); return; }
-    if (!page) { inform(L"Menu waiting for LARP trainer input (LARP_TRAINER=1)."); return; }
+    if (!page) { inform(L"LARP trainer input is unavailable or incompatible. Check the launcher build."); return; }
     if (!ownsHold && InterlockedCompareExchange(&page->open,1,0)!=0) {
         inform(L"Close the other trainer menu first."); return;
     }
@@ -1096,7 +1100,16 @@ static void tick() {
         clearHud();
         return;
     }
-    if (!page) page=findPage();
+    // LARP can publish the controller page on its first input poll. Switch only
+    // between menus so that the closing press releases the page we acquired.
+    if (!page || (page==&menuInput::local && !menuInput::isVodka() && !opened && !ownsHold)) {
+        auto next=findPage();
+        if (next!=page && !menuInput::isVodka())
+            record(!next ? "Input / LARP / incompatible trainer mapping" :
+                next==&menuInput::local ? "Input / LARP / keyboard and mouse (no trainer page)" :
+                "Input / LARP / trainer menu");
+        page=next;
+    }
     radioAudio.tick();
     static ULONGLONG nextPickup=0;
     if(GetTickCount64()>=nextPickup) {
@@ -1327,9 +1340,9 @@ static DWORD WINAPI run(void* module) {
     const auto volume=binding(L"Audio",L"Volume",70,100);
     if(!radioAudio.start(volume,binding(L"Audio",L"DispatchChime",1,1)!=0,binding(L"Audio",L"DispatchVoice",1,1)!=0,
                          binding(L"Audio",L"DialogueVoice",1,1)!=0)) record("Windows speech unavailable / text and dispatch chime available");
-    record("Florinida FR 0.5.1 / OFF DUTY / D3D12 menu");
+    record("Florinida FR 0.5.1.1 / OFF DUTY / D3D12 menu");
     record(menuInput::isVodka() ? "Input / VODKA / local menu and ViceHook controller"
-                                : "Input / LARP / trainer menu");
+                                : "Input / LARP / checking optional controller input");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }
     keyboardHook=SetWindowsHookExW(WH_KEYBOARD_LL,keyInput,(HMODULE)module,0);
     bool needsMouse=(selectAlt && selectAlt<=VK_XBUTTON2) || (selectMouse && selectMouse<=VK_XBUTTON2);

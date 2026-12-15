@@ -2,7 +2,7 @@ param([Parameter(Mandatory)][string]$ReferenceMods,[string]$VodkaReferenceMods,[
 $ErrorActionPreference='Stop'
 if($ViceHookReleases -and !$VodkaReferenceMods){throw 'Supply -VodkaReferenceMods with -ViceHookReleases to test the 0.3.3 upgrade.'}
 $project=Split-Path $PSScriptRoot -Parent
-$version=[regex]::Match((Get-Content -LiteralPath (Join-Path $project 'README.md') -TotalCount 1),'\d+\.\d+\.\d+$').Value
+$version=(Get-Content -LiteralPath (Join-Path $project 'README.md') -TotalCount 1) -replace '^# Florinida FR ',''
 $exe=Join-Path $project "out/FlorinidaFR-Setup-$version.exe"
 $runtime=(Resolve-Path -LiteralPath (Join-Path $ReferenceMods 'ViceHook.dll')).Path
 if((Get-FileHash -LiteralPath $runtime).Hash -ne '895899F745180FC138B4AB8BCC58932351713369DE11974540F043591551E9B8'){throw 'Test requires the verified offline runtime.'}
@@ -16,6 +16,13 @@ $vodkaRoot=(New-Item -Type Directory -Path (Join-Path $qa 'Native mods & spaces'
 $null=New-Item -Type File -Path (Join-Path $vodkaRoot 'vodka.exe')
 $vodkaMods=Join-Path $vodkaRoot 'mods'
 $null=New-Item -Type File -Path (Join-Path $qa 'vodka-launcher.exe')
+$hub=(New-Item -Type Directory -Path (Join-Path $qa 'Shortcut hub')).FullName
+$null=New-Item -Type File -Path (Join-Path $hub 'launcher.cmd')
+$frontier=(New-Item -Type Directory -Path (Join-Path $qa 'Frontier')).FullName
+$null=New-Item -Type Directory -Path (Join-Path $frontier 'bin')
+foreach($marker in 'launcher.cmd','bin/larp.exe','bin/launch.ps1','bin/launcher.ps1','bin/tracks.ps1'){
+    [IO.File]::WriteAllText((Join-Path $frontier $marker),'')
+}
 function RunSetup([string[]]$Arguments,[bool]$ShouldPass=$true){
     $info=New-Object Diagnostics.ProcessStartInfo
     $info.EnvironmentVariables['APPDATA']=$qa
@@ -38,7 +45,7 @@ function RunSetup([string[]]$Arguments,[bool]$ShouldPass=$true){
 function Require([bool]$Pass,[string]$Reason){if(!$Pass){throw $Reason}}
 function Hash([string]$Path){(Get-FileHash -LiteralPath $Path).Hash}
 $assembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe))
-Require ($assembly.GetName().Version.ToString(3) -ceq $version) 'Unexpected setup version.'
+Require ($assembly.GetName().Version.ToString($version.Split('.').Length) -ceq $version) 'Unexpected setup version.'
 $payload=$assembly.GetManifestResourceStream('release.zip')
 try{
     Require ((Get-FileHash -InputStream $payload -Algorithm SHA256).Hash -eq (Hash (Join-Path $project 'out/Florinida FR.zip'))) 'Installer contains a different ZIP.'
@@ -71,6 +78,44 @@ Require (($detected -split '\r?\n') -contains $target) 'Fixture folder was not d
 Require (($detected -split '\r?\n') -contains $second) 'Second launcher was not detected.'
 Require (($detected -split '\r?\n') -contains $vodkaRoot) 'VODKA was not detected.'
 Require (($detected -split '\r?\n') -notcontains $qa) 'Accepted vodka-launcher.exe without vodka.exe.'
+Require (($detected -split '\r?\n') -contains $frontier) 'Frontier without Series scripts was not detected.'
+Require (($detected -split '\r?\n') -notcontains $hub) 'Accepted launcher.cmd alone.'
+$null=RunSetup @('--install',$hub,$runtime) $false
+Require (!(Test-Path -LiteralPath (Join-Path $hub 'mods'))) 'Setup changed the shortcut hub.'
+$frontierMods=Join-Path $frontier 'mods'
+$frontierEnv=Join-Path $frontier 'env.ini'
+$original="# LARP_TRAINER=0`nLARP_WEATHER = off # keep this"
+[IO.File]::WriteAllText($frontierEnv,$original)
+$before=Hash $frontierEnv
+$null=RunSetup @('--install',$frontier,$exe) $false
+Require ((Hash $frontierEnv) -eq $before) 'Failed runtime installation changed Frontier settings.'
+$null=RunSetup @('--install',$frontier,$runtime)
+VerifyPackage $frontierMods
+Require ((Hash (Join-Path $frontierMods 'ViceHook.dll')) -eq (Hash $runtime)) 'Incorrect Frontier runtime.'
+$lines=[IO.File]::ReadAllText($frontierEnv)
+Require ($lines.Contains($original) -and $lines -cmatch '(?m)^LARP_TRAINER\s*=\s*1\s*(?:#.*)?$') 'Missing Frontier default or damaged comments/settings.'
+$configured=Hash $frontierEnv
+# The full package also has Series scripts. Frontier must still take precedence.
+[IO.File]::WriteAllText((Join-Path $frontier 'series-x.cmd'),'')
+$frontierReport=Join-Path $qa 'frontier-report.txt'
+$null=RunSetup @('--report',$frontier,$frontierReport)
+Require ([IO.File]::ReadAllText($frontierReport).Contains('Launcher: LARP Frontier')) 'Wrong launcher in Frontier report.'
+$null=RunSetup @('--update',$frontier)
+Require ((Hash $frontierEnv) -eq $configured) 'Repeat update duplicated the Frontier default.'
+foreach($value in '0','','custom'){
+    [IO.File]::WriteAllText($frontierEnv,"$original`r`n  LARP_TRAINER = $value # user override`r`n")
+    $before=Hash $frontierEnv
+    $null=RunSetup @('--update',$frontier)
+    Require ((Hash $frontierEnv) -eq $before) "Overwrote explicit Frontier value '$value'."
+}
+# Frontier may reset env.ini during a launcher upgrade.
+[IO.File]::Delete($frontierEnv)
+$null=RunSetup @('--update',$frontier)
+Require ([IO.File]::ReadAllText($frontierEnv) -cmatch '(?m)^LARP_TRAINER\s*=\s*1\s*(?:#.*)?$') 'Frontier update missed the default.'
+$configured=Hash $frontierEnv
+$null=RunSetup @('--uninstall',$frontier)
+Require ((Hash $frontierEnv) -eq $configured -and ![IO.File]::Exists((Join-Path $frontierMods 'Florinida FR.dll'))) 'Frontier uninstall changed settings or left the plugin.'
+'PASS: Frontier detection, runtime rollback, default trainer input, user overrides, update and removal.'
 $null=RunSetup @('--install',$vodkaRoot,$runtime) $false
 Require (@(Get-ChildItem -LiteralPath $vodkaMods -Force).Count -eq 0) 'VODKA accepted the wrong offline runtime or did not roll back.'
 $hookPath=Join-Path $vodkaMods 'ViceHook.dll'
@@ -96,6 +141,7 @@ foreach($name in 'Florinida FR.ini','Florinida FR-station.ini','Florinida FR-rec
 }
 $null=RunSetup @('--update',$vodkaRoot,$runtime)
 VerifyPackage $vodkaMods
+Require (![IO.File]::Exists((Join-Path $vodkaRoot 'env.ini'))) 'Setup wrote Frontier settings to VODKA.'
 $null=RunSetup @('--uninstall',$vodkaRoot)
 foreach($name in $unchanged.Keys){Require ((Hash (Join-Path $vodkaMods $name)) -eq $unchanged[$name]) "VODKA changed $name."}
 Require (@(Get-ChildItem -LiteralPath $vodkaMods -Force).Count -eq $unchanged.Count) 'VODKA uninstall left unexpected files.'
@@ -229,6 +275,7 @@ try{$null=RunSetup @('--update',$target) $false}finally{$lock.Dispose()}
 Require ((Hash $plugin) -eq $oldHash) 'Failed update did not roll back the plugin.'
 $null=RunSetup @('--update',$target)
 VerifyPackage
+Require (![IO.File]::Exists((Join-Path $target 'env.ini'))) 'Setup wrote Frontier settings to standard LARP.'
 foreach($name in $preserved.Keys){Require ((Hash (Join-Path $mods $name)) -eq $preserved[$name]) "Update changed $name."}
 'PASS: existing install updated, locked update rolled back, private data and other mods preserved.'
 $report=Join-Path $qa 'report.txt'

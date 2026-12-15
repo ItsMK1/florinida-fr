@@ -1,21 +1,22 @@
-# Florinida FR 0.5.1 field guide
+# Florinida FR 0.5.1.1 field guide
 
 **First shift in Key Lento** · [Controls](#controls) · [Calls](#the-five-calls) · [Known issues](#what-to-expect) · [Report a problem](#report-a-problem)
 
-One installer covers **LARP and VODKA**. The same plugin and HUD run on both. A player on VODKA 0.7.3 confirmed radio access, duty and an active Stabbing call after manually reinstalling ViceHook. See [Testing](TESTING.md) for the December 15, 2026 test notes.
+One installer covers **LARP, LARP Frontier and VODKA**. A player on VODKA 0.7.3 confirmed radio access, duty and an active Stabbing call after manually reinstalling ViceHook. Frontier still needs a live test. See [Testing](TESTING.md) for the December 15, 2026 test notes.
 
 ## Install or update
 
-Close the game. Run **FlorinidaFR-Setup-0.5.1.exe** and check the selected folder before choosing **Install** or **Update**. Use **Browse** if Setup found a different copy. Choose the launcher folder itself, one level above `mods`.
+Close the game and launcher. Run **FlorinidaFR-Setup-0.5.1.1.exe** and check the selected folder before choosing **Install** or **Update**. Use **Browse** if Setup found a different copy. Choose the launcher folder itself, one level above `mods`.
 
 | Launcher | Folder contains | Before starting |
 | --- | --- | --- |
-| LARP | `series-x.cmd` or `series-s.cmd` | Start your usual Series X or Series S profile. Keep trainer input enabled. |
+| LARP | `series-x.cmd` or `series-s.cmd` | Start your usual Series X or Series S profile. |
+| LARP Frontier | `launcher.cmd` and `bin` | Use the active installation. Setup enables controller input if unset. |
 | VODKA | `vodka.exe` | Enable native mods and check the optional extra mods folder for duplicate copies. Keep the original executable name. |
 
 Setup normally keeps your existing runtime. With official ViceMenu 0.9.0 or 0.9.1 in the selected mods folder, Setup downloads [ViceHook 0.9.1](https://github.com/0x000NULL/vicehook/releases/tag/v0.9.1) if the DLL is missing. If Setup recognizes a conflicting 0.3.2 or 0.3.3 DLL from Florinida FR, choose **Repair** to save the old DLL as `mods/ViceHook.dll.<id>.bak` and install 0.9.1. **Cancel** leaves the files alone.
 
-Updates preserve your controls, station settings and MDT records. To use both launchers, run the same installer for each folder. Each installation keeps its own records.
+Updates preserve your controls, station settings and MDT records. Run the same installer once per folder. Each installation keeps its own records.
 
 ## Your first shift
 
@@ -53,7 +54,7 @@ These are fresh-install defaults. Updates preserve custom bindings. Turn on Num 
 
 **Stolen car**, **Shots fired** and **Stabbing** draw from 17 surveyed locations. Each call type shuffles its own locations, so different calls can send you to the same place. The radio can offer a call every 90 seconds while you are available with the radio closed. **Set busy** pauses offers.
 
-| Call | What to look for | What to check in 0.5.1 |
+| Call | What to look for | What to check in 0.5.1.1 |
 | --- | --- | --- |
 | **Stolen car** | Dispatch names one of 16 equally likely vehicles. Follow the vehicle marker if the car appears on a nearby road. Approach within 45 m of the car to start the pursuit. | If the original spot stays blocked for two checks, dispatch searches for a clear lane within 40 m. After four unsuccessful searches the range expands to 75 m. If every lane is blocked, dispatch waits and retries. |
 | **Shots fired** | The call requests 1–15 suspects. Tight locations can fit fewer. Check the individual markers and request EMS for injuries. | If the game reports a suspect fleeing after leaving the encounter, the mod can retry that person's task twice. Surrender, custody and release take priority. Report anyone who still disappears from the scene. |
@@ -108,10 +109,10 @@ With the game closed, edit `Florinida FR.ini` in the mods folder to adjust these
 
 ## If the radio will not open
 
-Put the game phone away. Check `mods/Florinida FR.log` for **0.5.1** and the latest **Input** line.
+Put the game phone away. Check `mods/Florinida FR.log` for **0.5.1.1** and the latest **Input** line.
 
 - On **VODKA**, expect `Input / VODKA`. If you see the LARP trainer warning, check for an older plugin in the extra mods folder and confirm you updated the folder containing the active `vodka.exe`. VODKA does not need `LARP_TRAINER`.
-- On **LARP**, expect `Input / LARP`. Close any competing trainer menu and verify the launcher has trainer input enabled. If necessary, check that the launch script sets `LARP_TRAINER=1`.
+- On **LARP and Frontier**, expect `Input / LARP`. The keyboard works when the optional controller page is absent. Close any competing trainer menu first. Controller navigation requires `LARP_TRAINER=1`.
 
 ## Report a problem
 

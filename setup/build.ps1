@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $out=Join-Path $root 'out'
 $zip=Join-Path $out 'Florinida FR.zip'
-$version=[regex]::Match((Get-Content -LiteralPath (Join-Path $root 'README.md') -TotalCount 1),'\d+\.\d+\.\d+$').Value
+$version=[regex]::Match((Get-Content -LiteralPath (Join-Path $root 'README.md') -TotalCount 1),'^# Florinida FR (\d+\.\d+\.\d+(?:\.\d+)?)$').Groups[1].Value
 if(!$version){throw 'Missing README release version.'}
 # The setup project can also be built on its own. Never put a new version
 # on an old payload left by a previous build.
@@ -54,7 +54,7 @@ try {
     }finally{$writer.Dispose()}
 } finally {$source.Dispose()}
 $meta=Join-Path $out 'SetupVersion.cs'
-[IO.File]::WriteAllText($meta,'[assembly:System.Reflection.AssemblyVersion("'+$version+'.0")]')
+[IO.File]::WriteAllText($meta,'[assembly:System.Reflection.AssemblyVersion("'+$version+'")]')
 $exe=Join-Path $out "FlorinidaFR-Setup-$version.exe"
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /warnaserror+ "/win32icon:$icon" "/out:$exe" "/resource:$zip,release.zip" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll (Join-Path $PSScriptRoot 'Setup.cs') (Join-Path $PSScriptRoot 'SetupWindow.cs') $meta
 if($LASTEXITCODE){throw 'Windows installer compilation failed.'}

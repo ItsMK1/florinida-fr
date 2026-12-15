@@ -16,7 +16,8 @@ using System.Windows.Forms;
 
 internal static class Setup
 {
-    internal static readonly string Version = typeof(Setup).Assembly.GetName().Version.ToString(3);
+    static readonly System.Version BuildVersion = typeof(Setup).Assembly.GetName().Version;
+    internal static readonly string Version = BuildVersion.ToString(BuildVersion.Revision > 0 ? 4 : 3);
     internal const string Plugin = "Florinida FR.dll", Renderer = "FlorinidaHud.renderer";
     static readonly string[] InstallFiles = { Plugin, Renderer, "Florinida FR.ini", "Florinida FR-station.ini",
         "Install-FlorinidaFR.ps1", "Install-patrol-runtime.ps1" };
@@ -36,11 +37,19 @@ internal static class Setup
         using (var source = zip.GetEntry("assets/branding/florinida-fr-" + file + ".png").Open())
         using (var image = Image.FromStream(source)) return new Bitmap(image);
     }
-    internal const string ChooseLauncher = "Choose the folder containing vodka.exe, series-x.cmd or series-s.cmd.";
+    internal const string ChooseLauncher = "Choose a LARP (series-x.cmd or series-s.cmd), LARP Frontier (launcher.cmd and bin) or VODKA (vodka.exe) folder.";
+    static bool Frontier(string root)
+    {
+        // A Frontier installation may also include both regular Series scripts.
+        // The shortcut hub alone is not a game installation.
+        return File.Exists(Path.Combine(root, "launcher.cmd")) &&
+            new[]{"larp.exe","launch.ps1","launcher.ps1","tracks.ps1"}.All(f => File.Exists(Path.Combine(root,"bin",f)));
+    }
     internal static string Launcher(string root)
     {
         if (!Directory.Exists(root)) return null;
         if (File.Exists(Path.Combine(root, "vodka.exe"))) return "VODKA";
+        if (Frontier(root)) return "LARP Frontier";
         if (File.Exists(Path.Combine(root, "series-x.cmd")) || File.Exists(Path.Combine(root, "series-s.cmd"))) return "LARP";
         return null;
     }
@@ -66,7 +75,16 @@ internal static class Setup
         };
         try { if (File.Exists(Preference)) add(File.ReadAllText(Preference).Trim()); }
         catch (IOException) { } catch (UnauthorizedAccessException) { }
-        foreach (var name in new[]{"larp","vodka","vodka-launcher"})
+        // Frontier records the active track outside the launcher folder.
+        try {
+            var pointer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "larp-frontier", "install.txt");
+            if (File.Exists(pointer)) {
+                string active = (File.ReadLines(pointer).FirstOrDefault() ?? "").Trim();
+                if (Regex.IsMatch(active, @"^[a-zA-Z]:[\\/]") && Frontier(active)) add(active);
+            }
+        } catch (IOException) { } catch (UnauthorizedAccessException) { } catch (ArgumentException) { }
+        foreach (var name in new[]{"larp","larp-znver5","larp-bench","larp-diag","vodka","vodka-launcher"})
         foreach (var process in Process.GetProcessesByName(name))
         using (process) {
             try {

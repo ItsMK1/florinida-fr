@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][string]$ReferenceMods,[string]$VodkaReferenceMods,
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Web
 $root=Split-Path $PSScriptRoot -Parent
-$version=[regex]::Match((Get-Content -LiteralPath (Join-Path $root 'README.md') -TotalCount 1),'\d+\.\d+\.\d+$').Value
+$version=(Get-Content -LiteralPath (Join-Path $root 'README.md') -TotalCount 1) -replace '^# Florinida FR ',''
 $exe=(Resolve-Path -LiteralPath (Join-Path $root "out/FlorinidaFR-Setup-$version.exe")).Path
 $qa=(New-Item -ItemType Directory -Path (Join-Path $root ('out/setup-ui-'+[guid]::NewGuid().ToString('N')))).FullName
 $mods=(New-Item -ItemType Directory -Path (Join-Path $qa 'mods')).FullName
@@ -13,6 +13,11 @@ Copy-Item -LiteralPath (Join-Path $ReferenceMods 'ViceHook.dll') -Destination $m
 $vodkaRoot=(New-Item -ItemType Directory -Path (Join-Path $qa 'Second launcher')).FullName
 [IO.File]::WriteAllText((Join-Path $vodkaRoot 'vodka.exe'),'')
 $vodkaMods=(New-Item -ItemType Directory -Path (Join-Path $vodkaRoot 'mods')).FullName
+$frontier=(New-Item -ItemType Directory -Path (Join-Path $qa 'Frontier')).FullName
+$null=New-Item -ItemType Directory -Path (Join-Path $frontier 'bin')
+foreach($marker in 'launcher.cmd','series-x.cmd','bin/larp.exe','bin/launch.ps1','bin/launcher.ps1','bin/tracks.ps1'){
+    [IO.File]::WriteAllText((Join-Path $frontier $marker),'')
+}
 if(!$VodkaReferenceMods){$VodkaReferenceMods=$ReferenceMods}
 $pref=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Florinida FR/larp-folder.txt'
 $before=if([IO.File]::Exists($pref)){[IO.File]::ReadAllText($pref)}
@@ -33,6 +38,22 @@ try {
     $win.ShowInTaskbar=$false;$win.Opacity=0;$win.Show()
     $folders=$win.Controls | Where-Object {$_ -is [Windows.Forms.ComboBox]}
     $status=$win.Controls | Where-Object {$_.AccessibleRole -eq 'StatusBar'}
+    $folders.Text=$frontier
+    if(!(Button 'Install').Enabled -or !$status.Text.Contains('LARP Frontier detected') -or !$status.Text.Contains('0.3.2')){throw 'Missing Frontier setup guidance.'}
+    if([IO.File]::Exists((Join-Path $frontier 'env.ini'))){throw 'Selecting a Frontier folder changed its settings.'}
+    $frontierMods=Join-Path $frontier 'mods'
+    $null=New-Item -ItemType Directory -Path $frontierMods
+    Copy-Item -LiteralPath (Join-Path $ReferenceMods 'ViceHook.dll') -Destination $frontierMods
+    (Button 'Install').PerformClick()
+    PumpUntil {$status.Text.StartsWith('Installed ')}
+    $frontierEnv=Join-Path $frontier 'env.ini'
+    if(!$status.Text.Contains('LARP Frontier') -or [IO.File]::ReadAllText($frontierEnv).Trim() -cne 'LARP_TRAINER=1'){throw 'Frontier GUI did not enable trainer input.'}
+    (Button 'Update').PerformClick()
+    PumpUntil {$status.Text.StartsWith('Updated ')}
+    if([IO.File]::ReadAllText($frontierEnv).Trim() -cne 'LARP_TRAINER=1'){throw 'Frontier update duplicated trainer input.'}
+    (Button 'Uninstall').PerformClick();(Button 'Confirm').PerformClick()
+    PumpUntil {$status.Text.StartsWith('Uninstalled.')}
+    'GUI Frontier detection, install, automatic trainer input, update and removal passed.'
     $folders.Text=$vodkaRoot
     if(!(Button 'Install').Enabled -or !$status.Text.Contains('VODKA detected') -or !$status.Text.Contains('0.3.3')){throw 'Missing fresh VODKA setup guidance.'}
     Copy-Item -LiteralPath (Join-Path $VodkaReferenceMods 'ViceHook.dll') -Destination $vodkaMods
@@ -168,7 +189,7 @@ try {
     "PASS: branded window, install, update, editable diagnostic preview and confirmed uninstall. Screenshot: $qa"
 }finally{
     $timer.Dispose();$win.Close();$win.Dispose()
-    if([IO.File]::Exists($pref) -and [IO.File]::ReadAllText($pref) -in @($qa,$vodkaRoot)){
+    if([IO.File]::Exists($pref) -and [IO.File]::ReadAllText($pref) -in @($qa,$vodkaRoot,$frontier)){
         if($null -eq $before){[IO.File]::Delete($pref)}else{[IO.File]::WriteAllText($pref,$before)}
     }
 }

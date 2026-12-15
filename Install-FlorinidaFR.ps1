@@ -2,15 +2,13 @@ param([Alias('LarpFolder')][string]$LauncherFolder, [switch]$SkipPatrolRuntime,
     [ValidateSet('Auto','Install','Update','Uninstall')][string]$Operation='Auto',
     [string]$RuntimeFile,[switch]$RepairViceHook)
 $ErrorActionPreference='Stop'
-if(!$LauncherFolder){$LauncherFolder=Read-Host 'Launcher folder containing vodka.exe, series-x.cmd or series-s.cmd'}
+if(!$LauncherFolder){$LauncherFolder=Read-Host 'LARP, LARP Frontier or VODKA launcher folder'}
 $root=(Resolve-Path -LiteralPath $LauncherFolder).Path
-$vodka=[IO.File]::Exists((Join-Path $root 'vodka.exe'))
-if(!$vodka -and ![IO.File]::Exists((Join-Path $root 'series-x.cmd')) -and ![IO.File]::Exists((Join-Path $root 'series-s.cmd'))){
-    throw 'Choose the folder containing vodka.exe, series-x.cmd or series-s.cmd.'
-}
+$runtimeInstaller=Join-Path $PSScriptRoot 'Install-patrol-runtime.ps1'
+$launcher=& $runtimeInstaller -LauncherFolder $root -IdentifyLauncher
 $mods=Join-Path $root 'mods'
-$runners=@('bin/larp.exe','larp.exe','vodka.exe') | ForEach-Object { Join-Path $root $_ }
-foreach($process in Get-Process -Name larp,vodka -ErrorAction SilentlyContinue){
+$runners=@('bin/larp.exe','bin/larp-znver5.exe','bin/larp-bench.exe','bin/larp-diag.exe','larp.exe','vodka.exe') | ForEach-Object { Join-Path $root $_ }
+foreach($process in Get-Process -Name larp,larp-znver5,larp-bench,larp-diag,vodka -ErrorAction SilentlyContinue){
     if($process.Path -in $runners){throw 'Close the game in the selected installation and try again.'}
 }
 if((Test-Path -LiteralPath $mods) -and ((Get-Item -LiteralPath $mods).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Select a launcher folder with a regular mods directory.'}
@@ -27,6 +25,32 @@ $lock=[IO.FileStream]::new($lockPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::R
 $token=[Guid]::NewGuid().ToString('N')
 $plans=@()
 $committed=@()
+function New-FrontierInputPlan([string]$Folder,[string]$Id) {
+    # Frontier clears inherited LARP_* variables. Use its per-install override,
+    # preserving even an explicit zero or empty value and all unrelated bytes.
+    $path=Join-Path $Folder 'env.ini'
+    $existing=[IO.File]::Exists($path)
+    if([IO.Directory]::Exists($path)){return}
+    $encoding=[Text.UTF8Encoding]::new($false)
+    $original=$null
+    $prefix=''
+    $newline=[Environment]::NewLine
+    if($existing){
+        if([IO.File]::GetAttributes($path) -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::ReadOnly)){return}
+        $original=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+        $reader=[IO.StreamReader]::new($path,$encoding,$true)
+        try{$text=$reader.ReadToEnd();$encoding=$reader.CurrentEncoding}finally{$reader.Dispose()}
+        if($text -match '(?im)^[ \t]*LARP_TRAINER[ \t]*='){return}
+        if($text -match '\r?\n'){$newline=$Matches[0]}
+        if($text -and !$text.EndsWith("`n")){$prefix=$newline}
+    }
+    $temp="$path.$Id.pending"
+    try {
+        if($existing){[IO.File]::Copy($path,$temp)}
+        [IO.File]::AppendAllText($temp,$prefix+'LARP_TRAINER=1'+$newline,$encoding)
+        return [PSCustomObject]@{Target=$path;Temp=$temp;Backup="$path.$Id.bak";Replaced=$false;Config=!$existing;Original=$original}
+    } catch {[IO.File]::Delete($temp);throw}
+}
 try {
     $present=@($binaries | Where-Object {[IO.File]::Exists((Join-Path $mods $_))})
     if($Operation -eq 'Install' -and $present.Count){throw 'Florinida FR is already installed. Choose Update.'}
@@ -47,7 +71,6 @@ try {
         Write-Host 'Florinida FR removed. Settings, MDT records and the shared runtime were preserved.'
         return
     }
-    $runtimeInstaller=Join-Path $PSScriptRoot 'Install-patrol-runtime.ps1'
     $runtimeArgs=@{LauncherFolder=$root;RuntimeFile=$RuntimeFile;RepairViceHook=$RepairViceHook}
     # Ask before touching the plugin or configs. Recheck before committing a shared runtime.
     if(!$SkipPatrolRuntime){& $runtimeInstaller @runtimeArgs -CheckOnly}
@@ -61,11 +84,17 @@ try {
         }
         if([IO.Directory]::Exists($target)){throw "A directory occupies the expected file path for $name."}
         if($source -eq $target){continue}
-        $item=[PSCustomObject]@{Target=$target;Temp="$target.$token.pending";Backup="$target.$token.bak";Replaced=$false;Config=$name -in $configs}
+        $item=[PSCustomObject]@{Target=$target;Temp="$target.$token.pending";Backup="$target.$token.bak";Replaced=$false;Config=$name -in $configs;Original=$null}
         $plans+=$item
         [IO.File]::Copy($source,$item.Temp)
     }
+    if($launcher -eq 'LARP Frontier'){
+        $inputPlan=New-FrontierInputPlan $root $token
+        if($inputPlan){$plans+=$inputPlan}
+    }
     foreach($item in $plans){
+        # A running launcher may have saved new preferences since staging.
+        if($item.Original -and (![IO.File]::Exists($item.Target) -or (Get-FileHash -LiteralPath $item.Target).Hash -ne $item.Original)){continue}
         if([IO.File]::Exists($item.Target)){
             if($item.Config){continue}
             [IO.File]::Replace($item.Temp,$item.Target,$item.Backup)
@@ -87,5 +116,6 @@ try {
 }
 foreach($item in $committed){if($item.Replaced){[IO.File]::Delete($item.Backup)}}
 Write-Host "Florinida FR installed in $mods."
-if($vodka){Write-Host 'Enable native mods in VODKA and launch the game.'}
+if($launcher -eq 'VODKA'){Write-Host 'Enable native mods in VODKA and launch the game.'}
+elseif($launcher -eq 'LARP Frontier'){Write-Host 'Start LARP Frontier and press T in free roam.'}
 else{Write-Host 'Start your usual LARP launcher.'}

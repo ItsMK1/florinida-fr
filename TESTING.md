@@ -1,12 +1,14 @@
-# Florinida FR 0.5.1 testing
+# Florinida FR 0.5.1.1 testing
 
 For controls, call descriptions and player workarounds, see the [field guide](PLAYTEST.md). For changes in the public package, see the [release notes](RELEASE-NOTES.md).
 
 ## What the results cover
 
-**December 15, 2026.** The 0.5.1 candidate combines the Test 38 dispatch changes with a single plugin and HUD for LARP and VODKA. Setup recognizes `series-x.cmd` or `series-s.cmd` for LARP and `vodka.exe` for VODKA. Without ViceMenu, fresh installs default to ViceHook 0.3.2 on LARP or 0.3.3 on VODKA. With official ViceMenu 0.9.0 or 0.9.1 in the selected mods folder, Setup downloads [ViceHook 0.9.1](https://github.com/0x000NULL/vicehook/releases/tag/v0.9.1) if the DLL is missing. If Setup recognizes a conflicting 0.3.2 or 0.3.3 DLL from Florinida FR, choose **Repair** to save the old DLL as `mods/ViceHook.dll.<id>.bak` and install 0.9.1. **Cancel** leaves the files alone.
+**0.5.1.1 Frontier compatibility.** The [launcher](https://git.gtahub.st/cuddlyblanket/larp-frontier/src/commit/97bc033335206a698e74b3e8f0802a0168228841/package/bin/launch.ps1#L957) reads the installation's `env.ini` at startup. [Frontier defaults](https://git.gtahub.st/cuddlyblanket/larp-frontier/src/commit/97bc033335206a698e74b3e8f0802a0168228841/docs/environment-variables.md#L109) leave the optional controller page disabled. Setup tests use disposable launcher layouts. The menu harness checks duty and keyboard navigation with no page, delayed registration, an unsupported version and another menu already open. Verify Frontier startup and physical controls in game separately.
 
-At runtime, the [input adapter](patrol/menu-input.hpp) identifies the host executable. LARP uses its trainer page. VODKA uses a local menu and reads controller input through ViceHook. The [VODKA 0.7.3 executable name](https://github.com/skuza-oss/vodka/blob/v0.7.3/apps/larp/Cargo.toml#L10-L12) and [window caption format](https://github.com/skuza-oss/vodka/blob/v0.7.3/crates/larp-gpu/src/host.rs#L16035-L16045) match the names used by the checks. A player on VODKA 0.7.3 confirmed radio access, duty and an active Stabbing call after manually reinstalling ViceHook. The exact DLL version and console profile were not reported. In separate offline checks, ViceHook 0.9.1 loaded ViceMenu 0.9.0 and 0.9.1 alongside the unchanged Florinida FR plugin in both launcher harnesses. All 261 native IDs resolved. The reporter did not test the Repair button.
+**December 15, 2026.** The 0.5.1 release combined the Test 38 dispatch changes with a single plugin and HUD for LARP and VODKA. Setup recognizes `series-x.cmd` or `series-s.cmd` for LARP and `vodka.exe` for VODKA. Without ViceMenu, fresh installs default to ViceHook 0.3.2 on LARP or 0.3.3 on VODKA. With official ViceMenu 0.9.0 or 0.9.1 in the selected mods folder, Setup downloads [ViceHook 0.9.1](https://github.com/0x000NULL/vicehook/releases/tag/v0.9.1) if the DLL is missing. If Setup recognizes a conflicting 0.3.2 or 0.3.3 DLL from Florinida FR, choose **Repair** to save the old DLL as `mods/ViceHook.dll.<id>.bak` and install 0.9.1. **Cancel** leaves the files alone.
+
+At runtime, the [input adapter](patrol/menu-input.hpp) identifies the host executable. LARP and Frontier use keyboard and mouse when the optional trainer page is absent. VODKA uses a local menu and reads controller input through ViceHook. The [VODKA 0.7.3 executable name](https://github.com/skuza-oss/vodka/blob/v0.7.3/apps/larp/Cargo.toml#L10-L12) and [window caption format](https://github.com/skuza-oss/vodka/blob/v0.7.3/crates/larp-gpu/src/host.rs#L16035-L16045) match the names used by the checks. A player on VODKA 0.7.3 confirmed radio access, duty and an active Stabbing call after manually reinstalling ViceHook. The exact DLL version and console profile were not reported. In separate offline checks, ViceHook 0.9.1 loaded ViceMenu 0.9.0 and 0.9.1 alongside the unchanged Florinida FR plugin in both launcher harnesses. All 261 native IDs resolved. The reporter did not test the Repair button.
 
 The gameplay code targets Scarlett **1.0.2.1**. The runtime version check in [patrol.cpp](patrol.cpp) expects `0x6af783d4`. The image checks in [gps.cpp](gps.cpp) also validate the loaded image. Earlier Series X and Series S fixtures shared this title image. Recognizing a launcher folder, resolving native IDs and completing an in-game shift are separate results. Other title builds and profile-specific performance remain unverified.
 
@@ -26,7 +28,7 @@ Test 37 ran on **VODKA 0.7.0, Series X**, on December 14, 2026 (UTC). That devel
 
 The Test 38 development checks resolved **261 of 261** native identifiers against the cached image. That establishes lookup availability. Each action still needs a gameplay check for correct arguments, timing and visible results.
 
-- **Input.** The [menu harness](tests/menu-host.inc) runs under each host filename with simulated key presses. It exercises **T → Go on duty → Enter → Available**, closing and reopening the radio. It supplies a trainer page only for LARP. The VODKA path also simulates controller toggling and release of controller navigation. This leaves actual hardware, focus changes and other mods to the live pass.
+- **Input.** The [menu harness](tests/menu-host.inc) runs under each host filename with simulated key presses. It exercises **T → Go on duty → Enter → Available**, closing and reopening the radio. It exercises LARP with and without the optional controller page. The VODKA path also simulates controller toggling and release of controller navigation. This leaves actual hardware, focus changes and other mods to the live pass.
 - **Dispatch and placement.** The [stolen car simulations](tests/stolen-spawn.inc) cover 16 models × 17 locations with brief obstructions and streaming delays. Persistent obstructions at 2 m and 72 m add 544 cases. These check missing roads, elevated lanes, blocked lanes, the expanded search boundary and marker position. Traffic density and actual road geometry still need field checks.
 - **Variation.** Seeded runs made 160,000 selections per variable call type. Each type has its own location shuffle. Two consecutive cars can be identical because model selection is independent. See [call locations](callouts.hpp) and [vehicle choices](patrol/stolen-cars.hpp).
 - **Actors and cleanup.** [Actor simulations](tests/incident-actors.inc) cover 15 suspects, reduced placement space, confirmed flight, retry limits, custody exemptions, the 101 m and 100 m placement boundary, civilian eligibility for EMS and cleanup. They cannot establish pathfinding, flight behavior or frame rate on a busy street.
@@ -53,7 +55,7 @@ Use Windows x64, Windows PowerShell 5.1, Visual Studio C++ x64 build tools with 
 .\build.ps1
 ```
 
-The output directory contains `Florinida FR.dll`, `FlorinidaHud.renderer`, `Florinida FR.zip` and `FlorinidaFR-Setup-0.5.1.exe`. Build the ZIP and installer together so they carry the same gameplay files.
+The output directory contains `Florinida FR.dll`, `FlorinidaHud.renderer`, `Florinida FR.zip` and `FlorinidaFR-Setup-0.5.1.1.exe`. Build the ZIP and installer together so they carry the same gameplay files.
 
 For a two-launcher check, prepare both test folders with the supported cached image at `cache\images\larp-image-b99f876b74d4a77f.dll` and the corresponding verified `mods\ViceHook.dll`. The setup tests use 0.3.2 for LARP and 0.3.3 for VODKA. The patrol script rebuilds the package. Run it **before** inspecting or approving final artifact hashes.
 
@@ -79,7 +81,7 @@ Check fresh install and update separately on each launcher. Confirm the displaye
 An independent reviewer should exercise the exact candidate and record the outcome plus both hashes. A rebuild requires another review. Compare the downloads after publication with those approved hashes.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath 'out\Florinida FR.zip','out\FlorinidaFR-Setup-0.5.1.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath 'out\Florinida FR.zip','out\FlorinidaFR-Setup-0.5.1.1.exe'
 ```
 
 ## Diagnostics

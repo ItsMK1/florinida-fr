@@ -1,30 +1,33 @@
-# Florinida FR 0.5.1
+# Florinida FR 0.5.1.1
 
 ![Florinida FR white Key Lento Police SUV on a coastal causeway](https://raw.githubusercontent.com/ItsMK1/florinida-fr/cdfb4a3d1e08cb885b78b76312fa372124e2bbd7/assets/branding/florinida-fr-banner.png)
 
 Patrol Key Lento in GTA VI single-player. Take dispatch calls, stop drivers, call backup, transport prisoners and follow your cases through the court docket.
 
-**LARP + VODKA** · [Release notes and known issues](RELEASE-NOTES.md) · [Public releases](https://github.com/ItsMK1/florinida-fr/releases)
+**LARP + LARP Frontier + VODKA** · [Release notes and known issues](RELEASE-NOTES.md) · [Public releases](https://github.com/ItsMK1/florinida-fr/releases)
 
 [First shift](#your-first-shift) · [Controls](#controls) · [Dispatch](#dispatch) · [Traffic stops](#traffic-stops) · [Custody](#custody-and-booking) · [MDT](#mobile-data-terminal) · [Support](#troubleshooting)
 
 ## Install or update
 
-Use **FlorinidaFR-Setup-0.5.1.exe** on Windows x64 with Scarlett **1.0.2.1**. Both launchers use the same mod and HUD. The game and launcher are distributed separately.
+Use **[FlorinidaFR-Setup-0.5.1.1.exe](https://github.com/ItsMK1/florinida-fr/releases/download/v0.5.1.1/FlorinidaFR-Setup-0.5.1.1.exe)** on Windows x64 with Scarlett **1.0.2.1**. The same plugin and HUD cover all three launchers. Frontier support is awaiting an in-game test.
 
-1. Close the game. Move any old `TKFR.dll` out of the active mods folders.
+1. Close the game and launcher. Move any old `TKFR.dll` out of the active mods folders.
 2. Run Setup. Choose your launcher folder and confirm the launcher name shown. Use **Browse** if it isn't listed.
 3. Select **Install** or **Update**. Setup keeps your settings, stations, MDT records and working ViceHook. Confirm **Repair** only if Setup reports a ViceMenu conflict.
 4. Launch your usual profile, load free roam, put the phone away and press **T**. The mod starts off duty.
 
 | Launcher | Folder to select | Default without ViceMenu | Before starting |
 | --- | --- | --- | --- |
-| LARP | Folder containing `series-x.cmd` or `series-s.cmd` | 0.3.2 | Use the trainer-enabled launcher script for your profile. |
+| LARP | Folder containing `series-x.cmd` or `series-s.cmd` | 0.3.2 | Use your usual profile. |
+| LARP Frontier | Active installation with `launcher.cmd` and the `bin` folder | 0.3.2 | Select the game installation if you have several tracks. |
 | VODKA | Folder containing `vodka.exe` | 0.3.3 | Enable native mods. Check the extra mods folder for an older copy of the plugin. |
 
 With official ViceMenu 0.9.0 or 0.9.1 in the selected mods folder, Setup downloads [ViceHook 0.9.1](https://github.com/0x000NULL/vicehook/releases/tag/v0.9.1) if the DLL is missing. If Setup recognizes a conflicting 0.3.2 or 0.3.3 DLL from Florinida FR, choose **Repair** to save the old DLL as `mods/ViceHook.dll.<id>.bak` and install 0.9.1. **Cancel** leaves the files alone.
 
-If you use both launchers, run the same installer once per folder. Each installation keeps its own records and controls. VODKA no longer requires LARP trainer input. A player on VODKA 0.7.3 confirmed radio access, duty and an active Stabbing call after manually reinstalling ViceHook. Series S gameplay still needs verification.
+Run Setup once per installation. Each folder keeps its own records and controls. A player on VODKA 0.7.3 confirmed radio access, duty and an active Stabbing call after manually reinstalling ViceHook. Series S gameplay still needs verification.
+
+**Frontier input.** Setup adds `LARP_TRAINER=1` to that installation's `env.ini` for controller navigation if you haven't set a value. Explicit choices, including `0`, stay intact. Uninstall keeps launcher preferences. If Frontier resets the setting after an update, **T** and keyboard navigation still work without the controller connection. Run **Update** to restore the default for controllers.
 
 ## Your first shift
 
@@ -133,7 +136,7 @@ The `[Audio]` section controls dispatch speech, dialogue, chimes and alarm volum
 ## Troubleshooting
 
 - **`getPatterns` missing in `ViceMenu.asi`** — Close the game and run Setup again. If Repair is unavailable, check VODKA’s extra mods folder for duplicate loaders. Reinstall a matching ViceHook and ViceMenu pair or temporarily move the original `ViceMenu.asi` out of the active mods folder. The copy under `Temp` is recreated. A custom DLL stays untouched. Keep ZombieMode and its required runtime separate from ViceMenu.
-- **Radio won't open** — Put the game phone away, tap its back binding and try T again in free roam. Check the latest lines in `mods/Florinida FR.log` for **0.5.1** and `Input / VODKA` or `Input / LARP`. Check `mods/ViceHook.log` for runtime errors.
+- **Radio won't open** — Put the game phone away, tap its back binding and try T again in free roam. Check the latest lines in `mods/Florinida FR.log` for **0.5.1.1** and `Input / VODKA` or `Input / LARP`. Check `mods/ViceHook.log` for runtime errors.
 - **LARP trainer message on VODKA** — Check that Setup updated the folder containing the `vodka.exe` you actually run. In **Mods**, check the optional extra folder for duplicate plugins. Keep a single copy of the updated DLL and matching renderer. Restart the game.
 - **Stalled call** — If all nearby lanes are occupied, leave room for dispatch to retry. You can also stand down and request another call. The 24/7 can remain locked. See [known issues and next fixes](RELEASE-NOTES.md).
 - **Update or uninstall** — Use the same Setup executable. Uninstall keeps your records, settings, logs and the shared ViceHook runtime. The [developer guide](TESTING.md) covers package checks and building from source.

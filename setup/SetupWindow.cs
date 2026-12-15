@@ -30,7 +30,7 @@ internal sealed class SetupWindow : Form
         var banner = new PictureBox {Image = Setup.Artwork("banner"), SizeMode = PictureBoxSizeMode.Zoom,
             BackColor = Color.FromArgb(8,28,48)};
         banner.SetBounds(0,0,744,248); Controls.Add(banner);
-        var label = new Label {Text="LARP or VODKA launcher folder", AutoSize=true};
+        var label = new Label {Text="LARP, LARP Frontier or VODKA launcher folder", AutoSize=true};
         label.Location = new Point(24,264); Controls.Add(label);
         notes.Text="Release notes for "+Setup.Version;
         notes.TextAlign=ContentAlignment.MiddleRight;notes.SetBounds(458,260,260,26);
@@ -87,8 +87,9 @@ internal sealed class SetupWindow : Form
             File.Exists(Path.Combine(folders.Text,"mods","ViceHook.dll")) ?
             "Setup will keep your existing ViceHook." :
             "Setup will download and verify ViceHook "+(launcher=="VODKA" ? "0.3.3." : "0.3.2.");
-        status.Text=launcher+" detected. Close the game before "+(present?"updating or uninstalling.":"installing.")+
-            Environment.NewLine+dependency;
+        status.Text=launcher+" detected. Close the game and launcher before "+(present?"updating or uninstalling.":"installing.")+
+            Environment.NewLine+dependency+
+            (launcher=="LARP Frontier" ? Environment.NewLine+"Setup enables trainer input in env.ini unless you already set a preference." : "");
     }
     async Task Apply(string action)
     {
@@ -106,6 +107,7 @@ internal sealed class SetupWindow : Form
                 (action=="Update" ? "Updated to " : "Installed ")+Setup.Version+". "+
                 (output.Contains("ViceHook repaired.") ? "ViceHook 0.9.1 installed. The old DLL is in mods as a .bak file. " : "")+
                 (launcher=="VODKA" ? "Enable native mods in VODKA. Check the extra mods folder for duplicate copies before launching." :
+                    launcher=="LARP Frontier" ? "Start LARP Frontier and press T in free roam." :
                     "Start your usual LARP launcher.");
         } catch(Exception e) {
             confirmingRepair=!repair && action!="Uninstall" && e.Message.StartsWith("ViceHook repair available.",StringComparison.Ordinal);
