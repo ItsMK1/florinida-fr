@@ -1,5 +1,6 @@
 // GENERIC. D3D12 overlay. See overlay_d3d12.h for the contract.
 #include "overlay_d3d12.h"
+#include "lamp_readback.h"
 
 #include "log.h"
 #include "shvi/shvi.h"
@@ -35,28 +36,64 @@ struct BarProjection {
     float x1,y1,x2,y2,radius;
     unsigned level;
     ULONGLONG timestamp;
+    UINT64 epoch;
 };
 static SRWLOCK barLock=SRWLOCK_INIT;
 static BarProjection projectedBar{};
-// One completed 16 x 1 strip in vehicle-left to vehicle-right order.
-// Never wait for GPU completion or call game natives from Present.
-static unsigned char lampPixels[16*4]{};
-static ULONGLONG lampTime=0,barStart=0;
+struct BarStats {
+    unsigned level=0,count=0,dark=0,hit[4]{},full=0,maxProjectionMs=0,maxPendingMs=0;
+    float span=0,radius=0;
+};
+// barLock guards the borrowed fence and mapping across Present, script reads
+// and resize. All GPU checks are polls. Never wait for a fence under this lock.
+struct BarSamples {
+    ID3D12Resource* data=nullptr;
+    ID3D12Fence* fence=nullptr;
+    const unsigned char* mapped=nullptr;
+    LampReadback frames;
+    BarStats stats;
+    ULONGLONG nextReport=0;
+    void poll(){
+        if(!frames.count)return;
+        const auto now=GetTickCount64();
+        frames.poll(fence->GetCompletedValue(),mapped,D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT,
+            [&](const LampReadback::Slot& slot,const unsigned char* values){
+                bool any=false;
+                for(unsigned channel=0;channel<4;++channel){
+                    for(unsigned i=0;i<16;++i)if(values[4*i+channel]){
+                        ++stats.hit[channel];any=true;break;
+                    }
+                }
+                ++stats.count;
+                if(!any)++stats.dark;
+                stats.maxProjectionMs=std::max(stats.maxProjectionMs,unsigned(slot.submitted-slot.projection));
+                stats.maxPendingMs=std::max(stats.maxPendingMs,unsigned(now-slot.submitted));
+            });
+    }
+};
+static BarSamples* activeBar=nullptr;
 uint64_t ReadLampMask(unsigned char* pixels,unsigned size){
-    if(!pixels || size!=sizeof(lampPixels) || !TryAcquireSRWLockShared(&barLock))return 0;
-    const auto stamp=lampTime;
-    if(stamp)std::memcpy(pixels,lampPixels,sizeof(lampPixels));
-    ReleaseSRWLockShared(&barLock);
+    if(!pixels || size!=LampReadback::bytes)return 0;
+    AcquireSRWLockExclusive(&barLock);
+    ULONGLONG stamp=0;
+    if(activeBar){
+        // A copy can finish between Present and the next script tick.
+        activeBar->poll();
+        stamp=activeBar->frames.timestamp;
+        if(stamp)std::memcpy(pixels,activeBar->frames.pixels,size);
+    }
+    ReleaseSRWLockExclusive(&barLock);
     return stamp;
+}
+static void InvalidateBar(){
+    if(activeBar)activeBar->frames.invalidate();
+    ++projectedBar.epoch;
 }
 void ProjectBar(float x1,float y1,float x2,float y2,float radius,unsigned level){
     AcquireSRWLockExclusive(&barLock);
     const auto now=GetTickCount64();
-    if(!level || level!=projectedBar.level || now-projectedBar.timestamp>120){
-        lampTime=0;
-        barStart=now;
-    }
-    projectedBar={x1,y1,x2,y2,radius,level,now};
+    if(!level || level!=projectedBar.level || now-projectedBar.timestamp>120)InvalidateBar();
+    projectedBar={x1,y1,x2,y2,radius,level,now,projectedBar.epoch};
     ReleaseSRWLockExclusive(&barLock);
 }
 namespace {
@@ -91,15 +128,6 @@ using ExecutePfn = void(STDMETHODCALLTYPE*)(ID3D12CommandQueue*, UINT, ID3D12Com
 struct BufferState {
     ID3D12CommandAllocator* alloc = nullptr;
     UINT64 fenceValue = 0;
-};
-
-// One outstanding classification strip for surface lights and diagnostics.
-struct BarSamples {
-    ID3D12Resource* data=nullptr;
-    UINT64 pending=0;
-    ULONGLONG nextReport=0,projectedAt=0;
-    unsigned level=0,count=0,dark=0,hit[4]{};
-    float span=0,radius=0;
 };
 
 constexpr UINT kSrvDescriptors = 64;
@@ -273,6 +301,13 @@ void ReleaseBuffers(Chain& c) {
     SafeRelease(c.portraitPso); // conversion depends on the chain's colour format
     SafeRelease(c.barCrop);
     SafeRelease(c.barMask);
+    AcquireSRWLockExclusive(&barLock);
+    if(activeBar==&c.barSamples)activeBar=nullptr;
+    ReleaseSRWLockExclusive(&barLock);
+    if(c.barSamples.mapped){
+        const D3D12_RANGE noWrites{0,0};
+        c.barSamples.data->Unmap(0,&noWrites);
+    }
     SafeRelease(c.barSamples.data);
     c.barSamples={};
     ProjectBar(0,0,0,0,0,0);

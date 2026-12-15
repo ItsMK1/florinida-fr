@@ -2,6 +2,8 @@
 
 <img src="assets/branding/florinida-fr-logo.png" width="110" alt="Florinida FR shield">
 
+Jason's duty profile lock uses the temperament research by lixiangwuxian and Gamen0ut documented in [Kerosene's Criminal Profile implementation](https://github.com/ACDevkit/Kerosene/blob/e185d444912bb926d7f6a9d07d6467403c50535e/src/criminal.cpp).
+
 Florinida FR is a community patrol mod. Original Florinida FR code is licensed under [GPL-3.0-only](LICENSE). The shield and coastal patrol banner were created for this project with OpenAI image generation.
 
 The project owner supplied the handset image and the Key Lento Police Department seal used in the radio and MDT. Both are embedded in the renderer. The public alarm uses generated audio unless the player selects a local recording.
@@ -11,6 +13,8 @@ The project owner supplied the handset image and the Key Lento Police Department
 [Prowler Radar by opus49](https://www.lcpdfr.com/downloads/gta5mods/scripts/38133-prowler-radar/) inspired the instrument display. Florinida FR draws its own segmented numbers, front and rear plate windows and patrol speed. No Prowler assets or code are bundled.
 
 ## Code, interfaces and data
+
+Cop Jason follows the outfit transfer approach in [Leonida Patrol’s uniform script](https://github.com/Zockernext/leonida-patrol/blob/v1.1.2/scripts/lib/leonida_patrol_uniform.luau) and [native helper](https://github.com/Zockernext/leonida-patrol/blob/v1.1.2/plugin-src/src/main.cpp). Our implementation uses the collection layout documented in [VISE 0.6.0](https://github.com/letilav0/VISE/blob/v0.6.0/core/include/vise/outfit_collections.hpp). The earlier wearable lookup used [Kerosene’s wardrobe research](https://github.com/ACDevkit/Kerosene/blob/e185d444912bb926d7f6a9d07d6467403c50535e/src/wardrobe.cpp). [MIT notices](patrol/NOTICE.md)
 
 - Ethan Aldrich (0x000NULL) and the ViceHook contributors provided the SDK declarations and mod runtime. The native identifiers and signatures derive from modpapi's ScriptHook VI NativeDB, build 1794606036, revision 505c54a. The project adapts a subset and its argument handling. [Attribution and source links](patrol/NOTICE.md) · [ViceHook MIT license](patrol/ViceHook-LICENSE.txt)
 - modpapi and ScriptHook VI contributors provided the D3D12 renderer and draw-list foundation, distributed here with matching source and the GPL-3.0 license. Omar Cornut and the Dear ImGui contributors provided the UI library; Tsuda Kageyu and the MinHook contributors provided MinHook. Vyacheslav Patkov wrote the Hacker Disassembler Engine used within MinHook. [Renderer provenance](renderer/README.md) · [Renderer license](renderer/LICENSE) · [Dear ImGui license](renderer/imgui/LICENSE.txt) · [MinHook notices](renderer/minhook/LICENSE.txt)

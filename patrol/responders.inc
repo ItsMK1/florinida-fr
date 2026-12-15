@@ -56,7 +56,8 @@ struct Responders {
         ULONGLONG checkMarkingsAt=0;
         bool markings=false;unsigned trimRetries=0;ULONGLONG nextTrim=0,nextPartnerExit=0;
         bool driverIsPartner=false,reportedContact=false,visual=false,forecourtRoute=false;
-        Vector3 departPoint{},returnPoint{};
+        Vector3 departPoint{},returnPoint{},lastExit{};
+        unsigned exitOrders=0;
         ULONGLONG lastSighting=0;
         ULONGLONG nextDrive=0,lastProgress=0,boardSince=0,nextSirenCheck=0;
         ULONGLONG nextBoard[2]{};
@@ -1200,6 +1201,48 @@ struct Responders {
             reportUnit(u.treatedDown?L"EMS revived the patient. Vital signs confirmed.":L"EMS treated the patient. Health improvement confirmed.");
         }
     }
+    static void driveOut(Unit& u,Ped driver,ULONGLONG now){
+        // Undo the arrival halt before issuing either exit task.
+        if(vh::runtime.exists(0x0225E7D183F9CCF4ull))vh::invoke<void>(0x0225E7D183F9CCF4ull,u.car);
+        FlightDrive::releaseControls(u.car);
+        const bool retry=u.phase==Phase::Departing;
+        const auto from=position(u.car);
+        Vector3 exit=u.returnPoint;
+        float course=0;
+        // A wander task can leave a boarded crew parked off the road.
+        // Aim for a street ahead, then try the original approach if stalled.
+        const auto ahead=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(u.car,{0,38.f,0,0});
+        Vector3 lane{};
+        if(!retry && roadPoint(ahead,lane,course,18.f) && distance(from,lane)>20.f)exit=lane;
+        // A return route may point straight back into the same blockage.
+        // After two stationary orders try a different reachable street node.
+        bool alternate=false;
+        if(retry && u.exitOrders>=2){
+            const float side=u.exitOrders%2?1.f:-1.f;
+            for(float s:{side,-side}){
+                const auto probe=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(u.car,{s*32.f,18.f,0,0});
+                if(roadPoint(probe,lane,course,15.f) && distance(from,lane)>20.f &&
+                   distance(lane,u.lastExit)>10.f && std::abs(lane.z-from.z)<3.f){
+                    exit=lane;alternate=true;break;
+                }
+            }
+        }
+        if(distance(from,exit)>18.f && gps::validDestination({exit.x,exit.y,exit.z})){
+            vh::invoke<void>(0x9A6288581D5D55D0ull,driver,u.car,exit,12.f,0,
+                             vh::invoke<uint64_t>(modelOf,u.car),786468,4.f,0.f);
+            u.lastExit=exit;
+            fleetSample(alternate?"EMS / stalled / alternate street":retry?"EMS / stalled / route back to approach":"EMS / crew seated / driving to road");
+        }else{
+            TASK_VEHICLE_DRIVE_WANDER(driver,u.car,13.f,786603,FALSE);
+            fleetSample("EMS / no distant road target / wander");
+        }
+        char route[160];
+        sprintf_s(route,"EMS / exit order %u / moved %.1f / speed %.1f / target distance %.1f / seats %d %d",
+                  ++u.exitOrders,retry?distance(from,u.departPoint):0.f,GET_ENTITY_SPEED(u.car),distance(from,exit),
+                  int(GET_PED_IN_VEHICLE_SEAT(u.car,-1)==driver),int(GET_PED_IN_VEHICLE_SEAT(u.car,0)==(u.driverIsPartner?u.crew:u.partner)));
+        fleetSample(route);
+        u.nextDrive=now+6500;
+    }
     static void departure(Unit& u,Ped me,ULONGLONG now){
         const auto driver=u.driverIsPartner?u.partner:u.crew,other=u.driverIsPartner?u.crew:u.partner;
         if(u.phase==Phase::Departing){
@@ -1210,13 +1253,15 @@ struct Responders {
             // Release the actual moving crew to traffic instead of visibly deleting a parked ambulance.
             if(distance(position(u.car),u.departPoint)<14.f){
                 if(now>=u.nextDrive && GET_ENTITY_SPEED(u.car)<1.f && GET_PED_IN_VEHICLE_SEAT(u.car,-1)==driver){
-                    u.nextDrive=now+8000;
-                    FlightDrive::releaseControls(u.car);
-                    TASK_VEHICLE_DRIVE_TO_COORD(driver,u.car,u.returnPoint,12.f,0,GET_ENTITY_MODEL(u.car),786603,4.f,0.f);
+                    driveOut(u,driver,now);
                 }
                 return;
             }
             if(!vh::runtime.exists(0xC9AB631CDA6A22BDull))return;
+            if(GET_PED_IN_VEHICLE_SEAT(u.car,-1)!=driver || GET_PED_IN_VEHICLE_SEAT(u.car,0)!=other)return;
+            TASK_VEHICLE_DRIVE_WANDER(driver,u.car,13.f,786603,FALSE);
+            // 4a01380e:023cdb..023cff keeps the driver's new task through release.
+            if(vh::runtime.exists(0xF043FD1068E2C789ull))vh::invoke<void>(0xF043FD1068E2C789ull,driver,TRUE);
             u.marker.update("",{},"blip_style_mission");
             for(Ped member:{driver,other}){
                 if(vh::runtime.exists(blockAmbientEvents))vh::invoke<void>(blockAmbientEvents,member,FALSE);
@@ -1227,8 +1272,8 @@ struct Responders {
         }
         if(GET_PED_IN_VEHICLE_SEAT(u.car,-1)==driver && GET_PED_IN_VEHICLE_SEAT(u.car,0)==other){
             if(!vh::runtime.exists(0x62CC82FFB7FEBD6Aull))return;
-            signal(u.car,false);FlightDrive::releaseControls(u.car);u.nextDrive=now+6500;
-            TASK_VEHICLE_DRIVE_WANDER(driver,u.car,13.f,786603,FALSE);
+            signal(u.car,false);
+            driveOut(u,driver,now);
             u.phase=Phase::Departing;u.expires=now+45000;u.departPoint=position(u.car);return;
         }
         if(GET_ENTITY_SPEED(u.car)>1.f || !vh::runtime.exists(0xB92F63573DF1AF55ull))return;
@@ -1460,7 +1505,10 @@ struct Responders {
                 if(!duty || generation!=u.shiftId || !exists(me) || !exists(u.car) || IS_ENTITY_DEAD(u.car) ||
                    !exists(u.crew) || IS_PED_DEAD_OR_DYING(u.crew,FALSE) || now>=u.expires) {
                     if(duty && generation==u.shiftId){
-                        if(u.phase==Phase::Boarding || u.phase==Phase::Departing)reportUnit(L"EMS departure blocked. Unit stood down.");
+                        if(u.phase==Phase::Boarding || u.phase==Phase::Departing){
+                            fleetSample(u.phase==Phase::Boarding?"EMS / crew boarding timed out":"EMS / exit route timed out");
+                            reportUnit(L"EMS departure blocked. Unit stood down.");
+                        }
                         else if(types[i].action==Action::RequestGround && u.phase==Phase::Working && !u.reportedContact)
                             reportUnit(L"Backup officer could not reach you on foot. Unit stood down.");
                         else if(types[i].action==Action::RequestEMS && !u.aided)

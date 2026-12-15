@@ -2,6 +2,7 @@
 // endpoints that change state only when their specific native was issued.
 namespace responder_test {
 int patientHealth=35,sceneFires=1;
+uint64_t retainedDriver=0;
 int patientMaximum=100;
 bool rising=false;
 bool ragdollActive=false;
@@ -138,6 +139,7 @@ uint64_t* invoke() {
             if(args[0]==partner.a)partnerSeat=int(args[5]);else aboard=!refuseSeat;
             ++boardOrders;return ret;
         case 0x62CC82FFB7FEBD6Aull:++wanderOrders;return ret;
+        case 0xF043FD1068E2C789ull:retainedDriver=args[2]?args[0]:0;return ret;
         case 0xF206D80B2D261FB3ull:++lightDraws;return ret;
         case 0x9959D871B7A60E03ull:ret[0]=hostile && args[0]==civilian.a;return ret;
         case 0xF8453B7B0E991B7Bull:if(args[0]==unitDriver.a && args[2]==civilian.a){++backupCombat;return ret;}return call();
@@ -780,10 +782,19 @@ static void exerciseResponders() {
                 expect(boardOrders==3 && aboard && partnerSeat==0);
                 medicPosition.reset();partnerPosition.reset();
                 puts("Medics boarded independently, without repeating the passenger task or waiting 21 seconds.");
+                const auto routes=unitRouteCount;
+                const auto priorWander=wanderOrders;
+                const auto pilot=unit.driverIsPartner?unit.partner:unit.crew;
+                retainedDriver=0;
                 service.nextTick=0;service.update(player,true,shift);
-                expect(unit.phase==Responders::Phase::Departing && wanderOrders>0);
+                expect(unit.phase==Responders::Phase::Departing && unitRouteCount>routes);
+                service.tick(unit,spec,player,unit.nextDrive+1);
+                expect(unitRouteCount>routes+1 && unit.car.valid() && !retainedDriver && unit.exitOrders==2);
+                const auto lastExit=unit.lastExit;
+                service.tick(unit,spec,player,unit.nextDrive+1);
+                expect(unit.exitOrders==3 && distance(lastExit,unit.lastExit)>10.f && !retainedDriver);
                 padPosition.x+=20;service.nextTick=0;service.update(player,true,shift);
-                expect(!unit.car.valid());
+                expect(!unit.car.valid() && wanderOrders>priorWander && retainedDriver==pilot.a);
             }
             if(spec.action==Action::RequestFire) {
                 expect(fireWalks==1 && sceneFires==1 && !unit.aided);

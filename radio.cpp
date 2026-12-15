@@ -486,9 +486,10 @@ static void pasteXYZ() {
 static bool pasteRequested;
 static std::array<bool,256> typingHeld;
 static void activateShortcut();
+static UINT binding(const wchar_t* section,const wchar_t* key,UINT fallback,UINT max);
 #include "radio-hotkeys.inc"
 static bool editKey(UINT vk,bool down) {
-    if(vk>=typingHeld.size()) return false;
+    if(releasedKey(vk) || vk>=typingHeld.size()) return false;
     if(!down && typingHeld[vk]) { typingHeld[vk]=false; return true; }
     if(down && typingHeld[vk]) return true;
     if(gameFocused() && handleBindingInput(vk,down)) {
@@ -514,6 +515,7 @@ static bool editKey(UINT vk,bool down) {
     return true;
 }
 static bool isRadioKey(UINT vk) {
+    if (!vk || releasedKey(vk)) return false;
     if (vk && (vk==selectAlt || vk==selectMouse)) return true;
     for (auto key: keys) if (key==vk) return true;
     return false;
@@ -1298,19 +1300,19 @@ static DWORD WINAPI run(void* module) {
     offerSeconds=binding(L"Dispatch",L"OfferIntervalSeconds",90,3600);
     terminal::hearingMinutes=(std::max)(1u,binding(L"MDT",L"HearingDelayMinutes",5,10080));
     patrol::init((HMODULE)module,directory);
-    const UINT defaults[]{'T',VK_UP,VK_DOWN,VK_RIGHT,VK_LEFT,VK_UP,VK_BACK,VK_F7,VK_F8,VK_OEM_PERIOD,'E',
+    const UINT defaults[]{'T',VK_UP,VK_DOWN,VK_RIGHT,VK_LEFT,VK_UP,VK_BACK,0,0,VK_OEM_PERIOD,'E',
         VK_NUMPAD1,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD5,VK_ADD,VK_NUMPAD0,'F',VK_NUMPAD9};
     const UINT pads[Count]{0xc0,1,2,8,4,1,0x2000,0,0,0x0180,0,
         0,0,0,0,0,0,0,XINPUT_GAMEPAD_RIGHT_SHOULDER|XINPUT_GAMEPAD_RIGHT_THUMB,0};
     static_assert(std::size(defaults)==Count);
     for (size_t i=0;i<Count;++i) {
-        keys[i]=binding(L"Keyboard",controlNames[i],defaults[i],254);
+        keys[i]=keyboardBinding(controlNames[i],defaults[i]);
         chords[i]=binding(L"Controller",controlNames[i],pads[i],65535);
     }
     loadRowBindings();
     refreshControlLabels();
-    selectAlt=binding(L"Keyboard",L"SelectAlt",VK_RETURN,254);
-    selectMouse=binding(L"Keyboard",L"SelectMouse",VK_LBUTTON,254);
+    selectAlt=keyboardBinding(L"SelectAlt",VK_RETURN);
+    selectMouse=keyboardBinding(L"SelectMouse",VK_LBUTTON);
     WNDCLASSW cls{};
     cls.lpfnWndProc=DefWindowProcW;
     cls.hInstance=(HMODULE)module;
@@ -1340,7 +1342,7 @@ static DWORD WINAPI run(void* module) {
     const auto volume=binding(L"Audio",L"Volume",70,100);
     if(!radioAudio.start(volume,binding(L"Audio",L"DispatchChime",1,1)!=0,binding(L"Audio",L"DispatchVoice",1,1)!=0,
                          binding(L"Audio",L"DialogueVoice",1,1)!=0)) record("Windows speech unavailable / text and dispatch chime available");
-    record("Florinida FR 0.5.1.1 / OFF DUTY / D3D12 menu");
+    record("Florinida FR 0.5.5 / OFF DUTY / D3D12 menu");
     record(menuInput::isVodka() ? "Input / VODKA / local menu and ViceHook controller"
                                 : "Input / LARP / checking optional controller input");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }

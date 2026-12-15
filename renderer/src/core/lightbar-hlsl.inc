@@ -64,27 +64,30 @@ float3 glow(float3 c, float2 p, float4 on, float dist) {
     float chroma=value-min(c.r,min(c.g,c.b));
     float dim=(1-smoothstep(.18,.52,value))*(1-smoothstep(.075,.20,chroma));
     dim*=1-smoothstep(radius+4,radius+6,dist);
-    [branch] if(dim<=0) return float3(0,0,0);
-    // Four pixels of optical glow at most, even on High. Only dark pixels
-    // immediately around the bar need the neighbourhood reads.
-    float4 light=0;
-    float2 a=float2(1,0);
-    [unroll] for(int i=0;i<4;i++) {
-        float2 b=float2(-a.y,a.x);
-        light+=glowTap(p+a,1)+glowTap(p+a+b,.9);
-        light+=glowTap(p+2*a+b,.65)+glowTap(p+2*a-b,.65);
-        light+=glowTap(p+2*a+2*b,.50)+glowTap(p+3*a,.45)+glowTap(p+4*a,.35);
-        a=b;
+    float3 halo=0;
+    [branch] if(dim>0) {
+        // Four pixels of optical glow at most, even on High. Only dark pixels
+        // immediately around the bar need the neighbourhood reads.
+        float4 light=0;
+        float2 a=float2(1,0);
+        [unroll] for(int i=0;i<4;i++) {
+            float2 b=float2(-a.y,a.x);
+            light+=glowTap(p+a,1)+glowTap(p+a+b,.9);
+            light+=glowTap(p+2*a+b,.65)+glowTap(p+2*a-b,.65);
+            light+=glowTap(p+2*a+2*b,.50)+glowTap(p+3*a,.45)+glowTap(p+4*a,.35);
+            a=b;
+        }
+        float3 lamp=light.rgb/max(light.a,.0001);
+        float4 kind=on*colours(lamp,true);
+        float confidence=max(max(kind.r,kind.g),max(kind.b,kind.a*.30));
+        halo=lamp*(dim*confidence*level*.11*light.a/(light.a+.5));
     }
-    float3 lamp=light.rgb/max(light.a,.0001);
-    float4 kind=on*colours(lamp,true);
-    float confidence=max(max(kind.r,kind.g),max(kind.b,kind.a*.30));
-    return lamp*(dim*confidence*level*.11*light.a/(light.a+.5));
+    return halo;
 }
 float4 enhance(float4 position : SV_Position) : SV_Target {
     float2 p=position.xy-crop.xy;
     float2 axis=segment.zw-segment.xy;
-    float t=saturate(dot(p-segment.xy,axis)/dot(axis,axis));
+    float t=saturate(dot(p-segment.xy,axis)/max(dot(axis,axis),.000001));
     float dist=length(p-(segment.xy+t*axis));
     if(dist>=reach) discard;
     // Blend adjacent detector cells instead of drawing their column edges.

@@ -108,6 +108,7 @@ uint64_t spawnedModel=0;
 unsigned blipStyle=0,blipSprite=0;
 bool padOccupied=false,blipExists=false;
 Vector3 padBlocker{};
+bool marketBaysOccupied=false;
 bool modelLoaded=true,acceptRoof=true,unitTest=false,hasSight=true;
 Ped unitDriver{45,1};
 int unitRouteCount=0,flightOrders=0,standOrders=0;
@@ -135,8 +136,20 @@ Ped occludedShopPed{};
 bool shopWeaponAvailable=true,testShopBag=false,acceptBagModel=true,bagAttached=false,shopOfficerInCar=false;
 int bagsRemoved=0;
 uint64_t expectedShopProp=patrol::ShopBag::model;
+unsigned bagBone=0;
 const Object bagFixture{202,1};
 Ped activePlayer=player;
+struct LockerFixture {
+    lockerLook::Look before,officer,worn;
+    lockerLook::Look collections[48];
+    unsigned issued=0,released=0,removed=0,wearCalls=0,polls=0;
+    bool otherStory=false,refused=false,interrupt=false,reject=false,mismatch=false;
+    bool ready() const{return true;}
+    bool describe(unsigned id,lockerLook::Look& look){
+        look=collections[id];return !look.empty();
+    }
+    bool load(unsigned id){return !refused && !collections[id].empty();}
+} lockerFixture;
 std::vector<Ped> immune;
 Ped aimed{},seated{};
 unsigned focusReads=0,nearCarReads=0;
@@ -162,12 +175,15 @@ uint64_t* call(){
         ret[0]=args[2]==patrol::style("skel_head")?5:args[2]==patrol::style("skel_l_hand")?6:7;return ret;
     }
     if(checkingHands && current==0xCB97E35A7D305AF1ull){
-        auto point=officerPosition;point.z+=args[2]==5 || raised?1.6f:.9f;point.x+=args[2]==5?0.f:args[2]==6?-.35f:.35f;memcpy(ret,&point,sizeof(point));return ret;
+        auto point=priorityTest && (args[0]==20 || args[0]==21)?actorSpots[args[0]-20]:officerPosition;
+        point.z+=args[2]==5 || raised?1.6f:.9f;point.x+=args[2]==5?0.f:args[2]==6?-.35f:.35f;memcpy(ret,&point,sizeof(point));return ret;
     }
     if(testShopBag) switch(current){
         case patrol::ShopBag::isObjectModel:ret[0]=args[0]==expectedShopProp;return ret;
         case patrol::ShopBag::isObject:ret[0]=args[0]==bagFixture.a;return ret;
-        case 0x3893EDB145357016ull:ret[0]=6;return ret;
+        case 0x3893EDB145357016ull:
+            bagBone=unsigned(args[2]);
+            ret[0]=6;return ret;
         case patrol::modelOf:if(args[0]==bagFixture.a){ret[0]=acceptBagModel?expectedShopProp:1;return ret;}break;
         case 0x54F86920946442C7ull:expect(args[0]==bagFixture.a && args[4]==6);bagAttached=true;return ret;
         case 0x6B68FAC1EAB5C3ADull:if(args[0]==bagFixture.a){ret[0]=bagAttached;return ret;}break;
@@ -227,16 +243,45 @@ uint64_t* call(){
     }
     if(lockerTest) {
         switch(current) {
-            case patrol::changePed: memcpy(&activePlayer,args.data()+1,sizeof(activePlayer)); return ret;
+            case patrol::modelOf:if(args[0]==civilian.a)ret[0]=fleet::keyLentoOfficer;return ret;
+            case patrol::JasonLocker::acquire:ret[0]=++lockerFixture.issued;expect(ret[0]<48);return ret;
+            case patrol::JasonLocker::drop:
+                ++lockerFixture.released;lockerFixture.collections[args[0]].clear();return ret;
+            case patrol::JasonLocker::copy:
+                lockerFixture.collections[args[2]]=args[0]==player.a?lockerFixture.worn:lockerFixture.officer;
+                ret[0]=1;return ret;
+            case patrol::JasonLocker::remove:{
+                auto& v=lockerFixture.collections[args[0]];
+                v.erase(std::remove_if(v.begin(),v.end(),[](const auto& piece){return piece.item==args[1];}),v.end());
+                ret[0]=1;return ret;
+            }
+            case patrol::JasonLocker::insert:
+                for(auto item:lockerFixture.before)if((item.item|(uint64_t(item.variant)<<32))==args[1] && !lockerFixture.reject){
+                    lockerFixture.collections[args[0]].push_back(item);ret[0]=1;
+                }
+                return ret;
+            case patrol::JasonLocker::appearance:ret[0]=args[0];ret[1]=42;return ret;
+            case patrol::JasonLocker::loaded:expect(args[1]==42);ret[0]=++lockerFixture.polls>=3;return ret;
+            case patrol::JasonLocker::putOn:{
+                ++lockerFixture.wearCalls;
+                expect(args.size()==5 && args[0]==player.a && args[1]==player.b && args[3]==42 && args[4]==FALSE);
+                if(!lockerFixture.mismatch)lockerFixture.worn=lockerFixture.collections[args[2]];
+                ret[0]=1;
+                if(lockerFixture.interrupt)lockerFixture.otherStory=true;
+                return ret;
+            }
+            case patrol::changePed:
+                if(args[1]==player.a)expect(storyFlags.visible && storyFlags.collision && !storyFlags.frozen);
+                memcpy(&activePlayer,args.data()+1,sizeof(activePlayer)); return ret;
             case patrol::visible: if(args[0]==player.a) storyFlags.visible=args[2]!=0; return ret;
-            case patrol::setCollision: expect(args[0]==player.a); storyFlags.collision=args[2]!=0; return ret;
-            case patrol::freezePosition: expect(args[0]==player.a); storyFlags.frozen=args[2]!=0; return ret;
+            case patrol::setCollision: if(args[0]==civilian.a){expect(!args[2]);return ret;} expect(args[0]==player.a); storyFlags.collision=args[2]!=0; return ret;
+            case patrol::freezePosition: if(args[0]==civilian.a){expect(args[2]);return ret;} expect(args[0]==player.a); storyFlags.frozen=args[2]!=0; return ret;
             case patrol::readVisible: ret[0]=storyFlags.visible; return ret;
             case patrol::collisionOff: ret[0]=!storyFlags.collision;return ret;
             case patrol::frozen: ret[0]=storyFlags.frozen;return ret;
-            case 0x9A7C26AEB0891C98: memcpy(ret,&player,sizeof(player));return ret;
+            case 0x9A7C26AEB0891C98: if(!lockerFixture.otherStory)memcpy(ret,&player,sizeof(player));return ret;
             case 0x9351E011CE38F58E: memcpy(ret,&player,sizeof(player));return ret;
-            case patrol::removePed: return ret;
+            case patrol::removePed: ++lockerFixture.removed;return ret;
         }
     }
     if(testingStop) {
@@ -379,7 +424,8 @@ uint64_t* call(){
             expect(word(0x20)==0x3e000000u && word(0x24)==0x3e000000u && word(0x50)==0xbf800000u);
             for(size_t offset=0x58;offset<=0x74;offset+=4)expect(!word(offset));
             if(hands){
-                expect((args[0]==civilian.a || (groupStops && args[0]>=21 && args[0]<=23)) &&
+                expect((args[0]==civilian.a || (groupStops && args[0]>=21 && args[0]<=23) ||
+                       (testShopBag && (args[0]==20 || args[0]==21))) &&
                        (intro || data.clip==patrol::CustodyClips::idle));
                 expect(data.flags==(intro?0u:1u) && data.duration==(intro?2667:-1));
             }else{
@@ -579,7 +625,9 @@ uint64_t* call(){
             if(args[2]==::fleet::roofBar && acceptRoof) installedRoof=unsigned(args[2]);
             if(args[2]==0x82a28e34 || args[2]==0xad78e3e0 || (wheelTest && args[2]==0xabb1e036)) installedRim=unsigned(args[2]);
             break;
+        case patrol::PriorityScene::alarmActive:break;
         case patrol::getPart:
+            if(args.at(2)==patrol::PriorityScene::alarmSlot)break;
             if(args.at(2)==patrol::primaryPaintSlot){ret[0]=carPaint;break;}
             if(args.at(2)==0x2964c66au){ret[0]=installedLightMod;break;}
             if(args.at(2)==0xee6777a4u){ret[0]=lowlinePartA;break;}
@@ -614,6 +662,7 @@ uint64_t* call(){
         }
         case patrol::Responders::occupiedAt: {
             Vector3 probe{};memcpy(&probe,args.data(),sizeof(probe));
+            if(marketBaysOccupied && probe.x<-2010.f && probe.y<-5353.f){ret[0]=1;break;}
             // Only the low byte of the returned bool is defined.
             ret[0]=0x123400u | static_cast<unsigned>(padOccupied || (padBlocker.z>0 && patrol::distance(probe,padBlocker)<1.2f));break;
         }
@@ -830,9 +879,11 @@ int main(){
             lockerTest=true; auto spawn=vh::runtime.spawnPed;
             vh::runtime.spawnPed=[](uint64_t,Vector3,float,Ped* result)->BOOL{*result=civilian;return TRUE;};
             expect(wear(player,123)==L"Police model equipped.");
+            expect(!strcmp(lockerRig(activePlayer),"locker officer"));
             expect(storyPed==player && activePlayer==civilian && !storyFlags.visible && !storyFlags.collision && storyFlags.frozen);
             expect(restoreStory()==L"Story character restored.");
             expect(activePlayer==player && !parkedStory && storyFlags.visible && storyFlags.collision && !storyFlags.frozen);
+            #include "jason-locker.inc"
             vh::runtime.spawnPed=spawn;lockerTest=false;
         }
         {
@@ -2090,10 +2141,10 @@ int main(){
         rejectedActorModel=0;
         noWalkablePoint=false;
         #include "incident-actors.inc"
-        officerPosition.x=101.f;
+        officerPosition.x=151.f;
         startIncident("KL-PURSUIT");
         expect(createdActors.empty() && !incident.started);
-        officerPosition.x=100.f; incident.update(desired,shift,player);
+        officerPosition.x=150.f; incident.update(desired,shift,player);
         expect(incident.driverWaiting && driveOrders==0 && seated==civilian && occupied==-1);
         officerPosition={};
         occupied=0;incident.update(desired,shift,player);
@@ -2330,7 +2381,7 @@ int main(){
         expect(PriorityScene::pursuitAnchor({0,0,8.f,0}).z==8.f);
         // Test 12: no car despite visiting Arrow Gas twice. Simulate a blocked
         // forecourt with a valid lane that the separate point test rejects.
-        officerPosition={-2143.64f,-5140.f,3.51f,0};
+        officerPosition={-2143.64f,-5110.f,3.51f,0};
         pursuitRoad=true; rejectRoadSurface=true; padOccupied=true;
         createdActors.clear();
         sync(true,"KL-PURSUIT",{-2151.5f,-5219.f},true);incident.update(desired,shift,player);
@@ -2344,13 +2395,15 @@ int main(){
         padBlocker={};rejectRoadSurface=false;pursuitRoad=false;
         puts("Buffalo waited for real obstructions, then seated a driver on a valid lane beside a blocked forecourt.");
         // A missing road node beside the measured forecourt must not leave the call empty.
-        officerPosition={-2143.64f,-5140.f,3.51f,0}; noRoad=true; createdActors.clear();
+        officerPosition={-2143.64f,-5110.f,3.51f,0}; noRoad=true; createdActors.clear();
         sync(true,"KL-PURSUIT",{-2151.5f,-5219.f},true); incident.update(desired,shift,player);
         expect(incident.started && incident.driverWaiting && occupied==-1 && seated==civilian);
         expect(distance(padPosition,PriorityScene::arrowForecourt)<.1f);
         sync(false,nullptr,{}); incident.update(desired,shift,player);
         noRoad=false;
         #include "stolen-spawn.inc"
+        // The mock reuses the previous driver's ID for the first shop actor.
+        occupied=-2;seated={};
         officerPosition={150,0,0,0}; officerOutside=true; interior=17;
         startIncident("KL-ALARM"); expect(createdActors.empty() && !incident.started && roomPins==1);
         const auto assignedPlan=incident.storePlan;
@@ -2426,6 +2479,7 @@ int main(){
         shopWeaponAvailable=true;testShopBag=true;
         vh::runtime.spawnObject=[](uint64_t key,Vector3,Object* out)->BOOL{expect(key==ShopBag::model);*out=bagFixture;return TRUE;};
         ShopBag testBag;testBag.give(incidentPeds[0]);expect(testBag.object==bagFixture && bagAttached);
+        expect(bagBone==style("SKEL_Spine3"));
         testBag.clear();expect(!testBag.object.valid() && !bagAttached && bagsRemoved==1);
         acceptBagModel=false;testBag.give(incidentPeds[0]);expect(!testBag.object.valid() && bagsRemoved==2);
         acceptBagModel=true;
@@ -2446,21 +2500,87 @@ int main(){
         incident.loot.give(incidentPeds[0],true);
         expect(bagAttached);
         const auto beforeBanana=standOrders,oldFlights=flightOrders,oldCombat=combatOrders;
+        busyTask=106;simulatedTaskStatus=1;
+        incident.reactAtShop(1,player,incidentPeds[1]);
+        expect(!incident.surrenderMask && standOrders==beforeBanana);
+        busyTask=-1;
         incident.update(desired,shift,player);
         expect(incident.revealUntil && incident.surrenderMask==2 && bagAttached);
         incident.revealUntil=1;
         incident.update(desired,shift,player);
-        expect(!bagAttached && incident.talkableShopMask()==3 && !incident.runnerMask);
+        expect(!bagAttached && incident.surrenderMask==3 && !incident.talkableShopMask() && !incident.runnerMask);
+        // Test 36: both native orders failed after entering the shop. Each
+        // suspect needs a separate clip. Keep the officer's arrest slot free.
+        testClips=clipReady=checkingHands=true;raised=false;
+        const auto priorLoads=clipLoads, priorStarts=clipStarts;
+        auto tickShop=[&]{
+            for(auto& state:incident.sceneCompliance)state.next=0;
+            incident.update(desired,shift,player);
+        };
+        busyTask=97;simulatedTaskStatus=1;
+        tickShop();
+        expect(clipLoads==priorLoads && !incident.talkableShopMask());
+        busyTask=106;
+        tickShop();
+        expect(clipLoads==priorLoads && !incident.talkableShopMask());
+        busyTask=-1;
+        tickShop();
+        expect(IS_PED_ON_FOOT(incidentPeds[0]) && IS_PED_ON_FOOT(incidentPeds[1]));
+        expect(clipLoads==priorLoads+2 && !custodyClips.dict && !incident.talkableShopMask());
+        tickShop();
+        expect(clipStarts==priorStarts+2);
+        for(unsigned i=0;i<2;++i){
+            auto& pose=incident.shopPoses[i];
+            expect(pose.subject==incidentPeds[i] && pose.second==CustodyClips::intro);
+            pose.finish=1;
+        }
+        tickShop();
+        expect(clipStarts==priorStarts+4 && !incident.talkableShopMask());
+        raised=true;
+        incident.sceneCompliance[0].next=0;
+        incident.update(desired,shift,player);
+        expect(incident.talkableShopMask()==1);
+        tickShop();
+        expect(incident.talkableShopMask()==3);
+        checkingHands=raised=false;
         incident.nextLootAttempt=0;
         incident.update(desired,shift,player);
         expect(!bagAttached && standOrders==beforeBanana+2 && oldFlights==flightOrders && oldCombat==combatOrders);
+        // Store contact extends beyond the officer's manual freeze radius.
+        // Both a stopped loop and a playing but ineffective loop must recover.
+        checkingHands=true;
+        const auto oldSpot=actorSpots[1];
+        actorSpots[1]=officerPosition;actorSpots[1].x+=9.f;
+        auto& storeLoop=incident.shopPoses[1];
+        auto& storeOrder=incident.sceneCompliance[1];
+        storeLoop.checkAt=1;storeOrder.next=0;
+        const auto shopTime=GetTickCount64()+2000;
+        storeOrder.update(incidentPeds[1],player,shopTime,storeLoop,true);
+        expect(incident.talkableShopMask()==1 && storeLoop.dict && storeOrder.lowWhileRunning);
+        storeOrder.update(incidentPeds[1],player,shopTime+1500,storeLoop,true);
+        expect(!storeLoop.dict && incident.shopPoses[0].dict && standOrders==beforeBanana+3);
+        actorSpots[1]=oldSpot;
+        secondRole=false;
+        incident.shopPoses[0].checkAt=1;incident.sceneCompliance[0].next=0;
+        incident.sceneCompliance[0].update(incidentPeds[0],player,shopTime,incident.shopPoses[0],true);
+        expect(!incident.talkableShopMask() && !incident.shopPoses[0].dict && standOrders==beforeBanana+4);
+        secondRole=true;
+        // Fresh orders for the independent cleanup test below.
+        for(size_t i=0;i<2;++i)
+            incident.sceneCompliance[i].start(incidentPeds[i],player,GetTickCount64(),false,incident.shopPoses[i]);
+        tickShop();
+        expect(incident.shopPoses[0].dict && incident.shopPoses[1].dict);
+        checkingHands=false;
         incident.loot.clear();expect(bagsRemoved==3);
         expectedShopProp=ShopBag::model;
         puts("24/7 banana: one in ten, stable assignment, reveal, drop, both surrender, no reattachment.");
         testShopBag=false;vh::runtime.spawnObject=nullptr;
         down=createdActors[1]; incident.update(desired,shift,player);
+        expect(!incident.shopPoses[1].dict && incident.shopPoses[0].dict);
         expect(!incidentStatus("KL-ALARM").finished && incident.nearCasualty(player));
         cuffs=true; incident.update(desired,shift,player);
+        expect(!incident.shopPoses[0].dict && clipDrops==clipLoads);
+        testClips=clipReady=false;
         expect(incidentStatus("KL-ALARM").finished && std::wstring(incidentStatus("KL-ALARM").detail)==L"One robber in custody. One down.");
         sync(false,nullptr,{}); incident.update(desired,shift,player);
         expect(!incidentPeds[0].valid() && !incidentPeds[1].valid());
@@ -2468,6 +2588,7 @@ int main(){
         {
             // Fresh shop actors reuse the preceding mixed outcome's mock handles.
             down={};cuffs=false;
+            #include "market-crew.inc"
             const auto* market=townStopById("KL-ALARM");
             constexpr auto entrance=PriorityScene::storefront;
             expect(market && market->destination.x==entrance.x && market->destination.y==entrance.y);
@@ -2515,11 +2636,14 @@ int main(){
                 const bool outside=mode!=1,covered=mode==2;
                 const int pins=roomPins,unpins=roomUnpins;
                 officerPosition=entrance;officerPosition.x+=outside?-34.f:4.f;
-                createdActors.clear();interior=0;officerOutside=outside;
-                sync(true,market->id,market->destination,true);incident.update(desired,shift,player);
+                createdActors.clear();interior=0;officerOutside=outside;marketBaysOccupied=true;
+                sync(true,market->id,market->destination,true,false,0,2);incident.update(desired,shift,player);
                 expect(!incident.started && createdActors.empty() && roomPins==pins);
                 expect(incident.counter && distance(*incident.counter,entrance)<.01f);
-                incident.storePlan=outside?0:1;
+                expect(incident.storePlan==1 || incident.storePlan==2);
+                incident.getawayTest=false;
+                incident.storePlan=1;
+                marketBaysOccupied=true;
                 if(covered) {
                     shopGeometry=shopCeiling=shopWalls=true;
                     rayHeight=center.z+.9f;
@@ -2534,6 +2658,15 @@ int main(){
                 expect(!incident.started && createdActors.empty());
                 padOccupied=false;
                 incident.retry=0;incident.update(desired,shift,player);
+                for(unsigned attempt=1;attempt<PriorityScene::maxCarTries && !incident.started;++attempt){
+                    expect(incident.carTries==attempt && createdActors.size()==2);
+                    incident.retry=0;incident.update(desired,shift,player);
+                }
+                expect(incident.storePlan==2 && incident.carTries==PriorityScene::maxCarTries);
+                marketBaysOccupied=false;
+                expect(incident.shopMarkerUntil && !incident.shopMarkerExpired(incident.shopMarkerUntil-1));
+                expect(incident.shopMarkerExpired(incident.shopMarkerUntil));
+                padBlocker={};
                 expect(incident.started && incident.storeInterior==interior && incident.pinnedRoom==interior && roomPins==pins+!covered);
                 expect(createdActors.size()==3 && incident.clerkPlaced);
                 const size_t runner=incident.runnerSlot();
@@ -2547,8 +2680,11 @@ int main(){
                     incident.establishShopContact(player,officerPosition,entrance,100);
                     incident.establishShopContact(player,officerPosition,entrance,2000);
                     expect(!incident.shopContact && !incident.shopSightings);
-                    officerPosition=insideDoor;
+                    officerPosition=covered?insideDoor:PriorityScene::marketBays[1].point;
+                    hasSight=false;
                     incident.establishShopContact(player,officerPosition,entrance,2100);
+                    expect(!incident.shopContact);
+                    hasSight=true;
                     incident.establishShopContact(player,officerPosition,entrance,4000);
                     expect(incident.shopContact);
                 }
@@ -2559,7 +2695,7 @@ int main(){
                 shopGeometry=false;
             }
             officerOutside=false;noWalkablePoint=false;interior=0;hasSight=priorSight;
-            puts("24/7: rejected navmesh drift, high surfaces and blocked aisles, staged all three roles inside and waited for entry.");
+            puts("24/7: checked blocked parking, interior roles, forecourt sight and obstructed approach.");
             vh::runtime.call=previousCall;vh::runtime.spawnPed=previousSpawn;noRoad=false;
         }
         priorityTest=false; unitTest=true; unitRouteCount=0; sync(true,nullptr,{});

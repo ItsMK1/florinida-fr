@@ -11,9 +11,19 @@
             static uint64_t selectedModel;
             static bool requested,released,diversion,upperDeck;
             static unsigned laneReads;
+            static unsigned alarmState,alarmStarts,alarmLookups;
             static float spawnHeading,laneOffset;
             static Vector3 streamedAt;
             vh::runtime.call=[]()->uint64_t* {
+                if(current==getPart && args[2]==PriorityScene::alarmSlot){
+                    expect(args[0]==car.a && seated==civilian && occupied==-1);
+                    ++alarmLookups;ret[0]=alarmState?0x1a0723f2u:0;return ret;
+                }
+                if(current==PriorityScene::alarmActive){ret[0]=alarmState==2 || alarmStarts;return ret;}
+                if(current==PriorityScene::startAlarm){
+                    expect(args.size()==2 && args[0]==car.a && args[1]==car.b && alarmState==1);
+                    ++alarmStarts;return ret;
+                }
                 if(current==FleetModel::request && args[0]==selectedModel) requested=true;
                 if(current==FleetModel::release && args[0]==selectedModel) released=true;
                 if(current==0x9D5FCC36F5C8DF0Eull) memcpy(&streamedAt,args.data(),sizeof(streamedAt));
@@ -40,12 +50,19 @@
                 const Vector3 surveyed{site.point.x,site.point.y,site.z,0};
                 selectedModel=stolen::cars[carIndex].model;
                 attempts=0; requested=released=false; streamedAt={};
+                alarmLookups=alarmStarts=0;alarmState=carIndex%3;
                 createdActors.clear(); occupied=-2; seated={};
-                officerPosition={site.point.x+120.f,site.point.y,site.z+6.f,0};
+                officerPosition={site.point.x+226.f,site.point.y,site.z+6.f,0};
                 sync(true,"KL-PURSUIT",site.point,true,false,carIndex,1);
                 incident.update(desired,shift,player);
+                expect(!requested && !attempts);
+                officerPosition.x=site.point.x+225.f;
+                incident.update(desired,shift,player);
                 expect(requested && !released && distance(streamedAt,surveyed)<.001f && attempts==0);
-                officerPosition.x=site.point.x+72.f;
+                officerPosition.x=site.point.x+151.f;
+                incident.update(desired,shift,player);
+                expect(!attempts && !incident.started);
+                officerPosition.x=site.point.x+150.f;
                 padBlocker=surveyed; // Only this spot is blocked. Nearby road probes still succeed.
                 for(int retry=0;retry<2;++retry) {
                     incident.retry=0; incident.update(desired,shift,player);
@@ -59,7 +76,11 @@
                     if(attempt==1) expect(!incident.started && createdActors.empty());
                 }
                 expect(incident.started && incident.driverWaiting && createdActors.size()==1 && released);
-                expect(occupied==-1 && seated==civilian && incidentStatus("KL-PURSUIT").spawnMetres==72);
+                expect(alarmLookups==1 && alarmStarts==unsigned(alarmState==1));
+                incident.alarmCheck=1;
+                incident.update(desired,shift,player);
+                expect(alarmLookups==1 && alarmStarts==unsigned(alarmState==1) && !incident.alarmCheck);
+                expect(occupied==-1 && seated==civilian && incidentStatus("KL-PURSUIT").spawnMetres==150);
                 if(carIndex==1 && &site==&dispatchSites::sites.front()){
                     // A driver seat lost for ten seconds forces a full teardown and placement retry.
                     officerPosition.x=site.point.x+20.f;occupied=0;
@@ -67,19 +88,26 @@
                     incident.update(desired,shift,player);
                     expect(!incident.started && !incident.vehicle.valid());
                     incident.retry=0;createdActors.clear();occupied=-2;seated={};
-                    officerPosition.x=site.point.x+72.f;
+                    officerPosition.x=site.point.x+150.f;
                     incident.update(desired,shift,player);
                     expect(incident.started && attempts==3 && spawnedModel==selectedModel);
                     expect(distance(padPosition,surveyed)<.001f && spawnHeading==site.heading);
                 }
+                officerPosition=incident.lastSeen;
+                officerPosition.x+=81.f;
+                incident.update(desired,shift,player);
+                expect(incident.driverWaiting && !incident.driveIssued);
+                officerPosition.x-=1.f;
+                incident.update(desired,shift,player);
+                expect(!incident.driverWaiting && incident.driveIssued);
                 sync(false,nullptr,{}); incident.update(desired,shift,player);
             }
             // Include both Test 37 reports (Futo at -2655.993, Bison at -2566.402)
             // in every site/model combination. At 2 m the officer is on the marker.
-            // At 72 m only the parked car is blocking the site.
+            // At 95 m only the parked car is blocking the site.
             diversion=true;
             for(const auto& site:dispatchSites::sites) for(unsigned carIndex=0;carIndex<stolen::cars.size();++carIndex)
-            for(float approach:{2.f,72.f}){
+            for(float approach:{2.f,95.f}){
                 const Vector3 surveyed{site.point.x,site.point.y,site.z,0};
                 selectedModel=stolen::cars[carIndex].model;
                 laneOffset=0.f;
@@ -91,7 +119,7 @@
                 auto tick=[&]{incident.retry=0;incident.update(desired,shift,player);};
                 tick();tick();
                 expect(!incident.started && !attempts && !laneReads);
-                if(approach>45.f){
+                if(approach>80.f){
                     noRoad=true;tick();noRoad=false;
                     expect(laneReads && !attempts);
                     upperDeck=true;tick();upperDeck=false;
@@ -111,17 +139,19 @@
                 tick();
                 expect(laneReads && incident.started && attempts==1 && spawnedModel==selectedModel && released);
                 const auto offset=distance(surveyed,padPosition);
-                if(approach>45.f)expect(std::abs(offset-75.f)<.001f);
+                if(approach>80.f)expect(std::abs(offset-75.f)<.001f);
                 else expect(offset>3.5f && offset<=40.f);
                 expect(distance(officerPosition,padPosition)>=8.f && spawnHeading==1.75f);
                 expect(createdActors.size()==1 && occupied==-1 && seated==civilian);
                 expect(incidentStatus("KL-PURSUIT").spawnMetres==std::lround(distance(officerPosition,padPosition)));
-                expect(distance(incident.lastSeen,padPosition)<3.f && incident.driveIssued==(approach<45.f));
+                expect(distance(incident.lastSeen,padPosition)<3.f && incident.driveIssued==(distance(officerPosition,padPosition)<=80.f));
                 sync(false,nullptr,{});incident.update(desired,shift,player);
                 expect(!incident.blockedSiteChecks && !incident.buffaloAttempts);
                 padBlocker={};
             }
             diversion=false;
+            puts("Stolen car thresholds passed at 225 m streaming, 150 m placement and 80 m pursuit.");
+            puts("Stolen car alarm simulation passed for absent, already active and fitted alarms with a single vehicle-only start.");
             puts("Stolen car: 16 models at 17 blocked sites, near and widened lane searches, elevation and traffic checks passed.");
             vh::runtime.spawn=previousSpawn; vh::runtime.call=previousCall;
             pursuitRoad=false; officerPosition=previousPosition; padPosition=previousPad;

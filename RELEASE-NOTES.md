@@ -1,18 +1,33 @@
-# Florinida FR 0.5.1.1
+# Florinida FR 0.5.5
 
-## Changelog since 0.5.1
+## Changelog since 0.5.1.1
 
-- **Radio fix.** Pressing T on LARP or LARP Frontier could leave the radio waiting for trainer input. Keyboard and mouse now work when the optional controller connection is absent. If it becomes available later, the radio picks it up between menus. An open trainer menu still takes priority.
-- **One installer for LARP, LARP Frontier and VODKA.** Setup checks Frontier's registered installation, recognizes its launcher alongside the Series scripts and identifies it in bug reports. It also checks for running Frontier game variants before making changes.
-- **Automatic Frontier configuration.** Install and Update add `LARP_TRAINER=1` to Frontier's `env.ini` when unset. Explicit values, including `0`, are preserved. Uninstall keeps the preference. Standard LARP and VODKA launcher settings stay untouched.
+- **24/7 Store Alarm.** One to three robbers have a 90% chance of a waiting driver and a 10% chance of a standoff. The getaway car can use three surveyed parking spots. The driver waits for the crew to board before starting a pursuit. Suspect markers expire after ten seconds.
+- **Earlier getaway.** Streaming starts at 175 m. The car and driver can spawn at 130 m independently of the shop floor. Robber placement starts at 100 m. At 50 m the crew heads for the car, even if you are still driving. Loading and blocked bays can delay the escape.
+- **Hook towing.** The truck checks for room at the front, then the rear. It can search farther up a busy road, turn past the vehicle and reverse toward it. If it misses a turn, a stopped truck can reposition once in a verified clear bay. The driver checks alignment and the winch path before loading.
+- **Cuffing.** Restored the Test #7 paired animation and positioning. The officer and suspect can shift or turn to find space. The cuff prop follows the restrained person. Direct cuffs remain a fallback if the animation cannot start.
+- **Emergency lighting.** Restored the Test #7 lighting behavior. Scene lighting aims white forward and amber rearward. Brightness controls the reach of reflected light. Removing the roof bar stops its projected light. Use F2 to cycle patterns.
+- **Cop Jason.** Choose Cop Jason at the locker to wear the Key Lento uniform. While on duty as Jason, the mod checks and restores his starting honor score and condition. Brief notifications can still appear.
+- **Stolen Car.** Streaming starts at 225 m, placement at 150 m and pursuit at 80 m. Cars with an alarm use the game's own alarm cycle.
+- **EMS and controls.** Ambulances can retry a blocked departure using another street. F3 binds a radio action. F7 and F8 are free for other mods. The native prompts and numpad controls remain available.
 
 ## Install or update
 
-1. Close the game and launcher. Run **FlorinidaFR-Setup-0.5.1.1.exe**. The installer includes the mod and HUD. It needs internet access if it has to download ViceHook.
+1. Close the game and launcher. Run **FlorinidaFR-Setup-0.5.5.exe**. The installer includes the mod and HUD. It needs internet access if it has to download ViceHook.
 2. Select your active installation and check the launcher name. For Frontier, select the folder containing `launcher.cmd` and `bin`. Choose **Install** or **Update**. Existing controls, station settings and MDT records stay in place.
 3. Start free roam, put the phone away and press **T**. Choose **Go on duty** and press **Enter**. Look for **Available** above the minimap.
 
-**Verification.** Installer checks used disposable launcher folders. Radio checks used simulated input. Live Frontier gameplay and physical controller behavior still need confirmation.
+**Verification.** Three calls in a VODKA 0.7.0 Series X playtest confirmed a seated driver, boarding and pursuit at all three parking spots with the driver option forced. The new 130 m and 50 m triggers and the latest towing changes have simulation coverage. Their timing and reliability still need live confirmation.
+
+**Known issues.** A locked store door or blocked parking can interrupt an escape. Hook trucks may still fail to reach the vehicle. Try the flatbed if that happens. Cuff animations can skip or drift, and a cuff may appear on only one wrist. Light spill can flicker. A hat or wardrobe change may trigger an outfit reset.
+
+## Retained features
+
+The radio, MDT, marked backup cars, flatbed pickup from awkward angles and prisoner transport remain available. VISE is optional.
+
+## Previous fixes in 0.5.1.1
+
+The unified installer detects LARP, LARP Frontier and VODKA. For Frontier, it sets `LARP_TRAINER=1` only if the setting is absent. Keyboard and mouse input still work without the optional trainer connection.
 
 ## Previous fixes in 0.5.1
 

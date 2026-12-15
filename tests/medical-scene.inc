@@ -100,9 +100,9 @@ static void exerciseMedicalScene() {
     expect(ambulance.phase==Responders::Phase::Boarding && !ambulance.aided &&
            !service.treating(civilian) && ambulance.car==car && !ambulance.contactMarker.id);
     service.nextTick=0;service.update(player,true,shift);
-    expect(ambulance.phase==Responders::Phase::Departing && responder_test::wanderOrders==departed+1);
+    expect(ambulance.phase==Responders::Phase::Departing && responder_test::wanderOrders==departed);
     padPosition.x+=20.f;service.nextTick=0;service.update(player,true,shift);
-    expect(!ambulance.car.valid() && responder_test::carReleases==released+1 &&
+    expect(!ambulance.car.valid() && responder_test::wanderOrders==departed+1 && responder_test::carReleases==released+1 &&
            responder_test::crewRemovals==removed && responder_test::carRemovals==deleted);
     alive=true;responder_test::aboard=false;responder_test::partnerSeat=-2;
     medical_test::route1=false;

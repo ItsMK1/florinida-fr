@@ -268,8 +268,13 @@
         const auto end=custodyClips.finish;
         const auto stops=clipStops;
         sampleArms=true;
+        if(front)jasonLocker.owner=player;
+        else uniformPed=player;
         expect(custodyClips.advanceArrest(player,civilian,end-(front?1966:2733)));
         expect(fleetSamples.back().find("officer 0.500 subject 0.480 / wrist separation 0.20 m / paired reach 0.10 m")!=std::string::npos);
+        expect(fleetSamples.back().find(front?"rig Jason":"rig locker officer")!=std::string::npos);
+        expect(fleetSamples.back().find("wrist delta right forward up 0.00 0.10 0.00 / valid 1")!=std::string::npos);
+        jasonLocker.owner={};uniformPed={};
         sampleArms=false;
         proneFixture=true;
         expect(custodyClips.advanceArrest(player,civilian,end-(front?733:1670)));
@@ -363,7 +368,7 @@
 {
     static const auto previous=vh::runtime.call;
     static float yaw[2]{};
-    static bool blocked=false;
+    static bool blocked=false,officerBlocked=false,shortBay=false,corners=false;
     static int changes=0;
     static bool male=true;
     static int movementCalls=0;
@@ -376,14 +381,17 @@
             ++movementCalls;return ret;
         }
         if(current==Entry::groundZ){
+            if(shopGeometry){ret[0]=0;return ret;}
             expect(args.size()==4);
             *reinterpret_cast<float*>(args[2])=-.9f;
             reinterpret_cast<float*>(args[3])[2]=1.f;
             ret[0]=1;return ret;
         }
         if(current==Entry::occupied){
-            expect(args.size()==11 && args[8]==player.a);
-            ret[0]=blocked;return ret;
+            expect(args.size()==11 && (args[8]==player.a || args[8]==civilian.a));
+            Vector3 probe{};memcpy(&probe,args.data(),sizeof(probe));
+            ret[0]=blocked || (corners && (probe.y<-.2f || probe.y>1.47f)) ||
+                (args[8]==player.a && (officerBlocked || (shortBay && probe.y<-.35f)));return ret;
         }
         if(current==Entry::bearing){
             float x=0,y=0;
@@ -391,10 +399,11 @@
             float h=std::atan2(-x,y);memcpy(ret,&h,4);return ret;
         }
         if(current==Entry::atPoint){
-            expect(args.size()==8 && args[0]==player.a && args[4]==1 && args[5]==1 && !args[6] && !args[7]);
+            expect(args.size()==8 && (args[0]==player.a || args[0]==civilian.a) && args[4]==1 && args[5]==1 && !args[6] && !args[7]);
             Vector3 next{};memcpy(&next,args.data()+2,sizeof(next));
-            expect(distance(next,officerPosition)<.23f);
-            officerPosition=next;++changes;return ret;
+            auto& pos=args[0]==player.a?officerPosition:followerPosition;
+            expect(distance(next,pos)<=1.55f);
+            pos=next;++changes;return ret;
         }
         if(current==Entry::setYaw){
             expect(args.size()==3);
@@ -412,23 +421,39 @@
         return previous();
     };
     const auto oldOfficer=officerPosition,oldSubject=followerPosition;
-    for(bool subjectMale:{true,false})for(int i=0;i<4;++i){
+    const auto oldGeometry=shopGeometry;
+    for(bool subjectMale:{true,false})for(int i=0;i<11;++i){
+        corners=i==9;
         male=subjectMale;movementCalls=0;
         const auto starts=clipStarts;
-        officerPosition={};followerPosition={0,i==0?1.15f:i==1?.97f:1.27f,0,0};
+        officerPosition={};followerPosition={0,i==0?1.15f:i==1?.97f:i==5?.53f:1.27f,0,0};
         yaw[0]=.8f;yaw[1]=i==1?3.06f:i==0?.07f:1.44f;
-        subjectFacesOfficer=i==1;blocked=i==3;changes=0;
+        subjectFacesOfficer=i==1;blocked=i==3;officerBlocked=i==6;shortBay=i==7;changes=0;
+        shopGeometry=i==8;
+        if(shopGeometry){
+            officerPosition={100,100,.9f,0};followerPosition={100,101.37f,.9f,0};
+        }
         deadline=65000;cuffAfter=55000;
         expect(custodyClips.queue(player,civilian,CustodyClips::pair,50000));
-        custodyClips.alignOnRetry=true;
+        if(i==4){
+            followerPosition.y=2.18f;yaw[0]=3.1f;yaw[1]=0;
+            custodyClips.fastEntry=custodyClips.correctAfterWalk=true;
+            custodyClips.stepUntil=50050;
+        }else custodyClips.alignOnRetry=true;
         custodyClips.guardMovement(player,50000);expect(!movementCalls);
         for(ULONGLONG now=50100;now<=51100 && !custodyClips.first;now+=40){
             if(!custodyClips.advanceArrest(player,civilian,now))break;
+            if(i==10 && now==50100)yaw[0]=1.3f;
             custodyClips.guardMovement(player,now);
         }
         if(blocked){expect(!movementCalls && !changes && clipStarts==starts);custodyClips.release();continue;}
         expect(movementCalls>=8 && fleetSamples.back().find(male?" / male ":" / female ")!=std::string::npos);
         expect(changes && clipStarts==starts+2 && custodyClips.finish);
+        if(i==6)expect(changes==1 && officerPosition.y==0 && followerPosition.y>1.8f);
+        if(i==7)expect(changes==2 && officerPosition.y<0 && followerPosition.y>1.27f);
+        if(i==9)expect(std::abs(officerPosition.x-.4625f)<.01f && std::abs(followerPosition.x+.4625f)<.01f);
+        if(i==10)expect(custodyClips.placementCount==2);
+        expect(custodyClips.finish<=50200+(i==1?3933u:5467u));
         expect(std::abs(distance(officerPosition,followerPosition)-(i==1?1.77f:1.85f))<.01f);
         expect(custodyClips.advanceArrest(player,civilian,52100) && custodyClips.seen);
         movementCalls=0;
@@ -446,5 +471,6 @@
         custodyClips.guardMovement(player,52101);expect(movementCalls==4);
     }
     officerPosition=oldOfficer;followerPosition=oldSubject;vh::runtime.call=previous;
-    puts("Male and female front, rear and side replay verified both roles, temporary movement guard and blocked path.");
+    shopGeometry=oldGeometry;
+    puts("Male and female front, rear and side replay verified both roles, temporary movement guard, floor ray and blocked path.");
 }

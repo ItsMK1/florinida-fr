@@ -1,8 +1,12 @@
-# Florinida FR 0.5.1.1 testing
+# Florinida FR 0.5.5 testing
 
 For controls, call descriptions and player workarounds, see the [field guide](PLAYTEST.md). For changes in the public package, see the [release notes](RELEASE-NOTES.md).
 
 ## What the results cover
+
+**0.5.5.** On VODKA 0.7.0 Series X, the Test #8 session used a forced waiting driver for three store calls. Each surveyed bay produced a seated driver, boarding and pursuit. The later 130 m car placement and 50 m crew response were tested with simulated positions. The standard release uses a 90% driver roll. Check the actual driver seating distance separately from the first placement attempt.
+
+The same session recorded seven verified corrections to Jason's profile. The game closed before an off-duty release was logged. Three cuff attempts skipped the paired animation and three hook dispatches ended without a load. This release uses the earlier Test #7 cuffing and lighting code, plus later tow changes tested against simulated stalls, traffic and covered parking. A successful hook test requires the truck to leave with the marked vehicle attached.
 
 **0.5.1.1 Frontier compatibility.** The [launcher](https://git.gtahub.st/cuddlyblanket/larp-frontier/src/commit/97bc033335206a698e74b3e8f0802a0168228841/package/bin/launch.ps1#L957) reads the installation's `env.ini` at startup. [Frontier defaults](https://git.gtahub.st/cuddlyblanket/larp-frontier/src/commit/97bc033335206a698e74b3e8f0802a0168228841/docs/environment-variables.md#L109) leave the optional controller page disabled. Setup tests use disposable launcher layouts. The menu harness checks duty and keyboard navigation with no page, delayed registration, an unsupported version and another menu already open. Verify Frontier startup and physical controls in game separately.
 
@@ -55,7 +59,7 @@ Use Windows x64, Windows PowerShell 5.1, Visual Studio C++ x64 build tools with 
 .\build.ps1
 ```
 
-The output directory contains `Florinida FR.dll`, `FlorinidaHud.renderer`, `Florinida FR.zip` and `FlorinidaFR-Setup-0.5.1.1.exe`. Build the ZIP and installer together so they carry the same gameplay files.
+The output directory contains `Florinida FR.dll`, `FlorinidaHud.renderer`, `Florinida FR.zip` and `FlorinidaFR-Setup-0.5.5.exe`. Build the ZIP and installer together so they carry the same gameplay files.
 
 For a two-launcher check, prepare both test folders with the supported cached image at `cache\images\larp-image-b99f876b74d4a77f.dll` and the corresponding verified `mods\ViceHook.dll`. The setup tests use 0.3.2 for LARP and 0.3.3 for VODKA. The patrol script rebuilds the package. Run it **before** inspecting or approving final artifact hashes.
 
@@ -81,7 +85,7 @@ Check fresh install and update separately on each launcher. Confirm the displaye
 An independent reviewer should exercise the exact candidate and record the outcome plus both hashes. A rebuild requires another review. Compare the downloads after publication with those approved hashes.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath 'out\Florinida FR.zip','out\FlorinidaFR-Setup-0.5.1.1.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath 'out\Florinida FR.zip','out\FlorinidaFR-Setup-0.5.5.exe'
 ```
 
 ## Diagnostics

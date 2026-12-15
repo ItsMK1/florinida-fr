@@ -29,15 +29,15 @@ struct ShopBag {
         for(auto id:{isObjectModel,isObject,modelOf,erase,0x3893EDB145357016ull,0x54F86920946442C7ull,0x6B68FAC1EAB5C3ADull,0xF6BAC47309907DF6ull})
             if(!vh::runtime.exists(id))return;
         if(!vh::invoke<bool>(isObjectModel,key))return;
-        const int hand=GET_ENTITY_BONE_INDEX_BY_NAME(carrier,static_cast<int>(style("SKEL_R_Hand")));
-        if(hand<=0)return;
+        const int bone=GET_ENTITY_BONE_INDEX_BY_NAME(carrier,static_cast<int>(style(fruit?"SKEL_R_Hand":"SKEL_Spine3")));
+        if(bone<=0)return;
         if(!vh::runtime.spawnObject(key,position(carrier),&object) || !exists(object) || !vh::invoke<bool>(isObject,object) ||
            !exists(carrier) || vh::invoke<uint64_t>(modelOf,object)!=key) {clear();return;}
         vh::invoke<void>(0xF6BAC47309907DF6ull,object,FALSE,FALSE,FALSE);
         if(vh::runtime.exists(0x37B27ED0E86B4B03ull))vh::invoke<void>(0x37B27ED0E86B4B03ull,object,TRUE);
         holder=carrier;
-        const Vector3 grip=fruit?Vector3{.02f,.025f,-.02f,0}:Vector3{.02f,0,-.14f,0};
-        ATTACH_ENTITY_TO_ENTITY(object,carrier,hand,grip,{},FALSE,FALSE,FALSE,FALSE,2);
+        const Vector3 offset=fruit?Vector3{.02f,.025f,-.02f,0}:Vector3{-.06f,-.24f,-.08f,0};
+        ATTACH_ENTITY_TO_ENTITY(object,carrier,bone,offset,{},FALSE,FALSE,FALSE,FALSE,2);
         // Allow a streaming tick before the scene checks attachment.
     }
 };

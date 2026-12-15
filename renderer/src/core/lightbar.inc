@@ -2,44 +2,31 @@
 // The copy box and draw scissors move, the descriptors never move until resize.
 constexpr UINT barCropSlot=kSrvDescriptors-4,barMaskSlot=kSrvDescriptors-3;
 constexpr UINT maxBarWidth=1024,maxBarHeight=640;
-void ReportBar(BarSamples& s) {
-    if(!s.count)return;
-    SHVI_LOG("overlay: roof level %u%s / span %.1f radius %.1f px / samples %u / dark %u / red %u blue %u amber %u white %u",
-             s.level&~0x100u,(s.level&0x100u)?" Scene":"",s.span,s.radius,s.count,s.dark,s.hit[0],s.hit[1],s.hit[2],s.hit[3]);
-    s.count=s.dark=0;
-    for(auto& hits:s.hit)hits=0;
-    s.nextReport=GetTickCount64()+4000;
-}
-void ReadBar(Chain& c,unsigned level) {
+unsigned ReserveBar(Chain& c,const BarProjection& bar,float radius,float span){
     auto& s=c.barSamples;
-    if(s.pending) {
-        const auto done=c.fence->GetCompletedValue();
-        if(done<s.pending || done==UINT64_MAX)return;
-        s.pending=0;
-        D3D12_RANGE read{0,64},none{};
-        void* raw=nullptr;
-        if(SUCCEEDED(s.data->Map(0,&read,&raw))) {
-            auto* values=static_cast<const unsigned char*>(raw);
-            // Timestamp the source projection, never the completion of a late read.
-            if(TryAcquireSRWLockExclusive(&barLock)){
-                if(s.projectedAt && s.level==projectedBar.level && s.projectedAt>=barStart && s.level){
-                    std::memcpy(lampPixels,values,sizeof(lampPixels));
-                    lampTime=s.projectedAt;
-                }
-                ReleaseSRWLockExclusive(&barLock);
-            }
-            bool any=false;
-            for(int channel=0;channel<4;++channel) {
-                for(int i=0;i<16;++i)if(values[4*i+channel]){
-                    ++s.hit[channel];any=true;break;
-                }
-            }
-            s.data->Unmap(0,&none);
-            ++s.count;
-            if(!any)++s.dark;
-        }
+    unsigned index=LampReadback::capacity;
+    BarStats report{};
+    AcquireSRWLockExclusive(&barLock);
+    s.poll();
+    const auto now=GetTickCount64();
+    if(s.stats.level!=bar.level || now>=s.nextReport){
+        report=s.stats;
+        s.stats={};
+        s.stats.level=bar.level;
+        s.nextReport=now+4000;
     }
-    if(s.level!=level || GetTickCount64()>=s.nextReport)ReportBar(s);
+    if(s.mapped && bar.level && bar.epoch==projectedBar.epoch){
+        s.stats.radius=radius;s.stats.span=span;
+        index=s.frames.reserve(c.fenceLast+1,bar.timestamp,now);
+        if(index==LampReadback::capacity)++s.stats.full;
+    }
+    ReleaseSRWLockExclusive(&barLock);
+    if(report.count || report.full)
+        SHVI_LOG("overlay: roof level %u%s / span %.1f radius %.1f px / samples %u / dark %u / red %u blue %u amber %u white %u / full %u max projection %u ms pending %u ms",
+                 report.level&~0x100u,(report.level&0x100u)?" Scene":"",report.span,report.radius,
+                 report.count,report.dark,report.hit[0],report.hit[1],report.hit[2],report.hit[3],
+                 report.full,report.maxProjectionMs,report.maxPendingMs);
+    return index;
 }
 bool BarResources(Chain& c) {
     if(c.barFailed)return false;
@@ -60,21 +47,31 @@ bool BarResources(Chain& c) {
     D3D12_HEAP_PROPERTIES heap{D3D12_HEAP_TYPE_READBACK};
     D3D12_RESOURCE_DESC buffer{};
     buffer.Dimension=D3D12_RESOURCE_DIMENSION_BUFFER;
-    buffer.Width=D3D12_TEXTURE_DATA_PITCH_ALIGNMENT;
+    buffer.Width=LampReadback::capacity*D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT;
     buffer.Height=buffer.DepthOrArraySize=buffer.MipLevels=buffer.SampleDesc.Count=1;
     buffer.Layout=D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    auto& s=c.barSamples;
+    void* mapped=nullptr;
+    const D3D12_RANGE reads{0,SIZE_T(buffer.Width)};
     if(FAILED(c.device->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&buffer,
-                D3D12_RESOURCE_STATE_COPY_DEST,nullptr,IID_PPV_ARGS(&c.barSamples.data))))
-        SHVI_LOG("overlay: roof diagnostics unavailable");
+                D3D12_RESOURCE_STATE_COPY_DEST,nullptr,IID_PPV_ARGS(&s.data))) ||
+       FAILED(s.data->Map(0,&reads,&mapped))){
+        SHVI_LOG("overlay: roof readback unavailable");
+    } else {
+        s.mapped=static_cast<const unsigned char*>(mapped);
+        s.fence=c.fence;
+        AcquireSRWLockExclusive(&barLock);
+        activeBar=&s;
+        ReleaseSRWLockExclusive(&barLock);
+    }
     SHVI_LOG("overlay: light bar current-frame filter ready");
     return true;
 }
 void SkipLightBar(Chain& c){
     // Let the pending fence finish normally but never publish that old flash
     // after a portrait or an invalid projection interrupted detection.
-    c.barSamples.projectedAt=0;
     AcquireSRWLockExclusive(&barLock);
-    lampTime=0;
+    if(activeBar==&c.barSamples)InvalidateBar();
     ReleaseSRWLockExclusive(&barLock);
 }
 void EnhanceLightBar(Chain& c,ID3D12Resource* scene,D3D12_CPU_DESCRIPTOR_HANDLE rtv){
@@ -83,7 +80,10 @@ void EnhanceLightBar(Chain& c,ID3D12Resource* scene,D3D12_CPU_DESCRIPTOR_HANDLE 
     ReleaseSRWLockShared(&barLock);
     // Keep the pattern bit on the readback key so switching modes invalidates old samples.
     const unsigned level=bar.level&~0x100u;
-    if(!level)return ReadBar(c,0);
+    if(!level){
+        if(c.barSamples.mapped)ReserveBar(c,bar,0,0);
+        return;
+    }
     if(level>3 || GetTickCount64()-bar.timestamp>120)return SkipLightBar(c);
     for(float f:{bar.x1,bar.y1,bar.x2,bar.y2})if(!(f>=0 && f<=1))return SkipLightBar(c);
     const float ax=bar.x1*c.width,ay=bar.y1*c.height,bx=bar.x2*c.width,by=bar.y2*c.height;
@@ -102,7 +102,6 @@ void EnhanceLightBar(Chain& c,ID3D12Resource* scene,D3D12_CPU_DESCRIPTOR_HANDLE 
     const UINT bottom=std::min(c.height,UINT(std::ceil(std::max(ay,by)+reach)));
     if(right<=left || bottom<=top || right-left>maxBarWidth || bottom-top>maxBarHeight ||
        !BarResources(c) || GetTickCount64()-bar.timestamp>120)return SkipLightBar(c);
-    ReadBar(c,bar.level);
     const float constants[12]{ax-left,ay-top,bx-left,by-top,float(left),float(top),float(right-left),
                               float(bottom-top),radius,reach,float(level),(bar.level&0x100u)?1.f:0.f};
     D3D12_RESOURCE_BARRIER starts[]{
@@ -137,18 +136,16 @@ void EnhanceLightBar(Chain& c,ID3D12Resource* scene,D3D12_CPU_DESCRIPTOR_HANDLE 
     c.list->ResourceBarrier(1,&toRead);
     c.list->SetGraphicsRootDescriptorTable(1,PortraitGpu(c,barMaskSlot));
     render(c.barEnhance,rtv,{LONG(left),LONG(top),LONG(right),LONG(bottom)});
-    auto& s=c.barSamples;
-    if(s.data && !s.pending) {
+    const unsigned slot=ReserveBar(c,bar,radius,span);
+    if(slot<LampReadback::capacity) {
         auto copy=Transition(c.barMask,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_COPY_SOURCE);
         c.list->ResourceBarrier(1,&copy);
-        D3D12_TEXTURE_COPY_LOCATION out{s.data,D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT};
+        D3D12_TEXTURE_COPY_LOCATION out{c.barSamples.data,D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT};
+        out.PlacedFootprint.Offset=slot*D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT;
         out.PlacedFootprint.Footprint={DXGI_FORMAT_R8G8B8A8_UNORM,16,1,1,D3D12_TEXTURE_DATA_PITCH_ALIGNMENT};
         D3D12_TEXTURE_COPY_LOCATION in{c.barMask,D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX};
         c.list->CopyTextureRegion(&out,0,0,0,&in,nullptr);
         std::swap(copy.Transition.StateBefore,copy.Transition.StateAfter);
         c.list->ResourceBarrier(1,&copy);
-        s.pending=c.fenceLast+1;
-        s.projectedAt=bar.timestamp;
-        s.level=bar.level;s.radius=radius;s.span=span;
     }
 }

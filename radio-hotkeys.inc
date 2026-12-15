@@ -12,6 +12,12 @@ static Page numberPage=Page::Radio;
 struct ShortcutPress { Page page; State state; bool fromMenu; std::wstring label; };
 static std::optional<ShortcutPress> pendingShortcut;
 
+static bool releasedKey(UINT key){return key==VK_F7 || key==VK_F8;}
+static bool reservedKey(UINT key){return releasedKey(key) || key==VK_F2 || key==VK_F3;}
+static UINT keyboardBinding(const wchar_t* name,UINT fallback){
+    const UINT key=binding(L"Keyboard",name,fallback,254);
+    return reservedKey(key)?fallback:key;
+}
 static std::wstring keyLabel(UINT key) {
     if(!key) return L"Unbound";
     if(key>=VK_NUMPAD0 && key<=VK_NUMPAD9) return L"Num "+std::to_wstring(key-VK_NUMPAD0);
@@ -27,7 +33,8 @@ static std::wstring fieldHotkeyLabel(){
     return {};
 }
 static void refreshControlLabels() {
-    freezeKey=keyLabel(keys[Freeze]); cuffKey=keyLabel(keys[Cuff]);
+    freezeKey=keys[Freeze]?keyLabel(keys[Freeze])+L" / ":L"";
+    cuffKey=keys[Cuff]?keyLabel(keys[Cuff])+L" / ":L"";
     pickupHint=keys[FleetPickup]?L"Police motor pool | Press "+keyLabel(keys[FleetPickup])+L" for vehicles":L"Police motor pool | Station services";
 }
 static bool sameRow(const RowBinding& a,const RowBinding& b){return a.page==b.page && a.label==b.label;}
@@ -39,6 +46,7 @@ static void loadRowBindings() {
     rowBindings={};
     wchar_t value[384]{};
     for(UINT key=1;key<255;++key) {
+        if(reservedKey(key))continue;
         if(!GetPrivateProfileStringW(L"RadioActions",std::to_wstring(key).c_str(),L"",value,384,settingsPath.c_str())) continue;
         wchar_t* separator=nullptr;
         auto pageId=wcstol(value,&separator,10);
@@ -99,10 +107,10 @@ static bool saveEditedKey(UINT key) {
        *editingControl==Up || *editingControl==Down)){positionNote=L"Choose a replacement for this navigation key.";return false;}
     const UINT oldKey=editingControl?keys[*editingControl]:boundKey(*editingRow);
     if(!clearing) {
-        if(key<=VK_XBUTTON2 || key==VK_F2 || key==VK_PACKET || key==VK_PROCESSKEY ||
+        if(key<=VK_XBUTTON2 || reservedKey(key) || key==VK_PACKET || key==VK_PROCESSKEY ||
            key==VK_LWIN || key==VK_RWIN || key==VK_MENU || key==VK_LMENU || key==VK_RMENU ||
            key==VK_CONTROL || key==VK_LCONTROL || key==VK_RCONTROL || key==VK_SHIFT || key==VK_LSHIFT || key==VK_RSHIFT) {
-            positionNote=L"Choose a keyboard key other than a modifier or F2.";return false;
+            positionNote=L"That key is unavailable. Choose another.";return false;
         }
         if(oldKey==key){clearBindingInput();positionNote=L"Binding kept.";return true;}
         bool taken=false;
@@ -159,7 +167,7 @@ static bool handleBindingInput(UINT key,bool down) {
         patrol::send(patrol::Action::CyclePattern);
         return true;
     }
-    if(opened && down && key==VK_F2) {startRowEdit();return true;}
+    if(opened && down && key==VK_F3) {startRowEdit();return true;}
     if(opened && alt) {
         if(down && !enteringNumber){enteringNumber=true;rowNumber=0;numberState=state;numberPage=menu;}
         if(!down && enteringNumber){

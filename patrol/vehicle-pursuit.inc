@@ -47,6 +47,7 @@ struct FootFlight {
 };
 struct FlightDrive {
     FootFlight foot;
+    bool getaway=false;
     // Swerve around moving traffic, steer around stopped cars, pedestrians and
     // objects, and allow lane changes. The old style also set StopForCars.
     static constexpr int avoidTraffic=4|8|16|32|524288; // No shortcut links through forecourts.
@@ -185,7 +186,7 @@ struct FlightDrive {
             char sample[240];
             snprintf(sample,sizeof(sample),"Pursuit AI / %.0f mph / target %.0f mph / native escape / vehicle mission %d / fleeing %d / %.1f s since progress / task227 %d / %s",
                      speed*2.23694f,missionSpeed*2.23694f,mission,int(fleeing),float(now-progressAt)*.001f,
-                     int(driving),car==buffaloLocator.vehicle?"Stolen car":"traffic stop");
+                     int(driving),getaway?"24/7 getaway":car==buffaloLocator.vehicle?"Stolen car":"traffic stop");
             // Series X task 227 is shared by several kinds of driving. A
             // persistent different mission can be hidden behind that task.
             // Ignore transient readings and never keep resetting a moving AI.

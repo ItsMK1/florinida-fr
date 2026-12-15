@@ -1,4 +1,4 @@
-# Florinida FR 0.5.1.1 field guide
+# Florinida FR 0.5.5 field guide
 
 **First shift in Key Lento** · [Controls](#controls) · [Calls](#the-five-calls) · [Known issues](#what-to-expect) · [Report a problem](#report-a-problem)
 
@@ -6,7 +6,7 @@ One installer covers **LARP, LARP Frontier and VODKA**. A player on VODKA 0.7.3 
 
 ## Install or update
 
-Close the game and launcher. Run **FlorinidaFR-Setup-0.5.1.1.exe** and check the selected folder before choosing **Install** or **Update**. Use **Browse** if Setup found a different copy. Choose the launcher folder itself, one level above `mods`.
+Close the game and launcher. Run **FlorinidaFR-Setup-0.5.5.exe** and check the selected folder before choosing **Install** or **Update**. Use **Browse** if Setup found a different copy. Choose the launcher folder itself, one level above `mods`.
 
 | Launcher | Folder contains | Before starting |
 | --- | --- | --- |
@@ -17,6 +17,12 @@ Close the game and launcher. Run **FlorinidaFR-Setup-0.5.1.1.exe** and check the
 Setup normally keeps your existing runtime. With official ViceMenu 0.9.0 or 0.9.1 in the selected mods folder, Setup downloads [ViceHook 0.9.1](https://github.com/0x000NULL/vicehook/releases/tag/v0.9.1) if the DLL is missing. If Setup recognizes a conflicting 0.3.2 or 0.3.3 DLL from Florinida FR, choose **Repair** to save the old DLL as `mods/ViceHook.dll.<id>.bak` and install 0.9.1. **Cancel** leaves the files alone.
 
 Updates preserve your controls, station settings and MDT records. Run the same installer once per folder. Each installation keeps its own records.
+
+## Compare locker uniforms
+
+Start free roam as Jason and go on duty. At the locker, choose **T → Police services → Station services → Locker → Cop Jason**. Check his face, shirt, badge, name tag, belt, trousers and boots. **Restore story character** should bring back the outfit he wore before the shift.
+
+Compare cuffing as **Jason** and as a regular Key Lento officer on level ground. Try the same approach from behind, then slightly from the side. Note when the hands drift apart and whether both rings line up after the animation finishes. The paired animation samples in `Florinida FR.log` identify the locker choice alongside clip progress and wrist distances.
 
 ## Your first shift
 
@@ -46,20 +52,20 @@ These are fresh-install defaults. Updates preserve custom bindings. Turn on Num 
 | Cycle emergency patterns | **F2** with lights active and radio closed | **Police services → Emergency lighting** |
 | Open coordinate tools | **.** on the main keyboard | Left bumper + right stick click |
 
-- **On foot**, focus on a person with right mouse or the left trigger. Check the available **F7 / F8** or D-pad left / right actions as custody changes. If the displayed prompt is ambiguous, use the named radio action.
-- **In the radio**, hold **Alt**, type the row number and release **Alt**. Left-click selects the highlighted row regardless of cursor position. On eligible rows **F2** starts rebinding. **Esc** cancels and **Delete** clears the binding. The **Emergency lighting** page reserves **F2** for cycling patterns. Open **Hotkeys** to review controls.
+- **On foot**, focus on a person with right mouse or the left trigger. Check the available D-pad left / right actions as custody changes. If the displayed prompt is ambiguous, use the named radio action.
+- **In the radio**, hold **Alt**, type the row number and release **Alt**. Left-click selects the highlighted row regardless of cursor position. On eligible rows **F3** starts rebinding. **Esc** cancels and **Delete** clears the binding. The **Emergency lighting** page reserves **F2** for cycling patterns. Open **Hotkeys** to review controls.
 - **Tools** can display or copy XYZ and XYZH, log a location and teleport to coordinates or a waypoint. These tools work off duty too. For a location-specific bug, copy XYZH so the next run can reproduce the approach.
 
 ## The five calls
 
 **Stolen car**, **Shots fired** and **Stabbing** draw from 17 surveyed locations. Each call type shuffles its own locations, so different calls can send you to the same place. The radio can offer a call every 90 seconds while you are available with the radio closed. **Set busy** pauses offers.
 
-| Call | What to look for | What to check in 0.5.1.1 |
+| Call | What to look for | What to check in 0.5.5 |
 | --- | --- | --- |
-| **Stolen car** | Dispatch names one of 16 equally likely vehicles. Follow the vehicle marker if the car appears on a nearby road. Approach within 45 m of the car to start the pursuit. | If the original spot stays blocked for two checks, dispatch searches for a clear lane within 40 m. After four unsuccessful searches the range expands to 75 m. If every lane is blocked, dispatch waits and retries. |
+| **Stolen car** | Dispatch names one of 16 equally likely vehicles. Check streaming at 225 m and placement at 150 m. Follow the vehicle marker if the car appears on a nearby road. Approach within 80 m of the car to start the pursuit. | If the original spot stays blocked for two checks, dispatch searches for a clear lane within 40 m. After four unsuccessful searches the range expands to 75 m. If every lane is blocked, dispatch waits and retries. |
 | **Shots fired** | The call requests 1–15 suspects. Tight locations can fit fewer. Check the individual markers and request EMS for injuries. | If the game reports a suspect fleeing after leaving the encounter, the mod can retry that person's task twice. Surrender, custody and release take priority. Report anyone who still disappears from the scene. |
 | **Stabbing** | One suspect and up to two civilians. Track the suspect separately from the injured civilians and call EMS. | Placement can begin at **100 m**. The radio still registers arrival at **40 m**. Record how close you were when the first people appeared. |
-| **Store alarm** | Approach the 24/7 on foot. Look for the clerk and two suspects inside, listen for the alarm at the store and check that it stops after cleanup. A banana variant has a 10% chance. | The store can remain **Currently Closed**. Access, staging and alarm playback still need work. Stand down if the entrance remains locked. |
+| **Store alarm** | Approach the 24/7 from beyond 175 m. For a waiting driver (90%), compare the first placement attempt at 130 m with the actual seated distance. The crew starts loading at 100 m. At 50 m, check that the robbers head for the car even while you’re driving. Standoffs (10%) still use visual contact. | Check the clerk, one to three robbers and a single duffel. Check all three surveyed bays and confirm that the driver waits for the crew. Pink markers should disappear after 10 seconds. Check for blocked getaways and alarm cleanup. |
 | **Medical assist** | Respond to Arrow Gas, request EMS and check patient status before clearing. | The Arrow Gas robbery was removed. Medical assist still uses the site. Verify that each patient recovers, especially when there are several. |
 
 ## Traffic stops and records
@@ -109,7 +115,7 @@ With the game closed, edit `Florinida FR.ini` in the mods folder to adjust these
 
 ## If the radio will not open
 
-Put the game phone away. Check `mods/Florinida FR.log` for **0.5.1.1** and the latest **Input** line.
+Put the game phone away. Check `mods/Florinida FR.log` for **0.5.5** and the latest **Input** line.
 
 - On **VODKA**, expect `Input / VODKA`. If you see the LARP trainer warning, check for an older plugin in the extra mods folder and confirm you updated the folder containing the active `vodka.exe`. VODKA does not need `LARP_TRAINER`.
 - On **LARP and Frontier**, expect `Input / LARP`. The keyboard works when the optional controller page is absent. Close any competing trainer menu first. Controller navigation requires `LARP_TRAINER=1`.

@@ -292,6 +292,15 @@ static void arriveAtStop() {
 
 static void exerciseCalls() {
     require(!townStopById("KL-ARROW") && isShopRobbery("KL-ALARM"));
+    TownDispatch shops(128);
+    unsigned seenSizes=0;
+    for(int n=0;n<64;++n){
+        require(shops.choose(size_t(townStopById("KL-ALARM")-keyLentoCalls)));
+        const auto size=shops.active().actorCount;
+        require(size>=1 && size<=3);
+        seenSizes|=1u<<size;
+    }
+    require(seenSizes==14);
     TownDispatch rotation(37);
     std::array<unsigned,16> cars{};
     std::array<unsigned,15> counts{};
@@ -562,8 +571,8 @@ int main(int argc,char** argv) {
         keys[MarkTowKey]=VK_NUMPAD9;
         for(bool visible:{false,true}) {
             opened=visible; ownsHold=visible; menu=Page::Radio;
-            require(capture(VK_F7,true) && capture(VK_F7,false) && keyEvents.front()==Freeze);keyEvents.clear();
-            require(capture(VK_F8,true) && capture(VK_F8,false) && keyEvents.front()==Cuff);keyEvents.clear();
+            require(!capture(VK_F7,true) && !capture(VK_F7,false) && keyEvents.empty());
+            require(!capture(VK_F8,true) && !capture(VK_F8,false) && keyEvents.empty());
             for(Control c:{QuickFreeze,QuickCuff,QuickDrag,QuickSeat,QuickMDT,QuickStop}) {
                 require(capture(keys[c],true) && capture(keys[c],false) && keyEvents.front()==c);keyEvents.clear();
             }
@@ -583,6 +592,17 @@ int main(int argc,char** argv) {
         selectStationTeleport();
         require(!gps::stationRequest && state==State::Off && positionNote.find(L"Set MotorPool")!=positionNote.npos);
         patrol::init(nullptr,L".\\");
+        {
+            menu=Page::Locker;
+            const auto& options=choices(State::Available);
+            require(options.size()>=3 && !wcscmp(options.front().label,L"Key Lento patrol (M)"));
+            const auto& jason=options[options.size()-2];
+            require(!wcscmp(jason.label,L"Cop Jason") && jason.tool==Tool::PatrolAction &&
+                    jason.arg==int(patrol::Action::Wear) && jason.key==0x072b3ff4u);
+            require(!wcscmp(options.back().label,L"Restore story character") && !options.back().key);
+            menu=Page::Radio;
+            puts("Radio locker retained the configured patrol entries and added Jason before Restore story character.");
+        }
         auto station=patrol::motorPoolLocation();
         require(station.set && patrol::atMotorPool(station.p));
         for(auto status:{State::Off,State::Available,State::Busy,State::Offer,State::EnRoute,State::Scene,State::Reported}) {
@@ -615,6 +635,6 @@ int main(int argc,char** argv) {
         exerciseLicenseDatabase();
         exerciseLicenseWorkflow();
         exerciseRadioHotkeys();
-        puts("Passed Tools navigation, coordinate entry, confirmation, F7/F8 and acceptance with no GPS manager.");
+        puts("Passed Tools navigation, coordinate entry, confirmation, F7/F8 pass-through and acceptance with no GPS manager.");
     } catch (const std::exception& e) {puts(e.what());return 1;}
 }

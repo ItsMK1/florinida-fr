@@ -63,6 +63,6 @@ static void paintRadioFace(float screenX) {
     rect(0,h-35,w,35,white);
     text(L"Alt + row",10,h-26,14,quiet);
     text(L"Enter Select",w*.5f,h-26,14,blue,1,1);
-    text(menu==Page::Lighting?L"F2 Cycle":L"F2 Bind",w-10,h-26,14,quiet,0,2);
+    text(menu==Page::Lighting?L"F2 Cycle":L"F3 Bind",w-10,h-26,14,quiet,0,2);
 }
 

@@ -18,6 +18,9 @@ try {
     $code+=' '+(Get-Content -Raw 'patrol\world-interaction.inc','patrol\focus-actions.inc','patrol\native-custody.inc','patrol\frozen-subjects.inc')
     $code+=' '+((Get-Content -Raw 'patrol\transport-kit.inc') -replace 'static constexpr uint64_t (?:model|guard)=0x[0-9a-f]{16}ull;','')
     $code+=' '+(Get-Content -Raw 'patrol\cuff-prop.inc')
+    $code+=' '+(Get-Content -Raw 'patrol\jason-locker.inc')
+    $code+=' '+(Get-Content -Raw 'patrol\duty-profile.inc')
+    $code+=' '+(Get-Content -Raw 'patrol\market-crew.inc')
     $code=$code -replace 'static constexpr uint64_t cuffsModel=0x920224233e69e206ull;',''
     $code=$code -replace 'static constexpr uint64_t frontModel=0x6a4fe27d79dd3e99ull;',''
     $nativeCode=$code -replace '(?s)constexpr uint64_t models\[\]\{[^}]+\};',''

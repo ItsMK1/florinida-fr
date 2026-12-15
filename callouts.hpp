@@ -91,8 +91,8 @@ inline constexpr TownCall keyLentoCalls[]{
      L"Stolen car reported.",L"Locate the stolen car. Keep visual contact if it flees.",
      L"Stop the fleeing driver.",L"Transmit disposition",L"Stolen car response concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Pursuit},
     {"KL-ALARM","Dispatch - robbery in progress",{-2003.62f,-5352.98f},L"24/7 Supermarket",
-     L"Store alarm. The clerk reports two robbers inside the 24/7.",L"Approach the entrance on foot and look inside for the robbers.",
-     L"Account for both marked robbers.",L"Transmit disposition",L"Store alarm response concluded.",nullptr,nullptr,nullptr,nullptr,Incident::StoreAlarm},
+     L"Armed robbery reported at the 24/7.",L"Approach the entrance on foot and check for a getaway car.",
+     L"Account for all marked suspects.",L"Transmit disposition",L"Store alarm response concluded.",nullptr,nullptr,nullptr,nullptr,Incident::StoreAlarm},
     {"KL-FUEL", "Dispatch - fuel theft", {-2151.5f,-5219.0f}, L"Arrow Gas / Route 1", L"Fuel theft. The clerk reports a driver left without paying.",
      L"Meet the reporting clerk at the station entrance on Route 1.",
      L"The clerk has a receipt with the pump number, sale time and unpaid amount.",
@@ -186,6 +186,8 @@ public:
                 return text;
             }();
             chosen.report=reports[chosen.carIndex].c_str();
+        } else if(type==Incident::StoreAlarm){
+            chosen.actorCount=std::uniform_int_distribution<unsigned>(1,3)(rng);
         } else if(type==Incident::Shooting){
             chosen.actorCount=std::uniform_int_distribution<unsigned>(1,dispatchSites::maxActors)(rng);
         }

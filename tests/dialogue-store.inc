@@ -10,6 +10,10 @@
     shopOfficerInCar=false;
     occludedShopPed=incidentPeds[1];incident.update(desired,shift,player);
     expect(incident.shopContact && incident.shopSightings==1 && incident.runnerMask==1);
+    expect(incident.surrenderMask==2 && incident.talkableShopMask()==0);
+    checkingHands=raised=true;
+    incident.sceneCompliance[1].next=0;
+    incident.update(desired,shift,player);
     expect(incident.talkableShopMask()==2);
     const auto runner=incidentPeds[incident.runnerSlot()];
     incident.shopExit=Vector3{12,0,0,0};
@@ -60,6 +64,6 @@
     monitorTalk(player,desired,shift,incident.clerk,incident.talkableShopMask());
     expect(!conversation().subject.valid() && !talkTo(incidentPeds[1]).subject.valid());
     expect(talkTo(incidentPeds[0]).heading==L"Store suspect");
-    endConversation();checkingID=false;
+    endConversation();checkingID=checkingHands=raised=false;
     puts("24/7 spawned both robbers at 100 m, staged one clerk before entry and limited questions to surrendering suspects.");
 }

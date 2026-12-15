@@ -39,7 +39,7 @@
     expect(currentIDClerk()==passenger && selectIDSubject(player,{})==passenger);
     expect(beginTalk(passenger).heading==L"24/7 clerk");
     act(ask(Topic::Alarm),player);line=takeDialogueSpeech();
-    expect(line && line->find(L"two people")!=std::wstring::npos && !takeInterviewStatement());
+    expect(line && line->find(L"robbery")!=std::wstring::npos && !takeInterviewStatement());
     sync(true,"KL-SWIPE-2",{},true,true);monitorTalk(player,desired,shift,{});expect(!conversation().subject.valid());
     expect(!currentIDClerk().valid());
     contact=civilian;expect(beginTalk(civilian).heading==L"Reporting party");

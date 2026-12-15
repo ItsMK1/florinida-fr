@@ -1,4 +1,5 @@
 #include "patrol.hpp"
+#include "patrol/wardrobe.hpp"
 #include "patrol/menu-input.hpp"
 #include "callouts.hpp"
 #include "patrol/natives.hpp"
@@ -220,10 +221,15 @@ void updateDutySiren(bool duty,ULONGLONG now){
         emergencySpillLevel.compare_exchange_strong(level,resumeLevel);
 }
 void drawEmergencySpill(bool duty);
+void fleetSample(const char* text);
+Ped persistentPed(unsigned record);
+#include "patrol/duty-profile.inc"
 void runDutyWanted() {
     DutyWanted wanted;
+    DutyProfile profile;
     const bool stagedSiren=dutySiren.supported();
     const bool vodkaInput=menuInput::isVodka();
+    fleetSample("Runtime / duty script started");
     uint64_t lastMissing=0;
     for(;;) {
         bool duty;unsigned generation;
@@ -236,6 +242,8 @@ void runDutyWanted() {
             if(lastMissing!=missing.id) report(L"Wanted-level control unavailable on this build.");
             lastMissing=missing.id;
         }
+        try { profile.update(duty,generation,GetTickCount64()); }
+        catch(const vh::Missing&) { profile.unavailable(generation); }
         try { drawAirSupport(duty,generation); } catch(const vh::Missing&) {}
         if(stagedSiren) {
             updateDutySiren(duty,GetTickCount64());
@@ -1137,7 +1145,11 @@ Ped persistentPed(unsigned record) {
     auto handle=vh::invoke<Entity>(0x9A7C26AEB0891C98ull,record);
     return handle.valid()?vh::invoke<Ped>(0x9351E011CE38F58Eull,handle):Ped{};
 }
+std::wstring restoreStory();
+#include "patrol/jason-locker.inc"
 std::wstring restoreStory() {
+    if(jasonLocker.owner.valid())
+        return jasonLocker.restore(wardrobe)?L"Jason's original outfit restored.":L"Waiting to restore Jason's original outfit.";
     if(!uniformPed.valid()) return L"Already in your story character.";
     auto player=PLAYER_PED_ID();
     if(!exists(player)) return L"Waiting for the player to restore the uniform.";
@@ -1151,12 +1163,31 @@ std::wstring restoreStory() {
             int count=GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(car);
             for(int i=-1;i<count && i<32;++i) if(GET_PED_IN_VEHICLE_SEAT(car,i)==player){seat=i;break;}
         }
-        if(!controlPed(storyPed)) return L"Story character switch unconfirmed. Retry.";
+        // Restore physics BEFORE handing over input. Kerosene's restoreOriginalImpl
+        // also wakes the parked story actor before CHANGE_PLAYER_PED.
+        if(parkedStory)applyStoryState(storyPed,*parkedStory);
+        if(!controlPed(storyPed)) {
+            if(parkedStory && exists(storyPed) && PLAYER_PED_ID()==uniformPed)
+                applyStoryState(storyPed,{false,false,true});
+            return L"Story character switch unconfirmed. Retry.";
+        }
         discardUniform(uniformPed);
         if(seat>=-1 && exists(car) && IS_VEHICLE_SEAT_FREE(car,seat)) SET_PED_INTO_VEHICLE(storyPed,car,seat);
         else vh::invoke<void>(0x53E25C7ADC65CCAEull,storyPed,pos,TRUE,TRUE,FALSE,0.f);
     } else discardUniform(uniformPed);
-    if(parkedStory && exists(storyPed)) applyStoryState(storyPed,*parkedStory);
+    if(parkedStory && exists(storyPed)){
+        applyStoryState(storyPed,*parkedStory);
+        if(PLAYER_PED_ID()==storyPed){
+            vh::runtime.wait(0);
+            if(exists(storyPed) && PLAYER_PED_ID()==storyPed){
+                const bool stuck=!parkedStory->frozen && vh::invoke<bool>(frozen,storyPed);
+                const bool ghost=parkedStory->collision && vh::invoke<bool>(collisionOff,storyPed);
+                if(stuck || ghost)applyStoryState(storyPed,*parkedStory);
+                fleetSample(stuck || ghost?"Locker / story physics drift / reapplied saved state":
+                                           "Locker / story freeze and collision checked after switch");
+            }
+        }
+    }
     parkedStory.reset();
     uniformPed={}; storyPed={}; storyRecord=0;
     return L"Story character restored.";
@@ -1167,7 +1198,10 @@ std::wstring wear(Ped me,uint64_t model) {
     for(auto id:{changePed,visible,removePed,modelOf,readVisible,collisionOff,frozen,setCollision,freezePosition,0x26A8372BB81C7A4Full,0x292E82253C0F6216ull,
                  0x9A7C26AEB0891C98ull,0x9351E011CE38F58Eull,0x53E25C7ADC65CCAEull})
         if(!vh::runtime.exists(id)) return L"Police model switching unavailable in this build.";
+    if(model==jasonChoice)return dressJason(me,wardrobe);
     if(!vh::runtime.spawnPed || !vh::invoke<bool>(0x292E82253C0F6216ull,model)) return L"Police model unavailable in this build.";
+    if(jasonLocker.owner.valid() && !jasonLocker.restore(wardrobe))return L"Restore Jason's outfit before switching.";
+    if(PLAYER_PED_ID()!=me)return L"Character changed. Retry at the locker.";
     if(vh::invoke<uint64_t>(modelOf,me)==model) return L"Already wearing this police model.";
     unsigned record=storyRecord;
     if(!uniformPed.valid()) {
@@ -1421,14 +1455,14 @@ struct FleetModel {
         return vh::invoke<bool>(loaded,key);
     }
 };
+constexpr uint64_t getPart=0x5F92584040AFFA8Bull, installPart=0xF8D9720AB9633C40ull;
 #include "patrol/priority-scenes.inc"
 #include "patrol/shop-doors.inc"
-constexpr uint64_t getPart=0x5F92584040AFFA8Bull, installPart=0xF8D9720AB9633C40ull;
 constexpr unsigned liverySlot=0x805d8f10, roofSlot=0x3b15e7e2;
 constexpr uint64_t applyFactoryPreset=0x6641A3E95C5A9BCFull,possiblePresets=0xC16C62D9131B10A7ull;
 constexpr uint64_t muteVehicleSirens=0xA8F21F3C1960BF50ull;
 #include "patrol/fleet-service.inc"
-bool currentKitIncludes(Vehicle car,unsigned preset) {
+std::vector<unsigned> currentKitPresets(Vehicle car) {
     // The title returns the managed list of preset IDs for the *current* kit. Copy it before another native call.
     alignas(16) uintptr_t out[8]{};
     vh::invoke<void>(possiblePresets,car,reinterpret_cast<Any>(out));
@@ -1436,11 +1470,17 @@ bool currentKitIncludes(Vehicle car,unsigned preset) {
     SIZE_T copied=0;
     if(!out[0] || out[0]>UINTPTR_MAX-sizeof(header) ||
        !ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<void*>(out[0]),header.data(),sizeof(header),&copied) ||
-       copied!=sizeof(header) || !header[2] || header[2]>1024) return false;
+       copied!=sizeof(header) || !header[2] || header[2]>1024) return {};
     std::vector<unsigned> presets(static_cast<size_t>(header[2]));
     const size_t bytes=sizeof(unsigned)*presets.size();
-    return ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<void*>(out[0]+sizeof(header)),presets.data(),bytes,&copied) &&
-        copied==bytes && std::find(presets.begin(),presets.end(),preset)!=presets.end();
+    if(!ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<void*>(out[0]+sizeof(header)),presets.data(),bytes,&copied) ||
+       copied!=bytes)return {};
+    presets.erase(std::remove(presets.begin(),presets.end(),0u),presets.end());
+    return presets;
+}
+bool currentKitIncludes(Vehicle car,unsigned preset) {
+    const auto presets=currentKitPresets(car);
+    return std::find(presets.begin(),presets.end(),preset)!=presets.end();
 }
 unsigned stationPreset=0,stationWhite=0;
 // The possible-presets list describes compatible kits. Read the actual parts
@@ -1712,6 +1752,10 @@ Entity fieldTarget(){
     return socialFocus(player);
 }
 #include "patrol/recovery.inc"
+static bool custodyFloor(Vector3 point,float& height){
+    // Reuse the recovery probe's world ray if the ground native has no normal.
+    return RecoveryUnit::ground(point,height) && std::abs(point.z-height)<=1.5f;
+}
 RecoveryUnit recoveryUnit;
 Vehicle towHintCar{};unsigned towHintShift=0;
 void drawAirSupport(bool duty,unsigned generation){responders.drawSearchlight(duty,generation);}
@@ -2250,6 +2294,7 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
 }
 void run() {
     { std::lock_guard<std::mutex> lock(gate); online=true; }
+    bool firstPlayer=true;
     Marker callMarker,jailMarker,motorPoolMarker,lockerMarker,armoryMarker,workshopMarker;
     CallScene scene;
     PriorityScene priority;
@@ -2271,11 +2316,21 @@ void run() {
                 lastDrivenCar={};scannerCar={};lastShift=generation;
             }
             auto me=PLAYER_PED_ID();
+            if(firstPlayer && me.valid()){
+                fleetSample("Runtime / patrol script received player");
+                firstPlayer=false;
+            }
             trafficStop.update(me,now.duty,generation);
+            if(jasonLocker.owner.valid() && GetTickCount64()>=jasonLocker.retryAt &&
+               (jasonLocker.restoring || !now.duty || (me.valid() && (me!=jasonLocker.owner || IS_PED_DEAD_OR_DYING(me,FALSE))))){
+                report(restoreStory());me=PLAYER_PED_ID();
+            }
+            if(now.duty && jasonLocker.owner.valid())jasonLocker.maintain(wardrobe,me,GetTickCount64());
             if(uniformPed.valid() && (!now.duty || (me.valid() && (me!=uniformPed || IS_PED_DEAD_OR_DYING(me,FALSE)))) &&
                GetTickCount64()>=refresh) {report(restoreStory());me=PLAYER_PED_ID();}
             monitor(me);
-            if(now.duty && stage==Custody::Arresting)custodyClips.guardMovement(me,GetTickCount64());
+            if(now.duty && stage==Custody::Arresting)custodyClips.guardMovement(me,GetTickCount64(),
+                officer==me && !cuffApplied && !arrestObserved && (lowerHandsUntil || retryArrestAt));
 
             static ULONGLONG nextTowHint=0;
             static CasualtyGuard guard;
@@ -2431,6 +2486,8 @@ void connect() {
         }
     }
     registered=true;
+    fleetSample(GetProcAddress(h,"vise_compat_vicehook_init") ?
+        "Runtime / script host VISE ViceHook bridge" : "Runtime / script host standalone ViceHook");
     rt.registerScript(owner,runDutyWanted);
     rt.registerScript(owner,run);
 }
@@ -2491,6 +2548,7 @@ void init(HMODULE module,const std::wstring& directory) {
     // Marked presets still apply to vehicles restored from the reserve list.
     for(auto& item:fleet) if(auto trim=::fleet::trim(item.key)) item.label=trim->label;
     readCatalog(L"PoliceModels",policeModels);
+    policeModels.push_back({L"Cop Jason",jasonChoice});
     policeModels.push_back({L"Restore story character",0});
 }
 void sync(bool duty,const char* incident,gps::Point scene,bool accepted,bool onScene,unsigned carIndex,unsigned actorCount) {

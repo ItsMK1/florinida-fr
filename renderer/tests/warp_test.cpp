@@ -9,6 +9,7 @@
 //   shvi_overlay_warp fault   a second present callback faults; it is dropped, drawing goes on
 //   shvi_overlay_warp bar     check actual lightbar pixels, also bar-bgra, bar-r10, bar-fp16
 #include "core/overlay_d3d12.h"
+#include "core/lamp_readback.h"
 #include "engine/draw.h"
 #include "shvi/shvi.h"
 
@@ -357,11 +358,38 @@ int Frames(int n) {
     return 0;
 }
 
+void DelayedLampCopies(){
+    ov::LampReadback ring;
+    constexpr auto stride=D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT;
+    unsigned char mapped[ov::LampReadback::capacity*stride]{};
+    unsigned observed=0;
+    auto poll=[&](UINT64 fence){
+        ring.poll(fence,mapped,stride,[&](auto&,const unsigned char*){++observed;});
+    };
+    for(unsigned i=0;i<ring.capacity;++i){
+        CHECK(ring.reserve(11+i,100+i*30,110+i*30)==i);
+        mapped[i*stride]=i==2?0:255;
+    }
+    CHECK(ring.reserve(15,220,230)==ring.capacity);
+    poll(10);CHECK(observed==0 && !ring.timestamp);
+    poll(11);CHECK(observed==1 && ring.timestamp==100 && ring.pixels[0]==255);
+    poll(13);CHECK(observed==3 && ring.timestamp==160 && ring.pixels[0]==0);
+    // A hidden bar discards the pending flash but keeps its GPU slot fenced.
+    ring.invalidate();
+    CHECK(!ring.timestamp && ring.count==1);
+    CHECK(ring.reserve(16,250,260)==0);
+    poll(14);CHECK(!ring.timestamp && observed==3);
+    poll(16);CHECK(ring.timestamp==250 && observed==4);
+    CHECK(ring.reserve(17,280,290)==1);
+    poll(UINT64_MAX);CHECK(!ring.timestamp && observed==4);
+}
+
 int BarPixels() {
+    DelayedLampCopies();
     barScene=true;
     if(int rc=Frames(3))return rc;
-    // Frame waits for queue completion. The *next* Present consumes that
-    // strip. An all-zero strip still carries a valid timestamp, unlike Off.
+    // Frame waits for queue completion. The script should see that result
+    // without another Present, including a completed all-zero strip.
     constexpr unsigned lampRed=1,lampBlue=2,lampAmber=4,lampWhite=8;
     unsigned char strip[16*4];
     auto maskAbsent=[&]{CHECK(ov::ReadLampMask(strip,sizeof(strip))==0);};
@@ -400,8 +428,10 @@ int BarPixels() {
     Pixel lastRed=red,lastBlue=blue,lastSpill=panel;
     for(int level:{1,2,3}){
         barLevel=level;
+        FlorinidaBar(.42f,.5f,.58f,.5f,12.f/360,level);
+        maskAbsent(); // level transition, before the new frame is captured
         if(int rc=Frame())return rc;
-        maskAbsent(); // pending data from the previous level is invalid
+        if(level>1)checkMask(lampRed,lampBlue); // first level may compile shaders
         if(int rc=Frames(2))return rc;
         checkMask(lampRed,lampBlue);
         const Pixel r=sample(282),b=sample(358),spill=sample(282,204);
@@ -434,17 +464,18 @@ int BarPixels() {
     if(int rc=Frames(3))return rc;
     checkMask(0,0);
     checkOff();
-    // Vehicle-left can be screen-right. Reverse just the endpoints for one
-    // capture and consume the completed strip on the following Present.
+    // Vehicle-left can be screen-right. Reverse endpoints for one capture.
     barLevel=-1;
     FlorinidaBar(.58f,.5f,.42f,.5f,12.f/360,3);
     if(int rc=Frame())return rc;
+    checkMask(lampBlue,lampRed);
     barLevel=3;
     if(int rc=Frame())return rc;
-    checkMask(lampBlue,lampRed);
+    checkMask(lampRed,lampBlue);
     // The first unlit frame after a flash must have no residual light.
     lampsLit=false;
     if(int rc=Frame())return rc;
+    checkMask(0,0);
     same(sample(282),{22,2.8f,2.2f,85});same(sample(358),{1.5f,5.5f,24,170});
     same(sample(282,204),panel);
     if(int rc=Frame())return rc;
@@ -461,8 +492,9 @@ int BarPixels() {
     maskAbsent();
     CHECK(ov::RequestPortrait(0)==7);
     checkOff();
+    maskAbsent();
     if(int rc=Frame())return rc;
-    maskAbsent(); // the strip submitted before the portrait is discarded
+    checkMask(lampRed,lampBlue);
     same(sample(282),lastRed);same(sample(358),lastBlue);
     // A red object crossing only half the bar must not light up like an LED.
     crossedEdge=true;
@@ -573,6 +605,16 @@ int BarPixels() {
         CHECK(sample(282).r>a.r && sample(282).g>a.g);
         CHECK(sample(358).r>w.r && sample(358).b>w.b);
     }
+    // Replacing the swap-chain buffers retires the persistent mapping, even
+    // with a live projection. The next chain starts on a dark interval.
+    barPattern=BarPattern::RedBlue;barLevel=3;
+    if(int rc=Frame())return rc;
+    checkMask(lampRed,lampBlue);
+    REQUIRE_HR(g.swapChain->ResizeBuffers(0,640,360,DXGI_FORMAT_UNKNOWN,0));
+    maskAbsent();
+    lampsLit=false;
+    if(int rc=Frames(3))return rc;
+    checkMask(0,0);
     CHECK(!ov::GetStatus().disabled);
     return 0;
 }

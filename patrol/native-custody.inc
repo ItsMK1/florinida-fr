@@ -1,6 +1,7 @@
 // ViceHook only traces calls from game scripts. These observations are
 // separately labelled, from the patrol fiber, and never replay a trace.
 void fleetSample(const char* text);
+const char* lockerRig(Ped actor);
 unsigned style(const char* text);
 unsigned noteScenario(Ped p,const char* phase){
     constexpr uint64_t scenarioType=0xAA78625DD2FA8E44ull;
@@ -84,18 +85,22 @@ struct CustodyClips {
     bool seen=false,groundPoseSeen=false;
     ULONGLONG stepUntil=0,turnSampleAt=0;
     bool turned=false,faced=false,waitingForTarget=false,waitingForMotion=false,closeRearStep=false;
-    bool alignOnRetry=false,entryFront=false;
-    ULONGLONG entryStart=0,inputThrough=0;
-    Vector3 entryFrom{},entryGoal{},entrySubject{},lastMark{};
+    bool alignOnRetry=false;
+
+    bool correctAfterWalk=false,fastEntry=false;
+    ULONGLONG inputThrough=0;
+    bool marksBlocked=false;
+    unsigned placementCount=0;
     static constexpr uint64_t setYaw=0xBA3B9AE430D463F9ull,atPoint=0x53E25C7ADC65CCAEull,
         bearing=0x06D8E39DC72ADFD0ull,groundZ=0x9CE61954D5D63565ull,occupied=0xBC7CEFEA7DA35C12ull;
     bool alignEntry(Vector3 officerAt,Vector3 subjectAt,float gap,bool front,ULONGLONG now);
     // DISABLE_CONTROL_ACTION(0, action, true), as in 0fa08ab5:025a3b.
     // Renew for this frame only. Leave the camera, pause and cancel available.
     // Freezing entity physics would also suppress the motion in the arrest clips.
-    void guardMovement(Ped me,ULONGLONG now) const {
+    void guardMovement(Ped me,ULONGLONG now,bool preparing=false) const {
         constexpr uint64_t disable=0xF863094301664992ull;
-        if(dict!=pair || me!=actor || now>=inputThrough || !vh::runtime.exists(disable))return;
+        if(!preparing && (dict!=pair || me!=actor || now>=inputThrough))return;
+        if(!vh::runtime.exists(disable))return;
         // MOVE_LR, MOVE_UD, SPRINT, JUMP
         for(auto action:{0x4D8FB4C1u,0xFDA83190u,0x8FFC75D6u,0xD9D0E1C0u})
             vh::invoke<void>(disable,0,action,TRUE);
@@ -123,6 +128,7 @@ struct CustodyClips {
     // 0.6 comparisons in a65f57a9:00270a,0027f3). Wrist gaps alone cannot tell
     // playback drift from the motion authored into these independent roles.
     float nextPhaseSample=.30f;
+    Vector3 entryAxis{};
     void samplePair(){
         constexpr uint64_t phase=0x61D7758C9D8ADFC7ull;
         if(nextPhaseSample>1.f || !vh::runtime.exists(phase))return;
@@ -140,13 +146,19 @@ struct CustodyClips {
             return distance(l,root)<2.3f && distance(r,root)<2.3f && distance(l,r)>0.f;
         };
         Vector3 l{},r{},sl{},sr{};
+        Vector3 mismatch{};
         if(vh::runtime.exists(0x3893EDB145357016ull) && vh::runtime.exists(0xCB97E35A7D305AF1ull) &&
            wrists(subject,sl,sr) && wrists(actor,l,r)){
             gap=distance(sl,sr);
+            // Keep the original entry frame even when the root turns or falls.
+            const float dx=((sl.x-l.x)+(sr.x-r.x))*.5f,dy=((sl.y-l.y)+(sr.y-r.y))*.5f;
+            mismatch={dx*entryAxis.y-dy*entryAxis.x,dx*entryAxis.x+dy*entryAxis.y,
+                      ((sl.z-l.z)+(sr.z-r.z))*.5f,0};
             reach=(std::min)((std::max)(distance(l,sl),distance(r,sr)),(std::max)(distance(l,sr),distance(r,sl)));
         }
-        char line[144];
-        sprintf_s(line,"Custody / pair phase / officer %.3f subject %.3f / wrist separation %.2f m / paired reach %.2f m",a,b,gap,reach);
+        char line[256];
+        sprintf_s(line,"Custody / pair phase / officer %.3f subject %.3f / wrist separation %.2f m / paired reach %.2f m / rig %s / roots %.2f / wrist delta right forward up %.2f %.2f %.2f / valid %d",
+            a,b,gap,reach,lockerRig(actor),distance(position(actor),position(subject)),mismatch.x,mismatch.y,mismatch.z,int(gap>=0));
         fleetSample(line);
     }
     void release() {
@@ -195,9 +207,8 @@ struct Surrender {
         extendAt=finite && vh::runtime.exists(duration)?now+6000:0;
     }
     bool queuePose(Ped p,Ped me,ULONGLONG now,CustodyClips& motion){
-        // Each explicit order owns a clip slot. Ambient scenes keep their
-        // independent task 97 state machines. Try this once per explicit order.
-        if(!manual || poseTried)return false;
+        // The caller owns a separate slot per subject. Try once per order.
+        if(poseTried)return false;
         poseTried=true;
         constexpr uint64_t male=0x8B7745B99260A055ull;
         if(!vh::runtime.exists(male) ||
@@ -206,7 +217,7 @@ struct Surrender {
         // 08d17348:86f1b4–86f1d3 checks the actual scenario before clearing
         // the old task and requesting an immediate exit. A scenario type can
         // linger even on a free ped, so it cannot be used as the active flag.
-        if(!runner && !IS_ENTITY_A_MISSION_ENTITY(p) && !taskRunning(p,97) &&
+        if(manual && !runner && !IS_ENTITY_A_MISSION_ENTITY(p) && !taskRunning(p,97) &&
            !taskRunning(p,106) && available(p,true)){
             const bool inScenario=vh::runtime.exists(usingScenario) && vh::invoke<bool>(usingScenario,p,FALSE);
             CLEAR_PED_TASKS(p,TRUE,FALSE);
@@ -235,7 +246,7 @@ struct Surrender {
                 flightUntil=now+1200;
                 if(!exists(p) || !available(p,true))return;
             }
-            if(queuePose(p,me,now,motion))return;
+            if(manual && queuePose(p,me,now,motion))return;
             request(p,me,now);
         }
         else {
@@ -246,11 +257,12 @@ struct Surrender {
         next=now+2200;
         fleetSample("Custody / hands up requested");
     }
-    void update(Ped p,Ped me,ULONGLONG now,CustodyClips& motion=custodyClips){
+    void update(Ped p,Ped me,ULONGLONG now,CustodyClips& motion=custodyClips,bool shopOrder=false){
         if(now<next || !exists(p) || !exists(me))return;
         next=now+1400;
-        if(IS_PED_CUFFED(p) || (manual?!available(p,now<flightUntil):
+        if(IS_PED_CUFFED(p) || (shopOrder && taskRunning(p,106)) || (manual?!available(p,now<flightUntil):
                                IS_PED_DEAD_OR_DYING(p,FALSE) || !IS_PED_ON_FOOT(p))){
+            confirmed=false;
             if(CustodyClips::isHands(motion.dict) && motion.subject==p)motion.release();
             if(manual){
                 // A transient state during a flee transition can recover. If
@@ -262,6 +274,7 @@ struct Surrender {
             return;
         }
         blockedUntil=0;
+        const float poseRange=shopOrder?12.f:7.f;
         HandSample hands;
         const auto pose=handPose(p,&hands);
         const int status=custodyTaskState(p,97);
@@ -272,7 +285,7 @@ struct Surrender {
             sprintf_s(line,"Custody / retry check / task 97 status %d",status);
             fleetSample(line);
         }
-        if(manual && CustodyClips::isHands(motion.dict)){
+        if((manual || shopOrder) && CustodyClips::isHands(motion.dict) && motion.subject==p){
             if(waitingForScenario && motion.subject==p && !active){
                 // 6c653e50:024a63–024a78 waits for both active and exiting
                 // to clear. Share the dictionary's deadline; never block a frame.
@@ -299,7 +312,7 @@ struct Surrender {
                 const bool idle=motion.second==CustodyClips::idle && motion.seen;
                 const bool lowIdle=idle && pose==HandPose::Low;
                 if(lowIdle && lowWhileRunning && now>=motion.checkAt+1400 && !active &&
-                   closeTo(me,p,7.f) && !taskRunning(p,106) && !taskRunning(p,97)){
+                   closeTo(me,p,poseRange) && !taskRunning(p,106) && !taskRunning(p,97)){
                     motion.release();
                     lowWhileRunning=reported=false;
                     request(p,me,now);
@@ -323,7 +336,8 @@ struct Surrender {
             lowWhileRunning=false;
             // Streaming or playback can fail on a particular model. Never
             // fight a late native surrender by submitting a duplicate task.
-            if(!active && pose!=HandPose::Raised && closeTo(me,p,7.f) && !taskRunning(p,97)){
+            if(!active && pose!=HandPose::Raised && closeTo(me,p,poseRange) && !taskRunning(p,97)){
+                confirmed=false;
                 request(p,me,now);
                 fleetSample("Custody / arrest pose unavailable / requested native hands up");
                 return;
@@ -344,7 +358,10 @@ struct Surrender {
         confirmed=false;
         // An existing task 97 took priority on entry. If it failed and is
         // now gone, play our pose before another clear or native retry.
-        if(manual && !active && !poseTried && closeTo(me,p,7.f) && queuePose(p,me,now,motion))return;
+        // Test 36 exhausted both native retries for both store suspects.
+        // Wait for task 97 to drain and leave a live arrest (106) alone.
+        if((manual || shopOrder) && !active && !poseTried && closeTo(me,p,poseRange) &&
+           queuePose(p,me,now,motion))return;
         if(active){
             if(now<entryUntil)return;
             // Library Task-guards.csv: task 97 states 0 and 1 skip TASK_HANDS_UP.
@@ -472,9 +489,14 @@ bool observedArrest(Ped actor,Ped subject,bool held){
         const auto now=GetTickCount64();
         if(custodyClips.queue(actor,subject,CustodyClips::pair,now)){
             retryArrestAt=0;
-            custodyClips.alignOnRetry=true;
+            custodyClips.alignOnRetry=custodyClips.fastEntry=true;
             custodyClips.waitUntil=cuffAfter;
-            custodyClips.checkAt=now+125;
+            custodyClips.checkAt=now+1;
+            custodyClips.inputThrough=now+1200;
+            // Hold only until the scripted pair takes over. A native grip
+            // or cancellation must never leave an NPC permanently frozen.
+            if(vh::runtime.exists(0x126CE6A66E641EC1ull))
+                vh::invoke<void>(0x126CE6A66E641EC1ull,subject,1200);
             fleetSample("Custody / inactive native arrest / preparing paired entry");
         }
     }
@@ -799,70 +821,81 @@ bool CustodyClips::advanceHands(Ped p,ULONGLONG now){
     seen=true;
     return true;
 }
-// Test 33. Tasks 79 and 188 ended with the officer still lateral to the
-// subject or facing away. Keep the subject in place and use the line between
-// the actors as the entry axis. Correct only the short distance along it.
-// 0045711d:02286a sets heading in radians. Use the same NO_OFFSET arguments
-// as the officer handoff so the engine keeps the actor's tasks and IK.
-bool CustodyClips::alignEntry(Vector3 officerAt,Vector3 subjectAt,float gap,bool front,ULONGLONG now){
-    if(!entryStart){
-        alignOnRetry=false;
-        if(custodyTaskState(actor,12)!=7 || gap<.60f || std::abs(officerAt.z-subjectAt.z)>.25f)return false;
-        for(auto id:{setYaw,bearing,0x5ACC207E04945AEFull})if(!vh::runtime.exists(id))return false;
-        if(GET_ENTITY_SPEED(actor)>.25f || GET_ENTITY_SPEED(subject)>.25f)return false;
-        entryFrom=lastMark=officerAt;entrySubject=subjectAt;entryFront=front;
-        const float factor=(front?1.77f:1.85f)/gap;
-        entryGoal={subjectAt.x+(officerAt.x-subjectAt.x)*factor,
-                   subjectAt.y+(officerAt.y-subjectAt.y)*factor,officerAt.z,0};
-        const auto travel=distance(entryGoal,officerAt);
-        if(!(travel<=1.25f))return false;
-        if(travel>.06f){
-            for(auto id:{atPoint,occupied,groundZ})if(!vh::runtime.exists(id))return false;
-            auto floorAt=[](Vector3 v,float& z){
-                alignas(16) float h[8]{},normal[8]{};
-                v.z+=2.5f;
-                if(!vh::invoke<bool>(groundZ,v,h,normal) || !(normal[2]>.90f && std::isfinite(h[0])))return false;
-                z=h[0];return true;
-            };
-            float a=0,b=0;
-            if(!floorAt(officerAt,a) || !floorAt(entryGoal,b) || std::abs(a-b)>.16f ||
-               std::abs(a-officerAt.z)>1.5f)return false;
-            entryGoal.z+=b-a;
-            // Check the whole move first, including the destination. Ignore
-            // only this officer. Never slide a prisoner or disable collisions.
-            for(float t:{.33f,.66f,1.f}){
-                const Vector3 v{officerAt.x+t*(entryGoal.x-officerAt.x),officerAt.y+t*(entryGoal.y-officerAt.y),
-                                a+.92f+t*(b-a),0};
-                if(vh::invoke<bool>(occupied,v,.32f,FALSE,TRUE,TRUE,FALSE,FALSE,actor,FALSE)){
-                    fleetSample("Custody / entry mark obstructed / using walk");return false;
-                }
-            }
-        }else entryGoal=officerAt;
-        entryStart=now;inputThrough=now+900;
-        fleetSample(front?"Custody / aligning front entry on actor axis":"Custody / aligning rear entry on actor axis");
+// Series X pair entry marks measured in Tests 27-35. Validate both paths
+// before either write, then read back the actual frames on the next tick.
+static bool custodyFloor(Vector3 point,float& height);
+bool CustodyClips::alignEntry(Vector3 a,Vector3 b,float gap,bool front,ULONGLONG now){
+    if(!vh::runtime.exists(0x5ACC207E04945AEFull)){alignOnRetry=false;return false;}
+    // A surrender exit can carry residual motion after task 12 ends.
+    // Use this tick's positions, while both roles are still under the guard.
+    alignOnRetry=false;
+    if(custodyTaskState(actor,12)!=7 || gap<=.35f || std::abs(a.z-b.z)>.35f){
+        fleetSample("Custody / placement skipped / native task, overlap or elevation");return false;
     }
-    if(distance(subjectAt,entrySubject)>.14f || distance(officerAt,lastMark)>.18f || now-entryStart>900){
-        entryStart=inputThrough=0;fleetSample("Custody / entry mark interrupted");return false;
+    for(auto id:{setYaw,bearing,atPoint,occupied})if(!vh::runtime.exists(id)){
+        fleetSample("Custody / placement API unavailable");return false;
     }
-    const auto travel=distance(entryFrom,entryGoal);
-    const float t=travel>.01f?(std::min)(1.f,float(now-entryStart)/(travel*450.f)):1.f;
-    if(t>0.f && travel>.01f){
-        const float k=t*t*(3.f-2.f*t);
-        lastMark={entryFrom.x+k*(entryGoal.x-entryFrom.x),entryFrom.y+k*(entryGoal.y-entryFrom.y),
-                  entryFrom.z+k*(entryGoal.z-entryFrom.z),0};
-        vh::invoke<void>(atPoint,actor,lastMark,TRUE,TRUE,FALSE,0.f);
+    unsigned floors=0,slopes=0,obstacles=0;
+    auto clear=[&](Ped ped,Vector3 from,Vector3& to){
+        const float travel=distance(from,to);
+        if(travel<.001f)return true;
+        if(!(travel<=1.55f))return false;
+        float start=0,end=0;
+        if(!custodyFloor(from,start) || !custodyFloor(to,end)){++floors;return false;}
+        if(std::abs(start-end)>.16f){++slopes;return false;}
+        to.z+=end-start;
+        const int steps=int(std::ceil(travel/.32f));
+        for(int i=1;i<=steps;++i){
+            const float t=float(i)/steps;
+            const Vector3 v{from.x+t*(to.x-from.x),from.y+t*(to.y-from.y),start+.92f+t*(end-start),0};
+            if(vh::invoke<bool>(occupied,v,.32f,FALSE,TRUE,TRUE,FALSE,FALSE,ped,FALSE)){++obstacles;return false;}
+        }
+        return true;
+    };
+    const float dx=(b.x-a.x)/gap,dy=(b.y-a.y)/gap;
+    const float required=front?1.77f:1.85f;
+    const float delta=required-gap;
+    // Officer alone, shared correction, subject alone, then move the
+    // whole formation slightly sideways if both ends are constrained.
+    struct Shift{float share,side,angle=0;};
+    for(auto layout:{Shift{1,0},Shift{.5f,0},Shift{0,0},Shift{.5f,.55f},Shift{.5f,-.55f},
+                     Shift{.5f,1.f},Shift{.5f,-1.f},
+                     Shift{.5f,0,.523599f},Shift{.5f,0,-.523599f},
+                     Shift{.5f,0,1.047198f},Shift{.5f,0,-1.047198f}}){
+        const float ax=-delta*layout.share,bx=delta+ax;
+        Vector3 officerMark{a.x+dx*ax-dy*layout.side,a.y+dy*ax+dx*layout.side,a.z,0};
+        Vector3 subjectMark{b.x+dx*bx-dy*layout.side,b.y+dy*bx+dx*layout.side,b.z,0};
+        // Opposite corners can block every parallel shift. Rotate about
+        // the midpoint while preserving roles, separation and travel caps.
+        const float ux=dx*std::cos(layout.angle)-dy*std::sin(layout.angle);
+        const float uy=dy*std::cos(layout.angle)+dx*std::sin(layout.angle);
+        if(layout.angle!=0){
+            const float x=(a.x+b.x)*.5f,y=(a.y+b.y)*.5f;
+            officerMark.x=x-ux*required*.5f;officerMark.y=y-uy*required*.5f;
+            subjectMark.x=x+ux*required*.5f;subjectMark.y=y+uy*required*.5f;
+        }
+        if(!clear(actor,a,officerMark) || !clear(subject,b,subjectMark) ||
+           std::abs(officerMark.z-subjectMark.z)>.25f)continue;
+        const auto heading=vh::invoke<float>(bearing,ux,uy);
+        const auto other=front?vh::invoke<float>(bearing,-ux,-uy):heading;
+        if(!std::isfinite(heading) || !std::isfinite(other))return false;
+        const float moveA=distance(a,officerMark),moveB=distance(b,subjectMark);
+        if(moveA>.001f)vh::invoke<void>(atPoint,actor,officerMark,TRUE,TRUE,FALSE,0.f);
+        if(moveB>.001f)vh::invoke<void>(atPoint,subject,subjectMark,TRUE,TRUE,FALSE,0.f);
+        vh::invoke<void>(setYaw,actor,heading);
+        vh::invoke<void>(setYaw,subject,other);
+        char line[144];
+        sprintf_s(line,"Custody / placed %s pair / officer %.2f m subject %.2f m / entry %.2f m",
+                  front?"front":"rear",moveA,moveB,distance(officerMark,subjectMark));
+        fleetSample(line);
+        ++placementCount;
+        inputThrough=now+900;checkAt=now+1;
+        return true;
     }
-    if(t>=1.f){
-        entryStart=0;
-        const float x=subjectAt.x-lastMark.x,y=subjectAt.y-lastMark.y;
-        const auto officerHeading=vh::invoke<float>(bearing,x,y);
-        const auto subjectHeading=entryFront?vh::invoke<float>(bearing,-x,-y):officerHeading;
-        if(!std::isfinite(officerHeading) || !std::isfinite(subjectHeading))return false;
-        vh::invoke<void>(setYaw,actor,officerHeading);
-        vh::invoke<void>(setYaw,subject,subjectHeading);
-        checkAt=now+1; // Read both local frames back before submitting either clip.
-    }
-    return true;
+    char line[120];
+    sprintf_s(line,"Custody / rejected layouts / no floor %u slope %u obstruction %u gap %.2f",floors,slopes,obstacles,gap);
+    fleetSample(line);
+    marksBlocked=true;return false;
 }
 bool CustodyClips::advanceArrest(Ped who,Ped p,ULONGLONG now){
     if(dict!=pair)return false;
@@ -983,14 +1016,34 @@ bool CustodyClips::advanceArrest(Ped who,Ped p,ULONGLONG now){
         // A passing distance sample while an actor is still moving is not
         // an entry position. Both waits expire at the existing playback limit.
         if((now<stepUntil && (!spaced || !aligned)) ||
-           (spaced && aligned && vh::runtime.exists(0x5ACC207E04945AEFull) &&
+           (!alignOnRetry && spaced && aligned && vh::runtime.exists(0x5ACC207E04945AEFull) &&
             (GET_ENTITY_SPEED(who)>.25f || GET_ENTITY_SPEED(p)>.25f))){
             checkAt=now+100;
             return true;
         }
         waitingForMotion=false;
-        if((entryStart || (alignOnRetry && (!aligned || !spaced || !facing))) &&
-           deadline-now>playbackMs+800 && alignEntry(officerAt,subjectAt,gap,front,now))return true;
+        // Test #2 ended three rear walks at 2.05-2.20 m facing away.
+        // Re-evaluate once from the stopped position with the same collision
+        // and ground checks. Never follow an interrupted step across actors.
+        if(correctAfterWalk && walkState==7 && !front){
+            correctAfterWalk=false;
+            if(std::abs(gap-target)<=.45f){
+                alignOnRetry=true;
+                fleetSample("Custody / correcting completed rear step");
+            }
+        }
+        // A residual surrender turn can overwrite the first placement.
+        // Correct it once before falling back to the slower native walk.
+        if(placementCount==1 && !turned && !faced && !stepUntil && (!aligned || !spaced || !facing))
+            alignOnRetry=true;
+        if(alignOnRetry && (!aligned || !spaced || !facing || std::abs(gap-target)>.01f ||
+           std::abs(local.x)>.02f || std::abs(side.x)>.02f) && deadline-now>playbackMs+100){
+            if(alignEntry(officerAt,subjectAt,gap,front,now))return true;
+            if(marksBlocked && !(spaced && aligned && facing)){
+                cuffAfter=now;
+                return cancel("Custody / no clear pair marks / direct cuffs");
+            }
+        }
         // Resolve lateral starts before choosing which side to stand on.
         if(!aligned && !turned && vh::runtime.exists(turn)){
             turned=true;
@@ -1007,7 +1060,7 @@ bool CustodyClips::advanceArrest(Ped who,Ped p,ULONGLONG now){
         }
         // 0045711d:003147 walks to a local offset. A plain approach cannot
         // back out of a close start. Move only the officer, once, then
-        // remeasure both frames. Never snap either actor into position.
+        // remeasure both frames when placement natives are unavailable.
         constexpr int walkMs=2300,turnMs=800;
         constexpr float walkSpeed=1.f;
         const auto stagedBy=now+walkMs+turnMs+300;
@@ -1027,6 +1080,7 @@ bool CustodyClips::advanceArrest(Ped who,Ped p,ULONGLONG now){
            vh::runtime.exists(turnToCoord) && stagedBy+playbackMs<deadline){
             const Vector3 goal{0.f,front?target:-target,0.f,0.f};
             vh::invoke<void>(walkRelative,who,p,goal,walkSpeed,walkMs,0);
+            correctAfterWalk=fastEntry && !front && !retryArrestAt && arrestTaskState==7;
             stepUntil=now+walkMs;
             closeRearStep=rearCorrection && closeRear;
             // Preserve time for the final turn without moving the hard deadline.
@@ -1053,6 +1107,10 @@ bool CustodyClips::advanceArrest(Ped who,Ped p,ULONGLONG now){
         sprintf_s(geometry,"Custody / pair positions / officer frame %.2f %.2f subject frame %.2f %.2f gap %.2f / walk %d officer turn %d subject turn %d",
                   local.x,local.y,side.x,side.y,gap,walkState,officerTurn,subjectTurn);
         fleetSample(geometry);
+        // At this point no role has started, no task is active and there
+        // is no further staging action. Avoid the remaining idle timer.
+        if(fastEntry && (!facing || !aligned || !spaced) && !retryArrestAt && arrestTaskState==7)
+            cuffAfter=now;
         if(!facing && !aligned)return cancel("Custody / pair unavailable / both out of alignment");
         if(!facing)return cancel("Custody / pair unavailable / officer out of alignment");
         if(!aligned)return cancel("Custody / pair unavailable / subject out of alignment");
@@ -1062,6 +1120,7 @@ bool CustodyClips::advanceArrest(Ped who,Ped p,ULONGLONG now){
         first=front?0x8f4adb7au:0x4c33aed9u;
         second=front?0x9d819c7eu:0xd2dcc761u;
         minHorizontal=gap;
+        entryAxis={(subjectAt.x-officerAt.x)/gap,(subjectAt.y-officerAt.y)/gap,0,0};
         start(who,first,length);start(p,second,length);
         finish=now+length;inputThrough=finish;checkAt=now+500;
         constexpr uint64_t male=0x8B7745B99260A055ull;

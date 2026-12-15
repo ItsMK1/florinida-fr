@@ -7,6 +7,7 @@
 #include <string>
 #include "../patrol/types.h"
 #include "../patrol/plate.hpp"
+#include "../patrol/wardrobe.hpp"
 #include "../patrol/prompt-label.hpp"
 // Check the installed backend against an inert copy of LARP's real mapped image.
 // The title is never entered and no native is executed.
@@ -15,6 +16,8 @@ int wmain(int argc,wchar_t** argv) {
     const bool vodka=argc==6 && !wcscmp(argv[5],L"vodka");
     auto image=LoadLibraryExW(argv[1],nullptr,DONT_RESOLVE_DLL_REFERENCES);
     if(!image) return 3;
+    if(!lockerLook::Engine::compatible(reinterpret_cast<const BYTE*>(image)))return 13;
+    puts("Verified Jason locker wardrobe layout against the supported game image.");
     if(!promptLabel::compatible(reinterpret_cast<const BYTE*>(image))){puts("Interaction label layout mismatch.");return 12;}
     puts("Verified the interaction label command and lock pair in the supported title image.");
     if(!plateLayout(reinterpret_cast<const BYTE*>(image))) {puts("Vehicle plate reader layout mismatch.");return 11;}

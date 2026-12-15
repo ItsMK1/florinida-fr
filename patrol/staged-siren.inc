@@ -34,6 +34,8 @@ struct PatrolSiren {
             stage=Stage::Stopping;confirmBy=now+400;
         }
         vh::invoke<void>(setLights,issued,FALSE);
+        // 440d2da0:00edac clears the factory condition independently.
+        if(vh::runtime.exists(selectPattern))vh::invoke<void>(selectPattern,issued,0,0,0);
     }
     void update(bool duty,ULONGLONG now) {
         Vehicle current{};
@@ -97,7 +99,13 @@ struct PatrolSiren {
                 break;
             case Stage::Stopping:
                 if(!lit)stage=Stage::Off;
-                else if(now>=confirmBy)stage=Stage::Lights;
+                else if(now>=confirmBy){
+                    // The switch may still be high when an Off command is
+                    // delayed. Its eventual falling edge belongs to Off.
+                    vh::invoke<void>(mute,current,TRUE);
+                    vh::invoke<void>(setLights,current,FALSE);
+                    confirmBy=now+400;
+                }
                 break;
         }
     }

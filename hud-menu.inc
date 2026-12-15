@@ -299,7 +299,7 @@ static void paintMenu(HWND game) {
             rect(0,y-3,width,3,pink);
             for(bool primary:{true,false}) {
                 auto button=contextButton(menuActions,primary);
-                if(button.label) note((primary?freezeKey+L" / D-pad Left":cuffKey+L" / D-pad Right")+L"   "+button.label,paper);
+                if(button.label) note((primary?freezeKey+L"D-pad Left":cuffKey+L"D-pad Right")+L"   "+button.label,paper);
             }
             if(vehicleHint){
                 const auto binding=fieldHotkeyLabel();

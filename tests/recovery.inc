@@ -29,24 +29,33 @@ bool rejectPreset=false,rejectBed=false,resetBedOnSeat=false;
 unsigned fittedBed=0,bedWrites=0;
 bool towArm=true,handbrakeOn=false;
 unsigned requestedKit=0,deckHits=0;
-std::array<uint64_t,6> truckKits{0,0,1,0,0,0x689467feu};
+std::array<uint64_t,8> truckKits{0,0,1,0,0,0x689467feu};
 float truckSpeed=0;
 float targetSpeed=0;
 bool brokenLane=false,truckMarker=false;
 bool angledLane=false,oppositeCurb=false,splitFront=false,curvedInbound=false,shortStreet=false;
+bool dividedStreet=false,rearCrossStreet=false;
 bool noseBlocked=false,bothBlocked=false,tightBay=false,asymmetric=false;
 bool wallAtNose=false;
+bool lotProxy=false,lotOutside=false,lotRoof=false;
+unsigned outsideQueries=0;
+bool bumperOnly=false;
 Vector3 wallPoint{};
 unsigned frontChecks=0,rearChecks=0,emptyDepartures=0,keepDriving=0,maskSamples=0;
 float visibleRadius=0;
 float occupiedRadius=0.f,spawnHeading=0.f;
+bool nearbyLaneTraffic=false;
+unsigned corrections=0;
+unsigned trafficWaits=0;
 constexpr float streetHeading=.39269908f; // halfway between 45-degree radial probes
 Vector3 markerPosition{};
 unsigned markerMoves=0;
 float rigHeading=.15f,parkHeading=0,carHeading=6.15f,parkAngle=0;
 uint64_t routeModel=0;
 int routeStyle=0,navOrders=0;
-Vector3 parkBay{};
+Vector3 reverseGoal{};
+int reverseOrders=0;
+Vector3 parkBay{},navGoal{};
 int parkOrders=0;
 int brakeOrders=0,slowOrders=0;
 bool flippedCar=false,missionCar=false,lotNodes=false,nodeOk=true,shoulderOk=false,surfaceOk=false,onRoad=true;
@@ -95,7 +104,7 @@ uint64_t* run() {
             else if(offerTowKit)*reinterpret_cast<uintptr_t*>(args[2])=reinterpret_cast<uintptr_t>(truckKits.data());
             break;
         case applyFactoryPreset:
-            if(fleetKey==RecoveryUnit::wrecker && args[2]==0xc9bd063cu){
+            if(fleetKey==RecoveryUnit::wrecker && (args[2]==0xc9bd063cu || args[2]==0xabcdu)){
                 verify(!driving && args[0]==rig.a);
                 requestedKit=unsigned(args[2]);
                 if(!rejectPreset)fittedBed=0x1f527e9au;
@@ -157,7 +166,15 @@ uint64_t* run() {
             d=rotateXY(d,yawOf(args[0]));
             p.x+=d.x;p.y+=d.y;p.z+=d.z;put(p);break;}
         case 0xD3651963B68394E5: {auto p=spot(args[0]),d=get<Vector3>(2);d.x-=p.x;d.y-=p.y;d.z-=p.z;put(rotateXY(d,-yawOf(args[0])));break;}
+        case 0xA3B96F8F322C9361:cells[0]=lotProxy?389:0;break;
+        case 0xAE81DA4D0D6EC694:
+            verify(args.size()==2 && std::abs(get<Vector3>(0).z-origin.z-.9f)<.01f);
+            ++outsideQueries;cells[0]=lotOutside;break;
         case 0x5CE1AA79C886F927:
+            if(args[4]==1 && lotProxy && get<Vector3>(2).z>get<Vector3>(0).z+1.f){
+                cells[0]=lotRoof?16:17;
+                wallPoint=get<Vector3>(0);wallPoint.z+=1.f;break;
+            }
             if(args[4]==1 && wallAtNose){
                 const auto from=get<Vector3>(0),to=get<Vector3>(2);
                 if(to.y>origin.y+2.5f && from.y<origin.y+2.5f){
@@ -191,6 +208,24 @@ uint64_t* run() {
             cells[0]=2;break;
         case 0xE2DA35F466854298:cells[0]=args[0]==body.a && bodyInSeat;break;
         case 0x34DBCCABDC3002B3:
+            if(rearCrossStreet){
+                // A road crossing behind the car. The rig arrives at right angles to the bay.
+                *reinterpret_cast<Vector3*>(args[2])={get<Vector3>(0).x,origin.y-6.f,origin.z};
+                *reinterpret_cast<float*>(args[3])=-RecoveryUnit::halfTurn*.5f;
+                cells[0]=1;break;
+            }
+            if(dividedStreet){
+                // Upstream of the intersection the closest lane runs away from the car.
+                // Only the parallel lane four metres to its right comes toward the pickup.
+                auto probe=get<Vector3>(0);
+                const bool split=probe.y<origin.y-30.f;
+                const bool inbound=split && probe.x>=origin.x+2.f;
+                const bool wrongWay=(split && !inbound) || (brokenLane && probe.y<origin.y-10.f && probe.y>origin.y-45.f);
+                probe.x=origin.x+(inbound?4.f:0.f);
+                *reinterpret_cast<Vector3*>(args[2])=probe;
+                *reinterpret_cast<float*>(args[3])=wrongWay?RecoveryUnit::halfTurn:0.f;
+                cells[0]=1;break;
+            }
             if(shortStreet && distance(origin,get<Vector3>(0))>=75.f)break;
             if(curvedInbound && distance(origin,get<Vector3>(0))>=75.f && get<Vector3>(0).x<origin.x+30.f)break;
             if(angledLane){
@@ -224,10 +259,15 @@ uint64_t* run() {
         case 0xBC7CEFEA7DA35C12:{
             const auto at=get<Vector3>(0);
             cells[0]=!roadClear || (occupiedRadius && distance(origin,at)<occupiedRadius);
+            if(nearbyLaneTraffic && !driving && get<float>(2)>=3.f)cells[0]=1;
             if(args[6]){
-                if(driving)verify(get<Entity>(8)==rig);
+                const auto ignored=get<Entity>(8);
+                if(driving)verify(ignored==rig || ignored==car);
                 const auto local=rotateXY({at.x-origin.x,at.y-origin.y,0},-carHeading);
-                if(local.y>0)++frontChecks;else ++rearChecks;
+                if(ignored!=car){
+                    if(local.y>0)++frontChecks;else ++rearChecks;
+                    if(bumperOnly && std::abs(local.y)<5.f)cells[0]=1;
+                }
                 cells[0]|=bothBlocked || (local.y>0 && noseBlocked) ||
                     (tightBay && (local.x<.1f*local.y || local.x>.25f*local.y));
             }else if(driving && fleetKey==RecoveryUnit::wrecker && get<float>(2)==2.1f){
@@ -256,7 +296,7 @@ uint64_t* run() {
                 args[0]==worker.a?(crewSubstitution?crewSubstitution:fleetKey==RecoveryUnit::coronerVan?Responders::types[2].crew:RecoveryUnit::operatorModel):123;
             break;
         case RecoveryUnit::bounds: {
-            const float len=args[0]==fleetKey?4.6f:2.2f;
+            const float len=args[0]==fleetKey || args[0]==RecoveryUnit::wrecker?4.6f:2.2f;
             int stride=paddedBounds?2:1;
             float* mn=reinterpret_cast<float*>(args[1]);float* mx=reinterpret_cast<float*>(args[2]);
             mn[0]=-1;mn[stride]=(asymmetric && args[0]!=fleetKey)?-1.7f:-len;
@@ -271,16 +311,28 @@ uint64_t* run() {
         case 0xE5D157829F6B52FE: if(args[0]==worker.a && driving) put(rig);break;
         case 0x5ACC207E04945AEF:put(args[0]==rig.a?truckSpeed:args[0]==car.a?targetSpeed:0.f);break;
         case 0x61CD95DFD9F4170F:verify(args[0]==rig.a);++brakeOrders;break;
+        case RecoveryUnit::placeRig:
+            verify(get<Entity>(0)==rig && handbrakeOn && truckSpeed<=.35f && !carrier.valid() && args.size()==8);
+            rigAt=get<Vector3>(2);++corrections;break;
+        case RecoveryUnit::faceRig:
+            verify(get<Entity>(0)==rig && handbrakeOn && corrections && args.size()==3);
+            rigHeading=get<float>(2);break;
         case PriorityScene::handbrake:verify(args[0]==rig.a);handbrakeOn=args[2]!=0;break;
         case TrafficStop::cruiseSpeed:verify(args[0]==worker.a && get<float>(2)<=4.f);++slowOrders;break;
         case 0x5B6F41FD2C24319E: driving=false;break;
         case RecoveryUnit::walkTo: verify(args[0]==worker.a);++walks;break;
         case 0x9A6288581D5D55D0:
-            verify(driving && args.size()==12);routeModel=args[8];routeStyle=get<int>(9);++routes;break;
+            verify(driving && args.size()==12);routeModel=args[8];routeStyle=get<int>(9);++routes;
+            if(get<int>(7)==2){
+                verify(get<Entity>(0)==worker && get<Entity>(2)==rig && !handbrakeOn && routeModel==RecoveryUnit::wrecker);
+                verify(get<float>(6)==2.f && routeStyle==0x02800002 && get<float>(10)==1.f);
+                reverseGoal=get<Vector3>(4);++reverseOrders;
+            }
+            break;
         case 0xC3101D11E6A5114E:
             verify(driving && args.size()==9 && get<Entity>(0)==worker && get<Entity>(2)==rig &&
                    get<float>(6)>0.f && get<int>(7)==0x104087 && get<float>(8)==1.5f);
-            ++routes;++navOrders;break;
+            navGoal=get<Vector3>(4);++routes;++navOrders;break;
         case 0x62CC82FFB7FEBD6A:
             verify(driving && get<Entity>(0)==worker && get<Entity>(2)==rig && !handbrakeOn);
             if(carrier==rig)++departures;
@@ -304,13 +356,16 @@ uint64_t* run() {
     return cells;
 }
 void setup(Entity selected) {
-    carHeading=6.15f;parkAngle=0;routeModel=0;routeStyle=navOrders=0;
+    lotProxy=lotOutside=lotRoof=false;outsideQueries=0;
+    bumperOnly=false;
+    carHeading=6.15f;parkAngle=0;routeModel=0;routeStyle=navOrders=reverseOrders=0;
     angledLane=oppositeCurb=splitFront=curvedInbound=shortStreet=false;occupiedRadius=spawnHeading=0.f;
+    dividedStreet=rearCrossStreet=false;navGoal={};
     noseBlocked=bothBlocked=tightBay=asymmetric=wallAtNose=false;visibleRadius=0;
     frontChecks=rearChecks=emptyDepartures=keepDriving=maskSamples=0;
     brokenLane=truckMarker=false;markerPosition={};markerMoves=0;targetSpeed=0;
     rigHeading=.15f;parkOrders=0;parkBay={};parkHeading=0;officerAt=origin;
-    handbrakeOn=false;
+    handbrakeOn=false;corrections=trafficWaits=0;
     twoCasualties=false;firstLoaded=false;groundCorrections=0;spawnInView=false;onFootReady=workerVisible=workerRendered=true;
     aimed=selected;carrier={};load={};occupied=false;deceased=true;driving=false;allowAttach=true;roadClear=true;
     workerAt=rigAt={};routes=departures=walks=released=0;fleetKey=unavailableNative=truckSubstitution=crewSubstitution=0;paddedBounds=false;
@@ -515,6 +570,16 @@ void markedTargets(){
 void roadFallbacks() {
     setup(car);RecoveryUnit u;onRoad=false;unavailableNative=Responders::onRoad;
     u.request(Action::Tow,me,5);verify(routes==1 && roadQueries==0);u.cancel();
+    // Test 37 rejected every start as missing or wrong-way. A nearby inbound
+    // lane is acceptable only when its heading, route and clearance all pass.
+    setup(car);carHeading=0;dividedStreet=true;
+    u.request(Action::Tow,me,5);
+    verify(routes==1 && rigAt.x==origin.x+4.f && rigAt.y<origin.y-35.f && spawnHeading==0.f && u.target==car);
+    u.cancel();
+    setup(car);carHeading=0;dividedStreet=true;roadClear=false;
+    u.request(Action::Tow,me,5);verify(!routes && !fleetKey);
+    setup(car);carHeading=0;dividedStreet=brokenLane=true;
+    u.request(Action::Tow,me,5);verify(!routes && !fleetKey);
     for(const auto action:{Action::Tow,Action::Flatbed}){
         setup(car);angledLane=true;
         u.request(action,me,5);
@@ -530,8 +595,21 @@ void roadFallbacks() {
         u.request(action,me,5);
         verify(routes==1 && distance(origin,rigAt)>=75.f && distance(origin,rigAt)<=95.f);
         u.cancel();
+        if(action==Action::Tow){
+            setup(car);angledLane=true;occupiedRadius=100.f;
+            u.request(action,me,5);
+            verify(routes==1 && distance(origin,rigAt)>100.f && distance(origin,rigAt)<=145.f);
+            u.cancel();
+            setup(car);angledLane=true;occupiedRadius=155.f;
+            u.request(action,me,5);verify(!routes && !fleetKey);
+            setup(car);angledLane=nearbyLaneTraffic=true;
+            u.request(action,me,5);
+            verify(routes==1 && fleetKey==RecoveryUnit::wrecker);
+            nearbyLaneTraffic=false;u.cancel();
+        }
         setup(car);oppositeCurb=true;
-        u.request(action,me,5);verify(!routes && !fleetKey);
+        const auto refusal=u.request(action,me,5);verify(!routes && !fleetKey);
+        verify(refusal.find(L"No safe truck spawn")==0);
         setup(car);splitFront=true;
         u.request(action,me,5);verify(routes==1 && u.approach.y<origin.y && u.target==car);
         u.cancel();
@@ -627,12 +705,15 @@ void rotatedRecovery(){
         rigHeading=parkHeading;truckSpeed=2.f;tick(u);
         verify(!brakeOrders && !carrier.valid());
         truckSpeed=0;tick(u);
+        verify(parkOrders==1 && reverseOrders==1 && !carrier.valid() && distance(reverseGoal,u.approach)<.01f);
+        rigAt=reverseGoal;tick(u);
         verify(u.phase==RecoveryUnit::Phase::Winching && carrier==rig && u.initialOffset.y< -3.f && std::abs(u.initialOffset.x)<.01f);
         u.winchTime-=u.winchLength;tick(u);
         verify(u.phase==RecoveryUnit::Phase::Depart && departures==1 && carrier==rig);
     }
     setup(car);RecoveryUnit u;surfaceOk=true;u.request(Action::Tow,me,5);
     rigAt=u.approach;rigHeading=3.14159265f;tick(u);
+    unavailableNative=RecoveryUnit::placeRig;
     verify(parkOrders==1);const auto firstBay=parkBay;u.alignUntil=1;tick(u);
     verify(navOrders==1 && u.rearPickup && !carrier.valid());
     u.alignUntil=1;tick(u);
@@ -640,7 +721,101 @@ void rotatedRecovery(){
     u.alignUntil=1;tick(u);
     verify(!carrier.valid() && !departures && released==2 && u.phase==RecoveryUnit::Phase::Idle);
 }
+void missedTurn(){
+    for(int scenario=0;scenario<3;++scenario){
+        setup(car);roadClear=false;RecoveryUnit u;
+        vh::runtime.wait=[](DWORD ms){if(ms==500 && ++trafficWaits==2)roadClear=true;};
+        if(scenario==1)vh::runtime.wait=[](DWORD ms){if(ms==500){++trafficWaits;occupied=true;}};
+        if(scenario==2)vh::runtime.wait=[](DWORD ms){if(ms==500)++trafficWaits;};
+        u.request(Action::Tow,me,5);
+        verify(trafficWaits==(scenario==1?1u:2u));
+        verify(scenario==0?routes==1 && u.target==car:!fleetKey && !routes);
+        if(!scenario)u.cancel();
+    }
+    for(int scenario=0;scenario<8;++scenario){
+        setup(car);RecoveryUnit u;surfaceOk=true;
+        u.request(Action::Tow,me,5);
+        rigAt=u.approach;rigHeading=3.14159265f;tick(u);
+        verify(parkOrders==1 && !corrections && !carrier.valid());
+        u.alignUntil=1;truckSpeed=2.1f;tick(u);
+        verify(u.correctingHook && handbrakeOn && !corrections && !carrier.valid());
+        truckSpeed=0;
+        noseBlocked=scenario==1;bothBlocked=scenario==2;occupied=scenario==3;
+        tick(u);
+        if(bothBlocked){
+            verify(!corrections && !carrier.valid() && u.correctingHook);
+            u.correctUntil=1;tick(u);
+            verify(!corrections && !carrier.valid() && !u.correctingHook && !handbrakeOn);
+            u.cancel();continue;
+        }
+        if(occupied){verify(!corrections && released==2 && !carrier.valid());continue;}
+        verify(corrections==1 && !carrier.valid() && u.rearPickup==noseBlocked);
+        verify(distance(u.approach,rigAt)<.01f && handbrakeOn);
+        if(scenario==4)rigHeading+=3.14159265f;
+        if(scenario==5)rayBlocked=true;
+        if(scenario==6)winchPending=enterDuringProbe=true;
+        if(scenario==7)rigAt.x+=1.6f; // inside the usual lateral winch margin, outside the checked position
+        tick(u);
+        if(scenario>=4){verify(!carrier.valid() && !departures);u.cancel();continue;}
+        verify(u.phase==RecoveryUnit::Phase::Winching && carrier==rig && u.initialOffset.y<0);
+        u.winchTime-=u.winchLength;tick(u);
+        verify(u.phase==RecoveryUnit::Phase::Depart && departures==1 && carrier==rig && !handbrakeOn);
+        rigAt.x+=55;tick(u);
+        verify(released==2 && carrier==rig && u.phase==RecoveryUnit::Phase::Idle && corrections==1);
+    }
+    // Replay the actual missed turn samples at 16:19:45 and 16:21:44 UTC.
+    struct Miss {float right,forward,yaw,speed;};
+    for(auto miss:{Miss{-7.f,4.4f,2.36f,2.1f},Miss{9.8f,2.7f,-1.62f,2.8f}}){
+        for(int angle=0;angle<16;++angle)for(bool frontBlocked:{false,true}){
+            setup(car);surfaceOk=true;carHeading=angle*RecoveryUnit::halfTurn/8;
+            RecoveryUnit u;u.request(Action::Tow,me,5);
+            rigHeading=carHeading+miss.yaw;
+            const auto delta=rotateXY({miss.right,miss.forward,0},rigHeading);
+            rigAt={origin.x-delta.x,origin.y-delta.y,origin.z+.3f};
+            u.redirected=u.turningOut=true;u.parkAttempts=1;u.alignUntil=1;
+            u.bayHeading=carHeading;truckSpeed=miss.speed;tick(u);
+            verify(u.correctingHook && !corrections && !carrier.valid());
+            truckSpeed=0;noseBlocked=frontBlocked;tick(u);
+            verify(corrections==1 && !carrier.valid() && u.rearPickup==frontBlocked);
+            tick(u);verify(u.phase==RecoveryUnit::Phase::Winching && carrier==rig);
+            u.winchTime-=u.winchLength;tick(u);
+            verify(u.phase==RecoveryUnit::Phase::Depart && departures==1 && !handbrakeOn);
+            rigAt.x+=55;tick(u);
+            verify(released==2 && carrier==rig && u.phase==RecoveryUnit::Phase::Idle);
+        }
+    }
+    std::puts("Test #7 missed turns replayed at 16 headings and both ends, 64 simulated loaded departures.");
+}
 void approachRecovery(){
+    // Test #8. A nearby interior proxy overlapped every level bay at
+    // the roadside lot. Verify both classifications and a low overhang.
+    for(int scenario=0;scenario<5;++scenario){
+        setup(car);surfaceOk=true;
+        RecoveryUnit u;u.request(Action::Tow,me,5);
+        lotProxy=true;lotOutside=scenario!=1;lotRoof=scenario==2;
+        if(scenario==3)unavailableNative=0xAE81DA4D0D6EC694ull;
+        if(scenario==4)bothBlocked=true;
+        Vector3 bay{};float heading=0;
+        verify(u.loadingSpot(me,RecoveryUnit::wrecker,bay,heading)==(scenario==0));
+        verify(outsideQueries || scenario==3);
+        u.cancel();
+    }
+    // Truck-local offsets. The log did not record the parked car's yaw.
+    for(auto offset:{Vector3{25.8f,3.3f,.2f},Vector3{25.8f,3.4f,-.7f},Vector3{23.4f,-3.6f,-.7f}}){
+        for(int angle=0;angle<16;++angle){
+            setup(car);surfaceOk=true;carHeading=angle*RecoveryUnit::halfTurn/8;
+            RecoveryUnit lot;lot.request(Action::Tow,me,5);
+            rigHeading=0;rigAt={origin.x-offset.x,origin.y-offset.y,origin.z-offset.z};
+            lotProxy=lotOutside=true;truckSpeed=0;tick(lot);
+            lot.stationarySince-=4000;tick(lot);
+            verify(corrections==1 && !carrier.valid() && !lot.approachRetries);
+            tick(lot);verify(lot.phase==RecoveryUnit::Phase::Winching && carrier==rig);
+            lot.winchTime-=lot.winchLength;tick(lot);
+            verify(lot.phase==RecoveryUnit::Phase::Depart && departures==1);
+            lot.cancel();
+        }
+    }
+    std::puts("Test #8 exterior lot, roof, interior, missing collision check, obstruction and stopped approach covered.");
     // Test 33: two reroutes in 19 seconds, then a 171 s pause. Resuming
     // must neither consume the 120 s deadline nor trigger a third reroute.
     for(auto action:{Action::Tow,Action::Flatbed}){
@@ -760,11 +935,12 @@ void frontPickup(){
         verify(parkOrders==1 && std::abs(bay.x)<.01f && bay.y>8.f && bay.y<14.f);
         verify(std::abs(parkHeading-carHeading)<.01f && std::abs(parkAngle-.174533f)<.0001f);
         verify(routeModel==RecoveryUnit::wrecker && routeStyle==0x100014);
-        // An off-center flatbed can transfer directly. The hook should
-        // try the opposite end if the front parking task stalls.
+        // Without position correction, a stalled hook must try the other end.
+        // An off-center flatbed can transfer directly.
         place(-4.2f,3.2f);truckSpeed=0;tick(u);
         if(action==Action::Tow){
             verify(!carrier.valid() && !deckHits);
+            unavailableNative=RecoveryUnit::placeRig;
             u.stationarySince=1;tick(u);
             verify(parkOrders==1 && !carrier.valid() && !handbrakeOn && navOrders==1 && u.rearPickup);
             rigAt=u.approach;rigHeading=u.bayHeading+.6f;tick(u);
@@ -805,14 +981,26 @@ void blockedNose(){
             // side when the truck slows down short of the parking task.
             rigHeading=0;rigAt={origin.x-4.7f,origin.y-6.7f,origin.z+.2f};truckSpeed=.6f;
         };
+        if(action==Action::Tow){
+            RecoveryUnit fallback;arrived(fallback);noseBlocked=true;unavailableNative=RecoveryUnit::navDrive;
+            tick(fallback);verify(fallback.rearPickup && !navOrders && parkOrders==1 && !carrier.valid());fallback.cancel();
+        }
         for(float correction:{-.08f,.08f}){
             RecoveryUnit u;arrived(u);noseBlocked=true;tick(u);
             verify(!maskSamples); // A clear rear bay needs no comparison.
+            if(action==Action::Tow){
+                verify(!navOrders && parkOrders==1 && u.turningOut && !carrier.valid());
+                verify(parkBay.y<u.approach.y-3.9f);
+            }
             verify(u.rearPickup && parkOrders==1 && parkBay.y<origin.y && frontChecks==14 && rearChecks &&
                    !carrier.valid() && !handbrakeOn);
             rigAt=parkBay;rigHeading=0;tick(u);
             verify(!carrier.valid() && !deckHits && u.alignUntil);
             rigHeading=parkHeading+correction;truckSpeed=0;tick(u);
+            if(action==Action::Tow){
+                verify(!u.turningOut && u.backing && reverseOrders==1 && !carrier.valid() && distance(reverseGoal,u.approach)<.01f);
+                rigAt=reverseGoal;tick(u);
+            }
             verify(u.phase==RecoveryUnit::Phase::Winching && carrier==rig && std::abs(u.initialYaw+correction)<.001f);
             if(action==Action::Tow)verify(std::abs(u.loadOffset.y+6.65f)<.001f);
             else verify(deckHits==4);
@@ -837,6 +1025,10 @@ void blockedNose(){
         rigAt=wall.approach;rigHeading=0;truckSpeed=.6f;tick(wall);
         verify(wall.rearPickup && parkOrders==1 && !frontChecks && rearChecks);
         rigAt=parkBay;rigHeading=parkHeading;truckSpeed=0;tick(wall);
+        if(action==Action::Tow){
+            verify(parkOrders==1 && reverseOrders==1 && !carrier.valid() && distance(reverseGoal,wall.approach)<.01f);
+            rigAt=reverseGoal;tick(wall);
+        }
         verify(wall.phase==RecoveryUnit::Phase::Winching && carrier==rig);wall.cancel();
 
         // A narrow front angle still wins over any rear bay.
@@ -862,6 +1054,109 @@ void blockedNose(){
                !handbrakeOn && !departures && emptyDepartures==1 && keepDriving==1 && released==2);
     }
 }
+void noseFirstTurn(){
+    for(bool traffic:{false,true}){
+        setup(car);surfaceOk=true;carHeading=0.f;
+        RecoveryUnit pickup;pickup.request(Action::Tow,me,5);
+        pickup.rearPickup=true;pickup.parkAttempts=2;pickup.turningOut=true;
+        pickup.alignUntil=pickup.activeTime+8000;
+        rigHeading=RecoveryUnit::halfTurn+.13f;truckSpeed=.1f;
+        const auto delta=rotateXY({2.4f,15.5f,0},rigHeading);
+        rigAt={origin.x+delta.x,origin.y+delta.y,origin.z};
+        rayBlocked=traffic;tick(pickup);
+        if(traffic){
+            verify(!carrier.valid() && pickup.bayRetries==1 && !parkOrders);
+            rayBlocked=false;pickup.nextBayCheck=0;tick(pickup);
+        }
+        verify(carrier==rig && pickup.phase==RecoveryUnit::Phase::Winching && !parkOrders);
+        pickup.cancel();
+    }
+    for(bool blocked:{false,true}){
+        setup(car);surfaceOk=true;carHeading=0.f;
+        RecoveryUnit parked;parked.request(Action::Tow,me,5);
+        bumperOnly=true;bothBlocked=blocked;
+        Vector3 bay{};float course=0;
+        verify(parked.loadingSpot(me,RecoveryUnit::wrecker,bay,course)==!blocked);
+        if(!blocked)verify(!parked.rearPickup && frontChecks>1 && !rearChecks && bay.y<origin.y+11.f);
+        parked.cancel();
+    }
+    setup(car);surfaceOk=true;carHeading=0;
+    RecoveryUnit u;u.request(Action::Tow,me,5);
+    // Start outside the previous six-metre gate, cab toward the load.
+    rigAt={origin.x-8.5f,origin.y+9.9f,origin.z};rigHeading=2.93f;
+    truckSpeed=0.f;
+    u.alignForLoad({origin.x,origin.y+9.f,origin.z+.35f},0,u.activeTime);
+    verify(u.turningOut && u.sideApproach && !parkOrders && navOrders==1 && navGoal.x<origin.x-4.f && !carrier.valid());
+    // Reaching the point with the cab facing the car must not engage the hook.
+    rigAt=navGoal;tick(u);
+    verify(u.turningOut && !carrier.valid() && parkOrders==1);
+    rigAt=parkBay;rigHeading=.04f;tick(u);
+    verify(!u.turningOut && u.backing && reverseOrders==1 && reverseGoal.y<rigAt.y && !carrier.valid());
+    rigAt=reverseGoal;rigAt.y+=3.f;truckSpeed=2.f;tick(u);
+    verify(u.backing && !brakeOrders && !carrier.valid());
+    rigAt=reverseGoal;tick(u);
+    verify(brakeOrders==1 && !carrier.valid());
+    truckSpeed=0;tick(u);
+    verify(u.phase==RecoveryUnit::Phase::Winching && carrier==rig);
+    u.cancel();
+    for(bool stalled:{true,false}){
+        setup(car);surfaceOk=true;carHeading=0;
+        RecoveryUnit retry;retry.request(Action::Tow,me,5);
+        rigAt={origin.x,origin.y+16,origin.z};rigHeading=0;truckSpeed=0;
+        retry.approach={origin.x,origin.y+9.f,origin.z+.35f};
+        retry.backToBay(retry.activeTime);
+        if(stalled)retry.alignUntil=1;
+        else rigAt.y+=1.5f;
+        tick(retry);
+        verify(!retry.backing && parkOrders==1 && reverseOrders==1 && !carrier.valid());
+        retry.cancel();
+    }
+    // Replay the Test #5 heading from farther up the approach and make
+    // sure a new obstruction prevents the second leg of the turn.
+    for(bool obstruct:{false,true}){
+        setup(car);surfaceOk=true;carHeading=0;
+        RecoveryUnit van;van.request(Action::Tow,me,5);
+        rigAt={origin.x-20.f,origin.y+18.f,origin.z};rigHeading=-1.57f;truckSpeed=5.f;
+        tick(van);
+        verify(van.earlySurvey && !van.redirected && !navOrders);
+        rigAt={origin.x+2.7f,origin.y+21.f,origin.z};rigHeading=-2.82f;truckSpeed=5.f;
+        tick(van);
+        verify(van.sideApproach && navOrders==1 && navGoal.x>origin.x+4.f && !parkOrders &&
+               GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(rig,navGoal).y>4.f);
+        rigAt=navGoal;bothBlocked=obstruct;tick(van);
+        if(obstruct)verify(!parkOrders && !reverseOrders && van.approachRetries==1 && !van.sideApproach);
+        else verify(parkOrders==1 && !van.sideApproach && parkBay.y>origin.y+10.f && !reverseOrders);
+        van.cancel();
+    }
+    puts("Simulated side entry, blocked turn reroute, tail alignment, reverse, braking, timeout and wrong-way fallback.");
+}
+void rearApproach(){
+    // Test 35 began parking nearly perpendicular to a clear rear bay. Simulate
+    // a moving driver from the dispatch point in 500 ms steps, without snapping
+    // the truck to the requested bay or setting the requested heading.
+    setup(car);carHeading=0;surfaceOk=noseBlocked=rearCrossStreet=true;
+    RecoveryUnit u;u.request(Action::Tow,me,5);
+    verify(routes==1 && u.target==car && rigAt.x<origin.x-35.f);
+    rigHeading=spawnHeading;
+    auto move=[&](float metres,float turn){
+        const float course=rigHeading+turn*.5f;
+        rigAt.x-=std::sin(course)*metres;rigAt.y+=std::cos(course)*metres;
+        rigHeading+=turn;truckSpeed=metres*2.f;
+        u.update(me,true,5,u.lastUpdate+500);
+        verify(!carrier.valid() && !departures);
+    };
+    for(int i=0;i<64 && rigAt.x<origin.x-6.01f;++i)move(1.5f,0.f);
+    verify(u.rearPickup && u.parkAttempts==1 && navOrders==1 && !parkOrders && !handbrakeOn);
+    verify(navGoal.y<origin.y && distance(navGoal,u.approach)<.01f);
+    // Take a quarter turn around a six-metre radius, then brake in line.
+    constexpr float step=RecoveryUnit::halfTurn/16.f;
+    for(int i=0;i<8;++i)move(12.f*std::sin(step*.5f),-step);
+    verify(parkOrders==1 && distance(parkBay,navGoal)<.01f && u.parkAttempts==1);
+    truckSpeed=0;u.update(me,true,5,u.lastUpdate+500);
+    verify(u.phase==RecoveryUnit::Phase::Winching && handbrakeOn && load==car && carrier==rig);
+    for(int i=0;i<16 && !departures;++i)u.update(me,true,5,u.lastUpdate+500);
+    verify(departures==1 && !emptyDepartures && !handbrakeOn);
+}
 void stalledParking(){
     // Test 33, 18:04:40 UTC. The hook's first parking order stalled
     // nose first, and the same end was targeted again for another 18 s.
@@ -869,6 +1164,7 @@ void stalledParking(){
     hook.request(Action::Tow,me,5);
     rigHeading=0;rigAt={origin.x-2.8f,origin.y-3.5f,origin.z+.1f};tick(hook);
     verify(parkOrders==1 && !hook.rearPickup && !hook.alignmentRetry);
+    unavailableNative=RecoveryUnit::placeRig;
     hook.stationarySince=1;tick(hook);
     verify(hook.rearPickup && hook.parkAttempts==2 && navOrders==1 && !handbrakeOn && !carrier.valid());
     rigAt=hook.approach;rigHeading=hook.bayHeading;tick(hook);
@@ -911,6 +1207,18 @@ void stalledParking(){
     verify(!carrier.valid() && !departures && deck.phase==RecoveryUnit::Phase::Approach);deck.cancel();
 }
 void verifyRecoveryKit(){
+    {
+        const auto saved=truckKits;
+        truckKits={0,0,5,0,0,1,0x0000000300000002ull,0xabcdu};
+        setup(car);RecoveryUnit u;
+        u.request(Action::Tow,me,5);
+        verify(requestedKit==0xabcdu && routes==1 && !bedWrites);
+        u.cancel();
+        truckKits[7]=0x689467feu;
+        setup(car);u={};u.request(Action::Tow,me,5);
+        verify(requestedKit==RecoveryUnit::hookPreset && routes==1 && fittedBed==RecoveryUnit::hookBed);
+        u.cancel();truckKits=saved;
+    }
     {
         RecoveryUnit u;
         setup(car);fittedBed=0xe5ad64b7u;
@@ -1041,8 +1349,9 @@ void braking() {
 int main() {
     try {
         recovery_test::marketDoor();
+        recovery_test::missedTurn();
         recovery_test::fieldTow();
-        recovery_test::frontPickup();recovery_test::blockedNose();recovery_test::stalledParking();
+        recovery_test::frontPickup();recovery_test::noseFirstTurn();recovery_test::rearApproach();recovery_test::blockedNose();recovery_test::stalledParking();
         recovery_test::serviceCars();recovery_test::countyVan();recovery_test::serviceBody();
         recovery_test::cancellations();recovery_test::vicinity();recovery_test::substitutions();
         recovery_test::markedTargets();recovery_test::roadFallbacks();recovery_test::braking();
