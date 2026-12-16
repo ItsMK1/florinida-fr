@@ -1,4 +1,4 @@
-param([string]$LarpFolder,[string]$VodkaFolder)
+param([string]$LarpFolder,[string]$VodkaFolder,[string]$DispatchBank)
 $ErrorActionPreference='Stop'
 $targets=[ordered]@{}
 if($LarpFolder){$targets['LARP']=(Resolve-Path -LiteralPath $LarpFolder).Path}
@@ -7,7 +7,11 @@ if(!$targets.Count){throw 'Supply -LarpFolder or -VodkaFolder, or both.'}
 $root=Split-Path $PSScriptRoot -Parent
 Push-Location $root
 try {
-    & .\build.ps1
+    # Same default as build.ps1, so the embedded bank is checked whenever one is built in.
+    if(!$DispatchBank -and [IO.File]::Exists((Join-Path $root 'assets\audio\Florinida FR.dispatch'))){
+        $DispatchBank='assets\audio\Florinida FR.dispatch'
+    }
+    & .\build.ps1 -DispatchBank $DispatchBank
     foreach($mode in 'early','photo','photo-bgra','photo-r10','photo-fp16','bar','bar-bgra','bar-r10','bar-fp16'){
         & .\out\hud-test.exe $mode
         if($LASTEXITCODE){throw "HUD $mode check failed ($LASTEXITCODE)."}
@@ -18,9 +22,11 @@ try {
     $code+=' '+(Get-Content -Raw 'patrol\world-interaction.inc','patrol\focus-actions.inc','patrol\native-custody.inc','patrol\frozen-subjects.inc')
     $code+=' '+((Get-Content -Raw 'patrol\transport-kit.inc') -replace 'static constexpr uint64_t (?:model|guard)=0x[0-9a-f]{16}ull;','')
     $code+=' '+(Get-Content -Raw 'patrol\cuff-prop.inc')
+    $code+=' '+(Get-Content -Raw 'patrol\gas-service.inc','patrol\patrol-intel.inc')
     $code+=' '+(Get-Content -Raw 'patrol\jason-locker.inc')
     $code+=' '+(Get-Content -Raw 'patrol\duty-profile.inc')
     $code+=' '+(Get-Content -Raw 'patrol\market-crew.inc')
+    # 0.6.0: patrol\roadblock.inc and patrol\locker-visual.inc are dormant and not compiled, so they are not scanned.
     $code=$code -replace 'static constexpr uint64_t cuffsModel=0x920224233e69e206ull;',''
     $code=$code -replace 'static constexpr uint64_t frontModel=0x6a4fe27d79dd3e99ull;',''
     $nativeCode=$code -replace '(?s)constexpr uint64_t models\[\]\{[^}]+\};',''
@@ -64,6 +70,10 @@ try {
     }
     cmd /d /c 'call "%TKFR_VCVARS%" >nul && cl /nologo /W4 /WX /std:c++17 /EHsc /DUNICODE /D_UNICODE /Tptests\recovery.inc gps.cpp /Foout\patrol-test\ /Feout\patrol-test\recovery.exe user32.lib && out\patrol-test\recovery.exe && cl /nologo /W4 /WX /std:c++17 /EHsc /DUNICODE /D_UNICODE tests\radio-audio.cpp /Foout\patrol-test\ /Feout\patrol-test\audio.exe && out\patrol-test\audio.exe'
     if($LASTEXITCODE){throw "Recovery or audio check failed ($LASTEXITCODE)."}
+    if($DispatchBank){
+        & .\out\patrol-test\audio.exe --bank
+        if($LASTEXITCODE){throw "Embedded dispatcher check failed ($LASTEXITCODE)."}
+    }
     cmd /d /c 'call "%TKFR_VCVARS%" >nul && cl /nologo /std:c++17 /W4 /WX /EHsc /DUNICODE /D_UNICODE tests\gps_delivery.cpp /Foout\patrol-test\ /Feout\patrol-test\gps_delivery.exe user32.lib && out\patrol-test\gps_delivery.exe "%TKFR_CHECK_IMAGE%"'
     if($LASTEXITCODE){throw "GPS delivery check failed ($LASTEXITCODE)."}
     foreach($caption in 'larp','larp | larp 40 fps 25.0 ms/frame 1234 draws/frame','Americas | larp 40 fps'){

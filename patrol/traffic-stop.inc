@@ -433,6 +433,7 @@ struct TrafficStop {
             if(stationarySince && now-stationarySince>=settleTime){
                 TASK_PAUSE(driver,INT_MAX);
                 parked=true; report(L"Vehicle stopped. Approach the driver to run their ID in the MDT.");
+                queueUnitEvent(UnitEvent::TrafficStop); // Once per stop: parked never resets while active.
             } else if(now>=deadline) {
                 const Retry retry{vehicle,driver,generation,now+60000};
                 end();timedOut=retry;

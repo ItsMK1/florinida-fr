@@ -1,4 +1,4 @@
-# Florinida FR 0.5.5
+# Florinida FR 0.6.0
 
 ![Florinida FR white Key Lento Police SUV on a coastal causeway](https://raw.githubusercontent.com/ItsMK1/florinida-fr/cdfb4a3d1e08cb885b78b76312fa372124e2bbd7/assets/branding/florinida-fr-banner.png)
 
@@ -10,7 +10,7 @@ Patrol Key Lento in GTA VI single-player. Take dispatch calls, stop drivers, cal
 
 ## Install or update
 
-Use **[FlorinidaFR-Setup-0.5.5.exe](https://github.com/ItsMK1/florinida-fr/releases/download/v0.5.5/FlorinidaFR-Setup-0.5.5.exe)** on Windows x64 with Scarlett **1.0.2.1**. The same plugin and HUD cover all three launchers. Frontier support is awaiting an in-game test.
+Use **[FlorinidaFR-Setup-0.6.0.exe](https://github.com/ItsMK1/florinida-fr/releases/download/v0.6.0/FlorinidaFR-Setup-0.6.0.exe)** on Windows x64 with Scarlett **1.0.2.1**. The same plugin and HUD cover all three launchers. Frontier support is awaiting an in-game test.
 
 1. Close the game and launcher. Move any old `TKFR.dll` out of the active mods folders.
 2. Run Setup. Choose your launcher folder and confirm the launcher name shown. Use **Browse** if it isn't listed.
@@ -35,9 +35,11 @@ Run Setup once per installation. Each folder keeps its own records and controls.
 
 Press **T** to open the radio. Use **Up/Down** to highlight a row, **Enter** to choose and **Left** to go back. On a controller, click **both sticks** together and navigate with the D-pad.
 
-- Select **Go on duty**. Look for **Available** above the minimap. Choose **Set busy** if you want time to get ready without incoming calls.
+- Choose **Key Lento Police Dept**. Departments labeled **SOON** are unavailable. **Go on duty** and **Teleport to Station** are separate choices. You can start your shift anywhere.
+- Choose **Go on duty**, then **17B3** (Seventeen Bravo Three), **17D2** (Seventeen Delta Two) or **17S1** (Seventeen Sierra One). Dispatch confirms the unit and the radio switches to **Available**. Your callsign appears at the top of the radio until you go off duty.
+- Choose **Set busy** if you want time to get ready without incoming calls. Dispatch uses your callsign when you accept a call, start a vehicle pursuit, confirm an arrest, clear a call or end the shift. When patrol, air support, EMS, fire or prisoner transport accepts your request, listen for your callsign and the responding service.
 - Select **Teleport to Station** or travel to the Police Motor Pool pin. At the locker, open **T → Police services → Station services → Locker** and choose a uniform. Each station service requires you to be near its own map pin.
-- To patrol as **Jason**, start in free roam as Jason and choose **Cop Jason** at the locker. He keeps his own face and animations while wearing the Key Lento patrol uniform. Choose **Restore story character** or go off duty to put his clothes back on. If you play as Lucia, switch to Jason in free roam first.
+- For a story character, start free roam as Jason or Lucia, then choose the matching **Cop Jason** or **Cop Lucia** option at the locker. Choose **Restore story character** or go off duty to return to the original outfit. Both outfits are experimental. Hat changes can reset Lucia’s clothes. Jason’s badge or shoulder patches may render incorrectly.
 - On foot at the motor pool, press **E** or open **Station services → Vehicle motor pool**. Choose a **Key Lento Police Lowline** or **Police Montagne**. Leave the vehicle pad clear. If you went busy, choose **Set available**.
 
 ### 2. Complete a first call
@@ -77,9 +79,12 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | F2 while driving with radio closed and emergency lights active | Cycle Scene, Cruise, Parked and Pursuit patterns |
 | Game siren button | Cycle lights only, lights with siren and off |
 | E at the motor pool | Choose a patrol vehicle |
+| E at Arrow Gas | Stop in the service area as the driver to repair and refuel |
+| Hold End for 1.2 seconds | Request emergency assistance |
+| H when Talk appears | Ask a question and choose follow-ups |
 | RMB or LT/L2 | Focus a person for context actions |
 | Numpad 0 | Take the displayed field action |
-| Numpad 1 / 2 / 3 / 4 | Freeze, cuff, toggle walking escort, seat |
+| Numpad 1 / 2 / 3 / 4 | Freeze or release, cuff or uncuff, toggle walking escort, seat |
 | Numpad 5 / Tab in MDT | Toggle the mobile data terminal / switch desks |
 | Numpad + / Numpad 9 | Start or manage a stop / toggle patrol radar while driving |
 | F on foot / RB + right-stick click | Mark an empty vehicle for tow when prompted |
@@ -89,14 +94,16 @@ F7 and F8 are available for other mods. When patrolling as Jason, Florinida FR r
 
 ## Dispatch
 
+Open **Police services → Dispatch settings** to replay the previous transmission, adjust voice volume, choose background chatter and set the frequency and types of automatic calls. Disabling a call leaves it available on the dispatch board. After a status check, open the radio to answer before backup is requested.
+
 **Request dispatch** draws a call immediately. **Dispatch board** lets you pick one. While Available, the radio offers a call every 90 seconds by default. Set `OfferIntervalSeconds=0` in the `[Dispatch]` section of `mods/Florinida FR.ini` for manual offers only.
 
 | Call | What to expect |
 | --- | --- |
 | Stolen car | The briefing names one of 16 equally likely cars. Streaming begins at 225 m and placement starts at 150 m. If the assigned spot stays occupied, dispatch searches nearby lanes. Once the driver is seated, FR checks for an installed alarm and lets the game run it for its normal duration. Approach within 80 m of the car to start the pursuit. |
-| Shots fired | Dispatch requests 1–15 suspects. The radio tracks the people actually placed. Limited space can reduce the count. The scene rechecks a fleeing suspect who dropped out of the encounter. Resolve each marked suspect. |
+| Shots fired | Streaming starts at 300 m. Placement starts at 200 m and the encounter activates at 150 m. Dispatch requests 1–15 suspects. The radio tracks the people actually placed. Limited space can reduce the count. The scene rechecks a fleeing suspect who dropped out of the encounter. Resolve each marked suspect. |
 | Stabbing | Placement begins within 100 metres, with arrival at 40 metres. Look for one suspect and up to two civilians. Check the civilians for injuries. Only the suspect counts toward resolution. |
-| Store alarm | One, two and three robbers are equally likely. In 90% of calls, dispatch starts placing a getaway car and driver at one of three spots when you reach 130 metres from the 24/7. The crew heads for the car at 50 metres, even if you’re still driving. Loading or blocked spaces can delay the getaway. The other 10% start as standoffs. A blocked getaway can also turn into a standoff. Pink suspect markers disappear after 10 seconds. The shop can still stay closed. |
+| Store alarm | One, two and three robbers are equally likely. In 90% of calls, the game starts loading the scene at 325 m, tries to place a car and driver in one of three bays at 250 m and places the crew inside at 175 m. The crew heads for the car at 110 m, even if you’re still driving. Loading or blocked spaces can delay the getaway. The other 10% start as standoffs. A blocked getaway can also turn into a standoff. Pink suspect markers disappear after 10 seconds. The shop can still stay closed. |
 | Medical assist | Meet the patient at Arrow Gas and request EMS. |
 
 Stolen car, Shots fired and Stabbing each shuffle 17 locations independently. Most calls begin placement within 100 metres. The radio shows the distance to the scene, outstanding suspects and the outcome. Follow the latest sighting during a pursuit. The pink marker normally lasts five seconds after flight begins. Losing sight for 30 seconds can end the pursuit. A driver may continue on foot or surrender.
@@ -108,6 +115,8 @@ Use **Occupants and searches** to order occupants out, search them or inspect th
 Each new stop has a 30% flight chance. Retrying the same driver and vehicle within a minute preserves the previous decision. **ALPR and lidar** show patrol speed and front and rear readings. Scanning starts off. Plate checks can be sent over the radio or opened in the MDT.
 
 ## Custody and booking
+
+An eligible standing suspect has a 20% chance to resist each cuff attempt. A successful breakout releases the freeze. Set `ResistancePercent=0` in `[Custody]` to disable resistance.
 
 Aim at the intended subject when several people are nearby. Freeze within 7 metres and cuff within 2.5 metres. The radio also offers **Order to freeze**, **Cuff subject**, **Search stopped subject**, **Walking escort**, **Put in car** and **Release subject**. You can detain more than one person. A living downed subject can be cuffed.
 
@@ -133,12 +142,12 @@ Station services include the motor pool, locker, armory and vehicle workshop. Su
 
 Open **Tools** with the period key to show, copy or log XYZ, copy XYZH with heading in radians, teleport to a waypoint or enter coordinates. Use Ctrl+V to paste coordinates or **Type with D-pad**. Tools moves the occupied vehicle if you are seated. It leaves duty status unchanged.
 
-The `[Audio]` section controls dispatch speech, dialogue, chimes and alarm volume. The public package uses a generated two-tone alarm by default. An optional local `BusinessAlarmWav` can supply your own compatible recording. The private playtest recording is excluded.
+The installer includes dispatcher and civilian voice clips and a street table. Unknown streets use landmarks. To use Windows speech for dispatch, set `PocketDispatch=0` and restart. The `[Audio]` section controls dispatch speech, dialogue, chimes and alarm volume. The public package uses a generated two-tone alarm by default. An optional local `BusinessAlarmWav` can supply your own compatible recording. The private playtest recording is excluded.
 
 ## Troubleshooting
 
 - **`getPatterns` missing in `ViceMenu.asi`** — Close the game and run Setup again. If Repair is unavailable, check VODKA’s extra mods folder for duplicate loaders. Reinstall a matching ViceHook and ViceMenu pair or temporarily move the original `ViceMenu.asi` out of the active mods folder. The copy under `Temp` is recreated. A custom DLL stays untouched. Keep ZombieMode and its required runtime separate from ViceMenu.
-- **Radio won't open** — Put the game phone away, tap its back binding and try T again in free roam. Check the latest lines in `mods/Florinida FR.log` for **0.5.5** and `Input / VODKA` or `Input / LARP`. Check `mods/ViceHook.log` for runtime errors.
+- **Radio won't open** — Put the game phone away, tap its back binding and try T again in free roam. Check the latest lines in `mods/Florinida FR.log` for **0.6.0** and `Input / VODKA` or `Input / LARP`. Check `mods/ViceHook.log` for runtime errors.
 - **LARP trainer message on VODKA** — Check that Setup updated the folder containing the `vodka.exe` you actually run. In **Mods**, check the optional extra folder for duplicate plugins. Keep a single copy of the updated DLL and matching renderer. Restart the game.
 - **Stalled call** — If all nearby lanes are occupied, leave room for dispatch to retry. You can also stand down and request another call. The 24/7 can remain locked. See [known issues and next fixes](RELEASE-NOTES.md).
 - **Update or uninstall** — Use the same Setup executable. Uninstall keeps your records, settings, logs and the shared ViceHook runtime. The [developer guide](TESTING.md) covers package checks and building from source.

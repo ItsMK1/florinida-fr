@@ -349,7 +349,7 @@ struct RecoveryUnit {
         Vector3 point{},destination{};
         float heading=0,cost=10000.f;
     };
-    bool truckStart(Ped me,float& heading,DistantLane& fallback,DistantLane& nearby,bool& traffic) {
+    bool truckStart(Ped me,float& heading,DistantLane& fallback,DistantLane& nearby,bool& traffic,bool finalPass) {
         constexpr uint64_t sphereVisible=0x05D67639D16BE4A0ull;
         if(!vh::runtime.exists(sphereVisible)){fleetSample("Recovery / spawn search / visibility unavailable");return false;}
         // At 45 m a straight street between compass probes is 17.2 m
@@ -359,7 +359,7 @@ struct RecoveryUnit {
             PickupUnit::roadAt(approach,anchor,arrival,12.f) && std::abs(anchor.z-approach.z)<=3.f;
         const Vector3 upstream{std::sin(arrival),-std::cos(arrival),0};
         const auto officerAt=position(me);
-        unsigned missing=0,range=0,inView=0,blocked=0,wrongWay=0,gap=0;
+        unsigned missing=0,range=0,inView=0,blocked=0,wrongWay=0,gap=0,sparse=0;
         Vector3 truckLo{},truckHi{};
         const bool measured=service==Action::Tow && vh::runtime.exists(bounds) && modelDimensions(wrecker,truckLo,truckHi);
         auto inboundSpace=[&](Vector3 point,float yaw){
@@ -411,8 +411,23 @@ struct RecoveryUnit {
                 if(t>.5f && !anchored)break;
                 const Vector3 sample{point.x+t*dx,point.y+t*dy,point.z+t*(approach.z-point.z),0};
                 Vector3 road{};float course=0;bool onLane=false;
-                if(!Responders::roadPoint(sample,road,course,10.f,&onLane) ||
-                   ((shortLane || extended) && !onLane) || std::abs(road.z-sample.z)>1.8f){++gap;return;}
+                bool found=Responders::roadPoint(sample,road,course,10.f,&onLane);
+                // Sparse nodes may leave a sample on pavement but outside the
+                // usual 10 m search. Require road at the sample itself and a
+                // node aligned with this route, within the approach segment.
+                if(service==Action::Tow && !onLane && (!found || shortLane || extended) &&
+                   vh::runtime.exists(0x34DBCCABDC3002B3ull) && vh::runtime.exists(Responders::onRoad) &&
+                   vh::invoke<bool>(Responders::onRoad,sample,Entity{})){
+                    Vector3 node{};float nodeCourse=0;
+                    if(PickupUnit::roadAt(sample,node,nodeCourse,25.f) &&
+                       std::abs((node.x-sample.x)*dy-(node.y-sample.y)*dx)<=3.f*r){
+                        const float progress=(node.x-point.x)*dx+(node.y-point.y)*dy;
+                        if(progress>=0 && progress<=r*r){
+                            road=node;course=nodeCourse;onLane=found=true;++sparse;
+                        }
+                    }
+                }
+                if(!found || ((shortLane || extended) && !onLane) || std::abs(road.z-sample.z)>1.8f){++gap;return;}
                 if(onLane && error(course)>1.22f){++wrongWay;return;}
                 cost+=distance(road,sample)*2.f+(onLane?error(course)*12.f:16.f);
             }
@@ -472,6 +487,24 @@ struct RecoveryUnit {
             }
             if(best<10000.f || fallback.cost<10000.f || nearby.cost<10000.f)
                 fleetSample("Recovery / clear inbound lane beyond queued traffic");
+        }
+        // Sparse probes can straddle a truck-sized opening in a traffic
+        // queue. Only on the last retry sweep the inbound lanes more closely.
+        if(finalPass && service==Action::Tow && anchored && blocked && best>=10000.f &&
+           fallback.cost>=10000.f && nearby.cost>=10000.f){
+            const Vector3 across{-upstream.y,upstream.x,0};
+            for(float radius=40.f;radius<=145.f;radius+=5.f){
+                const auto center=Responders::roadOffset(anchor,upstream,radius);
+                for(float side:{0.f,-4.f,4.f})consider(Responders::roadOffset(center,across,side),true);
+                if(best<10000.f || fallback.cost<10000.f)break;
+            }
+            if(best<10000.f || fallback.cost<10000.f || nearby.cost<10000.f)
+                fleetSample("Recovery / found a clear inbound gap on final traffic scan");
+        }
+        if(sparse){
+            char detail[128];
+            sprintf_s(detail,"Recovery / sparse road / %u route samples matched a farther node on pavement",sparse);
+            fleetSample(detail);
         }
         if(best>=10000.f && fallback.cost>=10000.f && nearby.cost>=10000.f){
             char diagnostic[200];
@@ -635,9 +668,14 @@ struct RecoveryUnit {
                 for(int end=0;end<2;++end)if(blockedAt[end]){
                     const auto probe=*blockedAt[end];
                     const bool alternate=vh::invoke<bool>(Responders::occupiedAt,probe,width+.35f,FALSE,TRUE,TRUE,FALSE,FALSE,unit,FALSE);
-                    char sample[160];
-                    sprintf_s(sample,"Recovery / bay mask sample / %s %.1f %.1f %.1f radius %.2f / loading 1 stock flags %d",
-                              end?"rear":"front",probe.x,probe.y,probe.z,width+.35f,int(alternate));
+                    // Test 12 blocked 27 of 28 bays. Tell vehicles other than the
+                    // load from people, and note how close the truck (and its driver) is.
+                    const bool otherVehicle=vh::invoke<bool>(Responders::occupiedAt,probe,width+.35f,FALSE,TRUE,FALSE,FALSE,FALSE,item,FALSE);
+                    char sample[224];
+                    sprintf_s(sample,"Recovery / bay mask sample / %s %.1f %.1f %.1f radius %.2f / loading 1 stock flags %d"
+                                     " / vehicles except load %d / truck %.1f m / officer %.1f m / load %.1f m",
+                              end?"rear":"front",probe.x,probe.y,probe.z,width+.35f,int(alternate),int(otherVehicle),
+                              distance(position(unit),probe),distance(officerPos,probe),distance(base,probe));
                     fleetSample(sample);
                 }
             }
@@ -867,7 +905,17 @@ struct RecoveryUnit {
         // Test #4: the load was 9.9 m ahead and 8.5 m to the side.
         // Waiting for a 6 m approach committed the cab to the final bay.
         if(service==Action::Tow && error>halfTurn*.6f && (earlySurvey || !rearPickup || distance(position(unit),bay)<6.f) &&
-           GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(unit,position(target)).y>0 && stageHookTurn(now))return;
+           GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(unit,position(target)).y>0){
+            if(stageHookTurn(now))return;
+            // Nose-in at a front bay with no turn room beyond it (e.g. a parked
+            // van): a native park there leaves the cab facing the load. Prefer a
+            // verified clear rear bay; keep the front only if the rear is blocked.
+            Vector3 rear{};float rearHeading=0;
+            if(!rearPickup && parkAttempts==1 && loadingSpot(officer,wrecker,rear,rearHeading) && rearPickup){
+                logApproach("no turn room beyond front bay / switching to rear bay");
+                alignForLoad(rear,rearHeading,now);return;
+            }
+        }
         // Test 35 started parking 8.5 m away and 92 degrees off the rear
         // heading. No second bay was available. Stage that first turn too,
         // using the same heading gate as behindTruck and Test 33's retry.
@@ -1009,7 +1057,8 @@ struct RecoveryUnit {
         // A front curb may belong to the opposite carriageway. A different
         // arrival node changes only the route, never the front loading bay.
         const auto primary=approach;
-        for(unsigned pass=0;!medical() && pass<3;++pass){
+        constexpr unsigned passes=3;
+        for(unsigned pass=0;!medical() && pass<passes;++pass){
             if(pass){
                 fleetSample("Recovery / inbound traffic / resampling roads");
                 vh::runtime.wait(500);
@@ -1021,9 +1070,9 @@ struct RecoveryUnit {
             approach=primary;
             bool traffic=false;
             DistantLane fallback,nearby;
-            routed=truckStart(me,heading,fallback,nearby,traffic);
+            routed=truckStart(me,heading,fallback,nearby,traffic,pass+1==passes);
             if(!routed && vh::runtime.exists(0x05D67639D16BE4A0ull) && findApproach(item,true))
-                routed=truckStart(me,heading,fallback,nearby,traffic);
+                routed=truckStart(me,heading,fallback,nearby,traffic,pass+1==passes);
             if(!routed && fallback.cost<10000.f){
                 start=fallback.point;approach=fallback.destination;heading=fallback.heading;routed=true;
                 fleetSample("Recovery / distant inbound lane / no offscreen approach");
@@ -1404,7 +1453,10 @@ struct RecoveryUnit {
                     const auto error=std::abs(std::remainder(GET_ENTITY_HEADING(unit)-bayHeading,6.283185307f));
                     // The native park task can report success at the wrong
                     // heading. Only request the final park from behind.
-                    if(speed<=1.f && distance(position(unit),pullAhead)<3.f && delta.y< -1.f &&
+                    // Anywhere on the surveyed stretch between the bay and pullAhead
+                    // (keeping the old 3 m allowance past it). A park that stops
+                    // short of pullAhead, e.g. before a parked van, is still in line.
+                    if(speed<=1.f && -delta.y<distance(pullAhead,approach)+3.f && delta.y< -1.f &&
                        std::abs(delta.x)<1.5f && load.y<0 && error<.23f){
                         backToBay(now);return;
                     }

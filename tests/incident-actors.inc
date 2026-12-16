@@ -42,12 +42,23 @@
         }
         return actorsCall();
     };
-    officerPosition={40.f,0,0,0};createdActors.clear();
+    officerPosition={200.f,0,0,0};createdActors.clear();
     sync(true,"KL-SHOTS",{},true,false,0,15);
     incident.update(desired,shift,player);
     expect(createdActors.size()==1 && !incident.started && !incident.combatIssued);
+    // Distant pavement can stay partially streamed beyond the normal five passes.
+    for(int pass=2;pass<=6;++pass) {
+        incident.retry=0;incident.update(desired,shift,player);
+        expect(!incident.started && incident.actorCount==15 && createdActors.size()==1);
+    }
     onePoint=false;incident.retry=0;incident.update(desired,shift,player);
     expect(incident.started && createdActors.size()==15 && incident.actorCount==15);
+    expect(incidentStatus("KL-SHOTS").outstanding==15 && !incident.combatIssued);
+    // A landing on the far side of the scene is still outside 165 m at contact.
+    actorFloors[14]={-18.f,0,0,0};
+    officerPosition.x=150.f;incident.update(desired,shift,player);
+    expect(incidentStatus("KL-SHOTS").outstanding==15 && taskCount[14]==1);
+    officerPosition.x=40.f;
     incident.update(desired,shift,player);
     for(size_t j=0;j<15;++j) {
         expect(taskCount[j]==1 && incidentPeds[j]==createdActors[j] && !incident.markers[j].label.empty());

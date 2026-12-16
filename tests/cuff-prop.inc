@@ -139,9 +139,103 @@ void run(){
         cuffProp.clear(civilian);
     }
     expect(created==6 && removed==6);
+    // Test #3 measured 169 mm between hands and 22/19 mm ring gaps.
+    // Simulate the small pivot error as well as the span limits.
+    reverseOrder=false;ignoreTurn=false;
+    for(const float width:{.169f,.227f,.229f}){
+        const auto before=firstPin.count;
+        left={hand.x+width,hand.y,hand.z,0};
+        cuffProp.issue(civilian,2300);
+        cuffProp.update(civilian,2450);
+        cuffProp.update(civilian,2950);
+        if(width==.169f)firstPin.shift.y-=.0015f;
+        cuffProp.update(civilian,3100);
+        cuffProp.update(civilian,3600);
+        if(width<.228f){
+            expect(firstPin.count==before+2 && cuffProp.verified && cuffProp.fit==CuffProp::Fit::Settled);
+            const float error=width==.169f?.0015f:0.f;
+            expect(std::abs(distance(firstPin.at(.064f),hand)-((width-.128f)*.5f+error))<.0001f);
+            expect(std::abs(distance(firstPin.at(-.064f),left)-((width-.128f)*.5f-error))<.0001f);
+        }else{
+            expect(firstPin.count==before+1 && !cuffProp.verified && distance(firstPin.at(.064f),hand)<.001f);
+        }
+        cuffProp.clear(civilian);
+    }
+    expect(created==9 && removed==9);
     cuffProp.issue(civilian,410);match=false;
-    cuffProp.clear(civilian);expect(removed==6); // handle now points to another model
+    cuffProp.clear(civilian);expect(removed==9); // handle now points to another model
+    // Test 13. Settle at 169 mm, then hold a new plausible span. With the prop
+    // fixed at 215 mm, widths of 150-195 mm leave it off centre.
+    match=true;secondIssue=false;reverseOrder=false;ignoreTurn=false;
+    officer=player;suspect=civilian;stage=Custody::Cuffed;
+    const auto widthAt=[](float w){left={hand.x+w,hand.y,hand.z,0};};
+    const auto centred=[](const Pin& pin,float w){
+        const float share=std::abs(w-.128f)*.5f;
+        return std::abs(distance(pin.at(.064f),hand)-share)<.001f && std::abs(distance(pin.at(-.064f),left)-share)<.001f;
+    };
+    const auto before=firstPin.count;
+    widthAt(.169f);
+    cuffProp.issue(civilian,5000);
+    for(ULONGLONG t:{5150,5650,5800})cuffProp.update(civilian,t);
+    expect(cuffProp.fit==CuffProp::Fit::Settled && cuffProp.verified && firstPin.count==before+2 && centred(firstPin,.169f));
+    // Within the cooldown a changed pose is only logged.
+    widthAt(.215f);
+    for(ULONGLONG t=6300;t<9800;t+=500)cuffProp.update(civilian,t);
+    expect(!cuffProp.verified && firstPin.count==before+2 && !cuffProp.refits);
+    // The same width for refitSettle starts one bounded remeasurement.
+    cuffProp.update(civilian,9800);cuffProp.update(civilian,10300);
+    expect(firstPin.count==before+2 && !cuffProp.refits);
+    cuffProp.update(civilian,10800);
+    expect(cuffProp.refits==1 && cuffProp.fit==CuffProp::Fit::Measure && firstPin.count==before+3);
+    for(ULONGLONG t:{10950,11450,11600})cuffProp.update(civilian,t);
+    expect(cuffProp.fit==CuffProp::Fit::Settled && cuffProp.verified && firstPin.count==before+4 && centred(firstPin,.215f));
+    // Transient hands beyond the 10 cm mismatch, then alternating walking
+    // widths. Both are off centre, neither holds long enough to refit.
+    widthAt(.398f);
+    for(ULONGLONG t=16100;t<=18100;t+=500)cuffProp.update(civilian,t);
+    for(unsigned i=0;i<8;++i){widthAt(i%2?.190f:.160f);cuffProp.update(civilian,18600+500ull*i);}
+    expect(!cuffProp.verified && cuffProp.refits==1 && firstPin.count==before+4 && cuffProp.fit==CuffProp::Fit::Settled);
+    // The per-prop budget stops further refits.
+    cuffProp.refits=CuffProp::maxRefits;
+    widthAt(.170f);
+    for(ULONGLONG t=22600;t<=25100;t+=500)cuffProp.update(civilian,t);
+    expect(firstPin.count==before+4 && cuffProp.refits==CuffProp::maxRefits);
+    cuffProp.refits=1;
+    // A refit whose pose becomes unusable restores the previous centred fit.
+    for(ULONGLONG t:{25600,26100,26600})cuffProp.update(civilian,t);
+    expect(cuffProp.refits==2 && cuffProp.fit==CuffProp::Fit::Measure && firstPin.count==before+5);
+    widthAt(.398f);
+    for(ULONGLONG t=26750;t<=29750;t+=500)cuffProp.update(civilian,t);
+    expect(cuffProp.fit==CuffProp::Fit::Settled && firstPin.count==before+6 && cuffProp.refits==2);
+    widthAt(.215f);cuffProp.update(civilian,30250);
+    expect(cuffProp.verified && centred(firstPin,.215f));
+    // Two holders. Refitting the active prisoner leaves the waiting one alone.
+    setAside();
+    expect(!cuffProp.item.valid() && waitingFor(civilian) && waitingFor(civilian)->prop.refits==2);
+    const auto firstBefore=firstPin.count,secondBefore=secondPin.count;
+    officer=player;suspect=other;stage=Custody::Cuffed;secondIssue=true;
+    cuffProp.issue(other,31000);
+    for(ULONGLONG t:{31150,31650,31800})cuffProp.update(other,t);
+    expect(cuffProp.item==otherObject && cuffProp.verified && secondPin.count==secondBefore+2 && centred(secondPin,.215f));
+    widthAt(.170f);
+    for(ULONGLONG t=35800;t<=36800;t+=500)cuffProp.update(other,t);
+    for(ULONGLONG t:{36950,37450,37600})cuffProp.update(other,t);
+    expect(cuffProp.refits==1 && cuffProp.verified && secondPin.count==secondBefore+4 && centred(secondPin,.170f));
+    expect(firstPin.attached && firstPin.count==firstBefore && waitingFor(civilian)->prop.refits==2);
+    expect(selectPrisoner(civilian,player) && cuffProp.item==object && cuffProp.refits==2);
+    expect(waitingFor(other) && waitingFor(other)->prop.item==otherObject && waitingFor(other)->prop.refits==1);
+    reset();expect(!firstPin.attached && secondPin.attached);
+    expect(selectPrisoner(other,player) && cuffProp.item==otherObject && cuffProp.refits==1);
+    // Test 12 logged stable 234-236 mm spans after an earlier confirmed fit.
+    widthAt(.236f);
+    for(ULONGLONG t:{41600,42100,42600,42750,43250,43400})cuffProp.update(other,t);
+    expect(cuffProp.refits==2 && cuffProp.verified && centred(secondPin,.236f));
+    widthAt(.291f);
+    for(ULONGLONG t=47500;t<=49500;t+=500)cuffProp.update(other,t);
+    expect(!cuffProp.verified && cuffProp.refits==2 && secondPin.count==secondBefore+6);
+    reset();expect(!secondPin.attached);secondIssue=false;
     vh::runtime=saved;
-    puts("PASS. Both cuff rings, stable pose, rotation readback, right-hand fallback, two prisoners and cleanup.");
+    puts("PASS. Both cuff rings, 169 mm replay, spacing limits, stable pose, rotation readback, right-hand fallback, two prisoners and cleanup.");
+    puts("PASS. Test 13 refit after a stable pose change, cooldown, transient and walking poses, refit budget, restore on failed refit and two independent holders.");
 }
 }

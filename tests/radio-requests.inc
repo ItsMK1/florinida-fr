@@ -42,5 +42,5 @@ static void exerciseRadioRequests() {
     pick(L"End conversation");require(menu==Page::Patrol && state==State::Scene);
     patrol::simulatedReply.reset();patrol::captureActions=false;patrol::capturedAction.reset();
     followUpStop=previousCall;state=State::Available;menu=Page::Radio;opened=false;
-    puts("Radio routed all seven services, returned from radio traffic, and rendered and addressed the patient's follow-up.");
+    puts("Radio routed seven services, returned from radio traffic, and addressed the patient's follow-up.");
 }

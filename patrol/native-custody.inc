@@ -49,6 +49,9 @@ bool taskRunning(Ped actor,unsigned task) {
 // Series X 1.0.2.1: the native reads an object header, then the script
 // payload. b6cb0ceb:173e7a initializes it. 774bf99e:00d88c sets 5500 ms
 // at payload +0x20 (object +0x28). See tests/test26.md and Animation-clips.csv.
+// TrafficStop::retainRunner/releaseRunner, wrapped in patrol.cpp.
+static bool custodyRetain(Ped p);
+static void custodyRelease(Ped p,bool& retained);
 struct CustodyClips {
     static constexpr uint64_t valid=0xF280EAF2AC80BB34ull,load=0xCDE06B4B579D5D52ull,
         ready=0xFF64BF35D8009017ull,drop=0xAC5CC2B9B89CEBAFull,play=0xB818030E885E113Aull,
@@ -56,9 +59,45 @@ struct CustodyClips {
     // Series X clip_inventory: gameplay@locomotion@{male,female}_type@
     // arrest@handsup@unarmed@normal. Both use a 2.667 s intro, then a loop.
     // Test 26's interaction_ped@surrender@idle was a different, low pose.
+    // Arrest clips.csv rows 0001/0002, anim.rpf@7e8dc010:
+    // gameplay@grapple@unarmed@arrest@combat/stand_arrest_v1_att (officer)
+    // and stand_arrest_v1_vic (subject), 6.0333 s each.
     static constexpr unsigned hands=0x4e8aa0c8u,handsFemale=0x9b529090u,
-        intro=0xda8f5f53u,idle=0x4c633d07u,pair=0x2002eddcu;
-    static constexpr int introMs=2667;
+        intro=0xda8f5f53u,idle=0x4c633d07u,pair=0xf89ec4e3u,
+        officerClip=0x70de28adu,subjectClip=0x9bd7a810u;
+    static constexpr int introMs=2667,pairMs=6033;
+    // Series-X-1.0.2.1 Animation-clips.csv, same dictionary f89ec4e3:
+    // trans_prone_arrest_breakout_v2/v3/v4. Test 15 retest: the officer plays
+    // ATT and the subject VIC, the same role order as stand_arrest_v1.
+    // x,y,qy,qw: OH_Mover at t=0 on each breakout ATT (MK's measurements), the
+    // subject's origin and turn in the officer's frame, pairX/pairY convention.
+    // vicX,vicY: the officer's origin in the subject's frame from each _vic.glb,
+    // kept only as an independent check of the reciprocal (tests/resistance.inc).
+    struct Breakout { unsigned att,vic; int ms; float x,y,qy,qw,vicX,vicY; };
+    static constexpr Breakout breakouts[]{
+        {0x89f0b697u,0xc2a5d459u,5900,-.1634887f,.1643010f,.7071841f,.7070295f,-.1643275f,-.1635015f},
+        {0x3daaa3c8u,0xcacd2399u,3700,-.1634953f,.1643244f,.7070689f,.7071447f,-.1643194f,-.1635063f},
+        {0xa76fc287u,0x0050a21cu,4800,-.1645037f,.1642596f,.7070816f,.7071320f,-.1643108f,-.1644849f}};
+    static const Breakout* breakoutFor(unsigned variant){
+        return variant>=2 && variant<=4?&breakouts[variant-2]:nullptr;
+    }
+    // stand_arrest_v1_att OH_Mover at frame 0 (Cache/paired-roles.glb, Y up,
+    // -Z forward). Game axes: x right, y forward, heading counter-clockwise.
+    // The subject's origin in the officer's starting frame, and its heading.
+    static constexpr float pairX=-.16348875f,pairY=.16430098f;
+    static constexpr float pairQy=.71556312f,pairQw=.69854808f; // +91.38 deg about up
+    static constexpr float pairCos=pairQw*pairQw-pairQy*pairQy,pairSin=2.f*pairQw*pairQy;
+    // The reciprocal, the officer's origin in the subject's starting frame.
+    static constexpr float backX=-pairX*pairCos-pairY*pairSin,backY=pairX*pairSin-pairY*pairCos;
+    struct Marks {float x,y,c,s,reverseX,reverseY;};
+    Marks startMarks() const {
+        const auto* info=breakoutFor(breakout);
+        if(!info)return {pairX,pairY,pairCos,pairSin,backX,backY};
+        const float c=info->qw*info->qw-info->qy*info->qy,s=2.f*info->qw*info->qy;
+        return {info->x,info->y,c,s,-info->x*c-info->y*s,info->x*s-info->y*c};
+    }
+    // Both read-back frames must hold the authored layout within this.
+    static constexpr float layoutTolerance=.025f; // ~6 deg at the 0.23 m span
     static bool isHands(unsigned key){return key==hands || key==handsFemale;}
     struct alignas(16) Params {
         uint64_t reserved{};
@@ -82,28 +121,37 @@ struct CustodyClips {
     unsigned dict=0,first=0,second=0;
     Ped actor{},subject{};
     ULONGLONG waitUntil=0,checkAt=0,finish=0;
-    bool seen=false,groundPoseSeen=false;
-    ULONGLONG stepUntil=0,turnSampleAt=0;
-    bool turned=false,faced=false,waitingForTarget=false,waitingForMotion=false,closeRearStep=false;
-    bool alignOnRetry=false;
-
-    bool correctAfterWalk=false,fastEntry=false;
+    bool seen=false,waitingForTarget=false;
     ULONGLONG inputThrough=0;
-    bool marksBlocked=false;
     unsigned placementCount=0;
+    unsigned breakout=0; // Resistance variant for this pair, 0 for the normal arrest.
+    bool layoutSettled=false; // One short wait before re-placing a near miss.
+    // Our temporary claim on an ambient subject, from placement to release().
+    bool retainedSubject=false,ambientChecked=false;
+    ULONGLONG ambientSettleUntil=0;
+    // Series X Native-reference.csv:635 and :69, both corroborated.
+    static constexpr uint64_t itemInteraction=0x0742F4121381B7F0ull,clearSecondary=0x06DF28F8E8931309ull;
     static constexpr uint64_t setYaw=0xBA3B9AE430D463F9ull,atPoint=0x53E25C7ADC65CCAEull,
         bearing=0x06D8E39DC72ADFD0ull,groundZ=0x9CE61954D5D63565ull,occupied=0xBC7CEFEA7DA35C12ull;
-    bool alignEntry(Vector3 officerAt,Vector3 subjectAt,float gap,bool front,ULONGLONG now);
+    // SET_ENTITY_NO_COLLISION_ENTITY(entity, entity, this frame only), Series X
+    // Native-reference.csv:983 (corroborated, VISE exact match).
+    static constexpr uint64_t apart=0x7DDC3C721FC840F9ull;
+    bool alignEntry(Vector3 officerAt,Vector3 subjectAt,ULONGLONG now);
     // DISABLE_CONTROL_ACTION(0, action, true), as in 0fa08ab5:025a3b.
     // Renew for this frame only. Leave the camera, pause and cancel available.
     // Freezing entity physics would also suppress the motion in the arrest clips.
     void guardMovement(Ped me,ULONGLONG now,bool preparing=false) const {
         constexpr uint64_t disable=0xF863094301664992ull;
         if(!preparing && (dict!=pair || me!=actor || now>=inputThrough))return;
-        if(!vh::runtime.exists(disable))return;
-        // MOVE_LR, MOVE_UD, SPRINT, JUMP
-        for(auto action:{0x4D8FB4C1u,0xFDA83190u,0x8FFC75D6u,0xD9D0E1C0u})
-            vh::invoke<void>(disable,0,action,TRUE);
+        if(vh::runtime.exists(disable))
+            // MOVE_LR, MOVE_UD, SPRINT, JUMP
+            for(auto action:{0x4D8FB4C1u,0xFDA83190u,0x8FFC75D6u,0xD9D0E1C0u})
+                vh::invoke<void>(disable,0,action,TRUE);
+        // The authored origins start 0.23 m apart. Two capsules would push each
+        // other off the layout, so only these two skip each other, this frame only.
+        if(dict==pair && me==actor && now<inputThrough && (placementCount || first) && exists(subject) &&
+           vh::runtime.exists(apart))
+            vh::invoke<void>(apart,actor,subject,TRUE);
     }
     float minHorizontal=0;
     bool queue(Ped who,Ped target,unsigned key,ULONGLONG now) {
@@ -149,20 +197,23 @@ struct CustodyClips {
         Vector3 mismatch{};
         if(vh::runtime.exists(0x3893EDB145357016ull) && vh::runtime.exists(0xCB97E35A7D305AF1ull) &&
            wrists(subject,sl,sr) && wrists(actor,l,r)){
-            gap=distance(sl,sr);
+            gap=distance(sl,sr); // The subject's own two wrists, not officer contact.
             // Keep the original entry frame even when the root turns or falls.
             const float dx=((sl.x-l.x)+(sr.x-r.x))*.5f,dy=((sl.y-l.y)+(sr.y-r.y))*.5f;
             mismatch={dx*entryAxis.y-dy*entryAxis.x,dx*entryAxis.x+dy*entryAxis.y,
                       ((sl.z-l.z)+(sr.z-r.z))*.5f,0};
+            // Cross-role: officer hands to subject wrists, best pairing.
             reach=(std::min)((std::max)(distance(l,sl),distance(r,sr)),(std::max)(distance(l,sr),distance(r,sl)));
         }
         char line[256];
-        sprintf_s(line,"Custody / pair phase / officer %.3f subject %.3f / wrist separation %.2f m / paired reach %.2f m / rig %s / roots %.2f / wrist delta right forward up %.2f %.2f %.2f / valid %d",
+        sprintf_s(line,"Custody / pair phase / officer %.3f subject %.3f / subject wrist separation %.2f m / officer to subject wrist reach %.2f m / rig %s / roots %.2f / wrist delta right forward up %.2f %.2f %.2f / valid %d",
             a,b,gap,reach,lockerRig(actor),distance(position(actor),position(subject)),mismatch.x,mismatch.y,mismatch.z,int(gap>=0));
         fleetSample(line);
     }
     void release() {
         if(!dict)return;
+        // Once both breakout roles played, the subject has broken free however it ends.
+        if(dict==pair && breakout && first && seen)resistance.escaped=true;
         if(dict==pair && first){
             char line[96];
             sprintf_s(line,"Custody / pair minimum horizontal separation %.2f m",minHorizontal);
@@ -171,6 +222,7 @@ struct CustodyClips {
         // Only end our own clip, never the whole task stack or a foreign grip.
         if(first && exists(actor) && !IS_ENTITY_DEAD(actor))vh::invoke<void>(stop,actor,dict,first,.0625f);
         if(second && exists(subject) && !IS_ENTITY_DEAD(subject))vh::invoke<void>(stop,subject,dict,second,.0625f);
+        custodyRelease(subject,retainedSubject); // No-op unless we claimed it.
         vh::invoke<void>(drop,dict);
         *this={};
     }
@@ -449,18 +501,50 @@ bool foreignGrip(Ped p,Ped actor){
 bool detained(Ped p){
     return vh::runtime.exists(0xBA0129776F5F60C5ull) && IS_PED_BEING_ARRESTED(p);
 }
+bool arrestingSomeone(Ped actor){
+    return vh::runtime.exists(0x2AD242DA563387A9ull) && vh::invoke<bool>(0x2AD242DA563387A9ull,actor);
+}
+// Queue the authored standing pair for an eligible standing subject. Needs
+// cuffAfter set; false leaves everything as it was.
+bool preparePairedEntry(Ped actor,Ped subject,ULONGLONG now){
+    if(IS_PED_CUFFED(subject) || taskRunning(subject,106) || !closeTo(actor,subject,2.5f) ||
+       !IS_PED_ON_FOOT(actor) || !canStandForArrest(subject) ||
+       !custodyClips.queue(actor,subject,CustodyClips::pair,now))return false;
+    retryArrestAt=0;
+    custodyClips.breakout=resistance.variant;
+    custodyClips.waitUntil=cuffAfter;
+    custodyClips.checkAt=now+1;
+    custodyClips.inputThrough=now+1200;
+    // Hold only until the scripted pair takes over. A native grip
+    // or cancellation must never leave an NPC permanently frozen.
+    if(vh::runtime.exists(0x126CE6A66E641EC1ull))
+        vh::invoke<void>(0x126CE6A66E641EC1ull,subject,1200);
+    return true;
+}
+bool arrestActive(Ped arresting,Ped subject);
 void requestArrest(Ped actor,Ped subject,ULONGLONG now){
     lowerHandsUntil=settleUntil=0;reportedSignals=0;arrestAligned=false;
     arrestTaskState=-2;
     arrestRole.enable(actor);
-    TASK_ARREST_PED(actor,subject);
     retryArrestAt=now+1800;
     cuffAfter=now+6500;
     deadline=cuffAfter+9000;
+    // Scripted first: with task 12 idle and no grip, the authored pair runs
+    // without TASK_ARREST_PED. Anything else keeps the native request.
+    if(!arrestActive(actor,subject) && preparePairedEntry(actor,subject,now)){
+        fleetSample(resistance.variant?"Custody / resistance breakout requested / native arrest not issued":
+                                       "Custody / scripted standing pair requested / native arrest not issued");
+        return;
+    }
+    // A resisting subject never gets the native arrest. monitor() ends the
+    // attempt without cuffs on its next tick.
+    if(resistance.variant){
+        retryArrestAt=0;
+        fleetSample("Custody / resistance breakout unavailable / native arrest not issued");
+        return;
+    }
+    TASK_ARREST_PED(actor,subject);
     fleetSample("Custody / native paired arrest requested");
-}
-bool arrestingSomeone(Ped actor){
-    return vh::runtime.exists(0x2AD242DA563387A9ull) && vh::invoke<bool>(0x2AD242DA563387A9ull,actor);
 }
 bool observedArrest(Ped actor,Ped subject,bool held){
     const int status=custodyTaskState(actor,12);
@@ -484,22 +568,8 @@ bool observedArrest(Ped actor,Ped subject,bool held){
     // the known pair on the first idle read instead of waiting 1.8 s for a
     // turn, 0.7 s for a retry and 1.3 s for its result. A late native grip
     // or task still wins on every update, including before either clip starts.
-    if(firstIdle && !signals && !IS_PED_CUFFED(subject) && !taskRunning(subject,106) &&
-       closeTo(actor,subject,2.5f) && IS_PED_ON_FOOT(actor) && canStandForArrest(subject)){
-        const auto now=GetTickCount64();
-        if(custodyClips.queue(actor,subject,CustodyClips::pair,now)){
-            retryArrestAt=0;
-            custodyClips.alignOnRetry=custodyClips.fastEntry=true;
-            custodyClips.waitUntil=cuffAfter;
-            custodyClips.checkAt=now+1;
-            custodyClips.inputThrough=now+1200;
-            // Hold only until the scripted pair takes over. A native grip
-            // or cancellation must never leave an NPC permanently frozen.
-            if(vh::runtime.exists(0x126CE6A66E641EC1ull))
-                vh::invoke<void>(0x126CE6A66E641EC1ull,subject,1200);
-            fleetSample("Custody / inactive native arrest / preparing paired entry");
-        }
-    }
+    if(firstIdle && !signals && preparePairedEntry(actor,subject,GetTickCount64()))
+        fleetSample("Custody / inactive native arrest / preparing paired entry");
     return signals!=0;
 }
 bool arrestActive(Ped arresting,Ped subject){
@@ -821,90 +891,215 @@ bool CustodyClips::advanceHands(Ped p,ULONGLONG now){
     seen=true;
     return true;
 }
-// Series X pair entry marks measured in Tests 27-35. Validate both paths
-// before either write, then read back the actual frames on the next tick.
+// stand_arrest_v1 starts both roles from one authored layout. Keep the
+// current direction between them, place both origins on that layout and turn
+// each to its authored heading, so any standing angle uses the same pair.
+// Validate both paths before either write, then read back both frames.
 static bool custodyFloor(Vector3 point,float& height);
-bool CustodyClips::alignEntry(Vector3 a,Vector3 b,float gap,bool front,ULONGLONG now){
-    if(!vh::runtime.exists(0x5ACC207E04945AEFull)){alignOnRetry=false;return false;}
+static bool custodyWall(Vector3 from,Vector3 to);
+bool nearbyRoster(Ped me,std::vector<Ped>& roster);
+bool retainedPrisoner(Ped p);
+bool CustodyClips::alignEntry(Vector3 a,Vector3 b,ULONGLONG now){
+    const float gap=std::hypot(b.x-a.x,b.y-a.y);
     // A surrender exit can carry residual motion after task 12 ends.
     // Use this tick's positions, while both roles are still under the guard.
-    alignOnRetry=false;
-    if(custodyTaskState(actor,12)!=7 || gap<=.35f || std::abs(a.z-b.z)>.35f){
-        fleetSample("Custody / placement skipped / native task, overlap or elevation");return false;
+    {
+        // One distinct reason each: these three used to share a single line.
+        char skipped[112]{};
+        const int task=custodyTaskState(actor,12);
+        if(task!=7)sprintf_s(skipped,"Custody / placement skipped / officer task 12 status %d",task);
+        else if(gap<.05f)sprintf_s(skipped,"Custody / placement skipped / actors overlap / gap %.2f",gap);
+        else if(std::abs(a.z-b.z)>.35f)sprintf_s(skipped,"Custody / placement skipped / elevation %.2f m",std::abs(a.z-b.z));
+        if(skipped[0]){fleetSample(skipped);return false;}
     }
     for(auto id:{setYaw,bearing,atPoint,occupied})if(!vh::runtime.exists(id)){
         fleetSample("Custody / placement API unavailable");return false;
     }
-    unsigned floors=0,slopes=0,obstacles=0;
-    auto clear=[&](Ped ped,Vector3 from,Vector3& to){
-        const float travel=distance(from,to);
-        if(travel<.001f)return true;
+    const auto marks=startMarks();
+    const float span=std::hypot(marks.x,marks.y),across=marks.x/span,along=marks.y/span;
+    unsigned floors=0,slopes=0,obstacles=0,contactSamples=0,motion=0,walls=0,people=0,prisoners=0;
+    // Test 15 16:54:11/16:54:29: "obstruction 9" with no way to tell a car from a person.
+    unsigned carBlocks=0,personBlocks=0,officerPath=0,subjectPath=0;
+    auto flat=[](Vector3 p,Vector3 q){return std::hypot(p.x-q.x,p.y-q.y);};
+    // Hypothesis from Test 12/13 (every layout rejected): the people probe may
+    // have hit the partner itself. Near the partner the probe skips people, so
+    // other listed people are checked by position there instead. Vehicles always
+    // count; people count everywhere else through the probe.
+    std::vector<Ped> roster;
+    const bool listed=nearbyRoster(actor,roster);
+    std::vector<Vector3> others;
+    std::vector<bool> ownPrisoner; // Test 15 16:56:50: bystander 9 beside a just-retained prisoner.
+    for(auto p:roster)if(p!=subject && p!=actor){others.push_back(position(p));ownPrisoner.push_back(retainedPrisoner(p));}
+    auto clear=[&](Ped ped,Vector3 from,Vector3& to,Vector3 partnerFrom,Vector3 partnerTo){
+        const float travel=flat(from,to);
         if(!(travel<=1.55f))return false;
         float start=0,end=0;
         if(!custodyFloor(from,start) || !custodyFloor(to,end)){++floors;return false;}
         if(std::abs(start-end)>.16f){++slopes;return false;}
-        to.z+=end-start;
-        const int steps=int(std::ceil(travel/.32f));
+        to.z=from.z+end-start;
+        if(travel>.05f && custodyWall(from,to)){++walls;return false;}
+        const int steps=(std::max)(1,int(std::ceil(travel/.32f)));
         for(int i=1;i<=steps;++i){
             const float t=float(i)/steps;
             const Vector3 v{from.x+t*(to.x-from.x),from.y+t*(to.y-from.y),start+.92f+t*(end-start),0};
-            if(vh::invoke<bool>(occupied,v,.32f,FALSE,TRUE,TRUE,FALSE,FALSE,ped,FALSE)){++obstacles;return false;}
+            const bool partner=flat(v,partnerFrom)<.75f || flat(v,partnerTo)<.75f;
+            contactSamples+=partner;
+            if(partner){
+                // Unlisted area: fail closed rather than skip people blindly.
+                if(!listed){++people;return false;}
+                for(size_t k=0;k<others.size();++k){
+                    const auto& o=others[k];
+                    if(flat(v,o)<.6f && std::abs(o.z-from.z)<1.8f){++people;prisoners+=ownPrisoner[k];return false;}
+                }
+            }
+            if(vh::invoke<bool>(occupied,v,.32f,FALSE,TRUE,partner?FALSE:TRUE,FALSE,FALSE,ped,FALSE)){
+                ++obstacles;++(ped==actor?officerPath:subjectPath);
+                // Near the partner people are off, so only a vehicle remains.
+                // Elsewhere, ask again for vehicles alone to name the blocker.
+                if(partner || vh::invoke<bool>(occupied,v,.32f,FALSE,TRUE,FALSE,FALSE,FALSE,ped,FALSE))++carBlocks;
+                else ++personBlocks;
+                return false;
+            }
         }
         return true;
     };
-    const float dx=(b.x-a.x)/gap,dy=(b.y-a.y)/gap;
-    const float required=front?1.77f:1.85f;
-    const float delta=required-gap;
-    // Officer alone, shared correction, subject alone, then move the
-    // whole formation slightly sideways if both ends are constrained.
-    struct Shift{float share,side,angle=0;};
-    for(auto layout:{Shift{1,0},Shift{.5f,0},Shift{0,0},Shift{.5f,.55f},Shift{.5f,-.55f},
-                     Shift{.5f,1.f},Shift{.5f,-1.f},
-                     Shift{.5f,0,.523599f},Shift{.5f,0,-.523599f},
-                     Shift{.5f,0,1.047198f},Shift{.5f,0,-1.047198f}}){
-        const float ax=-delta*layout.share,bx=delta+ax;
-        Vector3 officerMark{a.x+dx*ax-dy*layout.side,a.y+dy*ax+dx*layout.side,a.z,0};
-        Vector3 subjectMark{b.x+dx*bx-dy*layout.side,b.y+dy*bx+dx*layout.side,b.z,0};
-        // Opposite corners can block every parallel shift. Rotate about
-        // the midpoint while preserving roles, separation and travel caps.
-        const float ux=dx*std::cos(layout.angle)-dy*std::sin(layout.angle);
-        const float uy=dy*std::cos(layout.angle)+dx*std::sin(layout.angle);
-        if(layout.angle!=0){
-            const float x=(a.x+b.x)*.5f,y=(a.y+b.y)*.5f;
-            officerMark.x=x-ux*required*.5f;officerMark.y=y-uy*required*.5f;
-            subjectMark.x=x+ux*required*.5f;subjectMark.y=y+uy*required*.5f;
+    // Share of the closing done by the officer, then the whole layout turned
+    // about the midpoint when the straight approach is blocked.
+    struct Layout{float share,angle,lateral=0.f;};
+    unsigned tried=0;
+    for(auto layout:{Layout{1,0},Layout{.5f,0},Layout{0,0},Layout{.5f,.523599f},Layout{.5f,-.523599f},
+                     Layout{.5f,1.047198f},Layout{.5f,-1.047198f},Layout{.5f,1.570796f},Layout{.5f,-1.570796f},
+                     Layout{.5f,0,.72f},Layout{.5f,0,-.72f},
+                     Layout{.5f,0,1.18f},Layout{.5f,0,-1.18f}}){
+        // Test 15 16:56:50. Rotating about the same crowded midpoint
+        // rejected all nine starts. Try moving both sideways on clear paths.
+        // Test 15 16:54:29 (0.76 m): every sample was in the partner zone,
+        // so a vehicle blocked all nine. Step away from it the same way.
+        // A car can clear a footstep but still obstruct the wider clip sweep.
+        // Try the longer move only for vehicle clearance, with both paths checked.
+        if(layout.lateral && (gap>1.5f || !(carBlocks || motion || (listed && people && std::abs(layout.lateral)<1.f))))continue;
+        ++tried;
+        const float ux=(b.x-a.x)/gap,uy=(b.y-a.y)/gap;
+        const float wx=ux*std::cos(layout.angle)-uy*std::sin(layout.angle);
+        const float wy=uy*std::cos(layout.angle)+ux*std::sin(layout.angle);
+        Vector3 officerMark=a,subjectMark=b;
+        if(layout.angle==0){
+            const float closing=layout.share*(gap-span);
+            officerMark.x=a.x+wx*closing;officerMark.y=a.y+wy*closing;
+        }else{
+            officerMark.x=(a.x+b.x)*.5f-wx*span*.5f;officerMark.y=(a.y+b.y)*.5f-wy*span*.5f;
         }
-        if(!clear(actor,a,officerMark) || !clear(subject,b,subjectMark) ||
+        officerMark.x-=wy*layout.lateral;officerMark.y+=wx*layout.lateral;
+        subjectMark.x=officerMark.x+wx*span;subjectMark.y=officerMark.y+wy*span;
+        if(!clear(actor,a,officerMark,b,subjectMark) || !clear(subject,b,subjectMark,a,officerMark) ||
            std::abs(officerMark.z-subjectMark.z)>.25f)continue;
-        const auto heading=vh::invoke<float>(bearing,ux,uy);
-        const auto other=front?vh::invoke<float>(bearing,-ux,-uy):heading;
+        // Room for the clip's own motion around both bodies. Vehicles only,
+        // the two actors overlap by design.
+        const Vector3 middle{(officerMark.x+subjectMark.x)*.5f,(officerMark.y+subjectMark.y)*.5f,
+                             (officerMark.z+subjectMark.z)*.5f,0};
+        if(vh::invoke<bool>(occupied,middle,.9f,FALSE,TRUE,FALSE,FALSE,FALSE,actor,FALSE)){++motion;continue;}
+        // Officer forward: the layout direction turned back by the authored
+        // bearing. Subject forward: the officer's turned by the authored heading.
+        const float fx=along*wx-across*wy,fy=across*wx+along*wy;
+        const float sx=fx*marks.c-fy*marks.s,sy=fx*marks.s+fy*marks.c;
+        const auto heading=vh::invoke<float>(bearing,fx,fy);
+        const auto other=vh::invoke<float>(bearing,sx,sy);
         if(!std::isfinite(heading) || !std::isfinite(other))return false;
         const float moveA=distance(a,officerMark),moveB=distance(b,subjectMark);
+        // Keep an ambient subject from being culled while we hold it in place.
+        // retainRunner refuses any existing mission actor, so no ownership changes.
+        const bool presentBefore=exists(subject);
+        if(!retainedSubject && presentBefore && !IS_ENTITY_A_MISSION_ENTITY(subject))retainedSubject=custodyRetain(subject);
+        // Yield to monitor's loss path without issuing another task on a missing handle.
+        if(!presentBefore || !exists(subject)){
+            fleetSample("Custody / subject lost before placement");
+            return true;
+        }
+        // Pair-only exemption from before the first write, not only from the next frame.
+        if(vh::runtime.exists(apart))vh::invoke<void>(apart,actor,subject,TRUE);
         if(moveA>.001f)vh::invoke<void>(atPoint,actor,officerMark,TRUE,TRUE,FALSE,0.f);
-        if(moveB>.001f)vh::invoke<void>(atPoint,subject,subjectMark,TRUE,TRUE,FALSE,0.f);
+        if(moveB>.001f && exists(subject))vh::invoke<void>(atPoint,subject,subjectMark,TRUE,TRUE,FALSE,0.f);
         vh::invoke<void>(setYaw,actor,heading);
-        vh::invoke<void>(setYaw,subject,other);
-        char line[144];
-        sprintf_s(line,"Custody / placed %s pair / officer %.2f m subject %.2f m / entry %.2f m",
-                  front?"front":"rear",moveA,moveB,distance(officerMark,subjectMark));
-        fleetSample(line);
+        if(exists(subject))vh::invoke<void>(setYaw,subject,other);
         ++placementCount;
+        const bool presentAfter=exists(subject);
+        char line[240];
+        sprintf_s(line,"Custody / placed authored pair / layout %u / officer %.2f m subject %.2f m / start gap %.2f / attempt %u"
+                       " / subject present before %d after %d / retained %d mission readback %d",
+                  tried,moveA,moveB,gap,placementCount,int(presentBefore),int(presentAfter),int(retainedSubject),
+                  int(presentAfter && IS_ENTITY_A_MISSION_ENTITY(subject)));
+        fleetSample(line);
         inputThrough=now+900;checkAt=now+1;
         return true;
     }
-    char line[120];
-    sprintf_s(line,"Custody / rejected layouts / no floor %u slope %u obstruction %u gap %.2f",floors,slopes,obstacles,gap);
+    char line[280];
+    sprintf_s(line,"Custody / rejected layouts / no floor %u slope %u wall %u obstruction %u bystander %u clip space %u gap %.2f / partner contact samples %u / own prisoner %u"
+                   " / obstruction vehicle %u person %u / officer path %u subject path %u / layouts %u",
+              floors,slopes,walls,obstacles,people,motion,gap,contactSamples,prisoners,carBlocks,personBlocks,officerPath,subjectPath,tried);
     fleetSample(line);
-    marksBlocked=true;return false;
+    return false;
 }
 bool CustodyClips::advanceArrest(Ped who,Ped p,ULONGLONG now){
     if(dict!=pair)return false;
-    auto cancel=[&](const char* reason){fleetSample(reason);release();return false;};
+    auto cancel=[&](const char* reason){
+        std::string event(reason);
+        const auto suffix=event.find(" / direct cuffs");
+        if(breakout && suffix!=std::string::npos)event.replace(suffix,std::string::npos," / resistance cancelled");
+        fleetSample(event.c_str());release();return false;
+    };
     if(actor!=who || subject!=p || now>=deadline)
         return cancel("Custody / pair unavailable / actors or deadline changed");
     if(!exists(who) || !exists(p))
         return cancel("Custody / pair unavailable / actor lost");
     const auto officerAt=position(who),subjectAt=position(p);
+    // Both roles playing: finish, confirm or detect an interrupted pair.
+    auto playback=[&]()->bool{
+        if(now>=finish){
+            if(seen && breakout){
+                // The escape, not an arrest: no cuff timer. monitor() hands over to flight.
+                resistance.escaped=true;
+                fleetSample("Custody / resistance breakout finished / both roles observed");
+            }else if(seen){
+                cuffAfter=now;
+                char line[100];
+                sprintf_s(line,"Custody / paired clips finished / separation %.2f m",distance(officerAt,subjectAt));
+                fleetSample(line);
+            }
+            release();return false;
+        }
+        if(now>=checkAt){
+            const bool officerPlaying=active(actor,first),subjectPlaying=active(subject,second);
+            if(!officerPlaying || !subjectPlaying){
+                // Both roles can exit together in the last blend-out. Record
+                // that separately from a confirmed full-length completion.
+                if(seen && !officerPlaying && !subjectPlaying && finish-now<=350){
+                    fleetSample("Custody / both roles ended in the final blend window");
+                    if(breakout)resistance.escaped=true;
+                    else cuffAfter=now;
+                    release();return false;
+                }
+                char line[112];
+                sprintf_s(line,"Custody / pair interrupted or incomplete / officer %d subject %d",int(officerPlaying),int(subjectPlaying));
+                fleetSample(line);
+                release();return false;
+            }
+            if(!seen)fleetSample(breakout?"Custody / both resistance roles observed":"Custody / both standing arrest roles observed");
+            samplePair();
+            seen=true;checkAt=now+350;
+        }
+        return true;
+    };
+    // Test 15 16:57:15 and 17:03:02: the v4 breakout itself carried the pair past
+    // 2.5 m and the reach guard cut it. Once both breakout roles have started,
+    // its own motion, floor poses and distance are expected. Only death, a native
+    // interaction or the clips ending stop it.
+    if(breakout && first){
+        if(IS_PED_DEAD_OR_DYING(p,FALSE) || IS_PED_DEAD_OR_DYING(who,FALSE))
+            return cancel("Custody / breakout ended / actor dead or dying");
+        if(detained(p) || detained(who) || grappled(p) || grappled(who))
+            return cancel("Custody / breakout ended / native interaction");
+        return playback();
+    }
     if(!(distance(officerAt,subjectAt)<=2.5f))
         return cancel("Custody / pair unavailable / beyond arrest reach");
     const float gap=std::hypot(subjectAt.x-officerAt.x,subjectAt.y-officerAt.y);
@@ -912,23 +1107,9 @@ bool CustodyClips::advanceArrest(Ped who,Ped p,ULONGLONG now){
     if(detained(p) || detained(who) || arrestingSomeone(p) || grappled(p) || grappled(who))
         return cancel("Custody / pair unavailable / native interaction");
     // Test 29 15:29:44: both roles were playing before this guard. Log the
-    // triggering participant and signal before releasing either clip.
+    // triggering participant and signal before releasing either clip. The
+    // standing pair has no floor phase, so any collapse ends it.
     const char* subjectReason=Escort::downReason(p);
-    // In 2002EDDC the subject reaches the floor at ~3.6 s (rear) or
-    // ~3.1 s (front). Test 35 cancelled three rear pairs at 3.69–3.81 s.
-    // Exempt posture alone during that phase, only while both roles play.
-    // A final update can arrive after both clips end with the same pose.
-    const bool endingPose=groundPoseSeen && now>=finish && now-finish<=350;
-    if(subjectReason==Escort::lyingReason && seen && (endingPose ||
-       (now<finish && ((first==0x4c33aed9u && second==0xd2dcc761u && finish-now<=1867) ||
-                       (first==0x8f4adb7au && second==0x9d819c7eu && finish-now<=833)) &&
-        active(who,first) && active(p,second)))){
-        subjectReason=Escort::injuryReason(p);
-        if(!subjectReason && !groundPoseSeen){
-            groundPoseSeen=true;
-            fleetSample("Custody / subject reached arrest ground pose / both clips active");
-        }
-    }
     if(const char* reason=subjectReason?subjectReason:Escort::downReason(who)){
         char sample[192];
         sprintf_s(sample,"Custody / pair unavailable / collapsed actor / %s / %s / %llu ms left / officer clip %d subject clip %d",
@@ -937,18 +1118,8 @@ bool CustodyClips::advanceArrest(Ped who,Ped p,ULONGLONG now){
         return cancel(sample);
     }
     if(!first){
-        if(now>=waitUntil || (now>=cuffAfter && !waitingForMotion))
-            return cancel(waitingForMotion?"Custody / pair unavailable / motion still active at last check":
-                "Custody / pair unavailable / playback window expired");
-        // A turn can be ignored or it can run without reaching its goal.
-        // Record one early status as well as the final measured axes.
-        if(turnSampleAt && now>=turnSampleAt){
-            char sample[128];
-            sprintf_s(sample,"Custody / turn check / officer task %d status %d / subject task 188 status %d",
-                faced?187:188,custodyTaskState(who,faced?187:188),custodyTaskState(p,188));
-            fleetSample(sample);
-            turnSampleAt=0;
-        }
+        if(now>=waitUntil || now>=cuffAfter)
+            return cancel("Custody / pair unavailable / playback window expired");
         if(now<checkAt)return true;
         // Test 26, 12:29:43.269–44.598 UTC. Intimidation rotated and moved
         // the subject until task 106 stopped. Do not select an entry mid-turn.
@@ -966,200 +1137,118 @@ bool CustodyClips::advanceArrest(Ped who,Ped p,ULONGLONG now){
         return cancel("Custody / pair unavailable / carry or grip busy");
     if(!first){
         if(!vh::invoke<bool>(ready,dict)){checkAt=now+120;return true;}
+        // An active native arrest would take over either role. Start only
+        // once task 12 has stopped, within the same playback window.
+        if(activeTaskState(custodyTaskState(who,12))){checkAt=now+100;return true;}
+        // Test 14 14:57:56: a dog walker still holding a taut leash vanished as
+        // the pair was placed. Cause unconfirmed. Before any position write, stop
+        // only a confirmed item interaction or ambient scenario, once, on an
+        // ambient subject (the checks above exclude vehicle, carry, grip, downed),
+        // then recheck after a short settle. A normal idle subject costs nothing.
+        if(!placementCount && !ambientChecked){
+            // The bool's meaning is unconfirmed; FALSE as the common call form.
+            const bool holdsItem=vh::runtime.exists(itemInteraction) && vh::invoke<bool>(itemInteraction,p,FALSE);
+            const bool inScenarioNow=vh::runtime.exists(Surrender::scenarioActive) &&
+                vh::invoke<bool>(Surrender::scenarioActive,p,FALSE);
+            // The active flag can clear before the scenario exit has finished.
+            const bool exitingNow=vh::runtime.exists(Surrender::scenarioExiting) &&
+                vh::invoke<bool>(Surrender::scenarioExiting,p,FALSE);
+            const bool ambientBusy=holdsItem || inScenarioNow || exitingNow;
+            const bool missionActor=IS_ENTITY_A_MISSION_ENTITY(p);
+            char state[160];
+            if(!ambientSettleUntil){
+                sprintf_s(state,"Custody / pair subject ambient state / item %d scenario %d / mission %d exiting %d",
+                          int(holdsItem),int(inScenarioNow),int(missionActor),int(exitingNow));
+                fleetSample(state);
+                if(!ambientBusy || missionActor){
+                    ambientChecked=true; // Idle, or another owner's actor: leave its tasks alone.
+                }else if(holdsItem && !vh::runtime.exists(clearSecondary)){
+                    cuffAfter=now;
+                    return cancel("Custody / ambient item interaction cannot be stopped / direct cuffs");
+                }else{
+                    if(holdsItem)vh::invoke<void>(clearSecondary,p);
+                    if(inScenarioNow && !exitingNow && vh::runtime.exists(Surrender::exitScenario))vh::invoke<void>(Surrender::exitScenario,p);
+                    ambientSettleUntil=now+600;checkAt=now+100;
+                    fleetSample(holdsItem?"Custody / requested item interaction stop before placement":
+                                          "Custody / waiting for ambient scenario exit before placement");
+                    return true;
+                }
+            }else{
+                if(ambientBusy && now<ambientSettleUntil){checkAt=now+100;return true;}
+                sprintf_s(state,"Custody / pair subject ambient state after settle / item %d scenario %d exiting %d",
+                          int(holdsItem),int(inScenarioNow),int(exitingNow));
+                fleetSample(state);
+                if(ambientBusy){
+                    cuffAfter=now;
+                    return cancel("Custody / ambient interaction still active / direct cuffs");
+                }
+                ambientChecked=true;
+            }
+        }
         const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(who,subjectAt);
         const auto side=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(p,officerAt);
-        if(!(gap>.35f && std::abs(local.z)<.40f && std::abs(side.z)<.40f))
-            return cancel("Custody / pair unavailable / overlap or height difference");
-        // Test 27: the shorter pt2 clips travelled over 3.5 m. Use the full
-        // roles from Animation-clips.csv:82,85,94,97 with normal collisions.
-        // The 1.77 m front and 1.85 m rear starts completed in the live tests.
-        const bool front=side.y>0;
-        if(closeRearStep && side.y>=0.f)
-            return cancel("Custody / pair unavailable / subject turned across rear step");
-        const float target=front?1.77f:1.85f;
-        const int length=front?3933:5467;
-        const auto playbackMs=static_cast<ULONGLONG>(length)+500;
-        constexpr float axisTolerance=.20f;
-        const bool facing=local.y>.35f && std::abs(local.x)<axisTolerance;
-        const bool aligned=std::abs(side.y)>.35f && std::abs(side.x)<axisTolerance;
-        constexpr uint64_t walkRelative=0x1FBF2ED19E1C9F48ull,turn=0xEEACAC53A52DC2BFull;
-        constexpr uint64_t turnToCoord=0xF53C7A8EE2256CF5ull;
-        // Series X Task-guards.csv: 0045711d:0030f4 (walk), :00fe15
-        // (entity turn), 1689ef4b:00e08e (coordinate turn). A stopped
-        // actor may still have an active walk or be rotating in place.
-        const auto walkState=stepUntil?custodyTaskState(who,79):-1;
-        // Test 29C: the completed 16 cm approach left both actors aligned
-        // at 2.01 m. The full rear officer clip reaches 1.929 m forward
-        // (test27-custody-investigation.md). Apply the existing 10 cm margin
-        // to that reach only after a finished rear walk, never on approach.
-        const bool rearStepEnded=!front && stepUntil && now>=stepUntil && walkState==7;
-        const bool spaced=gap>=target-.08f && gap<=(rearStepEnded?1.929f:target)+.10f;
-        const auto officerTurn=(faced || turned)?custodyTaskState(who,faced?187:188):-1;
-        const auto subjectTurn=turned?custodyTaskState(p,188):-1;
-        if(activeTaskState(walkState) || activeTaskState(officerTurn) || activeTaskState(subjectTurn)){
-            // Test 29 15:29:28: at 1.77 m task 187 was still turning.
-            // Allow observed motion to use the remaining arrest budget,
-            // always reserving the full entry and its confirmation margin.
-            if(deadline-now<=playbackMs)
-                return cancel("Custody / pair unavailable / motion still active at last check");
-            waitUntil=deadline-playbackMs;
-            if(!waitingForMotion){
-                char sample[128];
-                sprintf_s(sample,"Custody / waiting for motion / walk %d officer turn %d subject turn %d",
-                    walkState,officerTurn,subjectTurn);
-                fleetSample(sample);
+        if(!(std::abs(local.z)<.40f && std::abs(side.z)<.40f))
+            return cancel("Custody / pair unavailable / height difference");
+        // Both frames, not a distance. The old 1.85 m and 1.77 m marks came
+        // from the root travel of other, unanchored clips.
+        const auto marks=startMarks();
+        const bool authored=std::abs(local.x-marks.x)<=layoutTolerance && std::abs(local.y-marks.y)<=layoutTolerance &&
+                            std::abs(side.x-marks.reverseX)<=layoutTolerance && std::abs(side.y-marks.reverseY)<=layoutTolerance;
+        constexpr auto playbackMs=static_cast<ULONGLONG>(pairMs)+500;
+        if(!authored){
+            // Test 15 16:56:33 (v2): both read-backs missed by ~4 cm along one
+            // axis, twice, the second after a 0.03 m correction. A pure offset,
+            // not a turn, consistent with residual motion after the hands-up
+            // exit. Wait once briefly before spending the single correction.
+            const float miss=(std::max)((std::max)(std::abs(local.x-marks.x),std::abs(local.y-marks.y)),
+                                        (std::max)(std::abs(side.x-marks.reverseX),std::abs(side.y-marks.reverseY)));
+            if(placementCount){
+                char line[200];
+                sprintf_s(line,"Custody / authored layout not held / officer frame %.2f %.2f subject frame %.2f %.2f / expected %.2f %.2f / %.2f %.2f / miss %.3f / attempt %u",
+                          local.x,local.y,side.x,side.y,marks.x,marks.y,marks.reverseX,marks.reverseY,miss,placementCount);
+                fleetSample(line);
+                if(!layoutSettled && miss<=.06f && deadline-now>playbackMs+400){
+                    layoutSettled=true;checkAt=now+250;
+                    fleetSample("Custody / authored layout near miss / settling once");
+                    return true;
+                }
             }
-            waitingForMotion=true;
-            checkAt=now+100;
-            return true;
-        }
-        // A passing distance sample while an actor is still moving is not
-        // an entry position. Both waits expire at the existing playback limit.
-        if((now<stepUntil && (!spaced || !aligned)) ||
-           (!alignOnRetry && spaced && aligned && vh::runtime.exists(0x5ACC207E04945AEFull) &&
-            (GET_ENTITY_SPEED(who)>.25f || GET_ENTITY_SPEED(p)>.25f))){
-            checkAt=now+100;
-            return true;
-        }
-        waitingForMotion=false;
-        // Test #2 ended three rear walks at 2.05-2.20 m facing away.
-        // Re-evaluate once from the stopped position with the same collision
-        // and ground checks. Never follow an interrupted step across actors.
-        if(correctAfterWalk && walkState==7 && !front){
-            correctAfterWalk=false;
-            if(std::abs(gap-target)<=.45f){
-                alignOnRetry=true;
-                fleetSample("Custody / correcting completed rear step");
-            }
-        }
-        // A residual surrender turn can overwrite the first placement.
-        // Correct it once before falling back to the slower native walk.
-        if(placementCount==1 && !turned && !faced && !stepUntil && (!aligned || !spaced || !facing))
-            alignOnRetry=true;
-        if(alignOnRetry && (!aligned || !spaced || !facing || std::abs(gap-target)>.01f ||
-           std::abs(local.x)>.02f || std::abs(side.x)>.02f) && deadline-now>playbackMs+100){
-            if(alignEntry(officerAt,subjectAt,gap,front,now))return true;
-            if(marksBlocked && !(spaced && aligned && facing)){
+            // One correction after a residual turn. Never chase a moving layout.
+            if(placementCount>=2 || deadline-now<=playbackMs+100){
                 cuffAfter=now;
-                return cancel("Custody / no clear pair marks / direct cuffs");
+                return cancel("Custody / authored pair layout unavailable / direct cuffs");
             }
-        }
-        // Resolve lateral starts before choosing which side to stand on.
-        if(!aligned && !turned && vh::runtime.exists(turn)){
-            turned=true;
-            // 0045711d:003287 supplies -1 for all three optional floats.
-            TASK_TURN_PED_TO_FACE_ENTITY(p,who,650,-1.f,-1.f,-1.f);
-            if(!facing)TASK_TURN_PED_TO_FACE_ENTITY(who,p,650,-1.f,-1.f,-1.f);
-            turnSampleAt=now+100;
-            checkAt=now+700;
-            char line[144];
-            sprintf_s(line,"Custody / aligning noncombat arrest roles / officer frame %.2f %.2f subject frame %.2f %.2f",
-                      local.x,local.y,side.x,side.y);
-            fleetSample(line);
-            return true;
-        }
-        // 0045711d:003147 walks to a local offset. A plain approach cannot
-        // back out of a close start. Move only the officer, once, then
-        // remeasure both frames when placement natives are unavailable.
-        constexpr int walkMs=2300,turnMs=800;
-        constexpr float walkSpeed=1.f;
-        const auto stagedBy=now+walkMs+turnMs+300;
-        // Test 30, 16:49:51. Task 188 ended on both actors with the officer
-        // still at (-1.70,-1.51) in subject space. A single 1.73 m step to
-        // the rear mark stays behind the subject. Recheck both axes below.
-        const bool farRear=side.y<-.35f && local.y>.35f && gap>target+.10f;
-        // Test 31, 17:23:19. After the turn the officer faced the subject
-        // from (-.90,-.27). The 1.82 m walk to (0,-1.85) stays behind them.
-        // Require a clear rear side and lateral clearance before backing out.
-        const bool closeRear=facing && gap<target-.08f && side.y<-axisTolerance && std::abs(side.x)>.35f;
-        const bool rearCorrection=turned && !stepUntil && !aligned && (farRear || closeRear) &&
-            officerTurn==7 && subjectTurn==7 &&
-            std::hypot(side.x,side.y+target)<=walkSpeed*walkMs/1000.f &&
-            vh::runtime.exists(0x5ACC207E04945AEFull) && GET_ENTITY_SPEED(who)<=.25f && GET_ENTITY_SPEED(p)<=.25f;
-        if(((aligned && !spaced) || rearCorrection) && !stepUntil && vh::runtime.exists(walkRelative) &&
-           vh::runtime.exists(turnToCoord) && stagedBy+playbackMs<deadline){
-            const Vector3 goal{0.f,front?target:-target,0.f,0.f};
-            vh::invoke<void>(walkRelative,who,p,goal,walkSpeed,walkMs,0);
-            correctAfterWalk=fastEntry && !front && !retryArrestAt && arrestTaskState==7;
-            stepUntil=now+walkMs;
-            closeRearStep=rearCorrection && closeRear;
-            // Preserve time for the final turn without moving the hard deadline.
-            waitUntil=cuffAfter=(std::max)(cuffAfter,stagedBy);
-            checkAt=now+200;
-            char line[160];
-            sprintf_s(line,"Custody / staging %s arrest / gap %.2f target %.2f / subject frame %.2f %.2f%s",
-                      front?"front":"rear",gap,target,side.x,side.y,closeRearStep?" / close rear correction":"");
-            fleetSample(line);
-            return true;
-        }
-        if(aligned && spaced && !facing && !faced && vh::runtime.exists(turnToCoord)){
-            faced=true;
-            // Test 28 hit the exact rear offset twice but still faced away.
-            // fb6941c8:02275b and 6c653e50:051583 turn PLAYER_PED_ID()
-            // to a world point with argument 0. Recheck the live target below.
-            vh::invoke<void>(turnToCoord,who,subjectAt,0);
-            turnSampleAt=now+100;
-            checkAt=now+turnMs+50;
-            fleetSample("Custody / facing subject at cuffing distance");
-            return true;
-        }
-        char geometry[200];
-        sprintf_s(geometry,"Custody / pair positions / officer frame %.2f %.2f subject frame %.2f %.2f gap %.2f / walk %d officer turn %d subject turn %d",
-                  local.x,local.y,side.x,side.y,gap,walkState,officerTurn,subjectTurn);
-        fleetSample(geometry);
-        // At this point no role has started, no task is active and there
-        // is no further staging action. Avoid the remaining idle timer.
-        if(fastEntry && (!facing || !aligned || !spaced) && !retryArrestAt && arrestTaskState==7)
+            if(alignEntry(officerAt,subjectAt,now))return true;
             cuffAfter=now;
-        if(!facing && !aligned)return cancel("Custody / pair unavailable / both out of alignment");
-        if(!facing)return cancel("Custody / pair unavailable / officer out of alignment");
-        if(!aligned)return cancel("Custody / pair unavailable / subject out of alignment");
-        if(!spaced)return cancel("Custody / pair unavailable / spacing not reached");
+            return cancel("Custody / no clear pair marks / direct cuffs");
+        }
+        if(vh::runtime.exists(0x5ACC207E04945AEFull) && (GET_ENTITY_SPEED(who)>.25f || GET_ENTITY_SPEED(p)>.25f)){
+            checkAt=now+60;return true;
+        }
         if(deadline-now<=playbackMs)
             return cancel("Custody / pair unavailable / insufficient time for both roles");
-        first=front?0x8f4adb7au:0x4c33aed9u;
-        second=front?0x9d819c7eu:0xd2dcc761u;
+        // Both staging and playback use the same role order.
+        const Breakout* escape=breakoutFor(breakout);
+        const int length=escape?escape->ms:pairMs;
+        first=escape?escape->att:officerClip;second=escape?escape->vic:subjectClip;
         minHorizontal=gap;
         entryAxis={(subjectAt.x-officerAt.x)/gap,(subjectAt.y-officerAt.y)/gap,0,0};
+        // Both roles on the same tick, each for the full authored length.
         start(who,first,length);start(p,second,length);
         finish=now+length;inputThrough=finish;checkAt=now+500;
         constexpr uint64_t male=0x8B7745B99260A055ull;
         const char* body=vh::runtime.exists(male)?(vh::invoke<bool>(male,p)?"male":"female"):"unknown";
-        char line[160];
-        sprintf_s(line,"Custody / scripted noncombat pair requested / officer %08X subject %08X / %d ms / %s %s",
-            first,second,length,body,front?"front":"rear");
+        char line[220];
+        if(escape)
+            sprintf_s(line,"Custody / resistance breakout v%u requested / officer ATT %08X subject VIC %08X / %d ms / %s / officer frame %.2f %.2f subject frame %.2f %.2f / placements %u",
+                breakout,first,second,length,body,local.x,local.y,side.x,side.y,placementCount);
+        else
+            sprintf_s(line,"Custody / authored standing pair requested / officer %08X subject %08X / %d ms / %s / officer frame %.2f %.2f subject frame %.2f %.2f / placements %u",
+                first,second,pairMs,body,local.x,local.y,side.x,side.y,placementCount);
         fleetSample(line);
         return true;
     }
-    if(now>=finish){
-        if(seen){
-            cuffAfter=now;
-            char line[100];
-            sprintf_s(line,"Custody / paired clips finished / separation %.2f m",distance(officerAt,subjectAt));
-            fleetSample(line);
-        }
-        release();return false;
-    }
-    if(now>=checkAt){
-        const bool officerPlaying=active(actor,first),subjectPlaying=active(subject,second);
-        if(!officerPlaying || !subjectPlaying){
-            // Both roles can exit together in the last blend-out. Record
-            // that separately from a confirmed full-length completion.
-            if(seen && !officerPlaying && !subjectPlaying && finish-now<=350){
-                fleetSample("Custody / both roles ended in the final blend window");
-                cuffAfter=now;
-                release();return false;
-            }
-            char line[112];
-            sprintf_s(line,"Custody / pair interrupted or incomplete / officer %d subject %d",int(officerPlaying),int(subjectPlaying));
-            fleetSample(line);
-            release();return false;
-        }
-        if(!seen)fleetSample("Custody / both noncombat clips observed");
-        samplePair();
-        seen=true;checkAt=now+350;
-    }
-    return true;
+    return playback();
 }
 
 // Kerosene selftest.cpp clears a prior task immediately before hands up.
@@ -1188,7 +1277,6 @@ void retryPairedArrest(Ped actor,Ped subject){
     if(closeTo(actor,subject,2.5f)){
         const auto now=GetTickCount64();
         if(custodyClips.queue(actor,subject,CustodyClips::pair,now)){
-            custodyClips.alignOnRetry=true;
             custodyClips.waitUntil=cuffAfter;
             custodyClips.checkAt=now+1300;
         }

@@ -56,7 +56,7 @@ try {
     foreach($entry in $archive.Entries){
         Require ($entry.FullName -notmatch '(^/|\\|:|(^|/)\.\.(/|$)|(^|/)(out|logs|vodka)/|\.log$|\.sqlite3|\.wav$)') "Unexpected file in release payload: $($entry.FullName)"
     }
-    foreach($name in 'RELEASE-NOTES.md','renderer/handset.rc','renderer/handset.png','renderer/key-lento-seal.png',
+    foreach($name in 'RELEASE-NOTES.md','Florinida FR-streets.ini','renderer/handset.rc','renderer/handset.png','renderer/key-lento-seal.png',
         'Install-FlorinidaFR.ps1','Install-patrol-runtime.ps1','setup/Setup.cs','setup/SetupWindow.cs',
         'patrol/menu-input.hpp','tests/menu-host.inc',
         'patrol/incident-actors.inc','patrol/stolen-cars.hpp','patrol/priority-scenes.inc','mdt.hpp','callouts.hpp','radio.cpp'){
@@ -70,6 +70,8 @@ function VerifyPackage([string]$Folder=$mods) {
     foreach($name in 'Florinida FR.dll','FlorinidaHud.renderer'){
         Require ((Hash (Join-Path $Folder $name)) -eq (Hash (Join-Path "$project/out" $name))) "Installed $name differs."
     }
+    # The street table ships beside the plugin, from the repository root.
+    Require ((Hash (Join-Path $Folder 'Florinida FR-streets.ini')) -eq (Hash (Join-Path $project 'Florinida FR-streets.ini'))) 'Installed Florinida FR-streets.ini differs.'
 }
 $null=RunSetup @('--install',$qa,$runtime) $false
 Require (!(Test-Path -LiteralPath (Join-Path $qa 'mods'))) 'Invalid target changed.'
@@ -188,6 +190,7 @@ if($ViceHookReleases){
         $null=RunSetup @('--install',$root,$newHook)
         $expected['ViceHook.dll']=Hash $newHook
         foreach($file in 'Florinida FR.dll','FlorinidaHud.renderer'){$expected[$file]=Hash (Join-Path "$project/out" $file)}
+        $expected['Florinida FR-streets.ini']=Hash (Join-Path $project 'Florinida FR-streets.ini')
         Assert-ModHashes $folder $expected
     }
     'PASS: fresh VODKA installations with ViceMenu 0.9.0 and 0.9.1 require verified ViceHook 0.9.1.'
@@ -221,6 +224,7 @@ if($ViceHookReleases){
         $expected[$backup]=$expected['ViceHook.dll']
         $expected['ViceHook.dll']=Hash $newHook
         foreach($file in 'Florinida FR.dll','FlorinidaHud.renderer'){$expected[$file]=Hash (Join-Path "$project/out" $file)}
+        $expected['Florinida FR-streets.ini']=Hash (Join-Path $project 'Florinida FR-streets.ini')
         Assert-ModHashes $folder $expected
         $null=RunSetup $repair
         Assert-ModHashes $folder $expected
@@ -270,9 +274,14 @@ $preserved['ViceHook.dll']=Hash (Join-Path $mods 'ViceHook.dll')
 $plugin=Join-Path $mods 'Florinida FR.dll'
 [IO.File]::WriteAllText($plugin,'previous build fixture')
 $oldHash=Hash $plugin
+# A previous street table is shipped data: rolled back on failure, replaced on update.
+$streets=Join-Path $mods 'Florinida FR-streets.ini'
+[IO.File]::WriteAllText($streets,'previous street table')
+$oldStreets=Hash $streets
 $lock=[IO.File]::Open((Join-Path $mods 'FlorinidaHud.renderer'),'Open','Read','None')
 try{$null=RunSetup @('--update',$target) $false}finally{$lock.Dispose()}
 Require ((Hash $plugin) -eq $oldHash) 'Failed update did not roll back the plugin.'
+Require ((Hash $streets) -eq $oldStreets) 'Failed update did not roll back the street table.'
 $null=RunSetup @('--update',$target)
 VerifyPackage
 Require (![IO.File]::Exists((Join-Path $target 'env.ini'))) 'Setup wrote Frontier settings to standard LARP.'
@@ -289,7 +298,7 @@ $lock=[IO.File]::Open((Join-Path $mods 'FlorinidaHud.renderer'),'Open','Read','N
 try{$null=RunSetup @('--uninstall',$target) $false}finally{$lock.Dispose()}
 VerifyPackage
 $null=RunSetup @('--uninstall',$target)
-foreach($name in 'Florinida FR.dll','FlorinidaHud.renderer'){Require (!(Test-Path -LiteralPath (Join-Path $mods $name))) "Uninstall left $name."}
+foreach($name in 'Florinida FR.dll','FlorinidaHud.renderer','Florinida FR-streets.ini'){Require (!(Test-Path -LiteralPath (Join-Path $mods $name))) "Uninstall left $name."}
 foreach($name in $preserved.Keys){Require ((Hash (Join-Path $mods $name)) -eq $preserved[$name]) "Uninstall changed $name."}
 Require (!(Get-ChildItem -LiteralPath $mods -Force | Where-Object {$_.Name -match '\.(bak|pending|lock)$'})) 'Staging files remain.'
 $null=RunSetup @('--update',$target) $false

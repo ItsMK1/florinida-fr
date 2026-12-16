@@ -15,7 +15,10 @@ if((Test-Path -LiteralPath $mods) -and ((Get-Item -LiteralPath $mods).Attributes
 if($Operation -ne 'Uninstall' -and [IO.File]::Exists((Join-Path $mods 'TKFR.dll'))){throw 'Move the old TKFR.dll out of mods, then run the installer again.'}
 $binaries=@('Florinida FR.dll','FlorinidaHud.renderer')
 $configs=@('Florinida FR.ini','Florinida FR-station.ini')
-foreach($name in $binaries+$configs){
+# Shipped street table read beside the plugin. Replaced on update like the plugin,
+# never treated as a user setting.
+$data=@('Florinida FR-streets.ini')
+foreach($name in $binaries+$configs+$data){
     if(![IO.File]::Exists((Join-Path $PSScriptRoot $name))){throw "Extract the complete release ZIP first. Missing $name."}
 }
 [IO.Directory]::CreateDirectory($mods) | Out-Null
@@ -58,7 +61,7 @@ try {
     if($Operation -eq 'Uninstall'){
         $removed=@()
         try {
-            foreach($name in $present){
+            foreach($name in $present+@($data | Where-Object {[IO.File]::Exists((Join-Path $mods $_))})){
                 $target=Join-Path $mods $name
                 [IO.File]::Move($target,"$target.$token.bak")
                 $removed+=$target
@@ -74,7 +77,7 @@ try {
     $runtimeArgs=@{LauncherFolder=$root;RuntimeFile=$RuntimeFile;RepairViceHook=$RepairViceHook}
     # Ask before touching the plugin or configs. Recheck before committing a shared runtime.
     if(!$SkipPatrolRuntime){& $runtimeInstaller @runtimeArgs -CheckOnly}
-    foreach($name in $binaries+$configs){
+    foreach($name in $binaries+$configs+$data){
         $target=Join-Path $mods $name
         $source=Join-Path $PSScriptRoot $name
         if($name -in $configs) {

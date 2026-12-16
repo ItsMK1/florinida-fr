@@ -1,4 +1,4 @@
-param()
+param([string]$DispatchBank)
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
@@ -9,7 +9,25 @@ try {
     New-Item -Type Directory -Force out | Out-Null
     cmd /d /c 'call "%TKFR_VCVARS%" >nul && renderer\build.cmd'
     if ($LASTEXITCODE) { throw 'HUD build failed.' }
-    cmd /d /c 'call "%TKFR_VCVARS%" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /MT /DUNICODE /D_UNICODE /LD radio.cpp gps.cpp patrol.cpp /Foout\ /link /Brepro /OUT:"out\Florinida FR.dll" user32.lib gdi32.lib xinput9_1_0.lib'
+    $resources=@()
+    foreach($item in @(@(555,'lock'),@(556,'release'))){
+        $name='cuffs-'+$item[1]+'.pcm'
+        Copy-Item -LiteralPath "assets/audio/$name" -Destination "out/$name" -Force
+        $resources+=('{0} RCDATA "{1}"' -f $item[0],$name)
+    }
+    # The repository's public bank is embedded by default. -DispatchBank still overrides it.
+    $defaultBank='assets/audio/Florinida FR.dispatch'
+    if(!$DispatchBank -and [IO.File]::Exists((Join-Path $PSScriptRoot $defaultBank))){$DispatchBank=$defaultBank}
+    if($DispatchBank){
+        Write-Host "Embedding dispatcher bank $([IO.Path]::GetFileName($DispatchBank))"
+        Copy-Item -LiteralPath $DispatchBank -Destination 'out/dispatch.bin' -Force
+        $resources+='554 RCDATA "dispatch.bin"'
+    }
+    Set-Content -LiteralPath 'out/dispatch.rc' -Encoding ASCII -Value $resources
+    cmd /d /c 'call "%TKFR_VCVARS%" >nul && cd out && rc /nologo dispatch.rc'
+    if($LASTEXITCODE){throw 'Could not embed audio.'}
+    $resource=' out\dispatch.res'
+    cmd /d /c ('call "%TKFR_VCVARS%" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /MT /DUNICODE /D_UNICODE /LD radio.cpp gps.cpp patrol.cpp /Foout\ /link /Brepro /OUT:"out\Florinida FR.dll" user32.lib gdi32.lib xinput9_1_0.lib'+$resource)
     if ($LASTEXITCODE) { throw 'C++ build failed.' }
     # Catch paths introduced by compiler diagnostics before creating a release.
     $byteText=[Text.Encoding]::GetEncoding(28591)

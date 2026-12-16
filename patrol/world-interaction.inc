@@ -30,7 +30,7 @@ struct WorldInteraction {
                 if(tow)fleetSample("Tow / native registration declined");
                 retryAt=now+1000;return {};
             }
-            if(!label(id,tow?"Mark for tow":"Request driver's license")) {
+            if(!label(id,tow?"Mark for tow":"Request ID  |  [H] Talk")) {
                 if(tow)fleetSample("Tow / native label unavailable");
                 vh::invoke<void>(remove,id); id=0; retryAt=now+5000;return {};
             }

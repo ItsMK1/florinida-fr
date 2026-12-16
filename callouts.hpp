@@ -153,17 +153,32 @@ inline const TownCall* townStopById(std::string_view id) {
 class TownDispatch {
 public:
     explicit TownDispatch(unsigned seed=std::random_device{}()):rng(seed){}
+    // Random offers draw only enabled types. Callers check anyEnabled() first;
+    // with none enabled this returns the unchanged active() call.
     const TownCall& offer() {
+        if(!anyEnabled()) return active();
+        auto allowed=[&](size_t index){return enabled(keyLentoCalls[index].incident);};
+        // Skip entries disabled after this deck was shuffled; rebuild when it runs out.
+        while(cursor<count && !allowed(order[cursor])) ++cursor;
         if(cursor==count) {
             count=0;
             for(size_t i=0;i<std::size(keyLentoCalls);++i)
-                if(keyLentoCalls[i].incident!=Incident::Report) order[count++]=i;
+                if(keyLentoCalls[i].incident!=Incident::Report && allowed(i)) order[count++]=i;
             std::shuffle(order.begin(),order.begin()+count,rng);
             cursor=0;
         }
-        if(order[cursor]==current && cursor+1<count) std::swap(order[cursor],order[cursor+1]);
+        if(order[cursor]==current)
+            for(size_t next=cursor+1;next<count;++next)
+                if(allowed(order[next])){std::swap(order[cursor],order[next]);break;}
         choose(order[cursor++]);
         return active();
+    }
+    // Automatic and random offers only. An explicit choose() is never filtered.
+    void setEnabled(Incident type,bool on){ if(type!=Incident::Report) enabledTypes[size_t(type)]=on; }
+    bool enabled(Incident type) const { return type!=Incident::Report && enabledTypes[size_t(type)]; }
+    bool anyEnabled() const {
+        for(const auto& call:keyLentoCalls) if(enabled(call.incident)) return true;
+        return false;
     }
     bool choose(size_t index) {
         if(index>=std::size(keyLentoCalls) || keyLentoCalls[index].incident==Incident::Report) return false;
@@ -201,6 +216,7 @@ private:
     // Menu previews can ask for active() before the first offer.
     TownCall chosen=keyLentoCalls[0];
     dispatchSites::Rotation cars,shots,stabbings;
+    std::array<bool,size_t(Incident::Stabbing)+1> enabledTypes{true,true,true,true,true,true};
     std::mt19937 rng;
 };
 

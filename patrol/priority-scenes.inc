@@ -11,6 +11,9 @@ struct PriorityScene {
     std::array<Marker,dispatchSites::maxActors> markers;
     size_t actorCount=1;
     static constexpr float stolenStreamRadius=225.f, stolenSpawnRadius=150.f, stolenPursuitRadius=80.f;
+    static constexpr float shotsStreamRadius=300.f, shotsSpawnRadius=200.f, shotsContactRadius=150.f;
+    bool shotsContact=false;
+    unsigned shotsInRange=0;
     unsigned carIndex=0;
     const dispatchSites::Site* site=nullptr;
     enum class Result { Pending, Cuffed, Down, Escaped };
@@ -189,8 +192,9 @@ struct PriorityScene {
             }
             clerkCompliance={};
             if(getaway){
-                char line[96];
-                sprintf_s(line,"Shop / getaway boarding triggered / officer %.1f m from shop",range);
+                char line[128];
+                sprintf_s(line,"Shop / getaway boarding triggered / officer %.1f m from shop / boarding radius %.0f m",
+                          range,getawayRunRadius);
                 fleetSample(line);
                 reportShop(L"The crew is heading for the getaway car.");
                 return;
@@ -273,8 +277,7 @@ struct PriorityScene {
     }
     bool driverSurrenders=false,hadVisual=true;
     Vector3 lastSeen{};
-    ULONGLONG sightTime=0,streetUpdate=0;
-    Hash street=0;
+    ULONGLONG sightTime=0;
     static unsigned nextPlan(unsigned& previous,unsigned count) {
         static std::mt19937 rng(std::random_device{}());
         if(previous>=count) previous=std::uniform_int_distribution<unsigned>(0,count-1)(rng);
@@ -289,12 +292,7 @@ struct PriorityScene {
         if(inSight) {
             lastSeen=position(driver); sightTime=now;
             if(!hadVisual) {instruction=L"Dispatch: visual regained."; report(instruction);}
-            alignas(16) uint64_t road=0,crossing=0;
-            GET_STREET_NAME_AT_COORD(lastSeen,reinterpret_cast<Any>(&road),reinterpret_cast<Any>(&crossing));
-            if(road && street && road!=street && now>=streetUpdate) {
-                report(L"Pursuit update: suspect turned onto another street."); streetUpdate=now+6000;
-            }
-            if(road) street=static_cast<Hash>(road);
+            // PatrolIntel owns timed road and direction reports for all pursuits.
         } else if(hadVisual) {instruction=L"Visual lost. Search the last known street."; report(instruction);}
         hadVisual=inSight;
     }
@@ -320,7 +318,7 @@ struct PriorityScene {
         medicalScene.finish();
         releaseModels();
         insideCrew=2;marketCrew=false;shopMarkerUntil=boardingUntil=0;boardingMask=0;carTries=0;crewCheck={};
-        getawayTest=false;marketParking={};nextCarStage=0;earlyCarTries=0;
+        getawayTest=false;marketParking={};nextCarStage=0;earlyCarTries=0;closeCarTries=0;
         alarmCheck=0;
         storeFloorZ={};coveredStoreFloor={};storeRoomDeadline={};
         for(auto& pose:shopPoses)pose.release();
@@ -352,11 +350,11 @@ struct PriorityScene {
             if(vh::runtime.exists(blockAmbientEvents)) vh::invoke<void>(blockAmbientEvents,clerk,FALSE);
             vh::invoke<void>(0xE9D4698BB68E2D07ull,&clerk);
         }
-        clerkCompliance={};clerk={}; clerkPlaced=false; nextClerkSearch=0; releasedFromStop={};
+        clerkCompliance={};clerk={}; clerkPlaced=false; nextClerkSearch=0; releasedFromStop={}; brokeFree={};
         if(exists(vehicle)) SET_VEHICLE_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&vehicle));
         vehicle={}; incidentVehicle={}; started=false; driveIssued=false;
-        resetActors(); actorCount=1;
-        runnerMask=surrenderMask=armedMask=shopSightings=0; shopContactSince=0; flight={}; buffaloLocator={}; hadVisual=true; sightTime=0; street=0; streetUpdate=0;
+        resetActors(); actorCount=1; shotsContact=false; shotsInRange=0;
+        runnerMask=surrenderMask=armedMask=shopSightings=0; shopContactSince=0; flight={}; buffaloLocator={}; hadVisual=true; sightTime=0;
         if(pinnedRoom) vh::invoke<void>(unpinRoom,pinnedRoom);
         pinnedRoom=0; nextStream=0; retry=0; buffaloAttempts=blockedSiteChecks=0; spawnMetres=-1; walked.reset(); storeInterior=0; closeCasualties=0; results={}; nextModel={0,1};
         shopTracked=shopStreamReached=shopPlacementReached=false; lastShopWait={};
@@ -914,17 +912,28 @@ struct PriorityScene {
             if(call->incident==Incident::StoreAlarm && std::isfinite(range)) {
                 const auto metres=std::to_wstring(std::lround(range))+L" m from shop.";
                 if(!shopTracked) { reportShop(L"First officer position: "+metres); shopTracked=true; }
-                if(range<=sceneStreamingRadius && !shopStreamReached) {
-                    reportShop(L"Entered 175 m streaming radius at "+metres); shopStreamReached=true;
+                const auto radius=[](float r){return std::to_wstring(std::lround(r))+L" m ";};
+                if(range<=shopStreamRadius() && !shopStreamReached) {
+                    reportShop(L"Entered "+radius(shopStreamRadius())+L"streaming radius at "+metres); shopStreamReached=true;
                 }
-                if(range<=suspectSpawnRadius && !shopPlacementReached) {
-                    reportShop(L"Entered 100 m suspect placement radius at "+metres); shopPlacementReached=true;
+                if(range<=shopPlacementRadius() && !shopPlacementReached) {
+                    reportShop(L"Entered "+radius(shopPlacementRadius())+L"suspect placement radius at "+metres);
+                    shopPlacementReached=true;
                 }
             }
             const bool stolenCall=call->incident==Incident::Pursuit;
-            const bool stream=range<=(stolenCall?stolenStreamRadius:sceneStreamingRadius) && now>=nextStream;
+            const bool shots=call->incident==Incident::Shooting;
+            const float loadRadius=shots?shotsStreamRadius:stolenCall?stolenStreamRadius:shopStreamRadius();
+            const float spawnRadius=shots?shotsSpawnRadius:stolenCall?stolenSpawnRadius:shopPlacementRadius();
+            const bool stream=range<=loadRadius && now>=nextStream;
             // Scene placement is independent of the radio's 40 m arrival check.
-            const bool place=range<=(stolenCall?stolenSpawnRadius:suspectSpawnRadius) && now>=retry;
+            const bool place=range<=spawnRadius && now>=retry;
+            if(shots && ((stream && !nextStream) || (place && !retry))) {
+                char note[128];
+                sprintf_s(note,"KL-SHOTS / first %s at %.1f m / %u requested",
+                    place?"placement attempt":"stream request",range,unsigned(actorCount));
+                fleetSample(note);
+            }
             if(stream || place) {
                 // The surveyed elevation is a search seed only. A room or
                 // enclosed floor must still be verified before spawning.
@@ -963,7 +972,7 @@ struct PriorityScene {
                     else if(before!=instruction) report(instruction);
                 }
             }
-            // Even outside the 100 m crew radius or with no floor yet,
+            // Even outside the crew placement radius or with no floor yet,
             // prepare the exterior. Once setup starts its own car retries
             // it owns the vehicle, so no attempt can run twice per tick.
             if(!started && marketCrew && storePlan==1 && !driverWaiting && !carTries &&
@@ -1019,6 +1028,17 @@ struct PriorityScene {
             publish(instruction,complete);return;
         }
         const size_t count=actorCount;
+        // Stage the group beyond the normal escape radius. Once approached,
+        // backing away must not put the encounter back into staging.
+        if(call->incident==Incident::Shooting && !shotsContact) {
+            const auto range=std::hypot(here.x-origin.x,here.y-origin.y);
+            if(range<=shotsContactRadius) {
+                shotsContact=true;
+                char note[96];
+                sprintf_s(note,"KL-SHOTS / encounter activated at %.1f m / %u placed",range,unsigned(count));
+                fleetSample(note);
+            }
+        }
         if(marketCrew && shopContact)updateMarketCar(me,GetTickCount64());
         bool finished=true;
         nearestMetres=-1;
@@ -1048,7 +1068,18 @@ struct PriorityScene {
                         trackDriver(me,ped,GetTickCount64());
                         if(!hadVisual && GetTickCount64()-sightTime>=30000) result=Result::Escaped;
                     }
-                } else if(!closeTo(me,ped,165.f)) result=Result::Escaped;
+                } else {
+                    // The crew can now appear outside the usual escape radius.
+                    // Keep the staged crew and driver until contact or departure.
+                    const bool staged=waitingDriverPlan() && driverWaiting && !shopContact;
+                    if(call->incident==Incident::Shooting) {
+                        // At 150 m from the centre, a far-side NPC may still be
+                        // outside 165 m. Only apply the escape boundary after entry.
+                        const auto separation=distance(here,position(ped));
+                        if(shotsContact && separation<=165.f)shotsInRange|=1u<<i;
+                        if(separation>((shotsInRange&(1u<<i))?165.f:shotsStreamRadius))result=Result::Escaped;
+                    } else if(!closeTo(me,ped,staged?getawayStreamRadius:165.f))result=Result::Escaped;
+                }
             }
             if(result!=Result::Pending) {
                 if(call->incident==Incident::StoreAlarm)shopPoses[i].release();
@@ -1078,6 +1109,9 @@ struct PriorityScene {
                 }
                 continue;
             }
+            // Broke out of an arrest: running on its own flee task. No scene
+            // surrender, hands up or scripted reaction; the officer may reacquire.
+            if(brokeFree[i])continue;
             if(surrenderMask&(1u<<i)){
                 if(call->incident==Incident::StoreAlarm)
                     sceneCompliance[i].update(ped,me,GetTickCount64(),shopPoses[i],true);
@@ -1149,7 +1183,7 @@ struct PriorityScene {
             }
             if(call->incident==Incident::Pursuit && !driveIssued && !driverWaiting && !driverSurrenders)
                 flight.foot.update(ped,me,GetTickCount64());
-            if(call->incident==Incident::Shooting || call->incident==Incident::Stabbing)actorTick(i,me,ped);
+            if(shotsContact || call->incident==Incident::Stabbing)actorTick(i,me,ped);
         }
         if(!finished) {
             if(count==2 && (results[0]==Result::Cuffed || results[1]==Result::Cuffed))

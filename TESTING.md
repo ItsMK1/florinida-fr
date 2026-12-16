@@ -1,8 +1,20 @@
-# Florinida FR 0.5.5 testing
+# Florinida FR 0.6.0 testing
 
 For controls, call descriptions and player workarounds, see the [field guide](PLAYTEST.md). For changes in the public package, see the [release notes](RELEASE-NOTES.md).
 
+## Local dispatcher build
+
+Try patrol, air support, EMS and fire with each callsign. Check the radio menu and a bound shortcut. Each accepted request should produce one spoken response naming the selected unit and requested service. A duplicate, unavailable service or failed deployment should never announce a new responder.
+
+For visible cuffs, compare two prisoners at idle, during escort and after transport. Match each `Custody / cuff prop / ped` entry to the same prisoner. Watch for a centered chain after the pose settles, then release one prisoner and verify the other keeps their cuffs. A rigid pair cannot span every pose. A logged fit alone does not verify the visual result.
+
+The source repository includes `assets/audio/Florinida FR.dispatch`. The build embeds it in the plugin by default. Use `-DispatchBank` to test a different local bank. The release ZIP contains the compiled audio inside the DLL. Use the GitHub source checkout for a full rebuild.
+
+With a bank, check the startup log for `Dispatch / Pocket TTS voice bank loaded`. The test reads the compiled resource and writes WAV previews to `out/patrol-test`. In game, accept a call, run a manual plate check and an ID check, then request EMS. Compare each spoken result with the radio log. The automatic plate feed should remain quiet. Civilian conversations use local clips when available and can fall back to Windows speech. Set `PocketDispatch=0` in `[Audio]` to compare the original dispatcher after restarting.
+
 ## What the results cover
+
+**0.6.0.** The release omits the experimental roadblock, draw animation and holster refresh. Verify that the assistance list ends with Cancel recovery. Check the street table beside the plugin, callsign audio, dispatch settings, Arrow Gas and both locker outfits. Series X development tests used VODKA 0.7.0. Earlier field results below describe their respective builds.
 
 **0.5.5.** On VODKA 0.7.0 Series X, the Test #8 session used a forced waiting driver for three store calls. Each surveyed bay produced a seated driver, boarding and pursuit. The later 130 m car placement and 50 m crew response were tested with simulated positions. The standard release uses a 90% driver roll. Check the actual driver seating distance separately from the first placement attempt.
 
@@ -59,7 +71,7 @@ Use Windows x64, Windows PowerShell 5.1, Visual Studio C++ x64 build tools with 
 .\build.ps1
 ```
 
-The output directory contains `Florinida FR.dll`, `FlorinidaHud.renderer`, `Florinida FR.zip` and `FlorinidaFR-Setup-0.5.5.exe`. Build the ZIP and installer together so they carry the same gameplay files.
+The output directory contains `Florinida FR.dll`, `FlorinidaHud.renderer`, `Florinida FR.zip` and `FlorinidaFR-Setup-0.6.0.exe`. Build the ZIP and installer together so they carry the same gameplay files.
 
 For a two-launcher check, prepare both test folders with the supported cached image at `cache\images\larp-image-b99f876b74d4a77f.dll` and the corresponding verified `mods\ViceHook.dll`. The setup tests use 0.3.2 for LARP and 0.3.3 for VODKA. The patrol script rebuilds the package. Run it **before** inspecting or approving final artifact hashes.
 
@@ -85,7 +97,7 @@ Check fresh install and update separately on each launcher. Confirm the displaye
 An independent reviewer should exercise the exact candidate and record the outcome plus both hashes. A rebuild requires another review. Compare the downloads after publication with those approved hashes.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath 'out\Florinida FR.zip','out\FlorinidaFR-Setup-0.5.5.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath 'out\Florinida FR.zip','out\FlorinidaFR-Setup-0.6.0.exe'
 ```
 
 ## Diagnostics

@@ -1,4 +1,4 @@
-# Florinida FR 0.5.5 field guide
+# Florinida FR 0.6.0 field guide
 
 **First shift in Key Lento** · [Controls](#controls) · [Calls](#the-five-calls) · [Known issues](#what-to-expect) · [Report a problem](#report-a-problem)
 
@@ -6,7 +6,7 @@ One installer covers **LARP, LARP Frontier and VODKA**. A player on VODKA 0.7.3 
 
 ## Install or update
 
-Close the game and launcher. Run **FlorinidaFR-Setup-0.5.5.exe** and check the selected folder before choosing **Install** or **Update**. Use **Browse** if Setup found a different copy. Choose the launcher folder itself, one level above `mods`.
+Close the game and launcher. Run **FlorinidaFR-Setup-0.6.0.exe** and check the selected folder before choosing **Install** or **Update**. Use **Browse** if Setup found a different copy. Choose the launcher folder itself, one level above `mods`.
 
 | Launcher | Folder contains | Before starting |
 | --- | --- | --- |
@@ -18,15 +18,22 @@ Setup normally keeps your existing runtime. With official ViceMenu 0.9.0 or 0.9.
 
 Updates preserve your controls, station settings and MDT records. Run the same installer once per folder. Each installation keeps its own records.
 
+## New patrol checks
+
+- Use **Police services → Dispatch settings** to adjust chatter, volume and call frequency. Replay a transmission and compare it with the radio history.
+- Press **H** at a Talk prompt and try a welfare check. Hold **End** for 1.2 seconds to request emergency assistance.
+- Stop as the driver at Arrow Gas and press **E** at the service prompt. Check both the damage and fuel gauge.
+- Try **Num 1** twice to freeze and release, then **Num 2** to cuff and uncuff. A successful breakout cancels the freeze.
+
 ## Compare locker uniforms
 
-Start free roam as Jason and go on duty. At the locker, choose **T → Police services → Station services → Locker → Cop Jason**. Check his face, shirt, badge, name tag, belt, trousers and boots. **Restore story character** should bring back the outfit he wore before the shift.
+In separate free roam sessions, go on duty as Lucia and Jason. Open **T → Police services → Station services → Locker**. Try the other character’s option first and check that nothing changes. Choose **Cop Lucia** as Lucia or **Cop Jason** as Jason. Check the face, hair, shirt, badge, belt, trousers and boots. Check the outfit again after a hat change. Try **Restore story character**, then repeat using **Go off duty**. Both should restore the original clothing and controls.
 
 Compare cuffing as **Jason** and as a regular Key Lento officer on level ground. Try the same approach from behind, then slightly from the side. Note when the hands drift apart and whether both rings line up after the animation finishes. The paired animation samples in `Florinida FR.log` identify the locker choice alongside clip progress and wrist distances.
 
 ## Your first shift
 
-1. Start Story Mode with a spare save. Once you can move freely, press **T**, highlight **Go on duty** and press **Enter**. Check for **Available**. Close and reopen the radio with **T**. On a controller, try clicking both sticks together.
+1. Start Story Mode with a spare save. Press **T → Key Lento Police Dept → Go on duty**. Select **17B3**, **17D2** or **17S1**. Listen for your unit and ten-eight. Check for **Available** and reopen the radio to confirm your callsign. On a controller, try clicking both sticks together.
 2. Choose **Set busy** while getting ready. Use **Teleport to Station** if you need a ride. At the station, open **Police services → Station services**. Visit the **Locker** for a uniform, the **Armory** for equipment and the **Vehicle motor pool** for a patrol car.
 3. Try a marked Lowline or Montagne. Check its paint, markings and roof equipment outside. The **Vehicle workshop** offers liveries, paint, roof bar, scanner hardware and wheel options, including a choice to use the current wheels on new units.
 4. Choose **Set available**. Open **Dispatch board** to pick a call or **Request dispatch** for an offer. Choose **Accept call**, close the radio and follow the marker. Use **Set call waypoint again** if you lose the route.
@@ -42,7 +49,7 @@ These are fresh-install defaults. Updates preserve custom bindings. Turn on Num 
 | Open or close the radio | **T** | Click both sticks together |
 | Move, select, go back | **↑ / ↓**, **Enter**, **→** or left click, **←** to go back | D-pad up / down, right to select, left to go back |
 | Act on the current subject or scene | **Num 0** | Follow the current prompt |
-| Freeze, cuff | **Num 1**, **Num 2** | **Police services** and **Custody and transport** |
+| Freeze or release, cuff or uncuff | **Num 1**, **Num 2** | **Police services** and **Custody and transport** |
 | Toggle walking escort, seat a prisoner | **Num 3**, **Num 4** | **Custody and transport** |
 | Open the mobile data terminal (MDT) | **Num 5** | **Police services → Mobile data terminal** |
 | Start a traffic stop or open stop controls | **Num +** | **Traffic stop** |
@@ -60,12 +67,12 @@ These are fresh-install defaults. Updates preserve custom bindings. Turn on Num 
 
 **Stolen car**, **Shots fired** and **Stabbing** draw from 17 surveyed locations. Each call type shuffles its own locations, so different calls can send you to the same place. The radio can offer a call every 90 seconds while you are available with the radio closed. **Set busy** pauses offers.
 
-| Call | What to look for | What to check in 0.5.5 |
+| Call | What to look for | What to check in 0.6.0 |
 | --- | --- | --- |
 | **Stolen car** | Dispatch names one of 16 equally likely vehicles. Check streaming at 225 m and placement at 150 m. Follow the vehicle marker if the car appears on a nearby road. Approach within 80 m of the car to start the pursuit. | If the original spot stays blocked for two checks, dispatch searches for a clear lane within 40 m. After four unsuccessful searches the range expands to 75 m. If every lane is blocked, dispatch waits and retries. |
-| **Shots fired** | The call requests 1–15 suspects. Tight locations can fit fewer. Check the individual markers and request EMS for injuries. | If the game reports a suspect fleeing after leaving the encounter, the mod can retry that person's task twice. Surrender, custody and release take priority. Report anyone who still disappears from the scene. |
+| **Shots fired** | Watch for loading at 300 m, placement at 200 m and contact at 150 m. The call requests 1–15 suspects. Tight locations can fit fewer. Check the individual markers and request EMS for injuries. | If the game reports a suspect fleeing after leaving the encounter, the mod can retry that person's task twice. Surrender, custody and release take priority. Report anyone who still disappears from the scene. |
 | **Stabbing** | One suspect and up to two civilians. Track the suspect separately from the injured civilians and call EMS. | Placement can begin at **100 m**. The radio still registers arrival at **40 m**. Record how close you were when the first people appeared. |
-| **Store alarm** | Approach the 24/7 from beyond 175 m. For a waiting driver (90%), compare the first placement attempt at 130 m with the actual seated distance. The crew starts loading at 100 m. At 50 m, check that the robbers head for the car even while you’re driving. Standoffs (10%) still use visual contact. | Check the clerk, one to three robbers and a single duffel. Check all three surveyed bays and confirm that the driver waits for the crew. Pink markers should disappear after 10 seconds. Check for blocked getaways and alarm cleanup. |
+| **Store alarm** | Approach the 24/7 from beyond 325 m. For a waiting driver (90%), compare the first placement attempt at 250 m with the actual seated distance. Check crew placement at 175 m and the run to the car at 110 m while you’re driving. Standoffs (10%) still use visual contact. | Check the clerk, one to three robbers and a single duffel. Check all three surveyed bays and confirm that the driver waits for the crew. Pink markers should disappear after 10 seconds. Check for blocked getaways and alarm cleanup. |
 | **Medical assist** | Respond to Arrow Gas, request EMS and check patient status before clearing. | The Arrow Gas robbery was removed. Medical assist still uses the site. Verify that each patient recovers, especially when there are several. |
 
 ## Traffic stops and records
@@ -101,7 +108,7 @@ With the game closed, edit `Florinida FR.ini` in the mods folder to adjust these
 | Section | Setting |
 | --- | --- |
 | `[Dispatch]` | `OfferIntervalSeconds=90` controls automatic offers. Use `0` for manual dispatch only. |
-| `[Audio]` | `Volume` and `StoreAlarmVolume` accept 0–100. `DispatchChime`, `DispatchVoice` and `DialogueVoice` switch individual sounds on or off. Speech uses local Windows voices. The public build uses a generated alarm unless you supply a compatible recording via `BusinessAlarmWav`. |
+| `[Audio]` | `Volume` and `StoreAlarmVolume` accept 0–100. `DispatchChime`, `DispatchVoice` and `DialogueVoice` switch individual sounds on or off. The public release includes prerecorded synthetic speech with Windows speech as a fallback. The public build uses a generated alarm unless you supply a compatible recording via `BusinessAlarmWav`. |
 | `[MDT]` | `HearingDelayMinutes=5` uses real minutes, including time between sessions. |
 | `[Lighting]` | `EmergencySpill` stores Off through High as 0–3. |
 
@@ -115,7 +122,7 @@ With the game closed, edit `Florinida FR.ini` in the mods folder to adjust these
 
 ## If the radio will not open
 
-Put the game phone away. Check `mods/Florinida FR.log` for **0.5.5** and the latest **Input** line.
+Put the game phone away. Check `mods/Florinida FR.log` for **0.6.0** and the latest **Input** line.
 
 - On **VODKA**, expect `Input / VODKA`. If you see the LARP trainer warning, check for an older plugin in the extra mods folder and confirm you updated the folder containing the active `vodka.exe`. VODKA does not need `LARP_TRAINER`.
 - On **LARP and Frontier**, expect `Input / LARP`. The keyboard works when the optional controller page is absent. Close any competing trainer menu first. Controller navigation requires `LARP_TRAINER=1`.

@@ -10,6 +10,8 @@ struct SentRadioAction {Action action;uint64_t key;Ped target;};
 static std::optional<SentRadioAction> capturedAction;
 static std::optional<Conversation> simulatedReply;
 static bool captureActions=false;
+static FieldHint focusForTest;
+static FieldHint mockTalkFocus(){return focusForTest;}
 static bool radarSeat=false;
 static bool testRadarSeat(){return radarSeat;}
 static bool simulatedDriver=false;
@@ -51,7 +53,9 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #define canToggleRadar testRadarSeat
 #define issuedDriver testIssuedDriver
 #define emergencySpillActive testLightingActive
+#define talkFocus mockTalkFocus
 #include "../radio.cpp"
+#undef talkFocus
 #undef emergencySpillActive
 #undef canToggleRadar
 #undef issuedDriver
@@ -97,6 +101,7 @@ static void expectRow(const wchar_t* label) {
 }
 #include "radio-requests.inc"
 #include "lighting-menu.inc"
+#include "dispatch-settings.inc"
 #include "radio-hotkeys.inc"
 #include "mdt-catalog.inc"
 static void exerciseTerminal() {
@@ -249,6 +254,7 @@ static void exerciseLicenseWorkflow() {
         require(last!=rows.end());selected=last-rows.begin();activate();
         require(terminal::summary.find(fake?L"FALSE":L"TRUE")==0);
     }
+#include "dialogue-id.inc"
     closeRadio();releaseHold();
     const patrol::PresentedSubject fromWindow{Ped{91,4},true,25,true};
     InterlockedExchange(&page->open,1); // another trainer owns input
@@ -344,8 +350,118 @@ static void exerciseCalls() {
         }
         require(seen[2] && seen[13]);
     }
+    {
+        // 0.6.0 callout preferences: random offers skip disabled types, a full rotation
+        // still visits every enabled type once, board choices are never filtered, and
+        // all-off is a safe manual-only state.
+        TownDispatch prefs(7);
+        prefs.setEnabled(Incident::Pursuit,false);prefs.setEnabled(Incident::Medical,false);
+        for(int round=0;round<6;++round){
+            std::array<bool,std::size(keyLentoCalls)> seen{};
+            for(int offer=0;offer<3;++offer){
+                const auto& next=prefs.offer();
+                require(next.incident!=Incident::Pursuit && next.incident!=Incident::Medical && next.incident!=Incident::Report);
+                const auto index=size_t(townStopById(next.id)-keyLentoCalls);
+                require(!seen[index]);seen[index]=true;
+            }
+        }
+        // Disabled mid-deck: the remaining shuffled entries of that type are skipped.
+        prefs.setEnabled(Incident::Stabbing,false);
+        for(int offer=0;offer<9;++offer){
+            const auto type=prefs.offer().incident;
+            require(type==Incident::Shooting || type==Incident::StoreAlarm);
+        }
+        // An explicit board choice is still available for a disabled type.
+        require(prefs.choose(1) && prefs.active().incident==Incident::Pursuit);
+        for(auto type:{Incident::Shooting,Incident::StoreAlarm})prefs.setEnabled(type,false);
+        require(!prefs.anyEnabled());
+        const auto preservedCallId=std::string(prefs.active().id);
+        prefs.offer();require(prefs.active().id==preservedCallId); // No draw while everything is off.
+        prefs.setEnabled(Incident::Report,true);require(!prefs.anyEnabled()); // Board-only reports never become random.
+        // Radio side: all-off schedules nothing and a random request explains the board.
+        dispatch()=prefs;state=State::Available;
+        const auto interval=offerSeconds;offerSeconds=90;
+        scheduleOffer(1000);require(!nextOffer);
+        offerCall(false);require(state==State::Available && positionNote.find(L"board")!=std::wstring::npos);
+        offerCall(false,1);
+        require(state==State::Offer && dispatch().active().incident==Incident::Pursuit && !dispatch().anyEnabled());
+        state=State::Available;
+        dispatch().setEnabled(Incident::Medical,true);
+        scheduleOffer(1000);require(nextOffer==1000+90000ull);
+        offerSeconds=0;scheduleOffer(1000);require(!nextOffer); // Existing manual-only setting.
+        offerSeconds=interval;nextOffer=0;positionNote.clear();
+        puts("Callout preferences filter random offers, keep the shuffle and board choices, and all-off is manual only.");
+    }
     dispatch()=TownDispatch{};
     state=State::Available; menu=Page::Radio; selected=0;
+    {
+        // Test 13. Each dispatched service gets one reply with the current
+        // callsign and its own bank key. Patrol queues only successes.
+        using patrol::Action;
+        const std::pair<Action,const char*> services[]{{Action::RequestGround,"backup"},{Action::RequestAir,"air"},
+            {Action::RequestEMS,"ems"},{Action::RequestFire,"fire"},{Action::Pickup,"transport"}};
+        for(const auto& sign:patrolAudio::callsigns){
+            unit=&sign;
+            for(const auto& [kind,clip]:services){
+                const auto* voiced=serviceLine(kind);
+                require(voiced && !strcmp(voiced->key,clip));
+                const auto before=radioTraffic;
+                announceService(kind);
+                require(radioTraffic.front().find(voiced->text(sign.label))!=std::wstring::npos && radioTraffic!=before);
+                require(voiced->script(sign).front().front().key==std::string(sign.id)+"-"+clip);
+            }
+        }
+        require(radioTraffic.front().find(L"Copy, 17S1. Prisoner transport is en route.")!=std::wstring::npos);
+        require(radioTraffic[1].find(L"Copy, 17S1. Fire crew en route.")!=std::wstring::npos);
+        require(radioTraffic[3].find(L"Copy, 17S1. Air support is en route.")!=std::wstring::npos);
+        const auto logged=radioTraffic;
+        announceService(Action::DismissResponders);announceService(Action::Tow);announceService(Action::Coroner);
+        state=State::Off;announceService(Action::RequestGround);
+        state=State::Available;unit=nullptr;announceService(Action::RequestEMS);
+        require(radioTraffic==logged && !serviceLine(Action::Flatbed));
+        state=State::Available;
+        puts("Service replies for backup, air, EMS, fire and prisoner transport on all three callsigns, with no reply off duty, unassigned or for other actions.");
+    }
+    {
+        // Test 22: the spike roadblock is removed from the build. The assistance
+        // menu keeps every other row in its order, and a saved label binding for
+        // the old row is ignored in memory without changing the settings file.
+        unit=&patrolAudio::callsigns[0];
+        menu=Page::Requests;
+        const auto& assistRows=choices(state);
+        const wchar_t* assistLabels[]{L"Patrol backup",L"Airship",L"EMS",L"Fire department",L"Mark vehicle for tow",
+            L"Tow truck (hook)",L"Load onto flatbed",L"Coroner",L"Radio traffic",L"Dismiss responding units",L"Cancel recovery"};
+        require(assistRows.size()==std::size(assistLabels));
+        for(size_t rbIndex=0;rbIndex<std::size(assistLabels);++rbIndex)
+            require(std::wstring_view(assistRows[rbIndex].label)==assistLabels[rbIndex]);
+        require(std::none_of(assistRows.begin(),assistRows.end(),[](const Choice& c){
+            return std::wstring_view(c.label).find(L"oadblock")!=std::wstring_view::npos ||
+                   std::wstring_view(c.label).find(L"spike")!=std::wstring_view::npos;}));
+        wchar_t rbTemp[MAX_PATH]{},rbFile[MAX_PATH]{};
+        require(GetTempPathW(MAX_PATH,rbTemp) && GetTempFileNameW(rbTemp,L"ffr",0,rbFile));
+        const auto rbPath=settingsPath;const auto rbBindings=rowBindings;
+        settingsPath=rbFile;
+        const auto rbStale=std::to_wstring(int(Page::Requests))+L"|Roadblock with spikes";
+        require(WritePrivateProfileStringW(L"RadioActions",std::to_wstring(VK_F9).c_str(),rbStale.c_str(),rbFile));
+        loadRowBindings();
+        require(!rowBindings[VK_F9]);
+        menu=Page::Hotkeys;
+        for(const auto& hotkeyRow:choices(state))
+            require(std::wstring_view(hotkeyRow.label).find(L"Roadblock")==std::wstring_view::npos);
+        wchar_t rbKept[384]{};
+        GetPrivateProfileStringW(L"RadioActions",std::to_wstring(VK_F9).c_str(),L"",rbKept,384,rbFile);
+        require(rbStale==rbKept); // Settings untouched.
+        // Another saved service binding still loads.
+        const auto rbBackup=std::to_wstring(int(Page::Requests))+L"|Patrol backup";
+        require(WritePrivateProfileStringW(L"RadioActions",std::to_wstring(VK_F9).c_str(),rbBackup.c_str(),rbFile));
+        loadRowBindings();
+        require(rowBindings[VK_F9] && rowBindings[VK_F9]->label==L"Patrol backup");
+        settingsPath=rbPath;rowBindings=rbBindings;
+        require(DeleteFileW(rbFile)!=0);
+        menu=Page::Radio;selected=0;
+        puts("Roadblock removed: no assistance row, other services in order, stale saved binding ignored and left in settings.");
+    }
+    unit=&patrolAudio::callsigns[0];
     opened=false; ownsHold=false; phoneRequested=false; gpsStatus=gps::Result::Idle;
     scheduleOffer(1);
     checkIncoming(nextOffer-1,true); require(state==State::Available);
@@ -375,7 +491,12 @@ static void exerciseCalls() {
             selected=size_t(row-boardRows.begin()); activate();
             require(state==State::Offer && townStopById(stop().id)==&keyLentoCalls[index] && menu==Page::Radio);
             activate(); require(state==State::EnRoute);
+            const auto acceptedLine=radioTraffic.front();
+            require(acceptedLine.find(patrolAudio::accepted(stop().incident).text(unit->label))!=std::wstring::npos);
             completeDispatchGps(gps::Result::Set);
+            const auto logBefore=radioTraffic;
+            activate();completeDispatchGps(gps::Result::Set);
+            require(radioTraffic==logBefore);
             officerLocation={stop().destination.x+45,stop().destination.y,3.8f};
             require(std::none_of(choices(state).begin(),choices(state).end(),[](const Choice& c){return c.next==State::Scene;}));
             const auto& first=keyLentoCalls[index];
@@ -394,6 +515,7 @@ static void exerciseCalls() {
                 } else if(round==1) {
                     selected=3; require(choices(state)[selected].tool==Tool::StandDown);
                 } else {
+                    const auto beforeArrival=radioTraffic;
                     if(first.incident==Incident::Pursuit) {
                         officerLocation.x+=150;
                         require(checkArrival(officerLocation,{L"Driver moving.",true,false,0,1,24}));
@@ -402,6 +524,9 @@ static void exerciseCalls() {
                         require(!checkArrival(officerLocation,placed(first.id)));
                     }
                     require(state==State::Scene);
+                    // 0.6.0: exactly one on-scene acknowledgement, newest entry, current callsign.
+                    require(radioTraffic.front().find(patrolAudio::onScene.text(unit->label))!=std::wstring::npos);
+                    require(radioTraffic.size()>=2 && radioTraffic[1]==beforeArrival.front());
                     activate(survey); require(state==State::Scene);
                     selected=3;
                 }
@@ -446,11 +571,14 @@ static void exerciseCalls() {
     offerCall(false); activate(); completeDispatchGps(gps::Result::Set);
     selected=choices(state).size()-1; activate();
     require(state==State::Off && !assignedWaypoint && notebook.front().subject==L"End-of-shift report" && notebook.front().outcome.find(L"3 ID checks")!=std::wstring::npos);
-    selected=0; activate(); require(state==State::Available && notebook.empty());
+    require(!unit && signIn==SignIn::Departments && radioTraffic.front().find(L"17B3, ten-seven")!=std::wstring::npos);
+    selected=0;activate();activate();selected=2;activate();
+    require(state==State::Available && notebook.empty() && unit==&patrolAudio::callsigns[2]);
     offerCall(false); activate(); completeDispatchGps(gps::Result::Set);
     fileReport(L"Subjects booked."); clearingBookedCall=true;
     completeDispatchGps(gps::Result::Unconfirmed);
     require(state==State::Available && notebook.size()==1 && !assignedWaypoint && !clearingBookedCall);
+    require(radioTraffic.front().find(L"17S1. Code four.")!=std::wstring::npos);
     puts("Five active calls, suspended investigations, distance gating, dispatch timing and shift notebook passed.");
 }
 
@@ -458,6 +586,20 @@ static void exerciseCalls() {
 
 int main(int argc,char** argv) {
     try {
+        {
+            wchar_t tmp[MAX_PATH],path[MAX_PATH];
+            require(GetTempPathW(MAX_PATH,tmp) && GetTempFileNameW(tmp,L"frl",0,path));
+            HANDLE reader=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+                nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+            require(reader!=INVALID_HANDLE_VALUE);
+            require(appendRecord(path,"start") && appendRecord(path,"after watch"));
+            char contents[256]={};
+            DWORD used=0;
+            require(ReadFile(reader,contents,sizeof(contents)-1,&used,nullptr));
+            require(CloseHandle(reader) && DeleteFileW(path));
+            require(strstr(contents,"start") && strstr(contents,"after watch"));
+            puts("Live log reader received both events.");
+        }
         terminal::db.open(L":memory:");
         keys[Select]=VK_RIGHT;
         selectAlt=VK_RETURN;
@@ -468,6 +610,7 @@ int main(int argc,char** argv) {
         for(auto invalid:{L"",L"1,2",L"1,,2,3",L"1,2,3,4",L"nan,0,0",L"0 inf 0",L"1 2 3junk",L"1e38 0 0"})
             require(!parseXYZ(invalid,value));
         wasFocused=true;
+        replyVariety=false; // Exact reply texts below; dispatch-settings.inc covers the alternates.
         keys[ToolsToggle]=VK_OEM_PERIOD;
         keys[Toggle]=GetPrivateProfileIntW(L"Keyboard",L"Toggle",0,L".\\Florinida FR.ini");
         keys[Down]=VK_DOWN;
@@ -535,7 +678,22 @@ int main(int argc,char** argv) {
         state=State::Available;
         opened=false;ownsHold=false;phoneRequested=false;
         keys[QuickRadar]=keys[MarkTowKey]=VK_NUMPAD9;keys[FieldAction]=VK_NUMPAD0;
+        patrol::focusForTest={patrol::Action::AskID,{14,1},{},L"Request ID",1};
+        require(capture('H',true) && capture('H',false) && pendingTalk.ped==patrol::focusForTest.ped);
+        patrol::focusForTest.ped={15,1};
+        tick();require(!opened);
+        patrol::focusForTest.native=true;
+        patrol::captureActions=true;patrol::capturedAction.reset();
+        require(capture('H',true) && capture('H',false));tick();
+        require(opened && menu==Page::Dialogue && patrol::capturedAction &&
+                patrol::capturedAction->action==patrol::Action::Talk && patrol::capturedAction->target==patrol::focusForTest.ped);
+        closeRadio();releaseHold();
+        patrol::captureActions=false;patrol::capturedAction.reset();
+        phoneRequested=true;
+        require(!capture('H',true) && !capture('H',false) && !pendingTalk.ped.valid());
+        phoneRequested=false;patrol::focusForTest={};
         displayedField={patrol::Action::MarkTowVehicle,{},{30,1},L"Mark for tow",1,true,.5f,.5f};
+        require(!capture('H',true) && !capture('H',false));
         hud=&captureHud;drawn.clear();paintMenu(testForeground());hud=nullptr;
         require(std::count(drawn.begin(),drawn.end(),L"Num 9  Mark for tow")==1);
         displayedField.native=false;
@@ -588,6 +746,7 @@ int main(int argc,char** argv) {
         require(!capture('E',true));
         nearPickup=true; phoneRequested=true; require(!capture('E',true));
         phoneRequested=false; state=State::Off; require(!capture('E',true));
+        changePage(Page::Radio); activate(); require(signIn==SignIn::Station);
         gps::stationRequest.reset();
         selectStationTeleport();
         require(!gps::stationRequest && state==State::Off && positionNote.find(L"Set MotorPool")!=positionNote.npos);
@@ -595,13 +754,16 @@ int main(int argc,char** argv) {
         {
             menu=Page::Locker;
             const auto& options=choices(State::Available);
-            require(options.size()>=3 && !wcscmp(options.front().label,L"Key Lento patrol (M)"));
-            const auto& jason=options[options.size()-2];
+            require(options.size()>=4 && !wcscmp(options.front().label,L"Key Lento patrol (M)"));
+            const auto& jason=options[options.size()-3];
             require(!wcscmp(jason.label,L"Cop Jason") && jason.tool==Tool::PatrolAction &&
                     jason.arg==int(patrol::Action::Wear) && jason.key==0x072b3ff4u);
+            const auto& lucia=options[options.size()-2];
+            require(!wcscmp(lucia.label,L"Cop Lucia") && lucia.tool==Tool::PatrolAction &&
+                    lucia.arg==int(patrol::Action::Wear) && lucia.key==0xd058819fu);
             require(!wcscmp(options.back().label,L"Restore story character") && !options.back().key);
             menu=Page::Radio;
-            puts("Radio locker retained the configured patrol entries and added Jason before Restore story character.");
+            puts("Radio locker retained the configured patrol entries and added Jason and Lucia before Restore story character.");
         }
         auto station=patrol::motorPoolLocation();
         require(station.set && patrol::atMotorPool(station.p));
@@ -630,6 +792,7 @@ int main(int argc,char** argv) {
         exerciseRadioLayout();
         exerciseRadioRequests();
         exerciseLightingMenu();
+        exerciseDispatchSettings();
         exerciseCalls();
         exerciseTerminal();
         exerciseLicenseDatabase();

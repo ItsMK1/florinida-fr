@@ -37,6 +37,10 @@ bool angledLane=false,oppositeCurb=false,splitFront=false,curvedInbound=false,sh
 bool dividedStreet=false,rearCrossStreet=false;
 bool noseBlocked=false,bothBlocked=false,tightBay=false,asymmetric=false;
 bool wallAtNose=false;
+bool vanAhead=false,rearBlocked=false;
+bool sparseRoad=false,frontageRoad=false;
+bool queuedLane=false,opposingQueue=false;
+float gapCenter=0;
 bool lotProxy=false,lotOutside=false,lotRoof=false;
 unsigned outsideQueries=0;
 bool bumperOnly=false;
@@ -208,6 +212,29 @@ uint64_t* run() {
             cells[0]=2;break;
         case 0xE2DA35F466854298:cells[0]=args[0]==body.a && bodyInSeat;break;
         case 0x34DBCCABDC3002B3:
+            if(queuedLane){
+                auto p=get<Vector3>(0);
+                const bool adjacent=p.x>=origin.x+2.f;
+                p.x=origin.x+(adjacent?4.f:0.f);
+                *reinterpret_cast<Vector3*>(args[2])=p;
+                *reinterpret_cast<float*>(args[3])=adjacent && opposingQueue?RecoveryUnit::halfTurn:0.f;
+                cells[0]=1;break;
+            }
+            if(sparseRoad){
+                // Open northbound road through the pickup, nodes every 40 m (y = 6 + 40k).
+                // frontageRoad: a parallel northbound road 12 m east, nodes at y = 20 + 40k.
+                const auto probe=get<Vector3>(0);
+                const float k=std::round((probe.y-origin.y-6.f)/40.f);
+                Vector3 node{origin.x,origin.y+6.f+k*40.f,origin.z};
+                if(frontageRoad){
+                    const float j=std::round((probe.y-origin.y-20.f)/40.f);
+                    const Vector3 side{origin.x+12.f,origin.y+20.f+j*40.f,origin.z};
+                    if(distance(side,probe)<distance(node,probe))node=side;
+                }
+                *reinterpret_cast<Vector3*>(args[2])=node;
+                *reinterpret_cast<float*>(args[3])=0.f;
+                cells[0]=1;break;
+            }
             if(rearCrossStreet){
                 // A road crossing behind the car. The rig arrives at right angles to the bay.
                 *reinterpret_cast<Vector3*>(args[2])={get<Vector3>(0).x,origin.y-6.f,origin.z};
@@ -258,6 +285,13 @@ uint64_t* run() {
         case 0x05D67639D16BE4A0: cells[0]=spawnInView || distance(origin,get<Vector3>(0))<visibleRadius;break;
         case 0xBC7CEFEA7DA35C12:{
             const auto at=get<Vector3>(0);
+            if(queuedLane && !driving){
+                // One 18 m opening in the adjacent lane. Include the radius
+                // of each truck footprint probe when testing its boundaries.
+                cells[0]=std::abs(at.x-origin.x-4.f)>1.5f ||
+                    std::abs(origin.y-at.y-gapCenter)+get<float>(2)>9.f;
+                break;
+            }
             cells[0]=!roadClear || (occupiedRadius && distance(origin,at)<occupiedRadius);
             if(nearbyLaneTraffic && !driving && get<float>(2)>=3.f)cells[0]=1;
             if(args[6]){
@@ -268,7 +302,9 @@ uint64_t* run() {
                     if(local.y>0)++frontChecks;else ++rearChecks;
                     if(bumperOnly && std::abs(local.y)<5.f)cells[0]=1;
                 }
-                cells[0]|=bothBlocked || (local.y>0 && noseBlocked) ||
+                // vanAhead: a parked van starting 13.5 m ahead of the car, in line with it.
+                cells[0]|=bothBlocked || (local.y>0 && noseBlocked) || (local.y<0 && rearBlocked) ||
+                    (vanAhead && local.y>13.5f && std::abs(local.x)<3.f) ||
                     (tightBay && (local.x<.1f*local.y || local.x>.25f*local.y));
             }else if(driving && fleetKey==RecoveryUnit::wrecker && get<float>(2)==2.1f){
                 verify(get<Entity>(8)==rig);
@@ -361,7 +397,9 @@ void setup(Entity selected) {
     carHeading=6.15f;parkAngle=0;routeModel=0;routeStyle=navOrders=reverseOrders=0;
     angledLane=oppositeCurb=splitFront=curvedInbound=shortStreet=false;occupiedRadius=spawnHeading=0.f;
     dividedStreet=rearCrossStreet=false;navGoal={};
-    noseBlocked=bothBlocked=tightBay=asymmetric=wallAtNose=false;visibleRadius=0;
+    noseBlocked=bothBlocked=tightBay=asymmetric=wallAtNose=vanAhead=rearBlocked=false;visibleRadius=0;
+    sparseRoad=frontageRoad=false;
+    queuedLane=opposingQueue=false;
     frontChecks=rearChecks=emptyDepartures=keepDriving=maskSamples=0;
     brokenLane=truckMarker=false;markerPosition={};markerMoves=0;targetSpeed=0;
     rigHeading=.15f;parkOrders=0;parkBay={};parkHeading=0;officerAt=origin;
@@ -668,6 +706,41 @@ void roadFallbacks() {
     }
     setup(car);nodeOk=false;surfaceOk=true;onRoad=false;roadClear=false;
     u.request(Action::Tow,me,5);verify(routes==0 && roadQueries>0);
+}
+void openRoad(){
+    // One geometry consistent with Test 8's alternating occupied and gap
+    // counts. The field log did not record actual node spacing.
+    auto dispatch=[](bool frontage,float traffic,bool continuous=true){
+        setup(car);carHeading=0;sparseRoad=true;frontageRoad=frontage;occupiedRadius=traffic;
+        onRoad=continuous;
+        fleetSamples.clear(); // capped at 24, so index offsets are unreliable
+        RecoveryUnit u;const auto reply=u.request(Action::Tow,me,5);
+        if(!routes)verify(reply.find(L"No safe truck spawn")==0 && !fleetKey);
+        else{
+            verify(std::abs(rigAt.x-origin.x)<.01f && std::abs(rigAt.y-(origin.y-114.f))<.01f && spawnHeading==0.f);
+            verify(std::any_of(fleetSamples.begin(),fleetSamples.end(),[](const auto& line){
+                return line.find("Recovery / clear inbound lane beyond queued traffic")==0;
+            }));
+        }
+        u.cancel();
+        return routes;
+    };
+    verify(dispatch(false,100.f)==1);
+    // A nearer parallel road 12 m east is not the chord: still refused.
+    verify(dispatch(true,100.f)==0);
+    // Traffic out to 155 m covers every start: still refused.
+    verify(dispatch(false,155.f)==0);
+    verify(dispatch(false,100.f,false)==0);
+    puts("Open road with 40 m node spacing: clear lane beyond traffic used; parallel road and full traffic refused.");
+    for(bool opposing:{false,true})for(int at=45;at<=130;++at){
+        setup(car);carHeading=0;queuedLane=true;opposingQueue=opposing;gapCenter=float(at);
+        RecoveryUnit u;u.request(Action::Tow,me,5);
+        if(opposing)verify(!routes && !fleetKey);
+        else verify(routes==1 && std::abs(rigAt.x-origin.x-4.f)<.1f &&
+                    std::abs(origin.y-rigAt.y-gapCenter)<4.f);
+        u.cancel();
+    }
+    puts("Hook truck found 86/86 openings in the adjacent inbound lane and rejected 86/86 opposing openings.");
 }
 void parkedRecovery() {
     setup(car);RecoveryUnit u;sites[Workshop]={true,{origin.x,origin.y,origin.z}};
@@ -1157,6 +1230,40 @@ void rearApproach(){
     for(int i=0;i<16 && !departures;++i)u.update(me,true,5,u.lastUpdate+500);
     verify(departures==1 && !emptyDepartures && !handbrakeOn);
 }
+void vanBeyondBay(){
+    // Field report: nose-first arrival at a front bay with a parked van just
+    // beyond it. No turn room, so the verified clear rear bay is used instead
+    // of a native park that leaves the cab facing the load.
+    for(bool rearClosed:{false,true}){
+        setup(car);surfaceOk=true;carHeading=0;
+        RecoveryUnit u;u.request(Action::Tow,me,5);
+        Vector3 front{};float course=0;
+        verify(u.loadingSpot(me,RecoveryUnit::wrecker,front,course) && !u.rearPickup && front.y>origin.y);
+        vanAhead=true;rearBlocked=rearClosed;
+        rigAt={origin.x,origin.y+22.f,origin.z};rigHeading=RecoveryUnit::halfTurn;truckSpeed=0;
+        u.alignForLoad(front,course,u.activeTime);
+        verify(!u.turningOut && !carrier.valid() && !reverseOrders);
+        // Rear also blocked: front preference and the original park are kept.
+        if(rearClosed)verify(!u.rearPickup && u.parkAttempts==1 && parkOrders==1 && !navOrders);
+        else verify(u.rearPickup && u.parkAttempts==2 && navOrders==1 && navGoal.y<origin.y && !parkOrders);
+        u.cancel();
+    }
+    // The turn park stops 4.5 m short of pullAhead, still in line with the
+    // bay. It reverses from there instead of timing out into a correction.
+    setup(car);surfaceOk=true;carHeading=0;
+    RecoveryUnit s;s.request(Action::Tow,me,5);
+    rigAt={origin.x-8.5f,origin.y+9.9f,origin.z};rigHeading=2.93f;truckSpeed=0;
+    s.alignForLoad({origin.x,origin.y+9.f,origin.z+.35f},0,s.activeTime);
+    verify(s.sideApproach && navOrders==1);
+    rigAt=navGoal;tick(s);
+    verify(s.turningOut && parkOrders==1 && distance(s.pullAhead,s.approach)>6.f);
+    rigAt={s.approach.x,s.approach.y+2.5f,origin.z};rigHeading=.04f;tick(s);
+    verify(!s.turningOut && s.backing && reverseOrders==1 && distance(reverseGoal,s.approach)<.01f && !carrier.valid());
+    rigAt=reverseGoal;tick(s);
+    verify(s.phase==RecoveryUnit::Phase::Winching && carrier==rig && !corrections);
+    s.cancel();
+    puts("Parked van beyond the front bay: rear bay chosen when clear, front kept otherwise, short turn reverses.");
+}
 void stalledParking(){
     // Test 33, 18:04:40 UTC. The hook's first parking order stalled
     // nose first, and the same end was targeted again for another 18 s.
@@ -1351,7 +1458,7 @@ int main() {
         recovery_test::marketDoor();
         recovery_test::missedTurn();
         recovery_test::fieldTow();
-        recovery_test::frontPickup();recovery_test::noseFirstTurn();recovery_test::rearApproach();recovery_test::blockedNose();recovery_test::stalledParking();
+        recovery_test::frontPickup();recovery_test::noseFirstTurn();recovery_test::rearApproach();recovery_test::vanBeyondBay();recovery_test::openRoad();recovery_test::blockedNose();recovery_test::stalledParking();
         recovery_test::serviceCars();recovery_test::countyVan();recovery_test::serviceBody();
         recovery_test::cancellations();recovery_test::vicinity();recovery_test::substitutions();
         recovery_test::markedTargets();recovery_test::roadFallbacks();recovery_test::braking();

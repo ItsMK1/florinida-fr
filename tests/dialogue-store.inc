@@ -46,6 +46,8 @@
     };
     monitorTalk(player,desired,shift,incident.clerk,incident.talkableShopMask());
     expect(talkTo(incident.clerk).heading==L"24/7 clerk" && question(Topic::Alarm).has_value());
+    expect(question(Topic::Description).value().find(L"Two came in")!=std::wstring::npos);
+    expect(question(Topic::AlarmDetail).has_value());
     expect(talkTo(incidentPeds[1]).heading==L"Store suspect" && question(Topic::StoreAccount).has_value());
     expect(question(Topic::StorePartner).has_value());
     monitorTalk(player,desired,shift,incident.clerk,incident.talkableShopMask(),true);

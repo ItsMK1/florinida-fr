@@ -10,6 +10,7 @@ static void exerciseLightingMenu(){
     opened=true;state=State::Available;gpsStatus=gps::Result::Idle;
     changePage(Page::Patrol);
     patrol::setEmergencySpill(1);
+    tap(VK_UP);expectRow(L"Dispatch settings"); // 0.6.0 row appended after lighting.
     tap(VK_UP);expectRow(L"Emergency lighting");tap(VK_RETURN);
     require(menu==Page::Lighting && selected==1);
     expectRow(L"Brightness Low / Standby");

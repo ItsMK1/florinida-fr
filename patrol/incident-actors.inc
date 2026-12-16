@@ -75,7 +75,10 @@ void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
         }
         if(!found) {
             // Never advertise missing actors or start a stabbing without a civilian.
-            if(placementPass>=5 && filled>=(stabbing?2u:1u)) {
+            // Distant collision can expose only one landing. Do not shrink the
+            // requested group before reaching the encounter radius.
+            const bool nearby=stabbing || std::hypot(here.x-anchor.x,here.y-anchor.y)<=shotsContactRadius;
+            if(nearby && placementPass>=5 && filled>=(stabbing?2u:1u)) {
                 char note[100];
                 sprintf_s(note,"Incident / limited floor space / placed %u of %u characters",unsigned(filled),unsigned(total));
                 fleetSample(note);

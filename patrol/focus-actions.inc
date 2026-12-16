@@ -39,7 +39,7 @@ struct FocusActions {
         switch(a){
         case Action::RequestEMS:return "Call EMS";
         case Action::Coroner:return "Request coroner";
-        case Action::AskID:return "Request ID";
+        case Action::AskID:return "Request ID  |  [H] Talk";
         case Action::Freeze:return "Freeze";
         case Action::Cuff:return "Cuff";
         case Action::Drag:return "Escort";

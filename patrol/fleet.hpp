@@ -4,6 +4,9 @@
 
 namespace fleet {
 inline constexpr uint64_t keyLentoOfficer=0x48fa43a3052a9f80ull;
+// s_f_x_kl_policedispatch_00, listed in both the ViceMenu and Kerosene ped
+// catalogs. Ped model key, not a native. Female KLPD outfit source for Cop Lucia.
+inline constexpr uint64_t keyLentoFemaleOfficer=0x36cb5213a45139f9ull;
 // Xbox 1.0.2.1 carvariations, Stanier G2 configuration 6 and Buffalo 6 configuration 3.
 // Only entries with matching mod definitions. The light bar and livery must both read back.
 // Factory police versions from the GTA VI vehicleinfo preset catalog (Kerosene data/vehicles.txt).

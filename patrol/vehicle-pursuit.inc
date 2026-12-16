@@ -128,6 +128,7 @@ struct FlightDrive {
         progressPoint=position(car);progressAt=now;nextSample=now+2000;
         keep(ped,true);
         orderFlight(ped,car,now);
+        queueUnitEvent(UnitEvent::Pursuit);
     }
     void update(Ped ped,Vehicle car,ULONGLONG now) {
         if(takingExit && now<checkExitAt)return;

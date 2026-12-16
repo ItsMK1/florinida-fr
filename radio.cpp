@@ -3,6 +3,7 @@
 #include <array>
 #include <deque>
 #include <cstdio>
+#include <share.h>
 #include <string>
 #include <vector>
 #include <utility>
@@ -13,6 +14,7 @@
 #include "patrol.hpp"
 #include "mdt.hpp"
 #include "patrol-audio.hpp"
+#include "patrol/cuff-audio.hpp"
 #include "renderer/api.h"
 #include <algorithm>
 
@@ -22,8 +24,12 @@ static TownDispatch& dispatch() {
 }
 
 enum class State { Off, Available, Busy, Offer, EnRoute, Scene, Reported };
-enum class Page { Radio, Tools, Coordinates, Dial, Patrol, Fleet, Armory, Locker, Workshop, Notebook, Board, MDT, Traffic, Requests, Dialogue, Transmissions, Custody, StationServices, Occupants, Lighting, Hotkeys };
-enum class Tool { None, Show, ShowH, Copy, CopyH, Waypoint, Station, Coordinates, Paste, Submit, Log, Dial, Character, Navigate, PatrolAction, FollowLead, FileLocally, Interview, InspectVehicle, DriverReport, FileOffline, ReadEntry, PreviewCall, Disposition, StandDown, Empty, Terminal, DialogueChoice, ReadTransmission, EditBinding, SetSpill };
+enum class Page { Radio, Tools, Coordinates, Dial, Patrol, Fleet, Armory, Locker, Workshop, Notebook, Board, MDT, Traffic, Requests, Dialogue, Transmissions, Custody, StationServices, Occupants, Lighting, Hotkeys, Dispatch };
+enum class Tool { None, Show, ShowH, Copy, CopyH, Waypoint, Station, Coordinates, Paste, Submit, Log, Dial, Character, Navigate, PatrolAction, FollowLead, FileLocally, Interview, InspectVehicle, DriverReport, FileOffline, ReadEntry, PreviewCall, Disposition, StandDown, Empty, Terminal, DialogueChoice, ReadTransmission, EditBinding, SetSpill, Department, Soon, BeginShift, SelectUnit, DispatchSetting };
+// Until the unit is assigned, patrol and automatic calls remain off.
+enum class SignIn { Departments, Station, Callsigns };
+static SignIn signIn=SignIn::Departments;
+static const patrolAudio::Callsign* unit=nullptr;
 static constexpr wchar_t dialCharacters[]=L"0123456789-.,<";
 static size_t dialIndex;
 static Page menu=Page::Radio;
@@ -43,6 +49,7 @@ static Choice action(const wchar_t* name,patrol::Action cmd,uint64_t key=0) { re
 #include "dialogue-menu.inc"
 static Page requestsOrigin=Page::Radio,dialogueOrigin=Page::Patrol;
 static patrolAudio::Radio radioAudio;
+static patrolAudio::CuffAudio cuffAudio;
 static std::deque<std::wstring> radioTraffic;
 static std::vector<std::wstring> trafficSnapshot;
 static std::vector<Choice> transmissionRows;
@@ -110,9 +117,12 @@ static void refreshNotebook() {
 }
 using IncidentReader=patrol::IncidentStatus (*)(const char*);
 static const std::vector<Choice>& hotkeyRows();
+static const std::vector<Choice>& dispatchSettingsRows();
+static const wchar_t* dispatchSettingsDetail(size_t row);
 static constexpr wchar_t plateCheckLabel[]=L"Radio plate check";
 static const std::vector<Choice>& choices(State state,IncidentReader readIncident=patrol::incidentStatus) {
     if(menu==Page::Hotkeys) return hotkeyRows();
+    if(menu==Page::Dispatch) return dispatchSettingsRows();
     if(menu==Page::MDT) return terminal::rows;
     if(menu==Page::Dialogue) return conversationMenu::choices();
     if(menu==Page::Transmissions) return transmissionRows;
@@ -145,7 +155,7 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
     if(menu==Page::Traffic) return stopOptions;
     static const std::vector<Choice> police{askID,talk,action(L"Order to freeze",A::Freeze),custodyLink,stationServices,mdtLink,hotkeys,
         action(L"Search nearby vehicle",A::SearchVehicle),action(L"Mark vehicle for tow",A::MarkTowVehicle),
-        link(L"Emergency lighting",Page::Lighting)};
+        link(L"Emergency lighting",Page::Lighting),link(L"Dispatch settings",Page::Dispatch)};
     using P=patrol::Pattern;
     static const std::vector<Choice> lighting{
         {L"Off",{},"",Tool::SetSpill,0},{L"Low",{},"",Tool::SetSpill,1},
@@ -194,7 +204,22 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
     if(menu==Page::Coordinates) return entry;
     static const Choice station{L"Teleport to Station",{},"",Tool::Station};
     static const Choice endShift{L"Go off duty",State::Off,"OFF DUTY"};
-    static const std::vector<Choice> off{{L"Go on duty",State::Available,"ON DUTY / available"},notes,station,hotkeys};
+    static const std::vector<Choice> departments{
+        {L"Key Lento Police Dept",{},"",Tool::Department},
+        {L"Hamlet City Police Dept (SOON)",{},"",Tool::Soon},
+        {L"Vice City Police Dept (SOON)",{},"",Tool::Soon},
+        {L"Vice Beach Police Dept (SOON)",{},"",Tool::Soon},
+        {L"Port Gellhorn Police Dept (SOON)",{},"",Tool::Soon},
+        {L"Ambrosia Police Dept (SOON)",{},"",Tool::Soon},
+        {L"Belville Police Dept (SOON)",{},"",Tool::Soon},
+        {L"Waning Sands Police Department (SOON)",{},"",Tool::Soon}};
+    static const std::vector<Choice> off{{L"Go on duty",{},"",Tool::BeginShift},station,notes,hotkeys};
+    static const auto signs=[]{
+        std::vector<Choice> rows;
+        for(const auto& sign:patrolAudio::callsigns)
+            rows.push_back({sign.label,State::Available,"ON DUTY / available",Tool::SelectUnit});
+        return rows;
+    }();
     static const std::vector<Choice> ready{{L"Request dispatch",State::Offer,"offered"},
         {L"Set busy",State::Busy,"BUSY"},link(L"Dispatch board",Page::Board),stopLink,patrolLink,units,mdtLink,notes,station,endShift};
     static const std::vector<Choice> busy{{L"Set available",State::Available,"AVAILABLE"},stopLink,patrolLink,units,mdtLink,notes,station,endShift};
@@ -248,7 +273,7 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
                 {L"Close report (GPS unconfirmed)",{},"",Tool::FileOffline},patrolLink,station,endShift};
             return clearFailed?retry:reported;
         }
-        default: return off;
+        default: return signIn==SignIn::Departments?departments:signIn==SignIn::Callsigns?signs:off;
     }
 }
 static State state=State::Off;
@@ -260,6 +285,7 @@ static ULONGLONG nextXYZ;
 static const wchar_t* title() {
     if(menu==Page::Lighting) return L"EMERGENCY LIGHTING";
     if(menu==Page::Hotkeys) return L"HOTKEYS";
+    if(menu==Page::Dispatch) return L"DISPATCH SETTINGS";
     if(menu==Page::Custody) return L"CUSTODY AND TRANSPORT";
     if(menu==Page::StationServices) return L"STATION SERVICES";
     if(menu==Page::Occupants) return L"OCCUPANTS AND SEARCHES";
@@ -283,7 +309,8 @@ static const wchar_t* title() {
         case State::EnRoute: return L"EN ROUTE";
         case State::Scene: return L"ON SCENE";
         case State::Reported: return L"REPORT FILED";
-        default: return L"OFF DUTY";
+        default: return signIn==SignIn::Departments?L"SELECT DEPARTMENT":
+                        signIn==SignIn::Callsigns?L"SELECT CALLSIGN":L"OFF DUTY";
     }
 }
 static std::wstring positionNote;
@@ -291,6 +318,7 @@ static const wchar_t* detail() {
     if(menu==Page::Hotkeys && positionNote.empty()) return L"Choose a control to rebind. F2 cycles patterns in Emergency lighting.";
     if(menu==Page::Dialogue && (patrol::conversation().subject.valid() || positionNote.empty())) return conversationMenu::detail();
     if(!positionNote.empty()) return positionNote.c_str();
+    if(menu==Page::Dispatch) return dispatchSettingsDetail(selected);
     if(menu==Page::Lighting){
         if(selected>=4)return L"Turn on emergency lights first.\nF2 cycles four patterns.";
         const auto level=patrol::emergencySpill();
@@ -337,7 +365,11 @@ static const wchar_t* detail() {
             ? L"Approach the reporting party and take a statement. Dispatch can relay it if the contact is unavailable."
             : stop().finding;
         case State::Reported: return gpsStatus==gps::Result::Idle ? filedOutcome : gps::description(gpsStatus);
-        default: return L"Start a patrol shift.";
+        default:
+            if(signIn==SignIn::Departments)return selected?L"This department is coming soon.":L"Choose your department.";
+            if(signIn==SignIn::Callsigns)return selected<std::size(patrolAudio::callsigns)?
+                patrolAudio::callsigns[selected].spoken:L"Choose your unit.";
+            return L"Start here or travel to the station.";
     }
 }
 
@@ -359,10 +391,11 @@ static std::wstring directory,notice;
 static std::wstring settingsPath;
 static HWND panel;
 static bool opened,logFailed,wasFocused,phoneRequested;
-static bool nearPickup;
+static bool nearPickup,nearGas;
 static std::wstring pickupHint,freezeKey,cuffKey;
 static unsigned targetMask;
 static patrol::FieldHint displayedField;
+static patrol::FieldHint pendingTalk;
 struct ContextButton { patrol::Action action; const wchar_t* label; };
 static ContextButton contextButton(unsigned mask,bool primary) {
     using namespace patrol;
@@ -387,7 +420,7 @@ static ULONGLONG noticeUntil;
 using MenuPage=menuInput::Page;
 static MenuPage* page;
 static bool ownsHold;
-static bool pickupAvailable() { return nearPickup && !opened && !ownsHold && !phoneRequested; }
+static bool pickupAvailable() { return (nearPickup || nearGas) && !opened && !ownsHold && !phoneRequested; }
 static MenuPage* findPage() {
     if(menuInput::isVodka()) return &menuInput::local;
     auto p=reinterpret_cast<MenuPage*>(0x5A524F580000ull);
@@ -406,17 +439,18 @@ static void releaseHold() {
     if (ownsHold) InterlockedExchange(&page->open,0);
     ownsHold=false;
 }
-static void record(const char* event) {
-    FILE* file = nullptr;
-    if (_wfopen_s(&file,(directory + L"Florinida FR.log").c_str(),L"a") || !file) {
-        logFailed = true;
-        return;
-    }
+static bool appendRecord(const wchar_t* path,const char* event) {
+    // A read-only live tail must not block all subsequent gameplay events.
+    FILE* file = _wfsopen(path,L"a",_SH_DENYWR);
+    if(!file)return false;
     SYSTEMTIME t;
     GetSystemTime(&t);
     int written = fprintf(file,"%04u-%02u-%02uT%02u:%02u:%02uZ  %s\n",
         t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond,event);
-    logFailed = fclose(file) != 0 || written < 0;
+    return fclose(file)==0 && written>=0;
+}
+static void record(const char* event) {
+    logFailed=!appendRecord((directory + L"Florinida FR.log").c_str(),event);
 }
 
 static bool gameFocused(HWND w=GetForegroundWindow()) {
@@ -515,6 +549,7 @@ static bool editKey(UINT vk,bool down) {
     return true;
 }
 static bool isRadioKey(UINT vk) {
+    if(vk=='H')return true;
     if (!vk || releasedKey(vk)) return false;
     if (vk && (vk==selectAlt || vk==selectMouse)) return true;
     for (auto key: keys) if (key==vk) return true;
@@ -525,6 +560,11 @@ static bool patrolShortcutsEnabled() {
         (opened ? menu==Page::Radio || menu==Page::Patrol || menu==Page::Traffic ||
                   menu==Page::Custody || menu==Page::Occupants : !ownsHold);
 }
+static bool talkPrompt(const patrol::FieldHint& field){
+    return field.action==patrol::Action::AskID && field.ped.valid() && field.label &&
+        state!=State::Off && !opened && !phoneRequested && !ownsHold &&
+        !rowBindings['H'] && std::find(std::begin(keys),std::end(keys),UINT('H'))==std::end(keys);
+}
 // Only consume configured buttons while the game is foreground and the menu is open.
 // Keep the matching key-up paired with a swallowed key-down when the menu closes.
 static bool capture(UINT vk,bool down) {
@@ -534,6 +574,16 @@ static bool capture(UINT vk,bool down) {
         else if (vk==keys[PhoneBack]) phoneRequested=false;
     }
     bool firstDown=down && !(GetAsyncKeyState((int)vk)&0x8000);
+    if(vk=='H' && firstDown && !captured[vk] && gameFocused() && !opened &&
+       !(GetAsyncKeyState(VK_MENU)&0x8000) && !(GetAsyncKeyState(VK_CONTROL)&0x8000)){
+        const auto focus=patrol::talkFocus();
+        if(talkPrompt(focus)){
+            pendingTalk=focus;
+            captured[vk]=true;
+            if(panel)PostMessageW(panel,inputReady,0,0);
+            return true;
+        }
+    }
     bool menuKey=(vk==keys[ToolsToggle] || vk==keys[Toggle]) && gameFocused();
     std::optional<Control> shortcut;
     if(opened && menu==Page::MDT && vk==keys[QuickMDT] && gameFocused()) shortcut=QuickMDT;
@@ -648,11 +698,20 @@ static void travel(gps::Action action,gps::Position p={}) {
     positionNote=moving?L"Teleporting...":gps::description(gpsStatus);
     if(!moving) gpsStatus=gps::Result::Idle;
 }
+// [Callouts] in Florinida FR.ini. Applies to automatic and random offers only.
+static constexpr std::pair<Incident,const wchar_t*> calloutKeys[]{
+    {Incident::Shooting,L"ShotsFired"},{Incident::Pursuit,L"StolenCar"},{Incident::StoreAlarm,L"RobberyInProgress"},
+    {Incident::Medical,L"MedicalAssist"},{Incident::Stabbing,L"Stabbing"}};
 static void scheduleOffer(ULONGLONG now) {
-    nextOffer=offerSeconds?now+1000ull*offerSeconds:0;
+    // All types off is the same safe state as OfferIntervalSeconds=0: manual dispatch only.
+    nextOffer=offerSeconds && dispatch().anyEnabled()?now+1000ull*offerSeconds:0;
 }
 static void offerCall(bool automatic,std::optional<size_t> requested={}) {
     if(patrol::trafficPursuit()) {if(!automatic) positionNote=L"Finish the traffic pursuit before requesting dispatch.";return;}
+    if(!requested && !dispatch().anyEnabled()) {
+        if(!automatic) positionNote=L"All random callout types are off. Choose a call from the board.";
+        return;
+    }
     if(requested) {
         if(!dispatch().choose(*requested)) {changePage(Page::Board);return;}
     } else dispatch().offer();
@@ -673,7 +732,9 @@ static void offerCall(bool automatic,std::optional<size_t> requested={}) {
     }
     const auto briefing=subjectOf(call)+L". "+call.location+L". "+call.report;
     logTransmission(briefing);
-    radioAudio.offer(briefing);
+    // 0.6.0: urgent incidents get the three-tone priority alert instead of the chime.
+    const bool urgent=call.incident==Incident::Shooting || call.incident==Incident::Stabbing || call.incident==Incident::StoreAlarm;
+    radioAudio.offer(briefing,true,patrolAudio::callScript(call),urgent);
     selected=0;
     nextOffer=0;
     assignedWaypoint.reset();
@@ -688,6 +749,43 @@ static void checkIncoming(ULONGLONG now,bool inWorld) {
        !opened && !ownsHold && !phoneRequested && !patrol::trafficStopActive() && gpsStatus!=gps::Result::Waiting)
         offerCall(true);
 }
+static void transmitUnit(patrolAudio::DispatchLine line);
+#include "dispatch-settings.inc"
+// 0.6.0: alternate wording for routine replies. Tests turn this off for exact text.
+static bool replyVariety=true;
+static std::mt19937 replyRng{std::random_device{}()};
+static patrolAudio::DispatchLine varied(patrolAudio::DispatchLine line) {
+    namespace a=patrolAudio;
+    static constexpr std::pair<const a::DispatchLine*,const a::DispatchLine*> pairs[]{
+        {&a::onScene,&a::onSceneAlt},{&a::onTrafficStop,&a::onTrafficStopAlt},
+        {&a::clearCall,&a::clearCallAlt},{&a::custody,&a::custodyAlt}};
+    if(!replyVariety) return line;
+    for(const auto& pair:pairs)
+        if(std::string_view(line.key)==pair.first->key) return (replyRng()&1u)?*pair.second:line;
+    return line;
+}
+static void transmitUnit(patrolAudio::DispatchLine line) {
+    if(!unit)return;
+    line=varied(line);
+    logTransmission(line.text(unit->label));
+    record((std::string("Dispatch / ")+unit->id+" / "+line.key).c_str());
+    radioAudio.offer(line.text(unit->spoken),false,line.script(*unit));
+}
+static const patrolAudio::DispatchLine* serviceLine(patrol::Action action) {
+    switch(action) {
+        case patrol::Action::RequestGround:return &patrolAudio::backupResponse;
+        case patrol::Action::RequestAir:return &patrolAudio::airResponse;
+        case patrol::Action::RequestEMS:return &patrolAudio::emsResponse;
+        case patrol::Action::RequestFire:return &patrolAudio::fireResponse;
+        case patrol::Action::Pickup:return &patrolAudio::transportResponse;
+        default:return nullptr;
+    }
+}
+// The service's own reply stays in the history. This adds the unit callsign.
+static void announceService(patrol::Action action) {
+    if(state==State::Off || !unit)return;
+    if(const auto* line=serviceLine(action))transmitUnit(*line);
+}
 static void closeReport(bool gpsCleared) {
     const auto& call=dispatch().active();
     ++shiftCleared;
@@ -696,6 +794,7 @@ static void closeReport(bool gpsCleared) {
     refreshNotebook();
     record((std::string(call.id)+" / "+stop().id+(gpsCleared?" / cleared / GPS cleared":" / filed / GPS cleanup unconfirmed")).c_str());
     state=State::Available;
+    transmitUnit(patrolAudio::clearCall);
     selected=0;
     positionNote=gpsCleared?L"Scene cleared. Report added to the shift notebook.":L"Report filed. Check the remaining waypoint on the map.";
     followUpStop=nullptr;
@@ -759,7 +858,9 @@ static void fileReport(const wchar_t* outcome) {
     record(event);
 }
 static void enterScene(bool automatic) {
+    const bool arrived=state!=State::Scene;
     state=State::Scene;
+    if(arrived)transmitUnit(patrolAudio::onScene); // One per call; transmitUnit skips without a unit.
     if(menu==Page::Radio) { selected=0; positionNote.clear(); }
     record((std::string(stop().id)+(automatic?" / arrival confirmed on approach":" / arrival confirmed by player")).c_str());
     if(assignedWaypoint) {
@@ -798,7 +899,15 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
     if(available.empty() || selected>=available.size()) {selected=0;return;}
     const auto item=available[selected];
     positionNote.clear();
+    noteRadioActivity();
     switch(item.tool) {
+        case Tool::DispatchSetting: changeDispatchSetting(item.arg); return;
+        case Tool::Soon: positionNote=L"This department is coming soon.";return;
+        case Tool::Department: signIn=SignIn::Station;changePage(Page::Radio);return;
+        case Tool::BeginShift: signIn=SignIn::Callsigns;changePage(Page::Radio);return;
+        case Tool::SelectUnit:
+            unit=&patrolAudio::callsigns[selected];
+            break;
         case Tool::ReadTransmission: if(item.arg>=0) positionNote=trafficSnapshot.at(item.arg);return;
         case Tool::DialogueChoice:
             selected=0;
@@ -938,7 +1047,10 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
     if(item.next==State::Offer) { offerCall(false); return; }
     if(state==State::Reported && item.next==State::Available) { route(gps::Action::Clear); return; }
     if(item.next==State::EnRoute) {
-        if(state==State::Offer) record((std::string(stop().id)+" / Key Lento / accepted").c_str());
+        if(state==State::Offer) {
+            record((std::string(stop().id)+" / Key Lento / accepted").c_str());
+            transmitUnit(patrolAudio::accepted(stop().incident));
+        }
         state=State::EnRoute;
         selected=0;
         route(gps::Action::Place);
@@ -962,6 +1074,8 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
     if(state==State::Off && item.next==State::Available) {
         shiftStarted=GetTickCount64();shiftIDs=shiftCleared=shiftIntakes=shiftPursuits=0;
         terminal::knownContacts.clear();notebook.clear();refreshNotebook();radioTraffic.clear();
+        radioAudio.silence();resetDispatchExtras();
+        transmitUnit(patrolAudio::welcome);
     }
     if(item.next==State::Off && shiftStarted){
         lastReport=std::to_wstring((GetTickCount64()-shiftStarted)/60000)+L" min on duty | "+
@@ -973,7 +1087,14 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
     }
     endingShift=item.next==State::Off && assignedWaypoint.has_value();
     state=item.next;
-    if(state==State::Off) {terminal::clearLicense();radioAudio.silence();}
+    if(state==State::Off) {
+        terminal::clearLicense();
+        radioAudio.silence();
+        resetDispatchExtras();
+        transmitUnit(patrolAudio::signOff);
+        unit=nullptr;
+        signIn=SignIn::Departments;
+    }
     selected=0;
     if(state==State::Available) scheduleOffer(GetTickCount64()); else nextOffer=0;
     if(endingShift) route(gps::Action::ClearIfAt);
@@ -1024,6 +1145,23 @@ static void tick() {
         assigned && state!=State::Offer && (state!=State::Reported || stop().incident==Incident::Report),
         state==State::Scene || state==State::Reported,
         assigned?stop().carIndex:0,assigned?stop().actorCount:1);
+    cuffAudio.finish();
+    while(auto event=patrol::takeUnitEvent()){
+        if(*event==patrol::UnitEvent::Uncuff){cuffAudio.play(true);continue;}
+        if(*event==patrol::UnitEvent::Custody)cuffAudio.play(false);
+        transmitUnit(*event==patrol::UnitEvent::Pursuit?patrolAudio::pursuit:
+                     *event==patrol::UnitEvent::TrafficStop?patrolAudio::onTrafficStop:patrolAudio::custody);
+    }
+    while(auto service=patrol::takeServiceDispatch())announceService(*service);
+    while(auto intel=patrol::takeIntel()){
+        if(!unit || state==State::Off)continue;
+        patrolAudio::Transmission words;
+        for(const auto& key:intel->clips)words.push_back({key,75});
+        logTransmission(intel->text);
+        inform(intel->text.c_str());
+        record(("Dispatch / "+std::string(unit->id)+" / "+(words.empty()?"intel":words.front().key)).c_str());
+        radioAudio.offer(intel->text,intel->kind==patrol::IntelReport::Kind::Hit,{std::move(words)});
+    }
     if(!spawnLogged && (state==State::EnRoute || state==State::Scene) && stop().incident!=Incident::Report) {
         const auto status=patrol::incidentStatus(stop().id);
         if(status.started && status.spawnMetres>=0) {
@@ -1068,12 +1206,16 @@ static void tick() {
         interviewed=true;logTransmission(L"Reporting party statement received.");if(menu==Page::Radio) selected=0;
     }
     if(auto subject=patrol::takePresentedSubject())terminal::receiveLicense(*subject);
-    if(auto speech=patrol::takeDialogueSpeech();speech && menu==Page::Dialogue && opened && gameFocused())
-        radioAudio.dialogue(*speech);
+    if(auto speech=patrol::takeDialogueSpeech();speech && menu==Page::Dialogue && opened && gameFocused()){
+        const auto speaker=patrol::conversation();
+        if(speaker.subject.valid() && speaker.line==*speech) {
+            const auto source=radioAudio.dialogue(*speech,speaker.voiceGroup,unsigned(speaker.subject.a^(speaker.subject.a>>32)^speaker.subject.b));
+            record(("Talk / voice group "+std::to_string(speaker.voiceGroup)+" / "+source).c_str());
+        }
+    }
     if(!reply.empty()) {
+        // Spoken service replies come from takeServiceDispatch, once per unit.
         if(state!=State::Off) logTransmission(reply);
-        if(const auto ack=patrolAudio::acknowledgement(reply);state!=State::Off && ack)
-            radioAudio.offer(ack,false);
         char event[400]; sprintf_s(event,"Police services / %ls",reply.c_str()); record(event);
         showServiceReply(reply);
     }
@@ -1094,9 +1236,10 @@ static void tick() {
     }
     HWND game=GetForegroundWindow();
     if (!gameFocused(game)) {
+        emergency={};
         patrol::allowFieldInteractions(false);
         keyEvents.clear();
-        clearBindingInput(); displayedField={};
+        clearBindingInput(); displayedField={};pendingTalk={};
         if (wasFocused) { closeRadio(); releaseHold();radioAudio.silence(); }
         wasFocused=false;
         clearHud();
@@ -1113,13 +1256,18 @@ static void tick() {
         page=next;
     }
     radioAudio.tick();
+    static bool emergencyInWorld=false;
+    if(!wasFocused) emergencyInWorld=false;
     static ULONGLONG nextPickup=0;
     if(GetTickCount64()>=nextPickup) {
         nextPickup=GetTickCount64()+250;
         gps::Position p{};
         bool inWorld=gps::playerPosition(p);
+        emergencyInWorld=inWorld;
         bool nearby=inWorld && patrol::atMotorPool(p);
         checkIncoming(GetTickCount64(),inWorld);
+        updateChatter(GetTickCount64(),inWorld);
+        updateWelfare(GetTickCount64(),inWorld,p);
         // Record changes only. Keep diagnostics out of the radio and voice queue.
         static std::wstring lastSceneState;
         if(inWorld && state==State::Scene && (stop().incident==Incident::Shooting || stop().incident==Incident::Stabbing)){
@@ -1143,6 +1291,7 @@ static void tick() {
                 stop().incident==Incident::StoreAlarm?L"On scene. Approach the 24/7 on foot.":L"On scene. Check the radio for your assignment.");
         } else routeDistance.clear();
         if(nearPickup!=nearby) { nearPickup=nearby;  }
+        nearGas=inWorld && state!=State::Off && patrol::gasServiceAvailable();
     }
     if(shown!=Tool::None && GetTickCount64()>=nextXYZ) {
         gps::Position p{};
@@ -1180,7 +1329,13 @@ static void tick() {
     static patrol::TargetPrompt displayed;
     const auto lastShown=displayed;
     const auto lastField=displayedField;
+    updateEmergency(GetTickCount64(),emergencyInWorld && !opened && !ownsHold && !phoneRequested &&
+        !rowBindings[emergencyKey] && std::find(std::begin(keys),std::end(keys),emergencyKey)==std::end(keys) &&
+        !(GetAsyncKeyState(VK_MENU)&0x8000) && !(GetAsyncKeyState(VK_CONTROL)&0x8000),
+        emergencyKey && (GetAsyncKeyState(int(emergencyKey))&0x8000));
     displayedField=(!opened && !ownsHold && !phoneRequested && state!=State::Off)?patrol::fieldHint():patrol::FieldHint{};
+    const auto talkPress=std::exchange(pendingTalk,{});
+    const auto talkNow=talkPress.ped.valid()?patrol::talkFocus():patrol::FieldHint{};
     static int lastHint=0;
     int hint=0;
     if(displayedField.label){
@@ -1205,6 +1360,16 @@ static void tick() {
     if(editingRow || editingControl || enteringNumber) {
         // Keep publishing the handset and consuming the controller hold during input.
     } else if(pendingShortcut) activateShortcut();
+    else if(talkPress.ped.valid() && talkPrompt(talkNow) && talkPress.ped==talkNow.ped &&
+            talkPress.generation==talkNow.generation) {
+        dialogueOrigin=patrol::trafficStopActive()?Page::Traffic:Page::Patrol;
+        toggle(Page::Dialogue);
+        if(opened && menu==Page::Dialogue){
+            selected=0;
+            conversationMenu::open(false,talkPress.ped);
+            record("Dialogue / H / native focus target");
+        }
+    }
     else if(edge(Toggle) || edge(ToolsToggle)) toggle(edge(Toggle)?(patrol::trafficStopActive()?Page::Traffic:Page::Radio):Page::Tools);
     else if(!opened && patrolShortcutsEnabled() && patrol::canToggleRadar() && edge(QuickRadar))patrol::send(patrol::Action::ToggleRadar);
     else if(!opened && lastField.label && edge(lastField.action==patrol::Action::MarkTowVehicle?MarkTowKey:FieldAction)) {
@@ -1224,12 +1389,15 @@ static void tick() {
     }
     else if(patrolShortcutsEnabled() && (edge(QuickFreeze)||edge(QuickCuff)||edge(QuickDrag)||edge(QuickSeat)||edge(QuickStop))) {
         using A=patrol::Action;
-        const A act=edge(QuickFreeze)?A::Freeze:edge(QuickCuff)?A::Cuff:edge(QuickDrag)?A::Drag:edge(QuickSeat)?A::Seat:A::TrafficStop;
+        const A act=edge(QuickFreeze)?A::ToggleFreeze:edge(QuickCuff)?A::ToggleCuff:edge(QuickDrag)?A::Drag:edge(QuickSeat)?A::Seat:A::TrafficStop;
         if(act==A::TrafficStop && patrol::trafficStopActive()) {if(opened) changePage(Page::Traffic);else toggle(Page::Traffic);}
         else if(lastShown.mask && !opened && act!=A::TrafficStop) patrol::sendTarget(act,lastShown);
         else patrol::send(act);
     }
-    else if(edge(FleetPickup) && pickupAvailable() && state!=State::Off) {selected=0;toggle(Page::Fleet);}
+    else if(edge(FleetPickup) && pickupAvailable() && state!=State::Off) {
+        if(nearGas)patrol::send(patrol::Action::GasService);
+        else {selected=0;toggle(Page::Fleet);}
+    }
     else if(targetFreeze || targetCuff) {
         auto act=targetFreeze?primary.action:secondary.action;
         if(act==patrol::Action::Book) terminal::beginBooking(act,lastShown.ped);
@@ -1243,12 +1411,16 @@ static void tick() {
         if(selected>=count) selected=0;
         if(edge(Up) || edge(Down)) positionNote.clear();
         if (edge(Back)) {
-            if(menu==Page::Dialogue) {if(!conversationMenu::back()) changePage(dialogueOrigin);else selected=0;}
+            if(menu==Page::Radio && state==State::Off && signIn!=SignIn::Departments) {
+                signIn=signIn==SignIn::Callsigns?SignIn::Station:SignIn::Departments;
+                changePage(Page::Radio);
+            }
+            else if(menu==Page::Dialogue) {if(!conversationMenu::back()) changePage(dialogueOrigin);else selected=0;}
             else if(menu==Page::Requests) changePage(requestsOrigin);
             else if(menu==Page::Transmissions) changePage(Page::Requests);
             else if(menu==Page::Hotkeys) changePage(hotkeysOrigin);
             else if(menu==Page::Occupants) changePage(Page::Traffic);
-            else if(menu==Page::Custody || menu==Page::StationServices || menu==Page::Lighting) changePage(Page::Patrol);
+            else if(menu==Page::Custody || menu==Page::StationServices || menu==Page::Lighting || menu==Page::Dispatch) changePage(Page::Patrol);
             else if(menu==Page::MDT) {if(!terminal::back()) changePage(Page::Radio);}
             else if(menu==Page::Notebook || menu==Page::Board || menu==Page::Traffic) changePage(Page::Radio);
             else if(menu>=Page::Fleet) changePage(Page::StationServices);
@@ -1298,6 +1470,12 @@ static DWORD WINAPI run(void* module) {
     settingsPath=directory+L"Florinida FR.ini";
     if(GetFileAttributesW(settingsPath.c_str())==INVALID_FILE_ATTRIBUTES) settingsPath=directory+L"TKFR.ini";
     offerSeconds=binding(L"Dispatch",L"OfferIntervalSeconds",90,3600);
+    for(const auto& [type,key]:calloutKeys)dispatch().setEnabled(type,binding(L"Callouts",key,1,1)!=0);
+    chatterLevel=Chatter(binding(L"Dispatch",L"RadioChatter",1,3));
+    welfareHoldSeconds=binding(L"Dispatch",L"WelfareHoldSeconds",60,600);
+    emergencyKey=keyboardBinding(L"EmergencyAssist",VK_END);
+    emergencyHoldMs=binding(L"Dispatch",L"EmergencyHoldMs",1200,10000);
+    welfareIdleMinutes=(std::max)(1u,binding(L"Dispatch",L"WelfareIdleMinutes",5,60));
     terminal::hearingMinutes=(std::max)(1u,binding(L"MDT",L"HearingDelayMinutes",5,10080));
     patrol::init((HMODULE)module,directory);
     const UINT defaults[]{'T',VK_UP,VK_DOWN,VK_RIGHT,VK_LEFT,VK_UP,VK_BACK,0,0,VK_OEM_PERIOD,'E',
@@ -1340,9 +1518,14 @@ static DWORD WINAPI run(void* module) {
     auto tabletExport=GetProcAddress(renderer,"FlorinidaTablet");
     memcpy(&tabletFrame,&tabletExport,sizeof(tabletFrame));
     const auto volume=binding(L"Audio",L"Volume",70,100);
+    cuffAudio.volume=volume;
+    cuffAudio.module=(HMODULE)module;
+    // DispatchVolume defaults to Volume, so existing installs sound the same.
     if(!radioAudio.start(volume,binding(L"Audio",L"DispatchChime",1,1)!=0,binding(L"Audio",L"DispatchVoice",1,1)!=0,
-                         binding(L"Audio",L"DialogueVoice",1,1)!=0)) record("Windows speech unavailable / text and dispatch chime available");
-    record("Florinida FR 0.5.5 / OFF DUTY / D3D12 menu");
+                         binding(L"Audio",L"DialogueVoice",1,1)!=0,binding(L"Audio",L"DispatchVolume",volume,100))) record("Windows speech fallback unavailable");
+    if(binding(L"Audio",L"PocketDispatch",1,1) && radioAudio.loadVoice((HMODULE)module))
+        record("Dispatch / Pocket TTS voice bank loaded");
+    record("Florinida FR 0.6.0 / OFF DUTY / D3D12 menu");
     record(menuInput::isVodka() ? "Input / VODKA / local menu and ViceHook controller"
                                 : "Input / LARP / checking optional controller input");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }
@@ -1362,6 +1545,7 @@ static DWORD WINAPI run(void* module) {
         if (msg.message==WM_TIMER || msg.message==inputReady) tick();
         else DispatchMessageW(&msg);
     }
+    cuffAudio.finish(true);
     radioAudio.stop();
     return 0;
 }

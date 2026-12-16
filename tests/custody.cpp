@@ -51,14 +51,17 @@ std::array<uint64_t,9> custodyRoster{};
 int cruiseCaps=0,driveOverrides=0,arrests=0,subjectClears=0,wristChecks=0;
 bool officerArrestPlaying=false;
 int runnerClears=0,runnerTimedOrders=0,arrestLeadIns=0;
-bool testClips=false,clipReady=false,secondRole=true,subjectFacesOfficer=false;
+bool testClips=false,clipReady=false,secondRole=true;
 bool groupStops=false;
 bool blockedStop[3]{};
 bool groupCuffs[3]{};
-int clipLoads=0,clipDrops=0,clipStarts=0,clipStops=0;
-int pairSteps=0;
-bool officerFacingAway=false;
+int clipLoads=0,clipDrops=0,clipStarts=0,clipStops=0,breakoutStarts=0;
 float officerStepSpeed=0.f;
+// Standing pair fixtures. Headings in radians, counter-clockwise, 0 faces +y.
+float clipYaw[2]{};
+int placements=0,noCollisionFrames=0,turnRequests=0;
+bool carParked=false,bystanderStanding=false;
+Vector3 carAt{},bystanderAt{};
 bool awaitingRunnerPose=false;
 int busyTask=-1,simulatedTaskStatus=1;
 bool keepingCivilian=false;
@@ -75,6 +78,8 @@ std::vector<uint64_t> args;
 Ped player{10,1},civilian{20,1};
 Vehicle car{30,1},officerCar{30,1};
 bool cuffs=false,attached=false,alive=true,booked=false;
+bool itemActive=false,itemSticky=false,subjectClaimed=false;
+int secondaryClears=0,subjectClaims=0,subjectReleases=0;
 bool factoryPaintTest=false;
 int escortOrders=0,extensions=0;Ped escortLeader{};
 bool intakeAccepts=true;
@@ -144,6 +149,9 @@ struct LockerFixture {
     lockerLook::Look collections[48];
     unsigned issued=0,released=0,removed=0,wearCalls=0,polls=0;
     bool otherStory=false,refused=false,interrupt=false,reject=false,mismatch=false;
+    // The persistent record the player currently is, and the last spawned reference model.
+    unsigned story=0x072b3ff4u;
+    uint64_t spawned=fleet::keyLentoOfficer;
     bool ready() const{return true;}
     bool describe(unsigned id,lockerLook::Look& look){
         look=collections[id];return !look.empty();
@@ -166,6 +174,21 @@ uint64_t* call(){
         if(current==0x436EF97A8B1AA64C){ret[0]=groupCuffs[args[0]-21];return ret;}
         if(current==0x707803B098BF90D3){groupCuffs[args[0]-21]=false;return ret;}
         if(current==0x2AD242DA563387A9)return ret;
+    }
+    // Test 14: the pair's ambient item check and temporary subject claim.
+    if(testClips && current==patrol::CustodyClips::itemInteraction){
+        expect(args.size()==3 && args[0]==civilian.a && !args[2]);ret[0]=itemActive;return ret;
+    }
+    if(testClips && current==patrol::CustodyClips::clearSecondary){
+        expect(args.size()==2 && args[0]==civilian.a);++secondaryClears;if(!itemSticky)itemActive=false;return ret;
+    }
+    if(testClips && current==patrol::TrafficStop::claimTraffic && args.at(0)==civilian.a){
+        expect(!subjectClaimed);subjectClaimed=true;++subjectClaims;return ret;
+    }
+    if(testClips && subjectClaimed && args.at(0)==civilian.a &&
+       (current==0xB24B442EEC7E6F09ull || current==patrol::TrafficStop::owned)){ret[0]=1;return ret;}
+    if(testClips && current==patrol::TrafficStop::releaseTraffic && reinterpret_cast<Entity*>(args.at(0))->a==civilian.a){
+        expect(subjectClaimed);subjectClaimed=false;++subjectReleases;return ret;
     }
     if(knockoutFlag && current==0x3893EDB145357016ull){ret[0]=5;return ret;}
     if(knockoutFlag && current==0xCB97E35A7D305AF1ull){
@@ -243,7 +266,7 @@ uint64_t* call(){
     }
     if(lockerTest) {
         switch(current) {
-            case patrol::modelOf:if(args[0]==civilian.a)ret[0]=fleet::keyLentoOfficer;return ret;
+            case patrol::modelOf:if(args[0]==civilian.a)ret[0]=lockerFixture.spawned;return ret;
             case patrol::JasonLocker::acquire:ret[0]=++lockerFixture.issued;expect(ret[0]<48);return ret;
             case patrol::JasonLocker::drop:
                 ++lockerFixture.released;lockerFixture.collections[args[0]].clear();return ret;
@@ -255,11 +278,16 @@ uint64_t* call(){
                 v.erase(std::remove_if(v.begin(),v.end(),[](const auto& piece){return piece.item==args[1];}),v.end());
                 ret[0]=1;return ret;
             }
-            case patrol::JasonLocker::insert:
-                for(auto item:lockerFixture.before)if((item.item|(uint64_t(item.variant)<<32))==args[1] && !lockerFixture.reject){
-                    lockerFixture.collections[args[0]].push_back(item);ret[0]=1;
-                }
+            case patrol::JasonLocker::insert:{
+                // Known pieces only, from either outfit. A new variant replaces the item.
+                auto& v=lockerFixture.collections[args[0]];
+                for(const auto* look:{&lockerFixture.before,&lockerFixture.officer})
+                    for(auto item:*look)if(!ret[0] && (item.item|(uint64_t(item.variant)<<32))==args[1] && !lockerFixture.reject){
+                        v.erase(std::remove_if(v.begin(),v.end(),[&](const auto& piece){return piece.item==item.item;}),v.end());
+                        v.push_back(item);ret[0]=1;
+                    }
                 return ret;
+            }
             case patrol::JasonLocker::appearance:ret[0]=args[0];ret[1]=42;return ret;
             case patrol::JasonLocker::loaded:expect(args[1]==42);ret[0]=++lockerFixture.polls>=3;return ret;
             case patrol::JasonLocker::putOn:{
@@ -279,7 +307,9 @@ uint64_t* call(){
             case patrol::readVisible: ret[0]=storyFlags.visible; return ret;
             case patrol::collisionOff: ret[0]=!storyFlags.collision;return ret;
             case patrol::frozen: ret[0]=storyFlags.frozen;return ret;
-            case 0x9A7C26AEB0891C98: if(!lockerFixture.otherStory)memcpy(ret,&player,sizeof(player));return ret;
+            case 0x9A7C26AEB0891C98:
+                if(!lockerFixture.otherStory && unsigned(args[0])==lockerFixture.story)memcpy(ret,&player,sizeof(player));
+                return ret;
             case 0x9351E011CE38F58E: memcpy(ret,&player,sizeof(player));return ret;
             case patrol::removePed: ++lockerFixture.removed;return ret;
         }
@@ -396,14 +426,37 @@ uint64_t* call(){
         case patrol::CustodyClips::load:expect(testClips);++clipLoads;break;
         case patrol::CustodyClips::drop:expect(clipDrops<clipLoads);++clipDrops;break;
         case patrol::CustodyClips::ready:ret[0]=clipReady;break;
-        case 0x7DDC3C721FC840F9ull:expect(!testClips);break; // keep both actors' collisions
-        case 0x1FBF2ED19E1C9F48ull:
+        // Only the officer and subject of a placed pair, renewed one frame at a time.
+        case patrol::CustodyClips::apart:
+            expect(testClips && args.size()==5 && args[0]==player.a && args[2]==civilian.a && args[4]==1);
+            ++noCollisionFrames;break;
+        // The authored layout replaces the walk and turn staging.
+        case 0x1FBF2ED19E1C9F48ull:case 0xF53C7A8EE2256CF5ull:expect(!testClips || args[0]!=player.a);break;
+        case 0xEEACAC53A52DC2BFull:if(testClips && (args[0]==player.a || args[0]==civilian.a))++turnRequests;break;
+        case patrol::CustodyClips::setYaw:
+            if(testClips){expect(args.size()==3);memcpy(&clipYaw[args[0]==player.a?0:1],args.data()+2,4);}
+            break;
+        case patrol::CustodyClips::bearing:
             if(testClips){
-                expect(args.size()==9 && args[0]==player.a && args[2]==civilian.a);
-                Vector3 goal{};memcpy(&goal,&args[4],sizeof(goal));
-                expect(!goal.x && goal.y==(subjectFacesOfficer?1.77f:-1.85f) && !goal.z);
-                expect(args[6]==0x3f800000u && args[7]==2300 && args[8]==0);
-                ++pairSteps;
+                float x=0,y=0;memcpy(&x,args.data(),4);memcpy(&y,args.data()+1,4);
+                const float h=std::atan2(-x,y);memcpy(ret,&h,4);
+            }
+            break;
+        case patrol::CustodyClips::atPoint:
+            if(testClips){
+                expect(args.size()==8 && (args[0]==player.a || args[0]==civilian.a) && args[4]==1 && args[5]==1 && !args[6] && !args[7]);
+                Vector3 next{};memcpy(&next,args.data()+2,sizeof(next));
+                auto& at=args[0]==player.a?officerPosition:followerPosition;
+                expect(std::hypot(next.x-at.x,next.y-at.y)<=1.55f);
+                at=next;++placements;
+            }
+            break;
+        case patrol::CustodyClips::groundZ:
+            if(testClips){
+                expect(args.size()==4);
+                Vector3 above{};memcpy(&above,args.data(),sizeof(above));
+                *reinterpret_cast<float*>(args[2])=above.z-2.5f-.9f;
+                reinterpret_cast<float*>(args[3])[2]=1.f;ret[0]=1;
             }
             break;
         case patrol::CustodyClips::play: {
@@ -418,8 +471,10 @@ uint64_t* call(){
             };
             const auto hands=patrol::CustodyClips::isHands(data.dict);
             const auto intro=data.clip==patrol::CustodyClips::intro;
-            const unsigned duration=subjectFacesOfficer?3933u:5467u;
-            expect(word(0x28)==(hands?(intro?2667u:0xffffffffu):duration));
+            const patrol::CustodyClips::Breakout* escape=nullptr;
+            for(const auto& entry:patrol::CustodyClips::breakouts)
+                if(!hands && (data.clip==entry.att || data.clip==entry.vic))escape=&entry;
+            expect(word(0x28)==(hands?(intro?2667u:0xffffffffu):escape?unsigned(escape->ms):6033u));
             expect(!word(0x10) && word(0x14)==0x3f800000u && word(0x18)==0x3f800000u && !word(0x1c));
             expect(word(0x20)==0x3e000000u && word(0x24)==0x3e000000u && word(0x50)==0xbf800000u);
             for(size_t offset=0x58;offset<=0x74;offset+=4)expect(!word(offset));
@@ -428,11 +483,15 @@ uint64_t* call(){
                        (testShopBag && (args[0]==20 || args[0]==21))) &&
                        (intro || data.clip==patrol::CustodyClips::idle));
                 expect(data.flags==(intro?0u:1u) && data.duration==(intro?2667:-1));
+            }else if(escape){
+                // Resistance: the officer plays breakout ATT, the subject VIC.
+                expect(data.dict==0xf89ec4e3u && !data.flags && (args[0]==player.a || args[0]==civilian.a));
+                expect(data.clip==(args[0]==player.a?escape->att:escape->vic));
+                ++breakoutStarts;
             }else{
-                expect(data.dict==patrol::CustodyClips::pair && !data.flags);
-                const bool primary=args[0]==player.a;
-                const auto role=subjectFacesOfficer?(primary?0x8f4adb7au:0x9d819c7eu):(primary?0x4c33aed9u:0xd2dcc761u);
-                expect(data.clip==role);
+                // stand_arrest_v1_att for the officer, stand_arrest_v1_vic for the subject.
+                expect(data.dict==0xf89ec4e3u && !data.flags && (args[0]==player.a || args[0]==civilian.a));
+                expect(data.clip==(args[0]==player.a?0x70de28adu:0x9bd7a810u));
             }
             ++clipStarts;break;
         }
@@ -505,12 +564,13 @@ uint64_t* call(){
         case 0xD3651963B68394E5: {
             Vector3 offset{};memcpy(&offset,&args.at(2),sizeof(offset));
             if(priorityTest && args[0]==car.a){offset.x-=padPosition.x;offset.y-=padPosition.y;}
-            if(testClips && args[0]==civilian.a){offset.x-=followerPosition.x;offset.y-=followerPosition.y;offset.z-=followerPosition.z;}
-            if(testClips && args[0]==player.a){
-                offset.x-=officerPosition.x;offset.y-=officerPosition.y;offset.z-=officerPosition.z;
-                if(officerFacingAway){offset.x=-offset.x;offset.y=-offset.y;}
+            if(testClips && (args[0]==civilian.a || args[0]==player.a)){
+                // The entity's own frame: x right, y forward, from its heading.
+                const bool isOfficer=args[0]==player.a;
+                const auto& at=isOfficer?officerPosition:followerPosition;
+                const float h=clipYaw[isOfficer?0:1],x=offset.x-at.x,y=offset.y-at.y;
+                offset={std::cos(h)*x+std::sin(h)*y,-std::sin(h)*x+std::cos(h)*y,offset.z-at.z,0};
             }
-            if(subjectFacesOfficer && args[0]==civilian.a){offset.x=-offset.x;offset.y=-offset.y;}
             memcpy(ret,&offset,sizeof(offset));break;
         }
         case 0x4F1ED7B7E7660CD7: if(priorityTest || unitTest || args[0]==car.a || args[0]==player.a) {
@@ -653,6 +713,7 @@ uint64_t* call(){
             if(args[0]==civilian.a) memcpy(ret,&followerPosition,sizeof(followerPosition));
             if(args[0]==car.a) memcpy(ret,&padPosition,sizeof(padPosition));
             if(args[0]==queuedCar.a) memcpy(ret,&queuedAt,sizeof(queuedAt));
+            if(testClips && args[0]==unitDriver.a) memcpy(ret,&bystanderAt,sizeof(bystanderAt));
             break;
         case 0xAD4630A3414E9FF6: ret[0]=streetLoaded; break;
         case 0x23CEEE22A1E33D17: ret[0]=!streetLoaded; break;
@@ -660,8 +721,19 @@ uint64_t* call(){
             float* lo=reinterpret_cast<float*>(args[1]);float* hi=reinterpret_cast<float*>(args[2]);
             lo[0]=-1;lo[1]=-2.4f;lo[2]=-.5f;hi[0]=1;hi[1]=2.6f;hi[2]=1.4f;break;
         }
-        case patrol::Responders::occupiedAt: {
+        case patrol::Responders::occupiedAt: {  // same native as CustodyClips::occupied
             Vector3 probe{};memcpy(&probe,args.data(),sizeof(probe));
+            if(testClips){
+                // Position, range, flags, the ignored entity (two cells), flag.
+                expect(args.size()==11 && (args[8]==player.a || args[8]==civilian.a));
+                float range=0;memcpy(&range,&args[2],4);
+                auto within=[&](Vector3 at,float reach){return std::hypot(probe.x-at.x,probe.y-at.y)<range+reach;};
+                const bool vehicles=args[4]!=0,people=args[5]!=0;
+                const auto& partner=args[8]==player.a?followerPosition:officerPosition;
+                ret[0]=(vehicles && carParked && within(carAt,.5f)) ||
+                       (people && ((bystanderStanding && within(bystanderAt,.3f)) || within(partner,.3f)));
+                break;
+            }
             if(marketBaysOccupied && probe.x<-2010.f && probe.y<-5353.f){ret[0]=1;break;}
             // Only the low byte of the returned bool is defined.
             ret[0]=0x123400u | static_cast<unsigned>(padOccupied || (padBlocker.z>0 && patrol::distance(probe,padBlocker)<1.2f));break;
@@ -694,6 +766,7 @@ uint64_t* call(){
                 ++rosterReads;
                 *reinterpret_cast<uintptr_t*>(args.at(2))=reinterpret_cast<uintptr_t>(custodyRoster.data());
             }
+            else if(testClips)*reinterpret_cast<uintptr_t*>(args.at(2))=reinterpret_cast<uintptr_t>(custodyRoster.data());
             break;
         case 0xE2DA35F466854298:
             if(verifyLookup)expect(args.size()==5 && !args[2] && !args[3] && args[4]==1);
@@ -783,6 +856,7 @@ uint64_t* call(){
 #include "focus-actions.inc"
 #include "emergency-spill.inc"
 #include "cuff-prop.inc"
+#include "gas-service.inc"
 int main(){
     using namespace patrol;
     vh::runtime.wait=[](DWORD){};
@@ -870,6 +944,7 @@ int main(){
         expect(BusinessAlarm::mix(60.f,1.f,70).right<rightGain.right && !BusinessAlarm::mix(90.f,1.f,70).right);
         expect(!BusinessAlarm::mix(1.f,0.f,0).left);
         exerciseStagedSiren();
+        exerciseGasService();
         exerciseWorldInteraction();exerciseFocusActions();
         paintTest=true;
         expect(fitPrimaryPaintItem(car,2) && carPaint==2);
@@ -877,7 +952,9 @@ int main(){
         paintTest=false;
         {
             lockerTest=true; auto spawn=vh::runtime.spawnPed;
-            vh::runtime.spawnPed=[](uint64_t,Vector3,float,Ped* result)->BOOL{*result=civilian;return TRUE;};
+            vh::runtime.spawnPed=[](uint64_t model,Vector3,float,Ped* result)->BOOL{
+                lockerFixture.spawned=model;*result=civilian;return TRUE;
+            };
             expect(wear(player,123)==L"Police model equipped.");
             expect(!strcmp(lockerRig(activePlayer),"locker officer"));
             expect(storyPed==player && activePlayer==civilian && !storyFlags.visible && !storyFlags.collision && storyFlags.frozen);
@@ -885,6 +962,59 @@ int main(){
             expect(activePlayer==player && !parkedStory && storyFlags.visible && storyFlags.collision && !storyFlags.frozen);
             #include "jason-locker.inc"
             vh::runtime.spawnPed=spawn;lockerTest=false;
+        }
+        {
+            // Test 13. One dispatcher reply per successful service request.
+            const auto savedDesired=desired;const auto savedShift=shift;
+            sync(true,nullptr,{});serviceDispatches.clear();
+            const std::wstring successes[]{L"Patrol backup dispatched. Follow the unit marker.",
+                L"Air support dispatched. Follow the unit marker.",L"EMS dispatched. Follow the unit marker.",
+                L"Fire crew dispatched. Follow the unit marker."};
+            static_assert(std::size(Responders::types)==4);
+            for(size_t i=0;i<std::size(Responders::types);++i){
+                expect(successes[i].rfind(Responders::types[i].name,0)==0);
+                for(size_t j=0;j<std::size(successes);++j)
+                    expect(serviceDispatched(Responders::types[i].action,successes[j])==(i==j));
+                noteServiceDispatch(Responders::types[i].action,shift,successes[i]);
+            }
+            // All three Arrow Gas EMS staging variants are successes too.
+            for(auto staged:{L"EMS dispatched. Ambulance approaching Arrow Gas on Route 1.",
+                    L"EMS dispatched. Route 1 approach unavailable. Ambulance parked near Arrow Gas. Crew unloading.",
+                    L"EMS dispatched. Route 1 approach unavailable. Ambulance parked near Arrow Gas. Paramedic approaching on foot."})
+                noteServiceDispatch(Action::RequestEMS,shift,staged);
+            // Refusals, queue notices, duplicates, later updates and stale shifts stay silent.
+            for(auto refusal:{L"No clear air approach at this location.",L"Additional unit queued for dispatch.",
+                    L"This request is already pending.",L"EMS departed with both paramedics aboard.",
+                    L"EMS could not park safely near the forecourt. Request EMS again.",
+                    L"Fire crew vehicle could not be created.",L"Patrol backup response interfaces unavailable on this build.",
+                    L"Go on duty to request a unit.",L"Responding units stood down."})
+                for(const auto& type:Responders::types)noteServiceDispatch(type.action,shift,refusal);
+            noteServiceDispatch(Action::DismissResponders,shift,L"Responding units stood down.");
+            noteServiceDispatch(Action::RequestGround,shift+1,successes[0]);
+            // Prisoner transport: only PickupUnit::request's success, never a refusal,
+            // duplicate, cancellation, progress notice or another service's success.
+            const std::wstring pickupConfirmation=L"Transport dispatched. Stay with the prisoner for handoff.";
+            for(const auto& type:Responders::types)expect(!serviceDispatched(type.action,pickupConfirmation));
+            for(const auto& other:successes)expect(!serviceDispatched(Action::Pickup,other));
+            for(auto refusal:{L"Transport already assigned. Meet the car at the curb.",L"Transport is taking a prisoner to intake.",
+                    L"Transport dispatch cancelled.",L"Transport vehicle unavailable. Retry pickup.",
+                    L"No clear approach for a transport unit. Try the next curb.",L"Booking subject changed. Select the prisoner again.",
+                    L"Transport assigned",L"One in custody."})
+                noteServiceDispatch(Action::Pickup,shift,refusal);
+            noteServiceDispatch(Action::Pickup,shift+1,pickupConfirmation);
+            noteServiceDispatch(Action::Pickup,shift,pickupConfirmation);
+            for(auto expected:{Action::RequestGround,Action::RequestAir,Action::RequestEMS,Action::RequestFire,
+                    Action::RequestEMS,Action::RequestEMS,Action::RequestEMS,Action::Pickup})
+                expect(takeServiceDispatch()==expected);
+            expect(!takeServiceDispatch());
+            // Going off duty drops a pending reply. Nothing queues while off duty.
+            noteServiceDispatch(Action::RequestFire,shift,successes[3]);
+            sync(false,nullptr,{});
+            expect(!takeServiceDispatch());
+            noteServiceDispatch(Action::RequestFire,shift,successes[3]);
+            expect(!takeServiceDispatch());
+            desired=savedDesired;shift=savedShift;
+            puts("Service replies queued once for backup, air, fire, transport and all EMS variants, never for refusals, stale shifts or off duty.");
         }
         {
             wchar_t dir[MAX_PATH]{},ini[MAX_PATH]{};
@@ -991,6 +1121,8 @@ int main(){
             expect(leading.action==Action::TrafficStop && leading.ped==civilian && leading.car==car);
             fieldDriving=false;
             trafficSpeed=20.f; hasSight=true;
+#include "patrol-intel.inc"
+// Test 22: roadblock.inc is dormant with patrol/roadblock.inc.
             scanTraffic(player,true,shift,knownPlate);
             expect(result()==L"Plate scanner / KLTEST");
             expect(lidarReading() && lidarReading()->front.mph==45 && lidarReading()->front.plate==L"KLTEST" && lidarReading()->patrolMph==0);
@@ -1061,12 +1193,18 @@ int main(){
             expect(!stop.parked);
             sample(.03f);sample(.02f);padPosition.y+=.25f;sample(.01f);sample(.01f);sample(0);
             expect(!stop.parked);
+            const bool dutyBefore=desired.duty;
+            desired.duty=true;while(takeUnitEvent()){}
             sample(0);
             expect(stop.parked && stop.contact==civilian && parkingBrake);
+            // 0.6.0: one traffic-stop acknowledgement when the vehicle has actually stopped.
+            expect(takeUnitEvent()==UnitEvent::TrafficStop && !takeUnitEvent());
             const auto applied=parkingBrakeApplications;
             officerPosition=padPosition;
             stop.nextBrake=stop.nextCheck=0;trafficSpeed=.35f;stop.update(player,true,4,sampleTime+1);
             expect(parkingBrakeApplications==applied+1 && stop.parked && !stop.contact.valid());
+            expect(!takeUnitEvent()); // Staying parked never repeats it.
+            desired.duty=dutyBefore;
             expect(stop.inspect(Action::DriverOut,player)==L"Stand beside the stopped vehicle.");
             trafficSpeed=0;
             expect(stop.inspect(Action::SearchVehicle,player)==stop.inspect(Action::SearchVehicle,player));
@@ -1202,7 +1340,9 @@ int main(){
                 puts("Lights: ambient yield, cancellation, in-lane stop and scripted fallback passed.");
             }
             testTopSpeed=59.46f;
+            desired.duty=true;
             stop.start(player,4,[]{++stopRolls;return true;});
+            expect(takeUnitEvent()==UnitEvent::Pursuit && !takeUnitEvent());
             expect(lastMissionArgument==59.46f && stop.flight.missionSpeed==59.46f);
             testTopSpeed=68.f;
             signalLights=fieldDriving=false;expect(!stop.observeUntil);
@@ -1227,6 +1367,7 @@ int main(){
             cuffs=true; stop.nextCheck=0; stop.update(player,true,4); cuffs=false;
             expect(!claimedDriver && !claimedCar);
             expect(!trafficPursuit() && takeTrafficOutcome()==L"Traffic pursuit ended. Driver in custody.");
+            expect(!takeUnitEvent());desired.duty=false;
             // Even if road nodes are available, do not route to an arbitrary coordinate.
             pursuitRoad=true;trafficSpeed=18.f;padPosition={0,15.f,0,0};
             const auto routesBeforeStop=unitRouteCount;
@@ -1323,6 +1464,7 @@ int main(){
         stage=Custody::Fled;
         expect(custody(Action::Search,player).find(L"Stop the subject")!=std::wstring::npos);
         const auto clearsBefore=subjectClears,wristsBefore=wristChecks;
+        desired.duty=true;
         custody(Action::Cuff,player); expect(stage==Custody::Arresting);
         custody(Action::Cuff,player);monitor(player);
         expect(arrests==1 && orders==1 && subjectClears==clearsBefore && wristChecks==wristsBefore);
@@ -1335,7 +1477,9 @@ int main(){
         arrestPlaying=false;officerArrestPlaying=true;monitor(player);expect(!cuffs);
         officerArrestPlaying=false; monitor(player); expect(!cuffs && stage==Custody::Arresting);
         expect(reportedSignals==15 && settleUntil);settleUntil=0;
+        expect(!takeUnitEvent());
         cuffAfter=0; monitor(player); expect(cuffs); monitor(player); expect(stage==Custody::Cuffed);
+        expect(takeUnitEvent()==UnitEvent::Custody && !takeUnitEvent());desired.duty=false;
         expect(!canArrest && roleChanges==2);
         subjectHeld=true;custody(Action::Drag,player);expect(!playerEscort.person.valid());subjectHeld=false;
         expect(contextFor(player).mask==(EscortPrompt|SearchPrompt));
@@ -1591,22 +1735,26 @@ int main(){
             expect(custodyClips.advanceHands(civilian,3100) && !custodyClips.seen);
             expect(custodyClips.advanceHands(civilian,3700) && custodyClips.seen && clipStarts==1);
             custodyClips.release();expect(clipDrops==2 && clipStops==1);
-            deadline=22000;cuffAfter=14000;
+            deadline=22000;cuffAfter=14000;clipYaw[0]=clipYaw[1]=0;
             expect(custodyClips.queue(player,civilian,CustodyClips::pair,4000));
             busyTask=106;simulatedTaskStatus=1;
             expect(custodyClips.advanceArrest(player,civilian,4000) && custodyClips.waitingForTarget && clipStarts==1);
             busyTask=-1;
             expect(custodyClips.advanceArrest(player,civilian,4130) && clipStarts==1);
-            expect(custodyClips.advanceArrest(player,civilian,4300) && clipStarts==3);
+            // The first ready check places both on the authored layout, the next starts both roles.
+            expect(custodyClips.advanceArrest(player,civilian,4300) && clipStarts==1 && custodyClips.placementCount==1);
+            expect(custodyClips.advanceArrest(player,civilian,4301) && clipStarts==3 && custodyClips.finish==4301+6033);
             secondRole=false;
             expect(!custodyClips.advanceArrest(player,civilian,5000) && clipStops==3 && !custodyClips.dict);
             secondRole=true;
+            // Still on the layout. Both roles start without another placement.
             expect(custodyClips.queue(player,civilian,CustodyClips::pair,5500));
-            expect(custodyClips.advanceArrest(player,civilian,5600) && clipStarts==5);
+            expect(custodyClips.advanceArrest(player,civilian,5600) && clipStarts==5 && !custodyClips.placementCount);
             expect(custodyClips.advanceArrest(player,civilian,6300) && custodyClips.seen);
-            expect(!custodyClips.advanceArrest(player,civilian,11200) && cuffAfter==11200 && clipStops==5);
+            expect(!custodyClips.advanceArrest(player,civilian,11633) && cuffAfter==11633 && clipStops==5);
             expect(clipDrops==clipLoads && !custodyClips.dict);
             // Exercise the actual Freeze -> Cuff -> native task handoff, too.
+            officerPosition={};followerPosition={0,1.85f,0,0};clipYaw[0]=clipYaw[1]=0;
             aimed=civilian;checkingHands=true;raised=false;
             expect(custody(Action::Freeze,player,civilian,true)==L"Freeze order issued.");
             expect(custodyClips.dict==CustodyClips::hands);
@@ -1623,16 +1771,29 @@ int main(){
             custody(Action::Cuff,player);
             expect(stage==Custody::Arresting && !custodyClips.dict && clipStops==6);
             lowerHandsUntil=1;monitor(player);
-            // Test 35 returned task status 7 on every native request. The
-            // first inactive read should prepare both roles without a retry.
-            monitor(player);
+            // Scripted first: with task 12 idle the pair is queued directly and
+            // TASK_ARREST_PED is never issued.
             expect(custodyClips.dict==CustodyClips::pair && !retryArrestAt);
-            expect(arrests==beforeStandingArrest+1 && custodyClips.alignOnRetry);
+            expect(arrests==beforeStandingArrest && !custodyClips.placementCount);
+            expect(fleetSamples.back().find("native arrest not issued")!=std::string::npos);
             expect(custodyClips.checkAt<=GetTickCount64()+150);
+            custodyClips.checkAt=0;monitor(player);expect(clipStarts==7 && custodyClips.placementCount==1 && subjectClaimed);
             custodyClips.checkAt=0;monitor(player);expect(clipStarts==9);
             officerArrestPlaying=true;monitor(player);officerArrestPlaying=false;
-            expect(arrestObserved && clipStops==8 && !custodyClips.dict && clipLoads==clipDrops);
-            release();checkingHands=false;
+            expect(arrestObserved && clipStops==8 && !custodyClips.dict && clipLoads==clipDrops && !subjectClaimed);
+            release();
+            // No usable dictionary: the native request is the fallback.
+            {
+                const auto available=vh::runtime.exists;
+                vh::runtime.exists=[](uint64_t id)->BOOL{return id!=CustodyClips::valid;};
+                const auto nativeBefore=arrests;
+                requestArrest(player,civilian,GetTickCount64());
+                expect(arrests==nativeBefore+1 && retryArrestAt && !custodyClips.dict);
+                expect(fleetSamples.back().find("native paired arrest requested")!=std::string::npos);
+                vh::runtime.exists=available;
+                release();
+            }
+            checkingHands=false;
             expect(custodyClips.queue(player,civilian,CustodyClips::handsFemale,12000));
             busyTask=97;const auto skipped=subjectClears;
             expect(!custodyClips.advanceHands(civilian,12100));
@@ -1642,82 +1803,9 @@ int main(){
             expect(custodyClips.advanceHands(civilian,13100) && custodyClips.second==CustodyClips::intro);
             expect(custodyClips.advanceHands(civilian,15767) && custodyClips.second==CustodyClips::idle);
             custodyClips.release();expect(clipLoads==clipDrops);
-            // A lateral mismatch may trigger a turn. Never start a pair while the two axes still disagree.
-            const auto beforeTurn=clipStarts;
-            deadline=33000;cuffAfter=30000;
-            followerPosition={1.f,.15f,0,0};
-            expect(custodyClips.queue(player,civilian,CustodyClips::pair,17000));
-            expect(custodyClips.advanceArrest(player,civilian,17100) && custodyClips.turned);
-            expect(!custodyClips.advanceArrest(player,civilian,17900) && clipStarts==beforeTurn);
-            followerPosition={0,1.77f,0,0};subjectFacesOfficer=true;
-            expect(custodyClips.queue(player,civilian,CustodyClips::pair,18000));
-            expect(custodyClips.advanceArrest(player,civilian,18100) && clipStarts==beforeTurn+2);
-            expect(custodyClips.advanceArrest(player,civilian,18700) && custodyClips.seen);
-            expect(!custodyClips.advanceArrest(player,civilian,22033) && cuffAfter==22033 && clipLoads==clipDrops);
-            expect(pairSteps==0);
-            // Replay Test 27 starts. Only the officer moves. Timed movement,
-            // a late turn and close wrist contact do not prove completion.
-            for(bool front:{true,false})for(float initial:{.53f,.97f,1.10f,1.25f,1.48f,1.54f,2.35f}){
-                subjectFacesOfficer=front;followerPosition.y=initial;
-                const auto starts=clipStarts,steps=pairSteps;
-                deadline=35000;cuffAfter=25800;
-                expect(custodyClips.queue(player,civilian,CustodyClips::pair,23000));
-                expect(custodyClips.advanceArrest(player,civilian,23100) && pairSteps==steps+1);
-                expect(custodyClips.advanceArrest(player,civilian,23500) && clipStarts==starts);
-                officerPosition.y=initial-(front?1.77f:1.85f);
-                officerStepSpeed=.8f;officerFacingAway=true;
-                expect(custodyClips.advanceArrest(player,civilian,24100) && !custodyClips.faced);
-                officerStepSpeed=0.f;
-                expect(custodyClips.advanceArrest(player,civilian,24400) && custodyClips.faced && clipStarts==starts);
-                officerFacingAway=false;
-                expect(custodyClips.advanceArrest(player,civilian,25300) && clipStarts==starts+2);
-                expect(custodyClips.finish==25300+(front?3933u:5467u) && pairSteps==steps+1 && deadline==35000);
-                officerPosition.y=initial-.6f;
-                expect(custodyClips.advanceArrest(player,civilian,25900) && custodyClips.minHorizontal<.61f);
-                expect(!custodyClips.advanceArrest(player,civilian,custodyClips.finish) && clipDrops==clipLoads);
-                officerPosition={};
-            }
-            // A blocked step, unavailable task, or later occupancy must not
-            // repeatedly move the player or launch either role at arm's length.
-            const auto stalledStarts=clipStarts,stalledSteps=pairSteps;
-            deadline=38000;cuffAfter=29000;followerPosition.y=1.10f;
-            expect(custodyClips.queue(player,civilian,CustodyClips::pair,26000));
-            expect(custodyClips.advanceArrest(player,civilian,26100));
-            expect(!custodyClips.advanceArrest(player,civilian,28500) && pairSteps==stalledSteps+1);
-            vh::runtime.exists=[](uint64_t id)->BOOL{return id!=0x1FBF2ED19E1C9F48ull;};
-            expect(custodyClips.queue(player,civilian,CustodyClips::pair,28600));
-            expect(!custodyClips.advanceArrest(player,civilian,28700) && pairSteps==stalledSteps+1);
-            vh::runtime.exists=saved;
-            deadline=42000;cuffAfter=33000;
-            expect(custodyClips.queue(player,civilian,CustodyClips::pair,30000));
-            expect(custodyClips.advanceArrest(player,civilian,30100) && pairSteps==stalledSteps+2);
-            foreignAttach=true;
-            expect(!custodyClips.advanceArrest(player,civilian,30500) && clipStarts==stalledStarts);
-            foreignAttach=false;
-            expect(clipLoads==clipDrops && !custodyClips.dict);
-            // The 0.53 m lateral start must first turn the target. A failed
-            // second native and a turn can leave under two seconds before
-            // fallback. A real step can use the remaining arrest budget.
-            deadline=50500;cuffAfter=41500;
-            followerPosition={.50f,.18f,0,0};subjectFacesOfficer=true;
-            expect(custodyClips.queue(player,civilian,CustodyClips::pair,38900));
-            expect(custodyClips.advanceArrest(player,civilian,39000) && custodyClips.turned && !custodyClips.stepUntil);
-            followerPosition={0,.53f,0,0};
-            expect(custodyClips.advanceArrest(player,civilian,39750) && pairSteps==stalledSteps+3);
-            expect(cuffAfter>41500 && deadline==50500);
-            officerPosition.y=-1.24f;officerStepSpeed=.45f;
-            expect(custodyClips.advanceArrest(player,civilian,42100) && clipStarts==stalledStarts);
-            officerStepSpeed=0;
-            expect(custodyClips.advanceArrest(player,civilian,42250) && clipStarts==stalledStarts+2);
-            custodyClips.release();
-            officerPosition={};followerPosition.y=1.77f;
-            deadline=47000;cuffAfter=46000;
-            expect(custodyClips.queue(player,civilian,CustodyClips::pair,44000));
-            expect(!custodyClips.advanceArrest(player,civilian,44100) && clipStarts==stalledStarts+2);
-            expect(clipLoads==clipDrops && !custodyClips.dict);
-            puts("Cuffing staged Test 27 close and distant starts, rechecked alignment and rejected blocked approaches.");
+            puts("Cuffing placed both standing roles on the authored layout, waited for task 106 and confirmed both roles.");
 #include "arrest-alignment.inc"
-            subjectFacesOfficer=false;
+            officerPosition={};followerPosition={0,1,0,0};clipYaw[0]=clipYaw[1]=0;
             checkingHands=true;raised=false;
             for(int status:{0,1}){
                 busyTask=97;simulatedTaskStatus=status;
@@ -1804,6 +1892,9 @@ int main(){
         puts("Accepted nearby call shows one contact, permits targeting it, and clears only the spawned contact.");
         puts("Custody transitions, one roll per encounter, cuff confirmation, drag, seat order and jail gating passed.");
         init(nullptr,L".\\");
+        // [Custody] ResistancePercent defaults to 20; later fixtures stay deterministic.
+        expect(resistance.percent==(std::min)(100u,GetPrivateProfileIntW(L"Custody",L"ResistancePercent",20,L".\\Florinida FR.ini")));
+        resistance.percent=0;
         expect(vehicles().size()==2 && vehicles()[1].key==::fleet::montagne.model);
         expect(uniforms().size()>=3 && uniforms().back().key==0);
         expect(nearSite(Workshop,{-2755.483f,-6266.500f,4.684f,0}));
@@ -2113,23 +2204,30 @@ int main(){
         expect(incident.started && incident.combatIssued && std::abs(actorSpots[0].z-3.51f)<.01f);
         sync(false,nullptr,{}); incident.update(desired,shift,player);
         noRoad=false; officerPosition={};
-        officerPosition.x=176.f;
+        officerPosition.x=301.f;
         auto beforeStreaming=collisionRequests;
         startIncident("KL-SHOTS");
         expect(!incident.started && collisionRequests==beforeStreaming);
-        officerPosition.x=175.f; incident.update(desired,shift,player);
+        officerPosition.x=300.f; incident.update(desired,shift,player);
         expect(createdActors.empty() && collisionRequests==beforeStreaming+1);
-        officerPosition.x=101.f; incident.update(desired,shift,player);
+        officerPosition.x=201.f; incident.update(desired,shift,player);
         expect(createdActors.empty());
-        officerPosition.x=100.f; incident.update(desired,shift,player);
-        expect(incident.started && actorSpots[0].x==7.f && combatOrders==3 && incidentStatus("KL-SHOTS").spawnMetres==100);
+        officerPosition.x=200.f; incident.update(desired,shift,player);
+        expect(incident.started && actorSpots[0].x==7.f && incidentStatus("KL-SHOTS").spawnMetres==200);
+        expect(incidentStatus("KL-SHOTS").outstanding==1 && !incident.combatIssued);
+        officerPosition.x=151.f; incident.update(desired,shift,player);
+        expect(createdActors.size()==1 && !incident.combatIssued);
+        officerPosition.x=150.f; incident.update(desired,shift,player);
+        expect(createdActors.size()==1 && combatOrders==3 && incidentStatus("KL-SHOTS").spawnMetres==200);
+        officerPosition.x=180.f; incident.update(desired,shift,player);
+        expect(incident.results[0]==PriorityScene::Result::Escaped);
         // Finish and accept the same call between consecutive script updates.
         // The first call's confirmed actor cannot satisfy the second dispatch.
         const auto firstAssignment=desired.assignment;
         sync(true,nullptr,{});
         sync(true,"KL-SHOTS",{},true);
         expect(desired.assignment!=firstAssignment && !incidentStatus("KL-SHOTS").started);
-        officerPosition.x=101.f;
+        officerPosition.x=201.f;
         incident.update(desired,shift,player);
         expect(!incident.started && !incidentPeds[0].valid() && !incidentStatus("KL-SHOTS").started);
         createdActors.clear();
@@ -2149,9 +2247,11 @@ int main(){
         officerPosition={};
         occupied=0;incident.update(desired,shift,player);
         expect(incident.driverWaiting && incident.seatMissingSince && !incident.driveIssued && !buffaloLocator.driver.valid() && !driveOrders);
+        expect(!takeUnitEvent());
         occupied=-1;
         incident.update(desired,shift,player);
         expect(!incident.driverWaiting && incident.driveIssued && driveOrders==1);
+        expect(takeUnitEvent()==UnitEvent::Pursuit && !takeUnitEvent());
         hasSight=false;actorSpots[0].x=200; incident.update(desired,shift,player);
         expect(!incidentStatus("KL-PURSUIT").finished && incident.markers[0].label=="Driver last seen");
         expect(incident.markers[0].markedAt.x!=200.f);
@@ -2701,9 +2801,15 @@ int main(){
         priorityTest=false; unitTest=true; unitRouteCount=0; sync(true,nullptr,{});
         alive=true; cuffs=true; aimed=civilian; suspect=civilian; officer=player; stage=Custody::Cuffed;
         interior=0; occupied=-2; acceptRoof=true; officerPosition={}; padOccupied=false;
+        serviceDispatches.clear();
 #include "transport-kit.inc"
         expect(distance(padPosition,officerPosition)<=70.f && distance(transportUnit.curb,officerPosition)<=28.f);
         expect(pickupSubject==civilian && stage==Custody::Cuffed && unitRouteCount==1);
+        // The actual act() pickup path: four refused requests above stayed silent,
+        // the one success queued exactly one reply, a duplicate queues none.
+        expect(takeServiceDispatch()==Action::Pickup && !takeServiceDispatch());
+        expect(act({Action::Pickup,0,shift,civilian,false,{},form},player,appearanceReady).find(L"already assigned")!=std::wstring::npos);
+        expect(!takeServiceDispatch());
         transportUnit.update(player,true,shift); expect(stage==Custody::Cuffed);
         padPosition=transportUnit.curb;simulateHandoff=true;
         pickupOfficerPosition=padPosition;pickupPrisonerPosition=padPosition;pickupPrisonerPosition.x+=9.f;

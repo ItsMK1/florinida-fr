@@ -11,7 +11,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $payload=[IO.Compression.ZipFile]::OpenRead($zip)
 try {
     foreach($name in 'README.md','RELEASE-NOTES.md','Florinida FR.dll','FlorinidaHud.renderer',
-        'Florinida FR.ini','Florinida FR-station.ini','Install-FlorinidaFR.ps1','Install-patrol-runtime.ps1',
+        'Florinida FR.ini','Florinida FR-station.ini','Florinida FR-streets.ini','Install-FlorinidaFR.ps1','Install-patrol-runtime.ps1',
         'setup/Setup.cs','setup/SetupWindow.cs','setup/build.ps1','patrol/menu-input.hpp','renderer/handset.rc','renderer/handset.png','renderer/key-lento-seal.png'){
         $entry=$payload.GetEntry($name)
         if(!$entry){throw "Missing $name in the installer payload. Run the full build.ps1."}

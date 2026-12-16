@@ -312,7 +312,8 @@ static void paintMenu(HWND game) {
         }
         if(GetTickCount64()<noticeUntil) hint=notice;
         else if(shown!=Tool::None) hint=liveXYZ;
-        else if(pickupAvailable()) hint=state==State::Off?L"Motor pool | Go on duty in the radio":pickupHint;
+        else if(nearGas && pickupAvailable() && keys[FleetPickup])hint=L"Arrow Gas | Press "+keyLabel(keys[FleetPickup])+L" to repair and refuel";
+        else if(nearPickup && pickupAvailable()) hint=state==State::Off?L"Motor pool | Go on duty in the radio":pickupHint;
         if(!hint.empty()) {rect(0,y-3,width,3,pink);note(hint,paper);}
     } else {
         for(int i=0;i<32;++i){

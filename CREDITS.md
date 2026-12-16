@@ -36,3 +36,9 @@ Cop Jason follows the outfit transfer approach in [Leonida Patrol’s uniform sc
 - Zockernext's Leonida Patrol inspired the installer workflow, spoken ID checks, evidence by charge, pursuit work and shift reports. [Leonida Patrol 0.8.0](https://github.com/Zockernext/leonida-patrol/releases/tag/v0.8.0)
 - [Leonida Patrol 1.0.0](https://github.com/Zockernext/leonida-patrol/tree/v1.0.0) by Zockernext provided a reference for queuing radio transmissions and comparing pull-over tasks. Florinida FR synthesizes its own dispatch audio locally and includes no Leonida Patrol voice clips.
 - Keiran Ross's Lightbar inspired the three-stage lights and siren control. [Lightbar](https://github.com/keiranross/lightbar)
+
+## Audio in 0.6.0
+
+- The lock and release cues are trimmed, converted excerpts of [handcuff.wav by Erdie](https://freesound.org/people/Erdie/sounds/22414/), used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Dialogue and dispatcher clips are synthetic. The production tools included [Kyutai Pocket TTS](https://huggingface.co/kyutai/pocket-tts), [the ONNX conversion](https://huggingface.co/KevinAHM/pocket-tts-onnx), [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M). The installer contains rendered audio. It does not install speech models.
+- The dispatcher used the Expresso reference from [Kyutai’s voice collection](https://huggingface.co/kyutai/tts-voices), from [EXPRESSO by Meta AI](https://github.com/facebookresearch/textlesslib/tree/main/examples/expresso), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Please keep this voice bank for noncommercial use. The recordings were synthesized, edited and filtered for the radio. The two public transmission effects were generated for this release.

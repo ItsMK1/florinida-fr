@@ -270,6 +270,60 @@ static void exerciseResponders() {
     expect(Responders::roadApproach(player,curb,start,direction) && start.y>=curb.y && distance(start,curb)>=20.f);
     blockSouth=false;blockedRoad=true;
     expect(!Responders::roadApproach(player,curb,start,direction));
+    blockedRoad=false;
+    {
+        // 0.6.0: ground backup searches roads around a validated live suspect,
+        // separated from the officer, and falls back to the officer otherwise.
+        const auto savedPeds=incidentPeds;const auto savedSuspect=suspect;const auto savedFollower=followerPosition;
+        const auto savedStage=stage;const auto savedDriver=trafficStop.driver;const bool savedCuffs=cuffs;
+        incidentPeds={};trafficStop.driver={};stage=Custody::None;cuffs=false;suspect={};
+        expect(!Responders::backupSubject(player).valid());
+        suspect=civilian;followerPosition={0,80.f,0,0};
+        expect(Responders::backupSubject(player)==civilian);
+        Vector3 nearSuspect{},suspectStart{};float course=0;
+        expect(Responders::roadApproachAt(followerPosition,nearSuspect,suspectStart,course));
+        expect(distance(nearSuspect,followerPosition)<distance(nearSuspect,officerPosition));
+        followerPosition={0,200.f,0,0};
+        expect(!Responders::backupSubject(player).valid()); // Not plausibly this scene.
+        // A moving pursuit has its own seat-verified target. The timed
+        // tracker blip, a distant officer and an empty incident list must
+        // not pull the crew back to the player.
+        const auto savedLocator=trafficLocator;
+        suspect={};trafficLocator.start(civilian,fleeingVehicle,0);
+        expect(!Responders::backupSubject(player).valid());
+        driverSeated=true;
+        expect(Responders::backupSubject(player)==civilian);
+        cuffs=true;expect(!Responders::backupSubject(player).valid());cuffs=false;
+        // With the best lane occupied by the officer, another suspect-side
+        // lane must win rather than falling back to an officer spawn.
+        followerPosition={0,45.f,0,0};
+        Responders::Unit assignment{};
+        expect(Responders::patrolRoad(player,assignment,suspectStart,course));
+        expect(distance(assignment.scene,followerPosition)<.01f && distance(suspectStart,officerPosition)>=20.f &&
+               distance(suspectStart,followerPosition)<distance(suspectStart,officerPosition));
+        trafficLocator={};
+        const auto savedIncidentCar=incidentVehicle;
+        const auto savedTaskId=busyTask;
+        incidentVehicle=fleeingVehicle;incidentPeds[0]=civilian;busyTask=-1;
+        expect(!Responders::groundPursuit(player).driver.valid()); // Waiting at the store.
+        busyTask=227;
+        expect(Responders::groundPursuit(player).driver==civilian);
+        driverSeated=false;
+        expect(!Responders::groundPursuit(player).driver.valid());
+        busyTask=savedTaskId;incidentVehicle=savedIncidentCar;incidentPeds={};
+        trafficLocator=savedLocator;suspect=civilian;
+        followerPosition={0,80.f,25.f,0};
+        expect(!Responders::backupSubject(player).valid()); // Another level.
+        followerPosition={0,80.f,0,0};cuffs=true;
+        expect(!Responders::backupSubject(player).valid()); // Already restrained.
+        cuffs=false;alive=false;
+        expect(!Responders::backupSubject(player).valid()); // Gone.
+        alive=true;
+        incidentPeds=savedPeds;suspect=savedSuspect;followerPosition=savedFollower;
+        stage=savedStage;trafficStop.driver=savedDriver;cuffs=savedCuffs;
+        puts("Ground backup anchors its road search at a live, nearby, unrestrained suspect, else at the officer.");
+    }
+    blockedRoad=true;
     expect(!Responders::ambulanceApproach(player,{11,0,0,0},curb,start,direction));
     expect(service.request(Action::RequestEMS,player,shift,appearanceReady).find(L"No clear service road")!=std::wstring::npos);
     expect(!service.units[2].car.valid() && spawnChecks>=12);blockedRoad=false;
@@ -558,9 +612,11 @@ static void exerciseResponders() {
             blockAllStarts=true;
             const auto blocked=service.request(spec.action,player,shift,appearanceReady);
             expect(blocked.find(L"approach became occupied")!=std::wstring::npos && !unit.car.valid());
+            expect(!serviceDispatched(spec.action,blocked));
             expect(lateProbes.size()>1 && lateProbes.size()<=25); // final check + one 3 x 8 direction search
             lateProbes.clear();streamed=false;blockAllStarts=false;
         }
+        const bool suspectAnchor=spec.action==Action::RequestGround && Responders::backupSubject(player).valid();
         const auto dispatched=service.request(spec.action,player,shift,appearanceReady,{},roll);
         if(spec.action==Action::RequestEMS){
             vh::runtime.call=responder_test::invoke;
@@ -569,15 +625,20 @@ static void exerciseResponders() {
             expect(std::count_if(lateProbes.begin(),lateProbes.end(),[](Vector3 p){return distance(p,padPosition)<.01f;})>=2);
             puts("EMS retried a late road obstruction once and rechecked the replacement before dispatch.");
         }
-        if(spec.action==Action::RequestGround)expect(carPaint==5);
+        if(spec.action==Action::RequestGround)expect(carPaint==5 && unit.patrolNumber==1 && dispatched.find(L"17A1")!=std::wstring::npos);
         if(dispatched.find(L"dispatched")==std::wstring::npos)fwprintf(stderr,L"%ls: %ls\n",spec.name,dispatched.c_str());
         expect(dispatched.find(L"dispatched")!=std::wstring::npos);
+        expect(serviceDispatched(spec.action,dispatched));
         expect(spawnedModel==(unit.patrolKit?unit.patrolKit->model:spec.model) && unit.car==car && unit.crew==unitDriver && aboard);
         if(spec.action==Action::RequestGround){
             // A rejected white must not erase a live finish when the police hardware works.
             expect(spawnedModel==0xe72c86983fef4c16ull && !presetCount && preSeatWhites==1);
             expect(installedLightMod==::fleet::keyLentoLights && installedSiren==Responders::stationSiren);
             expect(unit.patrolKit==&::fleet::marked[0] && fleetSamples.back().find("Backup / dispatched Lowline")==0);
+            // The real request path logged the anchor it actually used.
+            const char* anchorLog=suspectAnchor?"Backup / spawn road search anchored at suspect":
+                                               "Backup / no valid suspect / anchored at officer";
+            expect(std::any_of(fleetSamples.begin(),fleetSamples.end(),[&](const std::string& sample){return sample==anchorLog;}));
             unit.finishPaint.update(unit.finishPaint.nextPaint);
             carPaint=2;
             unit.finishPaint.update(unit.finishPaint.nextPaint);
@@ -589,7 +650,18 @@ static void exerciseResponders() {
             expect(carPaint==1);
             rejectFirstLowline=true;presetCount=0;
             factoryPaintTest=true;carPaint=0;
+            const bool priorRestraint=cuffs;
+            const auto beforeChase=followerPosition;
+            cuffs=false;driverSeated=true;
+            followerPosition={0,350.f,0,0};
+            buffaloLocator.start(civilian,fleeingVehicle,0);
             expect(service.request(spec.action,player,shift,appearanceReady,{},roll).find(L"dispatched")!=std::wstring::npos);
+            const auto& secondUnit=service.units.back();
+            expect(distance(secondUnit.scene,followerPosition)<.01f && distance(secondUnit.curb,followerPosition)<.01f);
+            expect(distance(padPosition,followerPosition)<=120.f && distance(padPosition,officerPosition)>225.f &&
+                   distance(secondUnit.returnPoint,padPosition)<.01f);
+            puts("Backup 17A2 spawned on a road near the pursuit driver 350 m from the officer, with matching curb and scene.");
+            buffaloLocator={};driverSeated=false;cuffs=priorRestraint;followerPosition=beforeChase;
             expect(kitPresets.back()==0xf8c7de61u && presetCount==2 && carPaint==0x07446f7bu);
             rejectFirstLowline=false;
             expect(service.units.size()==5 && service.units.back().car.valid() && unit.car.valid());
@@ -745,9 +817,20 @@ static void exerciseResponders() {
             expect(unit.phase==Responders::Phase::Parking && !aboard);
             if(spec.action==Action::RequestEMS) mission=true;
             if(spec.action==Action::RequestFire){remoteFire=true;firefighter=officerPosition;firefighter.x+=45.f;}
+            const bool previousDuty=desired.duty;
+            if(spec.action==Action::RequestGround){desired.duty=true;while(takeIntel()){}}
             service.nextTick=0;service.update(player,true,shift);
             expect(unit.phase==Responders::Phase::Working);
             if(spec.action==Action::RequestGround){
+                const auto arrivalReport=takeIntel();
+                expect(arrivalReport && arrivalReport->kind==IntelReport::Kind::Backup &&
+                    arrivalReport->clips==std::vector<std::string>({"unit-alpha","letter-1","unit-arrival"}) && !takeIntel());
+                backupTransmission(shift+1,1,false);
+                expect(!takeIntel());
+                backupTransmission(shift,0,true);
+                const auto failedReport=takeIntel();
+                expect(failedReport && failedReport->clips==std::vector<std::string>({"backup-unavailable"}));
+                desired.duty=previousDuty;
                 const auto oldActor=incidentPeds[0];const bool oldCuffs=cuffs;
                 incidentPeds[0]=civilian;cuffs=false;hostile=true;hasSight=false;
                 Responders::work(unit,spec.action,player);expect(backupCombat==0);

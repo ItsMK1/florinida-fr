@@ -36,6 +36,7 @@ struct Responders {
     };
     struct Unit : Assignment {
         size_t kind=0;
+        unsigned patrolNumber=0;
         const ::fleet::Trim* patrolKit=nullptr;
         Vehicle car{};
         Vehicle pursuitCar{};
@@ -141,7 +142,41 @@ struct Responders {
     static constexpr Vector3 directions[]{{0,1},{0,-1},{1,0},{-1,0},{.7071f,.7071f},{-.7071f,.7071f},{.7071f,-.7071f},{-.7071f,-.7071f}};
     static Vector3 roadOffset(Vector3 p,Vector3 dir,float metres){p.x+=dir.x*metres;p.y+=dir.y*metres;return p;}
     static bool roadApproach(Ped me,Vector3& curb,Vector3& start,float& heading,bool pickup=false) {
-        const auto here=position(me);
+        return roadApproachAt(position(me),curb,start,heading,pickup);
+    }
+    // Test 15, 17:10:46. The local scene cut-off dropped a moving driver
+    // who was still being chased. Use the same live seat for spawn and chase.
+    static PursuitLocator groundPursuit(Ped me){
+        auto eligible=[&](Ped p){
+            return p.valid() && p!=me && exists(p) && !underOrder(p) &&
+                   !hasCustodyRestraint(p) && !IS_PED_DEAD_OR_DYING(p,FALSE);
+        };
+        for(const auto& active:{trafficLocator,buffaloLocator}){
+            if(active.vehicle.valid() && eligible(active.driver) && exists(active.vehicle) &&
+               GET_PED_IN_VEHICLE_SEAT(active.vehicle,-1)==active.driver)return active;
+        }
+        // The 24/7 wheelman uses FlightDrive without a stolen-car locator.
+        if(incidentVehicle.valid() && exists(incidentVehicle)){
+            const auto wheelman=GET_PED_IN_VEHICLE_SEAT(incidentVehicle,-1);
+            if(isIncidentPed(wheelman) && eligible(wheelman) && taskRunning(wheelman,227))
+                return {wheelman,incidentVehicle,0};
+        }
+        return {};
+    }
+    static Ped backupSubject(Ped me) {
+        if(!exists(me))return {};
+        const auto driver=groundPursuit(me).driver;
+        if(driver.valid())return driver;
+        const auto officerAt=position(me);
+        for(auto subject:withIncidentPeds(activeRunner(),trafficStop.driver,suspect)){
+            if(!subject.valid() || subject==me || !exists(subject) || IS_PED_DEAD_OR_DYING(subject,FALSE) ||
+               hasCustodyRestraint(subject))continue;
+            const auto at=position(subject);
+            if(distance(at,officerAt)<=150.f && std::abs(at.z-officerAt.z)<=10.f)return subject;
+        }
+        return {};
+    }
+    static bool roadApproachAt(Vector3 here,Vector3& curb,Vector3& start,float& heading,bool pickup=false,const Vector3* officerAt=nullptr) {
         if(!roadPoint(here,curb,heading,pickup?10.f:42.f)) {
             float nearest=pickup?28.f:45.f;
             bool found=false;
@@ -153,9 +188,9 @@ struct Responders {
             }
             if(!found) return false;
         }
-        return roadStart(here,curb,start,heading,false,pickup);
+        return roadStart(here,curb,start,heading,false,pickup,officerAt);
     }
-    static bool roadStart(Vector3 here,Vector3 curb,Vector3& start,float& heading,bool outOfView=false,bool pickup=false) {
+    static bool roadStart(Vector3 here,Vector3 curb,Vector3& start,float& heading,bool outOfView=false,bool pickup=false,const Vector3* officerAt=nullptr) {
         float bestScore=1000.f;
         for(float metres:{30.f,45.f,70.f,95.f}) for(auto dir:directions) {
             if((!pickup && metres<45.f) || (pickup && metres>70.f))continue;
@@ -163,6 +198,7 @@ struct Responders {
             if(!roadPoint(roadOffset(curb,dir,metres),candidate,lane,26.f,&directional))continue;
             const float dx=curb.x-candidate.x,dy=curb.y-candidate.y,r=std::hypot(dx,dy);
             const float separation=outOfView?40.f:20.f;
+            if(officerAt && (distance(*officerAt,candidate)<20.f || distance(here,candidate)>120.f))continue;
             if(outOfView && vh::invoke<bool>(0x05D67639D16BE4A0ull,candidate,6.f))continue;
             if(r<separation || std::abs(candidate.z-curb.z)>3.f+.12f*r || distance(here,candidate)<separation ||
                !clearSpawn(candidate,6.f)) continue;
@@ -171,10 +207,30 @@ struct Responders {
             const float laneError=directional?std::abs(std::remainder(lane-toward,6.283185307f))*57.2957795f:85.f;
             const float fromOfficer=distance(here,candidate);
             if(pickup && (fromOfficer>70.f || r>70.f || laneError>120.f))continue;
-            const float score=pickup?fromOfficer+.45f*r+.25f*laneError:laneError+.05f*r;
+            float score=pickup?fromOfficer+.45f*r+.25f*laneError:laneError+.05f*r;
+            if(officerAt){
+                // Prefer a lane on the subject's side of the officer, even if
+                // the opposite lane has a slightly better initial heading.
+                score+=.5f*fromOfficer;
+                if(distance(*officerAt,candidate)<fromOfficer)score+=200.f;
+            }
             if(score<bestScore){bestScore=score;start=candidate;heading=directional?lane:toward;}
         }
         return bestScore<1000.f;
+    }
+    static bool patrolRoad(Ped me,Unit& u,Vector3& start,float& heading){
+        const auto officerAt=position(me);
+        const auto subject=backupSubject(me);
+        u.scene=subject.valid()?position(subject):officerAt;
+        if(!gps::validDestination({u.scene.x,u.scene.y,u.scene.z}) ||
+           !roadApproachAt(u.scene,u.curb,start,heading,false,subject.valid()?&officerAt:nullptr))return false;
+        fleetSample(subject.valid()?"Backup / spawn road search anchored at suspect":
+                                    "Backup / no valid suspect / anchored at officer");
+        char sample[150];
+        sprintf_s(sample,"Backup / start to anchor %.1f m / start to officer %.1f m / anchor to officer %.1f m",
+                  distance(start,u.scene),distance(start,officerAt),distance(u.scene,officerAt));
+        fleetSample(sample);
+        return true;
     }
     static bool ambulanceApproach(Ped me,Vector3 patient,Vector3& curb,Vector3& start,float& heading){
         // Anchor the drop-off at the casualty. A nearby officer can be across
@@ -463,13 +519,10 @@ struct Responders {
     static bool pursueDriver(Unit& u,Ped me,ULONGLONG now) {
         const bool native=vh::runtime.exists(groundChase);
         if(!native && !vh::runtime.exists(followVehicle))return false;
-        for(const auto& pursuit:{trafficLocator,buffaloLocator}) {
+        const auto pursuit=groundPursuit(me);
+        if(pursuit.vehicle.valid() && pursuit.vehicle!=u.car) {
             const auto driver=pursuit.driver;
             const auto target=pursuit.vehicle;
-            if(!target.valid()) continue;
-            if(!exists(driver) || driver==me || underOrder(driver) || hasCustodyRestraint(driver) ||
-               IS_PED_DEAD_OR_DYING(driver,FALSE)) continue;
-            if(!exists(target) || target==u.car || GET_PED_IN_VEHICLE_SEAT(target,-1)!=driver) continue;
             const bool changed=u.pursuitCar!=target || u.focus!=driver;
             if(!changed && GET_ENTITY_SPEED(u.car)>2.f) u.lastProgress=now;
             const bool stuck=now-u.lastProgress>=5000 && !closeTo(u.car,target,35.f);
@@ -539,6 +592,7 @@ struct Responders {
         }
         auto& u=units[slot];const auto& s=types[index];
         u={};u.kind=index;
+        if(action==Action::RequestGround)u.patrolNumber=slot==index?1u:unsigned(slot-std::size(types))+2u;
         if(!sameShift(generation) || !exists(me)) return L"Go on duty to request a unit.";
         if(!vh::runtime.spawn || !vh::runtime.spawnPed || !hasInterfaces(action))
             return std::wstring(s.name)+L" response interfaces unavailable on this build.";
@@ -580,7 +634,7 @@ struct Responders {
             }
         } else if(action==Action::RequestEMS){
             if(!ambulanceApproach(me,u.scene,u.curb,start,heading))return L"No clear service road near the patient.";
-        } else if(!roadApproach(me,u.curb,start,heading)) return L"No clear service road nearby. Request the unit from a curb.";
+        } else if(action!=Action::RequestGround && !roadApproach(me,u.curb,start,heading)) return L"No clear service road nearby. Request the unit from a curb.";
         try {
             if(action==Action::RequestGround)u.patrolKit=chooseMontagne()?&::fleet::montagne:&::fleet::marked[0];
             const auto model=u.patrolKit?u.patrolKit->model:s.model;
@@ -588,6 +642,10 @@ struct Responders {
             if(!vehicleModel.wait(generation) || !crewModel.wait(generation))
                 return std::wstring(s.name)+L" vehicle or crew model could not be loaded.";
             if(!sameShift(generation) || PLAYER_PED_ID()!=me) return L"Service request cancelled.";
+            // Streaming yields while the target moves. Resolve the road at the
+            // actual spawn tick, including for requests queued behind a unit.
+            if(action==Action::RequestGround && !patrolRoad(me,u,start,heading))
+                return L"No clear road for patrol backup near the response target.";
             if(!clearSpawn(start,action==Action::RequestAir?12.f:parkedMedical?5.f:6.f)){
                 // Test 28 found six patients, but the selected start failed
                 // clearance after streaming. Keep the same curb, crew and patient
@@ -696,6 +754,7 @@ struct Responders {
             }
             if(u.forecourtRoute)return L"EMS dispatched. Ambulance approaching Arrow Gas on Route 1.";
             if(u.patrolKit)logPatrolKit(u,true);
+            if(u.patrolNumber)return std::wstring(s.name)+L" dispatched. 17A"+std::to_wstring(u.patrolNumber)+L" en route.";
             return std::wstring(s.name)+L" dispatched. Follow the unit marker.";
         } catch(const vh::Missing&) { finish(u); return std::wstring(s.name)+L" response interface unavailable."; }
     }
@@ -1351,7 +1410,9 @@ struct Responders {
             }
         }
         auto point=position(u.car);
-        u.marker.update(s.marker,point,"blip_style_mission",false,nullptr,true);
+        auto markerName=std::string(s.marker);
+        if(u.patrolNumber)markerName+=" 17A"+std::to_string(u.patrolNumber);
+        u.marker.update(markerName.c_str(),point,"blip_style_mission",false,nullptr,true);
         if(s.action==Action::RequestAir) {
             if(GET_PED_IN_VEHICLE_SEAT(u.car,-1)!=u.crew) {finish(u);reportUnit(L"Air support lost the pilot.");return;}
             const auto subject=airTarget(me);
@@ -1388,17 +1449,16 @@ struct Responders {
         }
         if(u.phase==Phase::Boarding || u.phase==Phase::Departing){departure(u,me,now);return;}
         if(s.action==Action::RequestGround && (u.phase==Phase::Working || u.phase==Phase::Parking)){
-            for(const auto& active:{trafficLocator,buffaloLocator}){
-                if(!exists(active.vehicle) || !exists(active.driver) || GET_PED_IN_VEHICLE_SEAT(active.vehicle,-1)!=active.driver ||
-                   hasCustodyRestraint(active.driver) || IS_PED_DEAD_OR_DYING(active.driver,FALSE))continue;
+            if(groundPursuit(me).driver.valid()){
                 if(GET_PED_IN_VEHICLE_SEAT(u.car,-1)==u.crew){
-                    u.phase=Phase::EnRoute;u.pursuitCar={};signal(u.car,true);break;
+                    u.phase=Phase::EnRoute;u.pursuitCar={};signal(u.car,true);
+                }else{
+                    if(now>=u.nextDrive && IS_VEHICLE_SEAT_FREE(u.car,-1)){
+                        vh::invoke<void>(0xB92F63573DF1AF55ull,u.crew,u.car,12000,-1,2.2f,1);
+                        u.nextDrive=now+12000;
+                    }
+                    return;
                 }
-                if(now>=u.nextDrive && IS_VEHICLE_SEAT_FREE(u.car,-1)){
-                    vh::invoke<void>(0xB92F63573DF1AF55ull,u.crew,u.car,12000,-1,2.2f,1);
-                    u.nextDrive=now+12000;
-                }
-                return;
             }
         }
         if(u.phase==Phase::EnRoute) {
@@ -1490,6 +1550,7 @@ struct Responders {
                 return;
             }
             u.phase=Phase::Working;u.nextTask=0;u.expires=now+120000;
+            if(s.action==Action::RequestGround && u.patrolNumber)backupTransmission(u.shiftId,u.patrolNumber,false);
             reportUnit(s.action==Action::RequestGround?L"Patrol backup parked. Officer approaching on foot.":std::wstring(s.name)+L" on scene.");
         }
         if(now>=u.nextTask) {u.nextTask=now+3500;work(u,s.action,me);}

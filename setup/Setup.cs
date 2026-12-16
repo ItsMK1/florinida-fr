@@ -20,7 +20,7 @@ internal static class Setup
     internal static readonly string Version = BuildVersion.ToString(BuildVersion.Revision > 0 ? 4 : 3);
     internal const string Plugin = "Florinida FR.dll", Renderer = "FlorinidaHud.renderer";
     static readonly string[] InstallFiles = { Plugin, Renderer, "Florinida FR.ini", "Florinida FR-station.ini",
-        "Install-FlorinidaFR.ps1", "Install-patrol-runtime.ps1" };
+        "Florinida FR-streets.ini", "Install-FlorinidaFR.ps1", "Install-patrol-runtime.ps1" };
     static readonly string Preference = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Florinida FR", "larp-folder.txt");
 
@@ -221,7 +221,7 @@ internal static class Setup
         if (launcher == null) return text.AppendLine("No recognized launcher folder selected.").ToString();
         var mods = Path.Combine(root, "mods");
         using (var zip = new ZipArchive(Payload(), ZipArchiveMode.Read))
-            foreach (string name in new[]{Plugin, Renderer, "ViceHook.dll", "ViceMenu.asi"}) {
+            foreach (string name in new[]{Plugin, Renderer, "Florinida FR-streets.ini", "ViceHook.dll", "ViceMenu.asi"}) {
                 string path = Path.Combine(mods, name);
                 text.Append(name).Append(": ");
                 try {

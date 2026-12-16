@@ -10,13 +10,31 @@ struct CuffProp {
     // Right ring centre is midway between Handcuff_R and Ratchet_R.
     // Model the other ring as its mirror about the chain pivot.
     static constexpr float ringCentre=.064f,fitTolerance=.020f;
+    static constexpr float maxSpanMismatch=.100f;
+    // Test 13. A settled fit is refitted only after the hands hold a new
+    // plausible span. Width changes above poseDrift restart the wait.
+    static constexpr float poseDrift=.010f;
+    static constexpr unsigned maxRefits=3;
+    static constexpr ULONGLONG refitCooldown=4000,refitSettle=1000,refitMeasure=3000;
     Object item{};
     int wrist=0,leftWrist=0;
     ULONGLONG checkAt=0;
-    enum class Fit { Measure, Check, CheckAlternate, Settled, Restored };
+    enum class Fit { Measure, Check, CheckAlternate, Settled };
     Fit fit=Fit::Measure;
     Vector3 span{}; // right to left in the right hand's frame
     bool verified=false,logged=false;
+    // Last accepted fit. A refit that can't complete restores it.
+    Vector3 settledSpan{};
+    bool settledBoth=false,settledAlternate=false;
+    unsigned refits=0;
+    ULONGLONG settledAt=0,staleSince=0,measureUntil=0;
+    float staleWidth=-1.f;
+
+    static void note(Ped holder,const char* what){
+        char line[200];
+        sprintf_s(line,"Custody / cuff prop / ped %llu / %s",static_cast<unsigned long long>(holder.a),what);
+        fleetSample(line);
+    }
 
     bool owned() const {
         return exists(item) && vh::invoke<bool>(objectType,item) && vh::invoke<uint64_t>(model,item)==cuffsModel;
@@ -54,20 +72,32 @@ struct CuffProp {
         fit=alternate?Fit::CheckAlternate:Fit::Check;
         pin(holder,{span.x*.5f,span.y*.5f,span.z*.5f,0},turn,now);
     }
+    void settle(ULONGLONG now,bool both){
+        if(both){settledSpan=span;settledAlternate=fit==Fit::CheckAlternate;}
+        settledBoth=both;
+        fit=Fit::Settled;settledAt=now;staleSince=measureUntil=0;
+    }
+    // Reapply the last accepted attachment without another check.
+    void restoreSettled(Ped holder,ULONGLONG now,const char* why){
+        if(settledBoth){span=settledSpan;pinBoth(holder,now,settledAlternate);}
+        else pinRight(holder,now);
+        fit=Fit::Settled;settledAt=now;staleSince=measureUntil=0;
+        note(holder,why);
+    }
     void issue(Ped holder,ULONGLONG now){
         if(item.valid() || !vh::runtime.spawnObject || !exists(holder) || !IS_PED_CUFFED(holder))return;
         for(auto id:{objectCheck,objectType,model,erase,visible,show,collision,0x3893EDB145357016ull,
                 0xCB97E35A7D305AF1ull,0x54F86920946442C7ull,0x6B68FAC1EAB5C3ADull,0x4071352C9B321629ull})
-            if(!vh::runtime.exists(id)){fleetSample("Custody / cuff prop / native unavailable");return;}
-        if(!vh::invoke<bool>(objectCheck,cuffsModel)){fleetSample("Custody / cuff prop / object unrecognized");return;}
+            if(!vh::runtime.exists(id)){note(holder,"native unavailable");return;}
+        if(!vh::invoke<bool>(objectCheck,cuffsModel)){note(holder,"object unrecognized");return;}
         wrist=GET_ENTITY_BONE_INDEX_BY_NAME(holder,static_cast<int>(style("SKEL_R_Hand")));
-        if(wrist<=0 || wrist>=1024){fleetSample("Custody / cuff prop / no wrist");return;}
+        if(wrist<=0 || wrist>=1024){note(holder,"no wrist");return;}
         leftWrist=GET_ENTITY_BONE_INDEX_BY_NAME(holder,static_cast<int>(style("SKEL_L_Hand")));
         if(leftWrist<=0 || leftWrist>=1024 || leftWrist==wrist)leftWrist=0;
         const auto at=GET_WORLD_POSITION_OF_ENTITY_BONE(holder,wrist);
-        if(!(distance(at,position(holder))<2.3f)){fleetSample("Custody / cuff prop / invalid wrist");return;}
+        if(!(distance(at,position(holder))<2.3f)){note(holder,"invalid wrist");return;}
         if(!vh::runtime.spawnObject(cuffsModel,at,&item) || !owned() || !exists(holder) || !IS_PED_CUFFED(holder)){
-            clear(holder);fleetSample("Custody / cuff prop / spawn unconfirmed");return;
+            clear(holder);note(holder,"spawn unconfirmed");return;
         }
         vh::invoke<void>(collision,item,FALSE,FALSE,FALSE);
         vh::invoke<void>(show,item,TRUE);
@@ -76,7 +106,7 @@ struct CuffProp {
     void update(Ped holder,ULONGLONG now){
         if(!item.valid() || now<checkAt)return;
         if(!owned() || !exists(holder) || !IS_ENTITY_ATTACHED_TO_ENTITY(item,holder)){
-            clear(holder);fleetSample("Custody / cuff prop / attachment lost");return;
+            clear(holder);note(holder,"attachment lost");return;
         }
         checkAt=now+500;
         const auto hand=GET_WORLD_POSITION_OF_ENTITY_BONE(holder,wrist);
@@ -92,33 +122,62 @@ struct CuffProp {
         const float leftGap=canRead && leftWrist?
             distance(GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(item,{-ringCentre,0,0,0}),left):-1.f;
         const bool shown=vh::invoke<bool>(visible,item);
-        const bool fits=shown && rightGap>=0 && rightGap<=fitTolerance && leftGap>=0 && leftGap<=fitTolerance;
+        // Ditto's algemas.rs: centring a rigid pair shares the unavoidable
+        // span mismatch between the two wrists. Allow 20 mm of pose error.
+        const float mismatch=std::abs(width-2*ringCentre);
+        const float ringLimit=fitTolerance+.5f*(std::min)(mismatch,maxSpanMismatch);
+        // A centred chain shares the mismatch equally. Test 12 accepted 44/68 mm
+        // as a fit, so an off-centre result also fails, without loosening either limit.
+        const bool fits=shown && rightGap>=0 && rightGap<=ringLimit && leftGap>=0 && leftGap<=ringLimit &&
+            std::abs(rightGap-leftGap)<=fitTolerance;
         if(!logged || fits!=verified){
-            char line[196];
-            sprintf_s(line,"Custody / cuff prop / visible flag %d / hands %.3f m / right ring %.3f m / left ring %.3f m / both fit %d",
-                      int(shown),width,rightGap,leftGap,int(fits));
-            fleetSample(line);
+            char line[160];
+            sprintf_s(line,"visible flag %d / hands %.3f m / right ring %.3f m / left ring %.3f m / both fit %d / refits %u",
+                      int(shown),width,rightGap,leftGap,int(fits),refits);
+            note(holder,line);
             logged=true;
         }
         verified=fits;
-        if(fit==Fit::Settled || fit==Fit::Restored)return;
-        if(fits){fit=Fit::Settled;return;}
-        // Never chase an animation, change custody or add a second pair. If
-        // the hand spacing exceeds the rigid span, keep the proven right fit.
-        const bool possible=shown && std::abs(width-2*ringCentre)<=2*fitTolerance &&
+        // Keep the original 228 mm first-fit limit. Once both rings have
+        // been verified, allow one poseDrift of additional span for the
+        // 234-236 mm escort pose. Ring error and symmetry checks still apply.
+        const float spanLimit=maxSpanMismatch+(settledBoth?poseDrift:0.f);
+        const bool possible=shown && mismatch<=spanLimit &&
             IS_PED_CUFFED(holder) && IS_PED_ON_FOOT(holder);
+        if(fit==Fit::Settled){
+            // Test 12 settled at about 0.216 m, then the escort pose held the
+            // hands 0.236 m apart with one ring 82 mm away. Refit only a pose
+            // that stays plausible at one width, within a per-prop budget.
+            if(fits || !possible || refits>=maxRefits || now<settledAt+refitCooldown){staleSince=0;return;}
+            if(!staleSince || !(std::abs(width-staleWidth)<=poseDrift)){staleSince=now;staleWidth=width;return;}
+            if(now<staleSince+refitSettle)return;
+            ++refits;
+            char line[96];
+            sprintf_s(line,"refit %u after stable pose change / hands %.3f m",refits,width);
+            note(holder,line);
+            fit=Fit::Measure;span={};staleSince=0;measureUntil=now+refitMeasure;
+            pinRight(holder,now);
+            return;
+        }
+        if(fits){settle(now,checking);return;}
         if(checking){
             const Vector3 middle{(hand.x+left.x)*.5f,(hand.y+left.y)*.5f,(hand.z+left.z)*.5f,0};
-            if(fit==Fit::Check && possible && distance(pivot,middle)<.010f && rightGap>fitTolerance){
+            if(fit==Fit::Check && possible && distance(pivot,middle)<.010f && rightGap>ringLimit){
                 pinBoth(holder,now,true);
+            }else if(measureUntil){
+                restoreSettled(holder,now,"refit check failed / restored previous fit");
             }else{
-                fit=Fit::Restored;
                 pinRight(holder,now);
-                fleetSample("Custody / cuff prop / restored right wrist after fit check");
+                settle(now,false);
+                note(holder,"restored right wrist after fit check");
             }
             return;
         }
-        if(!possible || !(rightGap>=0 && rightGap<=fitTolerance) || !vh::runtime.exists(0xD3651963B68394E5ull)){
+        if(measureUntil && now>=measureUntil){
+            restoreSettled(holder,now,"refit pose unavailable / restored previous fit");
+            return;
+        }
+        if(!possible || !(rightGap>=0 && rightGap<=fitTolerance+.005f) || !vh::runtime.exists(0xD3651963B68394E5ull)){
             span={};return;
         }
         // Use the attached object as a probe. Its known +90 degree Y turn

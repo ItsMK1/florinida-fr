@@ -1,7 +1,10 @@
 #define NOMINMAX
 #include "../patrol-audio.hpp"
+#include "../patrol/cuff-audio.hpp"
 #include <cstdio>
+#include <fstream>
 #include <stdexcept>
+#include <string_view>
 
 static void require(bool pass,const char* message) {
     if(!pass) throw std::runtime_error(message);
@@ -11,6 +14,129 @@ static unsigned read(const std::vector<unsigned char>& wav,size_t at,unsigned by
     unsigned result=0;
     for(unsigned i=0;i<bytes;++i) result|=unsigned(wav.at(at+i))<<(8*i);
     return result;
+}
+
+static void checkBank() {
+    using namespace patrolAudio;
+    const auto module=LoadLibraryExW(L"out\\Florinida FR.dll",nullptr,LOAD_LIBRARY_AS_DATAFILE|LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+    DispatchBank bank;
+    std::vector<unsigned char> wav;
+    require(module && bank.open(module),"voice resource missing or invalid");
+    if(GetFileAttributesW(L"..\\dialogue-coverage.txt")!=INVALID_FILE_ATTRIBUTES) {
+        std::ifstream lines("../dialogue-coverage.txt");
+        std::string line;
+        unsigned count=0;
+        while(std::getline(lines,line)) {
+            const std::wstring reply(line.begin(),line.end());
+            std::vector<unsigned char> variants[4];
+            for(int i=0;i<4;++i) {
+                const unsigned seed=i>=2?1u:0u;
+                auto& out=variants[i];
+                require(bank.civilianReply(reply,1+i%2,seed,70,out),"missing civilian reply");
+                require(read(out,24,4)==16000 && read(out,40,4)==out.size()-44 && out.size()>8000,"bad civilian PCM");
+                require(bank.civilianReply(reply,1+i%2,seed,70,wav) && wav==out,"inconsistent voice");
+                for(int j=0;j<i;++j)require(out!=variants[j],"duplicate civilian voice");
+            }
+            ++count;
+        }
+        require(count>=98 && !bank.civilianReply(L"Unrecorded test line",1,0,70,wav) &&
+                !bank.civilianReply(L"A lawyer, please. I'll wait.",2,1,0,wav),"civilian coverage, fallback or mute");
+        printf("Rendered %u civilian answers with four distinct voices each.\n",count);
+    }
+    const auto lockEffect=patrolAudio::cuffSamples(module,false,100);
+    const auto releaseEffect=patrolAudio::cuffSamples(module,true,100);
+    const std::vector<short> silenceEffect(10400);
+    require(lockEffect.size()==10400 && releaseEffect.size()==10400 &&
+        lockEffect!=releaseEffect && lockEffect!=silenceEffect && releaseEffect!=silenceEffect &&
+        patrolAudio::cuffSamples(module,false,0).empty(),"missing or silent cuff recording");
+    auto render=[&](const Script& script,const char* name=nullptr) {
+        require(bank.render(script,70,true,wav),"incomplete voice bank");
+        require(wav.size()>8000 && read(wav,40,4)==wav.size()-44 && read(wav,24,4)==16000,"invalid dispatch WAV");
+        if(name) {
+            FILE* file=nullptr;
+            require(!fopen_s(&file,name,"wb"),"open dispatcher preview");
+            require(fwrite(wav.data(),1,wav.size(),file)==wav.size(),"write dispatcher preview");
+            fclose(file);
+        }
+    };
+    for(const auto& sign:callsigns) {
+        auto check=[&](DispatchLine line){
+            const auto file=std::string("out/patrol-test/")+sign.id+"-"+line.key+".wav";
+            require(line.text(sign.spoken).find(sign.spoken)!=std::wstring::npos,"missing spoken unit");
+            render(line.script(sign),file.c_str());
+        };
+        for(auto line:{welcome,pursuit,custody,clearCall,signOff})check(line);
+        for(const auto& call:keyLentoCalls)if(call.incident!=Incident::Report)check(accepted(call.incident));
+        // Test 13. The 15 service replies must all exist in the embedded bank.
+        for(auto line:{backupResponse,airResponse,emsResponse,fireResponse,transportResponse})check(line);
+        // 0.6.0: on-scene and traffic-stop acknowledgements.
+        for(auto line:{onScene,onTrafficStop})check(line);
+        // 0.6.0 Test 15: alternate wording and the status check.
+        for(auto line:{onSceneAlt,onTrafficStopAlt,clearCallAlt,custodyAlt,statusCheck,statusConfirmed,statusNoAnswer})check(line);
+    }
+    for(const auto& line:chatter)render(chatterScript(line));
+    // The repository root ships the table; an older private layout kept it one level up.
+    const wchar_t* streets=GetFileAttributesW(L"Florinida FR-streets.ini")!=INVALID_FILE_ATTRIBUTES?L".\\Florinida FR-streets.ini":
+        GetFileAttributesW(L"..\\Florinida FR-streets.ini")!=INVALID_FILE_ATTRIBUTES?L"..\\Florinida FR-streets.ini":nullptr;
+    if(streets){
+        wchar_t ids[32768]{};
+        require(GetPrivateProfileStringW(L"Streets",nullptr,L"",ids,32768,streets)>0,"street table");
+        unsigned roads=0;
+        for(auto id=ids;*id;id+=wcslen(id)+1){
+            char road[32]{};
+            sprintf_s(road,"intel-st-%ls",id);
+            render(Script{{{"intel-move",75},{"intel-n",75},{road}}},!wcscmp(id,L"72576a04")?"out/patrol-test/laguna.wav":nullptr);
+            ++roads;
+        }
+        printf("Rendered %u street updates.\n",roads);
+    }
+    for(const char* key:{"intel-brief","intel-bolo","intel-plate","intel-hit","intel-lost","intel-move","intel-hold","intel-vehicle","intel-n","intel-e","intel-s","intel-w","intel-gas","intel-store","intel-marina","intel-home","intel-station","intel-town","intel-unknown","backup-unavailable","unit-alpha","unit-arrival","intel-Black","intel-Gray","intel-Silver","intel-White","intel-Red","intel-Blue","intel-Navy","intel-Green","intel-Yellow","intel-Orange","intel-Brown","intel-Tan","intel-Purple","intel-Pink","intel-Teal"})
+        render(Script{{{key}}});
+    render(Script{{{"unit-alpha",75},{"letter-1",75},{"unit-arrival"}}},"out/patrol-test/arrival.wav");
+    render(Script{{{"intel-move",75},{"intel-n",75},{"intel-gas",75},{"intel-Black"}}},"out/patrol-test/update.wav");
+    puts("All three callsigns rendered welcome, five acceptances, pursuit, custody, Code 4, sign-off, five service replies, on scene, traffic stop, four alternates and three status lines; eight chatter lines rendered.");
+    unsigned active=0;
+    for(auto call:keyLentoCalls) {
+        if(call.incident==Incident::Report)continue;
+        ++active;
+        for(auto site:{L"Arrow Gas / Route 1",L"Key Lento"}) {
+            call.location=site;
+            if(call.incident==Incident::Pursuit) {
+                for(unsigned i=0;i<stolen::cars.size();++i) {
+                    call.carIndex=i;
+                    render(callScript(call),i==0?"out/patrol-test/stolen.wav":nullptr);
+                }
+            } else render(callScript(call),call.incident==Incident::StoreAlarm?"out/patrol-test/store.wav":nullptr);
+        }
+    }
+    require(active==5,"check coverage for new call types");
+    for(auto first:{L"Alex",L"Robin",L"Marisol",L"Casey",L"Drew",L"Jordan",L"Riley",L"Quinn",
+                    L"Reese",L"Taylor",L"Avery",L"Jamie",L"Morgan",L"Sam",L"Noel",L"Blair"})
+        for(auto last:{L"Mercer",L"Alvarez",L"Brooks",L"Vega",L"Navarro",L"Banks",L"Cruz",L"Delaney",
+                       L"Reed",L"Ward",L"Tran",L"Velez",L"Park",L"Price",L"Rivera",L"Cole"})
+            render(licenseScript(first,last,true,L"0"));
+    render(licenseScript(L"Jamie",L"Brooks",false,L""));
+    for(int n=0;n<=12;++n)render(licenseScript(L"Jamie",L"Brooks",true,std::to_wstring(n)),n==1?"out/patrol-test/id.wav":nullptr);
+    require(licenseScript(L"Jamie",L"Brooks",true,L"13").empty(),"wrong warrant count");
+    for(unsigned mask=0;mask<64;++mask) {
+        for(auto status:{LicenseState::Valid,LicenseState::Unknown,LicenseState::Expired}) {
+            PlateStatus flags{bool(mask&1),bool(mask&2),bool(mask&4),bool(mask&8),bool(mask&16),bool(mask&32),status};
+            auto script=plateScript(L"fg-415 q",flags);
+            const bool clean=mask==24 && status==LicenseState::Valid;
+            require((script.at(1).back().key=="fullClear")==clean,"incorrect clear plate return");
+            render(script,clean?"out/patrol-test/plate.wav":nullptr);
+        }
+    }
+    for(auto plate:{L"ABCDEFGHIJKLM",L"NOPQRSTUVWXYZ",L"0123456789"})render(plateScript(plate,{}));
+    require(plateScript(L"A?",{}).empty(),"unsupported characters");
+    const Script ems{{{"ems"}}};
+    render(ems,"out/patrol-test/ems.wav");
+    const auto length=wav.size();
+    require(bank.render(ems,70,false,wav) && wav.size()<length,"transmission effects toggle");
+    require(!bank.render(ems,0,true,wav) && !bank.render({{{"missing"}}},70,true,wav),"mute or fallback failed");
+    require(!bank.load(reinterpret_cast<const unsigned char*>("FFRVOX01x"),9) && !bank.render(ems,70,true,wav),"truncated bank");
+    FreeLibrary(module);
+    puts("Embedded dispatcher passed for 5 calls, 16 cars, 256 IDs, 192 plate states, 36 symbols, warrants, EMS and fallback.");
 }
 
 int main(int argc,char** argv) {
@@ -49,20 +175,106 @@ int main(int argc,char** argv) {
         require(patrolAudio::phoneticPlate(L"fg4 15Q")==L"Frank, George, four, one, five, Queen","plate alphabet");
         require(patrolAudio::phoneticPlate(L"0-X09")==L"zero, X-ray, zero, nine","plate digits");
         require(patrolAudio::phoneticPlate(L"X?").empty(),"partial plate read");
-        const auto ems=patrolAudio::acknowledgement(L"EMS dispatched. Follow the unit marker.");
-        require(ems && !patrolAudio::acknowledgement(L"EMS already assigned.") &&
-            !patrolAudio::acknowledgement(L"EMS departed with both paramedics aboard."),"EMS acknowledgment");
+        // Test 13 service replies. Exact text, and one bank key per unit and service.
+        {
+            using patrolAudio::DispatchLine;
+            const struct {DispatchLine line;const char* key;const wchar_t* text;} services[]{
+                {patrolAudio::backupResponse,"backup",L"Copy, 17B3. One patrol unit en route."},
+                {patrolAudio::airResponse,"air",L"Copy, 17B3. Air support is en route."},
+                {patrolAudio::emsResponse,"ems",L"Copy, 17B3. E M S is en route."},
+                {patrolAudio::fireResponse,"fire",L"Copy, 17B3. Fire crew en route."},
+                {patrolAudio::transportResponse,"transport",L"Copy, 17B3. Prisoner transport is en route."},
+                {patrolAudio::onScene,"scene",L"Copy, 17B3. Showing you on scene."},
+                {patrolAudio::onTrafficStop,"traffic",L"Copy, 17B3. Showing you on a traffic stop."}};
+            unsigned keys=0;
+            for(const auto& service:services){
+                require(!strcmp(service.line.key,service.key) && service.line.text(L"17B3")==service.text,"service reply text");
+                for(const auto& sign:patrolAudio::callsigns){
+                    const auto script=service.line.script(sign);
+                    require(script.size()==1 && script[0].size()==1 && !script[0][0].pauseMs &&
+                            script[0][0].key==std::string(sign.id)+"-"+service.key,"service reply key");
+                    require(service.line.text(sign.spoken).find(sign.spoken)!=std::wstring::npos,"service spoken unit");
+                    ++keys;
+                }
+            }
+            require(keys==21,"service reply coverage");
+            require(patrolAudio::transportResponse.text(patrolAudio::callsigns[2].spoken)==
+                    L"Copy, Seventeen Sierra One. Prisoner transport is en route.","transport spoken text");
+            require(strcmp(patrolAudio::transportResponse.key,patrolAudio::custody.key)!=0,"custody reply stays separate");
+            // 0.6.0 Test 15 keys and exact text.
+            const struct {DispatchLine line;const char* key;const wchar_t* text;} extras[]{
+                {patrolAudio::onSceneAlt,"scene-alt",L"17B3, copy. Noted on scene."},
+                {patrolAudio::onTrafficStopAlt,"traffic-alt",L"17B3, ten-four. Traffic stop noted."},
+                {patrolAudio::clearCallAlt,"clear-alt",L"Ten-four, 17B3. Code four. Back in service."},
+                {patrolAudio::custodyAlt,"custody-alt",L"17B3, ten-four. Noted, one in custody."},
+                {patrolAudio::statusCheck,"status",L"17B3, dispatch. Status check. Are you code four?"},
+                {patrolAudio::statusConfirmed,"status-ok",L"Copy, 17B3. Code four noted."},
+                {patrolAudio::statusNoAnswer,"status-help",L"All units, 17B3 is not answering a status check. Requesting patrol backup."}};
+            for(const auto& extra:extras){
+                require(!strcmp(extra.line.key,extra.key) && extra.line.text(L"17B3")==extra.text,"0.6.0 reply text");
+                for(const auto& sign:patrolAudio::callsigns)
+                    require(extra.line.script(sign)[0][0].key==std::string(sign.id)+"-"+extra.key,"0.6.0 reply key");
+            }
+            require(std::size(patrolAudio::chatter)==8,"chatter count");
+            for(size_t i=0;i<std::size(patrolAudio::chatter);++i){
+                const auto& line=patrolAudio::chatter[i];
+                require(line.key==std::string("chatter-")+std::to_string(i+1) &&
+                        patrolAudio::chatterScript(line)[0][0].key==line.key,"chatter key");
+                for(const auto& sign:patrolAudio::callsigns)
+                    require(std::wstring_view(line.text).find(sign.spoken)==std::wstring_view::npos,"chatter names the player");
+            }
+        }
+        {
+            // Priority tone: three rising beeps, volume tracking, mute and clamp.
+            const auto loud=patrolAudio::priorityTone(100),quiet=patrolAudio::priorityTone(0);
+            const unsigned priorityRate=16000,step=priorityRate*16/100;
+            require(read(loud,40,4)==step*3*2 && read(loud,4,4)==loud.size()-8 && loud==patrolAudio::priorityTone(999),"priority tone format");
+            require(std::all_of(quiet.begin()+44,quiet.end(),[](auto x){return x==0;}),"priority tone mute");
+            unsigned rises[3]{};
+            int previousSample=0;
+            for(unsigned i=0;i<step*3;++i){
+                const int raw=int(read(loud,44+2*i,2)),value=raw<32768?raw:raw-65536;
+                if(value>0 && previousSample<=0) ++rises[i/step];
+                previousSample=value;
+            }
+            require(rises[0]<rises[1] && rises[1]<rises[2] && rises[0]>=95 && rises[2]<=174,"priority tone pitches");
+            // Dispatch volume is separate from the civilian level and silences only dispatch.
+            patrolAudio::Radio volumeRadio;
+            require(volumeRadio.start(0,true,false,true,40) && volumeRadio.dispatchVolume()==40,"dispatch volume start");
+            volumeRadio.setDispatchVolume(250);require(volumeRadio.dispatchVolume()==100,"dispatch volume clamp");
+            volumeRadio.setDispatchVolume(0);
+            volumeRadio.offer(L"Dispatch",false);
+            require(volumeRadio.dispatchVolume()==0 && volumeRadio.idle() && !volumeRadio.hasReplay() && !volumeRadio.replay(),"dispatch mute and replay");
+            volumeRadio.dialogue(L"Civilian");volumeRadio.stop();
+        }
+        const auto ems=patrolAudio::emsResponse.text(patrolAudio::callsigns[0].spoken);
         const int16_t samples[]={-30000,30000,-20000,20000};
         const auto silent=patrolAudio::radioWave(samples,4,0,true);
         require(std::all_of(silent.begin()+44,silent.end(),[](auto x){return x==0;}),"radio mute");
         const auto dry=patrolAudio::radioWave(samples,4,100,false);
         require(std::all_of(dry.begin()+44,dry.begin()+44+3200,[](auto x){return x==0;}),"tone disabled");
+        if(argc==2 && !strcmp(argv[1],"--bank"))checkBank();
         if(argc==2 && !strcmp(argv[1],"--preview")){
             require(SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)),"COM startup");
+            {
+                patrolAudio::CivilianVoices civilians;
+                civilians.load();
+                for(int group:{1,2}){
+                    const auto tokenCount=civilians.groups[group].size();
+                    for(unsigned seed=0;seed<tokenCount;++seed){
+                        require(civilians.select(group,seed),"could not select installed voice");
+                        Microsoft::WRL::ComPtr<ISpObjectToken> actual;
+                        require(SUCCEEDED(civilians.speaker->GetVoice(&actual)),"active voice");
+                        BOOL matches=FALSE;
+                        require(SUCCEEDED(actual->MatchesAttributes(group==1?L"Gender=Male":L"Gender=Female",&matches)) && matches,"wrong voice group");
+                    }
+                    printf("Checked %zu civilian voice tokens for group %d.\n",tokenCount,group);
+                }
+            }
             patrolAudio::DispatchRenderer renderer;
             require(renderer.start(),"Windows voice");
             const auto plate=L"Copy, stand by for plate check. "+patrolAudio::phoneticPlate(L"FG415Q")+L". Plate comes back clear. Registration and insurance are valid. No warrants on the registered owner.";
-            for(const auto line:{plate.c_str(),ems}){
+            for(const auto line:{plate.c_str(),ems.c_str()}){
                 require(renderer.begin(line),"speech startup");
                 auto until=GetTickCount64()+12000;
                 std::vector<unsigned char> wav;

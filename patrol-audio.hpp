@@ -4,6 +4,7 @@
 #include <sapi.h>
 #include <wrl/client.h>
 #include <deque>
+#include <optional>
 #include <utility>
 #include <algorithm>
 #include <cmath>
@@ -11,14 +12,63 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include "patrol/dispatch-voice.hpp"
 #pragma comment(lib,"sapi.lib")
 #pragma comment(lib,"ole32.lib")
 #pragma comment(lib,"winmm.lib")
+#pragma comment(lib,"advapi32.lib")
 
 namespace patrolAudio {
-inline const wchar_t* acknowledgement(const std::wstring& response) {
-    return response.rfind(L"EMS dispatched.",0)==0?L"Copy, E M S requested.":nullptr;
-}
+// Enumerate installed English desktop and OneCore tokens without copying
+// registry entries. Keep civilian playback separate from dispatch fallback.
+struct CivilianVoices {
+    using Token=Microsoft::WRL::ComPtr<ISpObjectToken>;
+    std::vector<Token> groups[3];
+    Microsoft::WRL::ComPtr<ISpVoice> speaker;
+    bool scanned=false;
+    void load(){
+        if(scanned)return;
+        scanned=true;
+        if(FAILED(CoCreateInstance(CLSID_SpVoice,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&speaker))))return;
+        for(auto path:{L"SOFTWARE\\Microsoft\\Speech\\Voices\\Tokens",L"SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens"}){
+            HKEY category=nullptr;
+            if(RegOpenKeyExW(HKEY_LOCAL_MACHINE,path,0,KEY_ENUMERATE_SUB_KEYS,&category)!=ERROR_SUCCESS)continue;
+            for(DWORD i=0;i<256;++i){
+                wchar_t key[256]{}; DWORD length=256;
+                const auto result=RegEnumKeyExW(category,i,key,&length,nullptr,nullptr,nullptr,nullptr);
+                if(result==ERROR_NO_MORE_ITEMS)break;
+                if(result!=ERROR_SUCCESS)continue;
+                const auto id=std::wstring(L"HKEY_LOCAL_MACHINE\\")+path+L"\\"+key;
+                Token token;
+                if(FAILED(CoCreateInstance(CLSID_SpObjectToken,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&token))) ||
+                    FAILED(token->SetId(nullptr,id.c_str(),FALSE)))continue;
+                Microsoft::WRL::ComPtr<ISpDataKey> attrs;
+                if(FAILED(token->OpenKey(L"Attributes",&attrs)))continue;
+                wchar_t *language=nullptr,*gender=nullptr;
+                attrs->GetStringValue(L"Language",&language);
+                attrs->GetStringValue(L"Gender",&gender);
+                const bool english=language && (wcstoul(language,nullptr,16)&1023u)==9;
+                const int group=gender && !_wcsicmp(gender,L"Male")?1:gender && !_wcsicmp(gender,L"Female")?2:0;
+                CoTaskMemFree(language);CoTaskMemFree(gender);
+                if(english && group)groups[group].push_back(token);
+            }
+            RegCloseKey(category);
+        }
+    }
+    bool select(int group,unsigned seed){
+        load();
+        if(!speaker || group<1 || group>2)return false;
+        auto& pool=groups[group];
+        for(size_t i=0;i<pool.size();++i){
+            if(SUCCEEDED(speaker->SetVoice(pool[(seed+i)%pool.size()].Get()))){
+                speaker->SetRate(int((seed/7)%3)-1);
+                return true;
+            }
+        }
+        return false;
+    }
+    void silence(){if(speaker)speaker->Speak(nullptr,SPF_ASYNC|SPF_PURGEBEFORESPEAK,nullptr);}
+};
 inline std::wstring phoneticPlate(const std::wstring& plate) {
     static constexpr const wchar_t* letters[]={L"Adam",L"Boy",L"Charles",L"David",L"Edward",L"Frank",L"George",
         L"Henry",L"Ida",L"John",L"King",L"Lincoln",L"Mary",L"Nora",L"Ocean",L"Paul",L"Queen",L"Robert",
@@ -57,6 +107,22 @@ inline std::vector<unsigned char> dispatchTone(unsigned volume) {
         if(t>=duration) continue;
         const double envelope=(std::min)(1.,(std::min)(t,duration-1-t)/128.);
         const double phase=6.283185307179586*(second?1012.:754.)*t/rate;
+        const auto value=static_cast<int16_t>(120.*(std::min)(volume,100u)*envelope*std::sin(phase));
+        memcpy(wav.data()+44+i*2,&value,2);
+    }
+    return wav;
+}
+
+// 0.6.0 priority alert for urgent calls: three rising tones, clearly unlike the two-tone chime.
+inline std::vector<unsigned char> priorityTone(unsigned volume) {
+    constexpr unsigned rate=16000,beep=rate*11/100,step=rate*16/100,count=step*3;
+    constexpr double pitches[]{880.,1175.,1568.};
+    auto wav=wave(count);
+    for(unsigned i=0;i<count;++i) {
+        const unsigned t=i%step;
+        if(t>=beep) continue;
+        const double envelope=(std::min)(1.,(std::min)(t,beep-1-t)/96.);
+        const double phase=6.283185307179586*pitches[i/step]*t/rate;
         const auto value=static_cast<int16_t>(120.*(std::min)(volume,100u)*envelope*std::sin(phase));
         memcpy(wav.data()+44+i*2,&value,2);
     }
@@ -139,15 +205,47 @@ public:
     void stop(){cancel();speaker.Reset();}
 };
 
+// Dispatch traffic for this unit, other units' background chatter, or an audio-only repeat.
+enum class Traffic { Dispatch, Chatter, Replay };
 class Radio {
     ISpVoice* voice=nullptr;
-    bool com=false, dispatchVoice=false, dialogueVoice=false;
+    CivilianVoices civilian;
+    bool com=false, dispatchVoice=false, dialogueVoice=false, dispatchEnabled=false, tones=false;
     DispatchRenderer renderer;
-    struct Message {std::wstring text;bool alert;};
+    DispatchBank bank;
+    struct Message {std::wstring text;bool alert;Script script;bool priority=false;Traffic kind=Traffic::Dispatch;};
     std::deque<Message> messages;
-    std::vector<unsigned char> chime,buffer;
-    unsigned level=0;
-    bool rendering=false,playing=false;
+    std::optional<Message> lastDispatch;
+    std::vector<unsigned char> chime,urgent,buffer;
+    // level: civilian speech. dispatchLevel: dispatcher voice, chime and priority tone only.
+    unsigned level=0,dispatchLevel=0;
+    bool rendering=false,playing=false,rendererReady=false;
+    void remember(const Message& sent) {
+        if(sent.kind==Traffic::Dispatch)lastDispatch=Message{sent.text,false,sent.script,false,Traffic::Replay};
+    }
+    void tune() {
+        chime=tones && dispatchLevel?dispatchTone(dispatchLevel):std::vector<unsigned char>{};
+        urgent=tones && dispatchLevel?priorityTone(dispatchLevel):std::vector<unsigned char>{};
+        dispatchVoice=dispatchEnabled && dispatchLevel;
+    }
+    bool ensureSpeech() {
+        if(!voice) {
+            if(!com) {
+                const auto init=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
+                com=SUCCEEDED(init);
+                if(FAILED(init) && init!=RPC_E_CHANGED_MODE)return false;
+            }
+            if(FAILED(CoCreateInstance(CLSID_SpVoice,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&voice))))return false;
+            voice->SetVolume(static_cast<USHORT>(level));
+        }
+        if(dispatchVoice && !rendererReady)rendererReady=renderer.start();
+        return true;
+    }
+    // One SAPI voice serves both channels. Set the channel's level before each line.
+    void speakAt(const std::wstring& line,unsigned volume) {
+        if(voice)voice->SetVolume(static_cast<USHORT>(volume));
+        speak(line);
+    }
     ULONGLONG due=0,renderDeadline=0;
     HWAVEOUT device{};
     WAVEHDR header{};
@@ -171,25 +269,42 @@ class Radio {
         return playing;
     }
 public:
-    bool start(unsigned volume,bool tones,bool dispatch,bool dialogue) {
+    bool loadVoice(HMODULE module) {return (dispatchEnabled || dialogueVoice) && bank.open(module);}
+    // dispatchVolume defaults to volume, the pre-0.6.0 shared level.
+    bool start(unsigned volume,bool chimeTones,bool dispatch,bool dialogue,std::optional<unsigned> dispatcherVolume={}) {
         level=(std::min)(volume,100u);
-        if(level && tones)chime=dispatchTone(level);
-        dispatchVoice=dispatch && level;dialogueVoice=dialogue && level;
+        dispatchLevel=(std::min)(dispatcherVolume.value_or(volume),100u);
+        tones=chimeTones;dispatchEnabled=dispatch;
+        tune();
+        dialogueVoice=dialogue && level;
         if(!dispatchVoice && !dialogueVoice)return true;
-        const auto init=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
-        com=SUCCEEDED(init);
-        if(FAILED(init) && init!=RPC_E_CHANGED_MODE)return false;
-        if(FAILED(CoCreateInstance(CLSID_SpVoice,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&voice))))return false;
-        voice->SetVolume(static_cast<USHORT>(level));
-        if(dispatchVoice)renderer.start();
-        return true;
+        return ensureSpeech();
     }
-    void offer(const std::wstring& line,bool alert=true) {
+    unsigned dispatchVolume() const {return dispatchLevel;}
+    // Live change from the settings page. Civilian speech keeps its own level.
+    bool setDispatchVolume(unsigned volume) {
+        dispatchLevel=(std::min)(volume,100u);
+        tune();
+        if(!dispatchLevel){messages.clear();renderer.cancel();rendering=false;}
+        return !dispatchVoice || ensureSpeech();
+    }
+    void offer(const std::wstring& line,bool alert=true,Script script={},bool priority=false,Traffic kind=Traffic::Dispatch) {
         if(line.empty() || (!dispatchVoice && (!alert || chime.empty())))return;
         if(!messages.empty() && messages.back().text==line)return;
         if(messages.size()>=5)messages.pop_back();
-        messages.push_back({line,alert});
+        messages.push_back({line,alert,std::move(script),priority,kind});
     }
+    // Nothing queued, rendering or playing. Background chatter waits for this.
+    bool idle() const {return messages.empty() && !rendering && !playing;}
+    bool hasReplay() const {return lastDispatch.has_value();}
+    // Audio only: queues the last dispatcher message again without a chime or a new log entry.
+    bool replay() {
+        if(!lastDispatch || !dispatchVoice)return false;
+        if(messages.size()>=5)messages.pop_back();
+        messages.push_back(*lastDispatch);
+        return true;
+    }
+    void forgetReplay() {lastDispatch.reset();}
     void tick() {
         const auto now=GetTickCount64();
         if(playing) {
@@ -198,10 +313,19 @@ public:
         }
         if(messages.empty() || now<due)return;
         auto& next=messages.front();
-        if(next.alert && !chime.empty()) {
+        if(next.alert) {
+            const auto& tone=next.priority && !urgent.empty()?urgent:chime;
             next.alert=false;
-            buffer=chime;
-            if(play())return;
+            if(!tone.empty()) {
+                buffer=tone;
+                if(play())return;
+            }
+        }
+        if(dispatchVoice && !rendering && (!voice || voice->WaitUntilDone(0)!=S_FALSE)
+            && bank.render(next.script,dispatchLevel,!chime.empty(),buffer) && play()) {
+            remember(next);
+            messages.pop_front();
+            return;
         }
         if(dispatchVoice && voice) {
             if(!rendering) {
@@ -210,20 +334,33 @@ public:
                 renderDeadline=now+8000;
             }
             if(rendering && now>=renderDeadline){renderer.cancel();rendering=false;}
-            if(rendering && !renderer.finish(buffer,level,!chime.empty()))return;
-            if(!rendering || !play())speak(next.text);
+            if(rendering && !renderer.finish(buffer,dispatchLevel,!chime.empty()))return;
+            if(!rendering || !play())speakAt(next.text,dispatchLevel);
             rendering=false;
+            remember(next);
         }
         messages.pop_front();
     }
-    void dialogue(const std::wstring& line) {if(dialogueVoice){silence();speak(line);}}
+    const char* dialogue(const std::wstring& line,int group=0,unsigned seed=0) {
+        if(!dialogueVoice || line.empty())return "muted";
+        silence();
+        if(bank.civilianReply(line,group,seed,level,buffer) && play())return "local recording";
+        if(group && civilian.select(group,seed)){
+            civilian.speaker->SetVolume(USHORT(level));
+            if(SUCCEEDED(civilian.speaker->Speak(line.c_str(),SPF_ASYNC|SPF_IS_NOT_XML,nullptr)))return "Windows fallback";
+        }
+        speakAt(line,level);
+        return voice?"default fallback":"unavailable";
+    }
     void silence() {
+        civilian.silence();
         messages.clear();renderer.cancel();rendering=false;due=0;
         endPlayback();
         if(voice)voice->Speak(nullptr,SPF_ASYNC|SPF_PURGEBEFORESPEAK,nullptr);
     }
     void stop() {
-        silence();renderer.stop();chime.clear();
+        civilian=CivilianVoices{};
+        silence();renderer.stop();rendererReady=false;chime.clear();urgent.clear();lastDispatch.reset();
         if(voice){voice->Release();voice=nullptr;}
         if(com){CoUninitialize();com=false;}
     }

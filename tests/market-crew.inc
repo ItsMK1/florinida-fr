@@ -75,7 +75,7 @@
                 auto side=bayCar;side.x-=2*std::cos(bayAngle);side.y-=2*std::sin(bayAngle);
                 memcpy(ret,&side,sizeof(side));return ret;
             }
-            if(current==patrol::blockAmbientEvents){
+            if(current==patrol::blockAmbientEvents && args[0]==unitDriver.a){
                 expect(args[0]==unitDriver.a && args[2]);return ret;
             }
             if(current==0x61E3F9C208A4F29Dull){
@@ -113,15 +113,21 @@
             incidentVehicle={};incidentPeds={};seats[0]={};
             vehicles=drivers=0;
             const auto oldOfficer=officerPosition;
-            officerPosition=PriorityScene::storefront;officerPosition.y-=131.f;
-            shop.update(desired,shift,player);
-            expect(shop.modelsRequested && !vehicles && !drivers);
-            officerPosition.y+=1.f;
-            shop.update(desired,shift,player);
-            expect(vehicles==1 && drivers==1 && shop.driverWaiting && !shop.started);
+            // Test 13 boundaries, each 0.5 m either side of the radius.
+            const auto approach=[&](float metres){
+                officerPosition=PriorityScene::storefront;officerPosition.y-=metres;
+                shop.update(desired,shift,player);
+            };
+            approach(PriorityScene::getawayStreamRadius+.5f);
+            expect(shop.storePlan==1 && shop.waitingDriverPlan() && !shop.modelsRequested && !shop.shopStreamReached);
+            approach(PriorityScene::getawayStreamRadius-.5f);
+            expect(shop.modelsRequested && shop.shopStreamReached && !vehicles && !drivers);
+            approach(PriorityScene::getawaySpawnRadius+.5f);
+            expect(!vehicles && !drivers && !shop.earlyCarTries);
+            approach(PriorityScene::getawaySpawnRadius-.5f);
+            expect(vehicles==1 && drivers==1 && shop.driverWaiting && !shop.started && !shop.shopPlacementReached);
             expect(!incidentPeds[0].valid() && !incidentPeds[1].valid() && seats[0]==unitDriver);
-            officerPosition.y+=15.f;
-            shop.update(desired,shift,player);
+            approach(PriorityScene::getawayCrewRadius+.5f);
             expect(!shop.started && shop.stageMarketCar(officerPosition));
             expect(vehicles==1 && drivers==1 && shop.actorCount==3 && !shop.boardingUntil);
             expect(!shop.carTries && shop.earlyCarTries==1);
@@ -137,6 +143,38 @@
             }
             expect(waiting.earlyCarTries==PriorityScene::maxCarTries && !waiting.carTries && waiting.storePlan==1);
             marketBaysOccupied=false;
+            // Crew placement starts at 175 m for this plan. Refuse any actor
+            // spawn so the boundary is observed without changing the scene.
+            driverReady=false;
+            expect(!shop.retry && !shop.shopPlacementReached);
+            approach(PriorityScene::getawayCrewRadius-.5f);
+            expect(shop.shopPlacementReached && shop.retry && !shop.started && vehicles==1 && shop.storePlan==1);
+            driverReady=true;
+            // Load the surveyed floor on the next tick of the SAME approach.
+            // Exercise dispatch through passenger orders, including the early driver.
+            const auto priorActors=createdActors;
+            const auto priorInterior=interior;
+            const bool priorWalk=noWalkablePoint,priorOutside=officerOutside;
+            const auto driverSpawn=vh::runtime.spawnPed;
+            vh::runtime.spawnPed=savedPed;
+            interior=17;noWalkablePoint=false;officerOutside=true;
+            createdActors.clear();enters=missions=0;
+            shop.retry=0;
+            approach(174.f);
+            expect(shop.started && createdActors.size()==2 && shop.driverWaiting && seats[0]==unitDriver);
+            expect(shop.crewActive(0) && shop.crewActive(1) && shop.crewActive(2));
+            expect(vehicles==1 && drivers==1 && !shop.shopContact && !enters);
+            approach(110.5f);
+            expect(!shop.shopContact && !enters && !missions);
+            approach(109.5f);
+            expect(shop.shopContact && shop.boardingUntil && enters==6 && !missions);
+            seats[1]=incidentPeds[0];seats[2]=incidentPeds[1];
+            approach(109.f);
+            expect(shop.driveIssued && shop.flight.getaway && missions==1 && vehicles==1 && drivers==1);
+            puts("24/7 continuous approach passed. Driver seated at 249.5 m, crew placed at 174 m, both called to board at 109.5 m, departure after seat confirmation.");
+            seats[1]=seats[2]={};
+            vh::runtime.spawnPed=driverSpawn;createdActors=priorActors;
+            interior=priorInterior;noWalkablePoint=priorWalk;officerOutside=priorOutside;
             officerPosition=oldOfficer;
             expect(SetEnvironmentVariableW(key,oldTest?L"1":nullptr));
         }
@@ -174,6 +212,34 @@
             expect(shop.actorCount==3 && incidentPeds[2]==unitDriver && seats[0]==unitDriver);
             puts("24/7 isolated assignment held for blocked bays, delayed visibility, driver streaming and seat rejection without duplicating the car.");
         }
+        // Test 13. Attempts beyond the boarding radius only wait. The standoff
+        // fallback needs maxCarTries failures with the officer inside it.
+        {
+            const auto* marketCall=townStopById("KL-ALARM");
+            PriorityScene shop;
+            shop.call=marketCall;shop.generation=shift;shop.assignment=5;
+            desired={true,marketCall->id,marketCall->destination,true,shop.assignment,false,0,2};
+            shop.marketCrew=true;shop.insideCrew=2;shop.actorCount=2;shop.storePlan=1;
+            incidentVehicle={};incidentPeds={};seats[0]={};
+            vehicles=drivers=0;
+            auto outside=PriorityScene::storefront;outside.y-=PriorityScene::getawayRunRadius+.5f;
+            auto inside=PriorityScene::storefront;inside.y-=PriorityScene::getawayRunRadius-.5f;
+            marketBaysOccupied=true;
+            for(unsigned i=0;i<2*PriorityScene::maxCarTries;++i)
+                expect(!shop.stageMarketCar(outside) && shop.storePlan==1);
+            expect(shop.carTries==2*PriorityScene::maxCarTries && !shop.closeCarTries);
+            for(unsigned i=1;i<PriorityScene::maxCarTries;++i)
+                expect(!shop.stageMarketCar(inside) && shop.storePlan==1 && shop.closeCarTries==i);
+            expect(shop.stageMarketCar(inside) && shop.storePlan==2 && shop.closeCarTries==PriorityScene::maxCarTries);
+            expect(!vehicles && !drivers && !shop.waitingDriverPlan());
+            expect(shop.shopStreamRadius()==175.f && shop.shopPlacementRadius()==100.f);
+            marketBaysOccupied=false;
+            // Other calls and the ordinary store plans keep the shared radii.
+            PriorityScene other;
+            other.storePlan=1;
+            expect(other.shopStreamRadius()==175.f && other.shopPlacementRadius()==100.f);
+            puts("24/7 Test 13 kept the standoff budget for attempts inside the 110 m boarding radius.");
+        }
         desired=savedDispatch;incidentVehicle=savedVehicle;incidentPeds=savedPeds;
         vh::runtime.call=savedCall;vh::runtime.spawn=savedCar;vh::runtime.spawnPed=savedPed;
         puts("24/7 simulated vehicle creation, heading and driver seat confirmation in all three surveyed bays.");
@@ -193,10 +259,11 @@
         if(plan==1)seats[0]=incidentPeds[crew];
         for(float sign:{-1.f,1.f}){
             auto here=PriorityScene::storefront;
-            here.y+=sign*50.5f;
+            here.y+=sign*(PriorityScene::getawayRunRadius+.5f);
             robbery.establishShopContact(player,here,PriorityScene::storefront,50);
             expect(!robbery.shopContact && !robbery.boardingUntil);
-            here.y-=sign*.5f;
+            // Test 12 boarded at 17.1 m. The run now starts inside 110 m.
+            here.y-=sign*1.f;
             robbery.establishShopContact(player,here,PriorityScene::storefront,75);
             expect(robbery.shopContact==(plan==1));
             robbery.shopContact=false;
@@ -232,5 +299,5 @@
         incidentPeds={};
     }
     vh::runtime.call=savedNative;
-    puts("24/7 simulated 130 m exterior staging, 50 m run, one to three robbers, standoff, 90/10 roll and confirmed boarding before pursuit.");
+    puts("24/7 simulated 325 m streaming, 250 m exterior staging, 175 m crew placement, 110 m run, one to three robbers, standoff, 90/10 roll and confirmed boarding before pursuit.");
 }

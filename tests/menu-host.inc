@@ -4,6 +4,32 @@ static void checkHostMenu(bool vodka) {
     require(menuInput::isVodka()==vodka);
     require(keys[Toggle]=='T');
     auto tap=[](UINT key) {require(capture(key,true) && capture(key,false)); tick();};
+    auto signOn=[&](size_t index) {
+        require(!unit && state==State::Off && signIn==SignIn::Departments && choices(state).size()==8);
+        require(std::wstring_view(title())==L"SELECT DEPARTMENT");
+        for(size_t i=1;i<8;++i){
+            tap(VK_DOWN);
+            require(selected==i && std::wstring_view(choices(state)[i].label).find(L"(SOON)")!=std::wstring_view::npos);
+            tap(VK_RETURN);
+            require(signIn==SignIn::Departments && state==State::Off && !unit && !nextOffer);
+        }
+        tap(VK_DOWN);
+        require(selected==0 && std::wstring_view(choices(state)[0].label)==L"Key Lento Police Dept");
+        tap(VK_RETURN);
+        require(signIn==SignIn::Station && choices(state)[0].tool==Tool::BeginShift && choices(state)[1].tool==Tool::Station);
+        tap(VK_LEFT);require(signIn==SignIn::Departments);
+        tap(VK_RETURN);tap(VK_RETURN);
+        require(signIn==SignIn::Callsigns && !unit && state==State::Off && !nextOffer);
+        tap(VK_LEFT);require(signIn==SignIn::Station);
+        tap(VK_RETURN);tap('T');tap('T');
+        require(opened && choices(state).size()==3 && std::wstring_view(title())==L"SELECT CALLSIGN");
+        for(size_t i=0;i<index;++i)tap(VK_DOWN);
+        require(std::wstring_view(detail())==patrolAudio::callsigns[index].spoken);
+        tap(VK_RETURN);
+        require(unit==&patrolAudio::callsigns[index] && state==State::Available && opened && !gps::stationRequest);
+        require(selected==0 && std::wstring_view(choices(state)[0].label)==L"Request dispatch");
+        require(radioTraffic.size()==1 && radioTraffic.front().find(patrolAudio::welcome.text(unit->label))!=std::wstring::npos);
+    };
     require(!page);
     if(!vodka) {
         // Frontier disables the optional controller mapping by default.
@@ -11,7 +37,7 @@ static void checkHostMenu(bool vodka) {
         require(opened && ownsHold && page==&menuInput::local && page->open==1);
         tap(VK_DOWN);require(selected==1);
         tap(VK_UP);require(selected==0);
-        tap(VK_RETURN);require(state==State::Available);
+        signOn(0);
         if(opened)tap('T');
         require(!ownsHold && !menuInput::local.open);
         tap('T');require(opened && state==State::Available);
@@ -28,7 +54,8 @@ static void checkHostMenu(bool vodka) {
         require(!opened && !menuInput::local.open && trainer->open==1);
         tap('T');
         require(!opened && !ownsHold && trainer->open==1 && trainer->heartbeat==0);
-        state=State::Off;
+        selected=choices(state).size()-1;activate();
+        require(!unit && state==State::Off && radioTraffic.front().find(L"17B3, ten-seven")!=std::wstring::npos);
         trainer->version=1;
         trainer->open=1;
         tap('T');
@@ -38,8 +65,7 @@ static void checkHostMenu(bool vodka) {
     tap('T');
     require(page && (page==&menuInput::local)==vodka && opened && ownsHold && page->open==1);
     require(menu==Page::Radio && state==State::Off && selected==0);
-    require(std::wstring_view(choices(state)[0].label)==L"Go on duty");
-    tap(VK_RETURN);
+    signOn(vodka?2:1);
     require(state==State::Available);
     if(opened)tap('T');
     require(!opened && !ownsHold && !page->open);
@@ -66,7 +92,7 @@ static void checkHostMenu(bool vodka) {
         menuInput::Adapter missing{};
         page->buttons=1; missing.poll(*page,1620);
         require(!page->buttons);
-        puts("VODKA: T > Go on duty > Available without LARP, reopen, controller edge, release and timeout passed.");
+        puts("VODKA: department, duty, callsign, reopen, controller edge, release and timeout passed.");
     } else {
         require(VirtualFree(page,0,MEM_RELEASE)!=FALSE);
         page=nullptr;

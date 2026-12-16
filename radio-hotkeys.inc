@@ -57,6 +57,10 @@ static void loadRowBindings() {
                 rowBindings[key]->label=L"Tow truck (hook)";
             if(Page(pageId)==Page::Workshop && rowBindings[key]->label==L"Toggle ALPR and lidar")
                 rowBindings[key]->label=L"Toggle scanner hardware";
+            // Test 22: the roadblock row is gone. Ignore its saved binding in memory
+            // only, so it is neither listed nor pressed. The INI is left untouched.
+            if(Page(pageId)==Page::Requests && rowBindings[key]->label==L"Roadblock with spikes")
+                rowBindings[key].reset();
         }
     }
 }
@@ -96,7 +100,9 @@ static void startRowEdit(){
     if(selected>=rows.size()) return;
     const auto& row=rows[selected];
     if(row.tool==Tool::EditBinding){startControlEdit(row.arg);return;}
-    if(row.tool==Tool::Empty || !*row.label) {positionNote=L"Choose an action to bind.";return;}
+    // Settings labels change with their value, so a label binding could never match again.
+    if(row.tool==Tool::DispatchSetting){positionNote=L"Settings rows cannot be bound.";return;}
+    if(row.tool==Tool::Empty || row.tool==Tool::Soon || !*row.label) {positionNote=L"Choose an action to bind.";return;}
     clearBindingInput();
     editingRow=RowBinding{menu,row.label};
     showBindingPrompt(editingRow->label,boundKey(*editingRow));

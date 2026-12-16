@@ -43,7 +43,7 @@ void exerciseFocusActions(){
     patrol::TargetPrompt options{patrol::FreezePrompt|patrol::CuffPrompt,other,{}};
     patrol::FieldHint id{A::AskID,other,{},L"ID",5};
     presses=0;
-    expect(!focus.poll(id,options,5,2000,label) && removed==1 && labels[0]=="Freeze" && labels[1]=="Request ID");
+    expect(!focus.poll(id,options,5,2000,label) && removed==1 && labels[0]=="Freeze" && labels[1]=="Request ID  |  [H] Talk");
     expect(grants[0]==1 && grants[1]==1);
     grants={};
     expect(!focus.poll(id,options,5,2520,label) && grants[0]==1 && grants[1]==1);

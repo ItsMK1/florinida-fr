@@ -5,7 +5,7 @@ enum class Command { ScreenLink, Contact, Find, RunPlate, OpenPerson, OwnedVehic
     ToggleCharge, BookingNext, BookingProof, SubmitBooking, ReadAhead, VerifyLicense, RequestWarrant, IssueWarrant };
 using mdt::Text;
 struct Item { Text label; Command cmd; Text value; };
-struct View { Screen screen; Text value; };
+struct View { Screen screen; Text value; bool bulletin=false; };
 static mdt::Database db;
 static std::vector<View> pages;
 static std::vector<Item> items;
@@ -145,7 +145,8 @@ static void build() {
             summary=L"Plate "+plate+L" | Registered to "+r[1]+L" #"+r[0];
             const auto report=db.registration(plate);
             const auto observed=[](const Text& value){return value.empty()?Text(L"Unconfirmed"):value;};
-            plateDetails={{L"Insurance",report[0]},{L"Registration",report[1]},{L"Tags",report[2]},{L"BOLO",report[3]},
+            // A live bulletin belongs to this scan, never the permanent registration.
+            plateDetails={{L"Insurance",report[0]},{L"Registration",report[1]},{L"Tags",report[2]},{L"BOLO",pages.back().bulletin?L"Active bulletin":report[3]},
                 {L"Make",observed(report[4])},{L"Model",observed(report[5])},{L"Color",observed(report[6])},{L"Registered owner",r[1]}};
             add(L"View registered owner",Command::OpenPerson,r[0]);
             add(L"Identify stopped driver",Command::Driver);
@@ -294,6 +295,7 @@ static Text identifyContact(Ped ped) {
     knownContacts.emplace_back(ped,id);
     return id;
 }
+static void runLicense(bool byRadio=false);
 static void receiveLicense(const patrol::PresentedSubject& subject) {
     if(subject.fromWorld) {
         if(opened || ownsHold || phoneRequested || state==State::Off || !gameFocused() || !subject.ped.valid() || !subject.token)return;
@@ -303,12 +305,18 @@ static void receiveLicense(const patrol::PresentedSubject& subject) {
     }
     auto from=std::exchange(licenseRequestPage,std::nullopt);
     if(!from || !opened || *from!=menu || state==State::Off || !subject.ped.valid() || !subject.token) return;
+    const bool byRadio=menu==Page::Dialogue;
+    if(byRadio){
+        if(!conversationMenu::acceptID(subject.ped))return;
+        conversationMenu::idDue=0;
+    }
     try {
         db.open(directory+L"Florinida FR-records.sqlite3");
         auto holder=identifyContact(subject.ped);
         auto document=db.presentLicense(holder,subject.male);
         heldLicense=HeldLicense{subject,std::move(holder),std::move(document)};
         record(subject.portrait?"MDT / license presented / portrait acquired":"MDT / license presented / portrait unavailable");
+        if(byRadio){runLicense(true);return;}
         if(menu!=Page::MDT) {
             licenseReturnPage=menu;
             menu=Page::MDT;
@@ -316,7 +324,10 @@ static void receiveLicense(const patrol::PresentedSubject& subject) {
         }
         if(pages.empty() || screen()!=Screen::PresentedLicense) go(Screen::PresentedLicense);
         refresh();
-    } catch(const std::exception&) {positionNote=L"Could not retrieve the presented license. Try again.";}
+    } catch(const std::exception&) {
+        positionNote=L"Could not retrieve the presented license. Try again.";
+        if(byRadio)conversationMenu::idReadout=positionNote;
+    }
 }
 static void beginBooking(patrol::Action action,Ped displayed={}) {
     const auto ped=patrol::bookingSubject();
@@ -333,19 +344,23 @@ static void beginBooking(patrol::Action action,Ped displayed={}) {
         refresh();
     } catch(const std::exception&) {fail(L"Booking records unavailable. Check the MDT database and retry.");}
 }
-static void runLicense(){
+static void runLicense(bool byRadio){
     if(!heldLicense)return;
     const auto& card=*heldLicense;
     const auto name=card.document.first+L" "+card.document.last;
     const auto matched=db.verifyLicense(card.holder,card.document);
     Text line=L"Dispatch to patrol. "+name+L". ";
+    Text count;
     if(matched){
         line+=L"License confirmed. ";
-        const auto count=db.historyCounts(card.holder).back();
+        count=db.historyCounts(card.holder).back();
         line+=count==L"0"?L"No active warrants.":(count==L"1"?L"One active warrant on file.":count+L" active warrants on file.");
     }else line+=L"The presented ID does not match the licensing record.";
-    logTransmission(line); radioAudio.offer(line); ++shiftIDs;
-    go(Screen::LicenseCheck);
+    logTransmission(line);
+    radioAudio.offer(line,true,patrolAudio::licenseScript(card.document.first,card.document.last,matched,count));
+    ++shiftIDs;
+    if(byRadio)conversationMenu::idReadout=std::move(line);
+    else go(Screen::LicenseCheck);
 }
 // Run once per explicit lookup. Opening an existing record, repainting the
 // MDT and the continuous ALPR feed must never generate radio chatter.
@@ -356,7 +371,8 @@ static void checkPlate(const Text& key,const patrol::PlateScan& scan={}) {
     const auto license=db.query("SELECT date(expires)>=date('now') FROM license_registry WHERE person=?",{owner});
     Text reply;
     if(scan.reportedStolen)reply=L"Vehicle reported stolen. ";
-    if(record[3]==L"Active bulletin")reply+=L"Active bulletin on this plate. ";
+    const bool bulletin=scan.bulletin || record[3]==L"Active bulletin";
+    if(bulletin)reply+=L"Active bulletin on this plate. ";
     if(record[2]==L"Expired")reply+=L"Tags expired. ";
     if(record[1]==L"Active" && record[0]==L"Insured") {
         if(reply.empty())reply=L"Plate comes back clear. ";
@@ -369,7 +385,14 @@ static void checkPlate(const Text& key,const patrol::PlateScan& scan={}) {
     if(!license.empty())reply+=license.front().front()==L"1"?L" License valid.":L" License expired.";
     logTransmission(L"Plate "+key+L". "+reply);
     const auto spoken=patrolAudio::phoneticPlate(key);
-    if(!spoken.empty())radioAudio.offer(L"Copy, stand by for plate check. "+spoken+L". "+reply,false);
+    if(!spoken.empty()) {
+        using patrolAudio::LicenseState;
+        const auto status=license.empty()?LicenseState::Unknown:
+            license.front().front()==L"1"?LicenseState::Valid:LicenseState::Expired;
+        radioAudio.offer(L"Copy, stand by for plate check. "+spoken+L". "+reply,false,
+            patrolAudio::plateScript(key,{scan.reportedStolen,bulletin,record[2]==L"Expired",
+                record[1]==L"Active",record[0]==L"Insured",warrants!=L"0",status}));
+    }
 }
 static void choose() {
     auto item=items.at(selected);
@@ -460,6 +483,7 @@ static void receivePlate(const patrol::PlateScan& scan) {
         if(scan.radioOnly)return;
         plate=key;
         go(Screen::Registration,plate);
+        pages.back().bulletin=scan.bulletin;
         refresh();
     } catch(const std::exception&) {
         if(scan.radioOnly)inform(L"Dispatch could not check the registration.");

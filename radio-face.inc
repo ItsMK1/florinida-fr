@@ -18,7 +18,7 @@ static void paintRadioFace(float screenX) {
     rect(0,0,w,h,0xeff3f6ff);
     rect(0,0,w,34,0x282e35ff);
     text(L"FLORINIDA FR",11,7,16,white,1);
-    text(L"KEY LENTO",w-38,8,14,white,1,2);
+    text(unit?unit->label:signIn==SignIn::Departments?L"RADIO":L"KEY LENTO",w-38,8,14,white,1,2);
     for(int i=0;i<4;++i) rect(w-29+5.f*i,20-4.f*i,3,4.f*(i+1),white);
     rect(0,34,w,47,white);
     rect(0,81,w,2,0xb1bbc6ff);
@@ -48,13 +48,15 @@ static void paintRadioFace(float screenX) {
     const size_t first=selected>=capacity?selected-capacity+1:0;
     for(size_t i=first;i<rows.size() && i<first+capacity;++i) {
         const bool active=i==selected;
-        rect(0,y,w,45,active?blue:white);
+        const bool soon=rows[i].tool==Tool::Soon;
+        rect(0,y,w,45,active?(soon?quiet:blue):white);
         if(!active) rect(10,y+44,w-20,1,0xcbd4dcff);
         text(std::to_wstring(i+1),10,y+13,14,active?white:quiet,1);
-        const auto wrapped=wrapHud(menuRowLabel(rows[i],i),w-55,18,2);
+        const float size=soon?16.f:18.f;
+        const auto wrapped=wrapHud(menuRowLabel(rows[i],i),w-55,size,2);
         float lineY=y+(wrapped.size()>1?2.f:11.f);
         for(const auto& line:wrapped) {
-            text(line,32,lineY,18,active?white:ink,active); lineY+=20;
+            text(line,32,lineY,size,active?white:soon?quiet:ink,active); lineY+=20;
         }
         if(rows[i].tool==Tool::Navigate) text(L">",w-11,y+11,16,active?white:blue,1,2);
         y+=45;

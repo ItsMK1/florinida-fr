@@ -7,10 +7,21 @@ static bool requireMarketCar(){
 }
 bool getawayTest=false;
 static constexpr unsigned maxCarTries=12;
-static constexpr float getawaySpawnRadius=130.f, getawayRunRadius=50.f;
+// Waiting-driver plan only. Test 12 seated the driver at 81.6 m and boarded at
+// 17.1 m because crew placement at 100 m gated contact. Standoffs and other
+// calls keep the shared 175 m streaming and 100 m placement radii.
+static constexpr float getawayStreamRadius=325.f, getawaySpawnRadius=250.f,
+    getawayCrewRadius=175.f, getawayRunRadius=110.f;
+static_assert(getawayStreamRadius>getawaySpawnRadius && getawaySpawnRadius>getawayCrewRadius &&
+              getawayCrewRadius>getawayRunRadius);
+bool waitingDriverPlan() const {return marketCrew && storePlan==1;}
+float shopStreamRadius() const {return waitingDriverPlan()?getawayStreamRadius:sceneStreamingRadius;}
+float shopPlacementRadius() const {return waitingDriverPlan()?getawayCrewRadius:suspectSpawnRadius;}
 ULONGLONG nextCarStage=0;
 unsigned earlyCarTries=0;
 unsigned carTries=0;
+// Only attempts inside the boarding radius spend the standoff budget.
+unsigned closeCarTries=0;
 std::array<ULONGLONG,4> crewCheck{};
 bool marketCrew=false;
 unsigned insideCrew=2,boardingMask=0;
@@ -93,17 +104,21 @@ bool stageMarketCar(Vector3 here,bool early=false){
         driverWaiting=false;actorCount=insideCrew;
         fleetSample("Shop / staged car or driver lost before crew ready / retrying");
     }
+    const float shopRange=std::hypot(here.x-storefront.x,here.y-storefront.y);
     if(!carTries && !earlyCarTries){
-        char line[96];
-        sprintf_s(line,"Shop / first getaway placement attempt / officer %.1f m from shop",
-                  std::hypot(here.x-storefront.x,here.y-storefront.y));
+        char line[128];
+        sprintf_s(line,"Shop / first getaway placement attempt / officer %.1f m from shop / car radius %.0f m",
+                  shopRange,getawaySpawnRadius);
         fleetSample(line);
     }
     const unsigned attempt=early?++earlyCarTries:++carTries;
+    // Far attempts only wait for streaming or a clear bay. The crew can't
+    // run before getawayRunRadius, so don't fall back to a standoff early.
+    if(!early && shopRange<=getawayRunRadius)++closeCarTries;
     auto retryCar=[&](const char* why,const wchar_t* detail,bool keepCar=false){
         fleetSample(why);
         instruction=detail;
-        const bool again=early || getawayTest || carTries<maxCarTries;
+        const bool again=early || getawayTest || closeCarTries<maxCarTries;
         if(!keepCar || !again){
             if(exists(vehicle))SET_VEHICLE_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&vehicle));
             vehicle={};incidentVehicle={};
@@ -114,7 +129,7 @@ bool stageMarketCar(Vector3 here,bool early=false){
             return false;
         }
         storePlan=2;
-        fleetSample("Shop / getaway setup exhausted / fallback standoff");
+        fleetSample("Shop / getaway setup exhausted within boarding radius / fallback standoff");
         reportShop(L"Getaway vehicle unavailable. The crew is staying inside.");
         return true;
     };
