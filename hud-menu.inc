@@ -114,6 +114,7 @@ static std::wstring unitStatus() {
     if(state<State::EnRoute) return L"Available";
     return L"In call  /  "+subjectOf(stop());
 }
+#include "field-cards.inc"
 static void paintMenu(HWND game) {
     if(!hud) return;
     RECT client{};
@@ -287,6 +288,9 @@ static void paintMenu(HWND game) {
     } else if(opened && menu!=Page::Tools && menu!=Page::Coordinates && menu!=Page::Dial) {
         paintRadioFace(sx);
     } else if(!opened) {
+        // 0.7.0 Test #6 screenshot 4: FR's own "H Talk" box sat apart from the native stack. FR never
+        // draws Talk: the game draws its own Talk row (focus-actions.inc B45525E9 trial) and physical
+        // H stays the shortcut (radio.cpp capture/talkPrompt).
         std::wstring hint;
         const bool tow=displayedField.label && displayedField.action==patrol::Action::MarkTowVehicle;
         // Person actions belong to the game's focus list. Keep keyboard
@@ -294,26 +298,28 @@ static void paintMenu(HWND game) {
         const auto menuActions=targetMask&(patrol::BookPrompt|patrol::StopEscortPrompt|
             patrol::RearLeftPrompt|patrol::RearRightPrompt|patrol::FrontPrompt);
         const bool vehicleHint=displayedField.label && !tow && displayedField.car.valid();
+        const bool replying=GetTickCount64()<noticeUntil;
         if(menuActions || vehicleHint) {
-            left=1.f/sx-width-22; y=652;
-            rect(0,y-3,width,3,pink);
-            for(bool primary:{true,false}) {
-                auto button=contextButton(menuActions,primary);
-                if(button.label) note((primary?freezeKey+L"D-pad Left":cuffKey+L"D-pad Right")+L"   "+button.label,paper);
-            }
-            if(vehicleHint){
-                const auto binding=fieldHotkeyLabel();
-                if(!binding.empty())note(binding+L"   "+displayedField.label,paper);
-            }
-            if(GetTickCount64()<noticeUntil) note(notice,muted);
+            paintActionCards(sx,menuActions,vehicleHint?&displayedField:nullptr,replying?&notice:nullptr);
             hud->publish();
             hudVisible=true;
             return;
         }
-        if(GetTickCount64()<noticeUntil) hint=notice;
-        else if(shown!=Tool::None) hint=liveXYZ;
-        else if(nearGas && pickupAvailable() && keys[FleetPickup])hint=L"Arrow Gas | Press "+keyLabel(keys[FleetPickup])+L" to repair and refuel";
-        else if(nearPickup && pickupAvailable()) hint=state==State::Off?L"Motor pool | Go on duty in the radio":pickupHint;
+        // Top-left standalone cards, same priority as before: reply, coordinates, gas, motor pool.
+        const fieldCards::Painter cards{*hud,sx};
+        constexpr float cardLeft=fieldCards::cardMargin, cardY=36;
+        if(replying){
+            const auto [section,body]=splitNotice(notice);
+            cards.notice(cardLeft,cardY,fieldCards::accentDispatch,cardHeader(section),body);
+        }
+        else if(shown!=Tool::None) hint=liveXYZ; // Developer coordinates keep their plain readout.
+        else if(nearGas && pickupAvailable() && keys[FleetPickup])
+            cards.action(cardLeft,cardY,fieldCards::accentDispatch,cardHeader(L"ARROW GAS"),L"Repair and refuel",keyLabel(keys[FleetPickup]));
+        else if(nearPickup && pickupAvailable()){
+            if(state==State::Off)cards.action(cardLeft,cardY,fieldCards::accentDispatch,cardHeader(L"MOTOR POOL"),L"Go on duty in the radio",{});
+            else cards.action(cardLeft,cardY,fieldCards::accentDispatch,cardHeader(L"MOTOR POOL"),
+                keys[FleetPickup]?L"Patrol vehicles":L"Station services",keys[FleetPickup]?keyLabel(keys[FleetPickup]):std::wstring{});
+        }
         if(!hint.empty()) {rect(0,y-3,width,3,pink);note(hint,paper);}
     } else {
         for(int i=0;i<32;++i){

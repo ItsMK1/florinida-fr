@@ -1,4 +1,6 @@
-param([string]$DispatchBank)
+param([string]$DispatchBank,
+    # Optional: build and test the VIbrant FR companion with this zig.exe, then package that fresh ASI.
+    [string]$VibrantZig)
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
@@ -41,7 +43,19 @@ try {
             }
         }
     }
-    & (Join-Path $PSScriptRoot 'New-FlorinidaFRPackage.ps1')
+    $package=@{}
+    if($VibrantZig){
+        $pwsh=Get-Command pwsh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if(!$pwsh){throw 'PowerShell 7 (pwsh) is needed to build the VIbrant FR companion.'}
+        $asi=Join-Path $PSScriptRoot 'out\VIbrantFR.asi'
+        $started=[DateTime]::UtcNow
+        & $pwsh.Source -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'vibrant\build.ps1') -Zig $VibrantZig -Test
+        if($LASTEXITCODE){throw 'VIbrant FR build or tests failed.'}
+        # Never package a stale ASI: it must have been written by this run.
+        if(![IO.File]::Exists($asi) -or [IO.File]::GetLastWriteTimeUtc($asi) -lt $started.AddSeconds(-2)){throw 'out\VIbrantFR.asi was not freshly built.'}
+        $package=@{IncludeVibrant=$true;VibrantSha256=(Get-FileHash -LiteralPath $asi -Algorithm SHA256).Hash}
+    }
+    & (Join-Path $PSScriptRoot 'New-FlorinidaFRPackage.ps1') @package
     & (Join-Path $PSScriptRoot 'setup/build.ps1')
 } finally { Pop-Location }
 

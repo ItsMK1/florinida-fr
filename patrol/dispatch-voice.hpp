@@ -65,6 +65,7 @@ inline constexpr ChatterLine chatter[]{
 };
 inline Script chatterScript(const ChatterLine& line) {return {{{line.key}}};}
 inline constexpr DispatchLine transportResponse{"transport",L"Copy, ",L". Prisoner transport is en route."};
+inline constexpr DispatchLine roadblockResponse{"roadblock",L"Copy, ",L", roadblock requested. Units are setting up ahead."};
 inline DispatchLine accepted(Incident incident) {
     switch(incident) {
     case Incident::Medical:return {"medical",L"Copy, ",L". Showing you en route to the medical assist."};
@@ -76,7 +77,7 @@ inline DispatchLine accepted(Incident incident) {
     }
 }
 
-inline Script callScript(const TownCall& call) {
+inline Script incidentScript(const TownCall& call) {
     const bool gas=std::wstring_view(call.location)==L"Arrow Gas / Route 1";
     switch(call.incident) {
     case Incident::Medical:return {{{"medical"}}};
@@ -86,6 +87,16 @@ inline Script callScript(const TownCall& call) {
     case Incident::Pursuit:return {{{gas?"stolenGas":"stolen",185},{"car-"+std::to_string(call.carIndex)}}};
     default:return {};
     }
+}
+// Same order as the offer text: incident clips, then the surveyed near-street.
+inline Script callScript(const TownCall& call) {
+    auto script=incidentScript(call);
+    const auto* street=dispatchSites::offerStreet(call);
+    if(street && !script.empty() && !script.back().empty()) {
+        script.back().back().pauseMs=185;
+        script.back().push_back({street->key});
+    }
+    return script;
 }
 inline Script licenseScript(const std::wstring& first,const std::wstring& last,bool matched,const std::wstring& warrants){
     auto key=[](const std::wstring& s){

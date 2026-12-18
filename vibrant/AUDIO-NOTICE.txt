@@ -1,0 +1,7 @@
+Confirmation tone: ST300 On.ogg from Luxart Vehicle Control (GPL-3.0).
+Source: https://github.com/TrevorBarns/luxart-vehicle-control/blob/f48a92f35df5a9dbdecf0fac206972332a01fa63/UI/sounds/ST300/On.ogg
+Upstream credits: Lt. Caine, TrevorBarns and Faction (ELS Clicks).
+Original Git blob: 9313c758d931460ea6315107871bcb84acdc9019.
+The original uploaded file matches the upstream blob exactly. Included unmodified
+as source/On.ogg; generate_chirp.py converts it to mono 44.1 kHz PCM for playback
+without pitch, speed or gain effects. See LICENSE.txt and UPSTREAM.txt.

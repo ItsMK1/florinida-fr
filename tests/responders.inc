@@ -9,7 +9,7 @@ bool ragdollActive=false;
 bool unknownPose=false;
 float ragdollSpeed=0;
 unsigned recoverySteps=0;
-unsigned recoveryResets=0,recoveryWalks=0,supportWalks=0,supportTurns=0;
+unsigned recoveryResets=0,recoveryWalks=0,supportWalks=0,supportTurns=0,victimReleases=0;
 std::optional<Vector3> partnerPosition,medicPosition;
 Ped supportFocus{};
 bool aboard=false,refuseSeat=false,playerAboard=false;
@@ -139,6 +139,9 @@ uint64_t* invoke() {
             if(args[0]==partner.a)partnerSeat=int(args[5]);else aboard=!refuseSeat;
             ++boardOrders;return ret;
         case 0x62CC82FFB7FEBD6Aull:++wanderOrders;return ret;
+        case 0xE9D4698BB68E2D07ull: // set as no longer needed
+            if(*reinterpret_cast<const Ped*>(args.at(0))==civilian)++victimReleases;
+            return call();
         case 0xF043FD1068E2C789ull:retainedDriver=args[2]?args[0]:0;return ret;
         case 0xF206D80B2D261FB3ull:++lightDraws;return ret;
         case 0x9959D871B7A60E03ull:ret[0]=hostile && args[0]==civilian.a;return ret;
@@ -377,7 +380,8 @@ static void exerciseResponders() {
         auto expired=patient;
         expired.phase=Responders::Phase::Working;expired.shiftId=shift;
         expired.partner=partner;expired.car=car;expired.kind=2;expired.markings=true;
-        service.tick(expired,Responders::types[2],player,expired.assessment+30001);
+        // The 30 s window now runs from the latest revive or reset.
+        service.tick(expired,Responders::types[2],player,(std::max)(expired.assessment,expired.lastAid)+30001);
         expect(!expired.aided && expired.phase==Responders::Phase::Boarding && service.needsCare(civilian));
         aboard=false;partnerSeat=-2;boardOrders=0;
         auto retry=Responders::Unit{};
@@ -459,6 +463,132 @@ static void exerciseResponders() {
         patientMaximum=100;patientHealth=35;revived=0;recoverySteps=0;
         suspect=prevSuspect;officerCar=prevVehicle;cuffs=prevCuffs;
         puts("EMS waited for get-up, reset a failed ambient step once and allowed a prone retry without reviving twice.");
+    }
+    {
+        // 0.6.0 KL-STAB: our stabbing victim is a mission entity. After the revive,
+        // 150 -> 149/148 losses re-ran it and the stationary ragdoll reset never fired.
+        const auto prevSuspect=suspect;const auto prevVehicle=officerCar;const bool prevCuffs=cuffs;
+        const auto prevCivilians=incidentCivilians;const bool prevMission=mission;
+        suspect={};officerCar={};cuffs=false;
+        incidentCivilians={civilian,Ped{}};mission=true;
+        // Later blocks count from these; restore them at the end.
+        const auto baseRevived=revived;const auto baseResets=recoveryResets;
+        const auto baseSteps=recoverySteps;const auto baseWalks=recoveryWalks;const auto baseWanders=wanderOrders;
+        Responders::Unit victim;
+        victim.focus=civilian;victim.crew=unitDriver;victim.scene=position(civilian);
+        patientHealth=10;patientMaximum=150;dying=true;prone=true;ragdollActive=true;ragdollSpeed=0.f;
+        auto assessVictim=[&]{Responders::work(victim,Action::RequestEMS,player);};
+        assessVictim();assessVictim();
+        expect(patientHealth==150 && revived==baseRevived+1 && victim.lastAid && !victim.aided);
+        // Live sequence 10 -> 150 -> 149 -> 148 with no re-collapse: topped up, never revived again.
+        patientHealth=149;victim.nextRevive=1;assessVictim();
+        expect(patientHealth==150 && revived==baseRevived+1 && victim.minorLosses==1 && victim.ragdollSince);
+        expect(recoveryResets==baseResets && !victim.recoveryReset);
+        // 148 while still for 4 s: our own mission victim gets the one-time reset.
+        patientHealth=148;victim.nextRevive=1;victim.ragdollSince=GetTickCount64()-7000;
+        victim.ragdollPosition=position(civilian);
+        const auto beforeReset=victim.lastAid;
+        assessVictim();
+        expect(victim.recoveryReset && recoveryResets==baseResets+1 && revived==baseRevived+1 &&
+               victim.minorLosses==2 && patientHealth==150 && victim.lastAid>=beforeReset);
+        // Upright proof is still required before EMS reports the patient mobile.
+        ragdollActive=false;prone=false;unknownPose=true;
+        assessVictim();expect(!victim.aided);
+        unknownPose=false;assessVictim();
+        expect(victim.aided && recoveryResets==baseResets+1 && revived==baseRevived+1);
+        // Genuine re-collapse is revived again: fatal flag, then a >10% loss.
+        Responders::Unit relapse;
+        relapse.focus=civilian;relapse.crew=unitDriver;relapse.scene=position(civilian);
+        patientHealth=10;dying=true;prone=true;ragdollActive=true;
+        auto assessRelapse=[&]{Responders::work(relapse,Action::RequestEMS,player);};
+        assessRelapse();assessRelapse();
+        expect(revived==baseRevived+2 && relapse.lastAid && patientHealth==150);
+        patientHealth=149;dying=true;relapse.nextRevive=1;assessRelapse();
+        expect(revived==baseRevived+3 && patientHealth==150 && !relapse.minorLosses);
+        patientHealth=120;relapse.nextRevive=1;assessRelapse();
+        expect(revived==baseRevived+4 && patientHealth==150 && !relapse.minorLosses);
+        ragdollActive=false;prone=false;dying=false;
+        // Reset is limited to our own victims: never other scripts, the suspect or custody.
+        expect(Responders::resettablePatient(civilian));
+        incidentCivilians={};expect(!Responders::resettablePatient(civilian));
+        mission=false;expect(Responders::resettablePatient(civilian));mission=true;
+        incidentCivilians={civilian,Ped{}};
+        suspect=civilian;expect(!Responders::resettablePatient(civilian));suspect={};
+        cuffs=true;expect(!Responders::resettablePatient(civilian));cuffs=false;
+        // Timeout window: 30 s from the latest aid, hard cap 60 s from assessment.
+        Responders::Assignment timed;timed.assessment=1000;
+        expect(!service.treatmentTimeout(timed,31000) && service.treatmentTimeout(timed,31001));
+        timed.lastAid=20000;
+        expect(!service.treatmentTimeout(timed,31001) && !service.treatmentTimeout(timed,50000));
+        expect(service.treatmentTimeout(timed,50001));
+        expect(fleetSamples.back().find("EMS / recovery unconfirmed after 49 s")!=std::string::npos);
+        timed.lastAid=55000;
+        expect(!service.treatmentTimeout(timed,61000) && service.treatmentTimeout(timed,61001));
+        service.unconfirmed.clear();
+        // The queue skips a dead second patient and says why.
+        mission=false;
+        Responders::Unit queue;queue.crew=unitDriver;queue.scene=position(civilian);
+        queue.additionalPatients={civilian};deadSubject=true;patientHealth=35;
+        expect(!Responders::nextPatient(queue,player,GetTickCount64()) && queue.additionalPatients.empty());
+        expect(fleetSamples.back()=="EMS / next patient skipped / dead");
+        deadSubject=false;queue.additionalPatients={civilian};
+        expect(Responders::nextPatient(queue,player,GetTickCount64()) && queue.focus==civilian);
+        // A patient who dies under treatment is logged before the crew stands down.
+        Responders::Unit lost=queue;
+        lost.phase=Responders::Phase::Working;lost.shiftId=shift;lost.partner=partner;lost.car=car;
+        lost.kind=2;lost.markings=true;lost.additionalPatients.clear();
+        deadSubject=true;
+        service.tick(lost,Responders::types[2],player,GetTickCount64());
+        deadSubject=false;
+        bool logged=false;
+        for(const auto& sample:fleetSamples)if(sample=="EMS / patient lost / closed 0 / exists 1 / dead 1")logged=true;
+        expect(logged && lost.unavailable);
+        aboard=false;partnerSeat=-2;boardOrders=0;
+        {
+            // Scene clear keeps our own victim while EMS treats or queues them,
+            // keeps them eligible and resettable, then releases them exactly once.
+            mission=true;
+            const auto prevLive=responders.units[2];
+            auto& liveUnit=responders.units[2];
+            auto treatQueued=[&]{
+                liveUnit={};liveUnit.car=car;liveUnit.kind=2;liveUnit.phase=Responders::Phase::Working;
+                liveUnit.focus=crashPassenger;liveUnit.additionalPatients={civilian};
+            };
+            PriorityScene clearScene;
+            auto clearWithVictim=[&]{incidentCivilians={civilian,Ped{}};clearScene.resetActors();};
+            victimReleases=0;treatQueued();
+            expect(underTreatment(civilian));
+            clearWithVictim();
+            expect(!incidentCivilians[0].valid() && heldForEms(civilian) && !victimReleases);
+            expect(Responders::patientAllowed(civilian,player) && Responders::resettablePatient(civilian));
+            releaseEmsHeld(true);expect(heldForEms(civilian) && !victimReleases);
+            // Treatment ended: released once, never twice.
+            liveUnit.additionalPatients.clear();
+            releaseEmsHeld(true);expect(!heldForEms(civilian) && victimReleases==1);
+            releaseEmsHeld(true);expect(victimReleases==1);
+            // Off duty releases even mid-treatment.
+            treatQueued();clearWithVictim();expect(heldForEms(civilian));
+            releaseEmsHeld(false);expect(!heldForEms(civilian) && victimReleases==2);
+            // Timeout marks the focus unavailable, which ends the hold.
+            treatQueued();liveUnit.focus=civilian;liveUnit.additionalPatients.clear();
+            clearWithVictim();expect(heldForEms(civilian));
+            liveUnit.unavailable=true;releaseEmsHeld(true);expect(!heldForEms(civilian) && victimReleases==3);
+            // Dismissal clears the unit, which ends the hold.
+            treatQueued();clearWithVictim();expect(heldForEms(civilian));
+            liveUnit={};releaseEmsHeld(true);expect(!heldForEms(civilian) && victimReleases==4);
+            // Not under treatment, or kept by custody: unchanged scene-clear behaviour.
+            clearWithVictim();expect(!heldForEms(civilian) && victimReleases==5);
+            const auto prevReleased=releasedWithCustody;
+            treatQueued();suspect=civilian;
+            clearWithVictim();expect(!heldForEms(civilian) && victimReleases==5);
+            suspect={};releasedWithCustody=prevReleased;liveUnit=prevLive;
+        }
+        revived=baseRevived;recoveryResets=baseResets;recoverySteps=baseSteps;recoveryWalks=baseWalks;
+        wanderOrders=baseWanders;unknownPose=false;ragdollSpeed=0.f;
+        patientMaximum=100;patientHealth=35;prone=false;ragdollActive=false;dying=false;
+        incidentCivilians=prevCivilians;mission=prevMission;
+        suspect=prevSuspect;officerCar=prevVehicle;cuffs=prevCuffs;
+        puts("EMS topped up minor losses, reset our own mission victim once, revived a real re-collapse and skipped a dead patient.");
     }
     {
         const auto oldAim=aimed,oldSuspect=suspect,oldDriver=trafficStop.driver;
@@ -848,7 +978,7 @@ static void exerciseResponders() {
                 expect(patientHealth==100 && !unit.aided && unit.phase==Responders::Phase::Working && revived==1);
                 {
                     auto stalled=unit;
-                    service.tick(stalled,spec,player,stalled.assessment+30001);
+                    service.tick(stalled,spec,player,(std::max)(stalled.assessment,stalled.lastAid)+30001);
                     expect(!stalled.aided && stalled.phase==Responders::Phase::Boarding);
                     aboard=false;partnerSeat=-2;boardOrders=0;
                 }
@@ -901,6 +1031,43 @@ static void exerciseResponders() {
     expect(service.request(Action::RequestEMS,player,shift,appearanceReady).find(L"assignment failed")!=std::wstring::npos);
     expect(!service.units[2].car.valid() && !service.units[2].crew.valid() && carRemovals==4);
     refuseSeat=false;
+    {
+        // 0.7.0 welfare EMS through the real global responders.request: a hurt pedestrian
+        // agreed, the officer chose "Request EMS for this person".
+        expect(!welfareStubbed && !responders.units[2].car.valid());
+        serviceDispatches.clear();
+        TalkSession seeded;
+        seeded.person=civilian;seeded.generation=shift;seeded.role=TalkRole::Pedestrian;seeded.welfare=WelfareState::Hurt;
+        speaking=seeded;
+        const Request choice{Action::TalkChoice,0,shift,civilian};
+        // Refused by the real request (crew assignment): shown, retry kept, nothing queued.
+        refuseSeat=true;
+        welfareEMS(choice,player,conversation().epoch,appearanceReady);
+        refuseSeat=false;
+        expect(!takeServiceDispatch() && !responders.units[2].car.valid() && speaking.person==civilian);
+        const auto refused=conversation(); // One copy: begin and end from the same vector.
+        expect(refused.line.find(L"EMS not requested. ")==0 && refused.line.find(L"assignment failed")!=std::wstring::npos);
+        expect(std::any_of(refused.options.begin(),refused.options.end(),
+            [](const Entry& e){return e.key==unsigned(Topic::WelfareRequestEMS);}));
+        // Accepted: a unit pinned on this person, one acknowledgement, hold released, closing page.
+        welfareEMS(choice,player,conversation().epoch,appearanceReady);
+        expect(responders.units[2].car.valid() && responders.units[2].focus==civilian && responders.treating(civilian));
+        const auto ack=takeServiceDispatch();
+        expect(ack && *ack==Action::RequestEMS && !takeServiceDispatch());
+        const auto accepted=conversation();
+        expect(serviceDispatched(Action::RequestEMS,accepted.line) && accepted.options.empty() && !speaking.person.valid());
+        // The same person again, now treated: refused before any request, no retry.
+        speaking=seeded;
+        welfareEMS(choice,player,accepted.epoch,appearanceReady);
+        const auto treated=conversation();
+        expect(!takeServiceDispatch() && treated.line==L"EMS not requested. A paramedic is already with this person." &&
+               !treated.options.empty() && std::none_of(treated.options.begin(),treated.options.end(),
+               [](const Entry& e){return e.key==unsigned(Topic::WelfareRequestEMS);}));
+        releaseTalkHold();endConversation();
+        responders.update(player,false,shift);
+        expect(!responders.units[2].car.valid() && !responders.units[2].crew.valid() && !takeServiceDispatch());
+        puts("Welfare EMS via the real responders.request: crew refusal retryable, pinned unit dispatched once, treated person refused.");
+    }
     vh::runtime.exists=[](uint64_t id)->BOOL{return id!=Responders::chase;};
     expect(service.request(Action::RequestAir,player,shift,appearanceReady).find(L"unavailable")!=std::wstring::npos);
     expect(!service.units[1].car.valid());

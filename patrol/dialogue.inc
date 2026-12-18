@@ -4,7 +4,9 @@ enum class Topic : unsigned { Main=1, Destination,TripTime,Stop,Vehicle,Passenge
     Symptoms,Onset,FeelingNow,Ambulance,
     // 0.6.0 civilian welfare check. Appended so existing keys keep their values.
     Welfare,WelfareHelp,WelfareCause,WelfareSafe,WelfareInjury,WelfareEMS,
-    TripDetail,PassengerDetail,DriverPapers,AlarmDetail,StoreAlone,NeedsHelp,PatientAfter };
+    TripDetail,PassengerDetail,DriverPapers,AlarmDetail,StoreAlone,NeedsHelp,PatientAfter,
+    // 0.7.0: officer action after the hurt person agrees to EMS. No spoken reply.
+    WelfareRequestEMS };
 // Read once when the conversation starts, so every answer stays consistent.
 enum class WelfareState { Fine,Shaken,Hurt };
 enum class WelfareCause { None,TrafficStop,Arrest };
@@ -184,6 +186,8 @@ std::vector<Entry> talkTopics(const TalkSession& session,Topic last) {
     std::vector<Entry> out;
     auto add=[&](const wchar_t* label,Topic topic){out.push_back({label,unsigned(topic)});};
     // Welfare branches on the state read at the start of the conversation.
+    if(last==Topic::WelfareEMS && welfare==WelfareState::Hurt && role==TalkRole::Pedestrian)
+        add(L"Request EMS for this person",Topic::WelfareRequestEMS);
     if(last==Topic::Welfare){
         if(welfare==WelfareState::Hurt){add(L"Where does it hurt?",Topic::WelfareInjury);add(L"Do you want me to get EMS to check you?",Topic::WelfareEMS);}
         else if(welfare==WelfareState::Shaken){add(L"What rattled you?",Topic::WelfareCause);add(L"Do you have somewhere safe to go?",Topic::WelfareSafe);}
@@ -338,7 +342,50 @@ void monitorTalk(Ped me,const Dispatch& state,unsigned generation,Ped clerk,unsi
     if(speaking.quietAmbient)fleetSample("Dialogue / pedestrian no longer available / releasing conversation");
     releaseTalkHold();
 }
-std::wstring talkAction(const Request& request,Ped me) {
+// The EMS field prompt's person may still be talked to with H: an ordinary, conscious
+// pedestrian on foot who would answer a normal conversation. Script fiber only.
+bool talkableCasualty(Ped me,const FieldHint& hint,const Dispatch& state,unsigned generation){
+    return hint.action==Action::RequestEMS && hint.ped.valid() && IS_PED_ON_FOOT(hint.ped) &&
+        ordinarySpeaker(hint.ped) && willingToTalk(me,hint.ped,state,generation);
+}
+bool serviceDispatched(Action action,const std::wstring& reply);
+void noteServiceDispatch(Action action,unsigned requestShift,const std::wstring& reply);
+// The pinned EMS request. Only the offline test build may substitute it, at compile time.
+#ifndef FFR_WELFARE_EMS_REQUEST
+#define FFR_WELFARE_EMS_REQUEST(me,generation,ready,pinned) responders.request(Action::RequestEMS,me,generation,ready,pinned)
+#endif
+// The officer's explicit choice after the hurt person agreed. Runs on the script fiber with
+// gate released; responders.request revalidates the same pinned person, range and medical call.
+std::wstring welfareEMS(const Request& request,Ped me,unsigned epoch,bool (*appearanceReady)(Vehicle)){
+    const Ped who=speaking.person;
+    std::wstring line;
+    bool sent=false,retry=false;
+    if(speaking.role!=TalkRole::Pedestrian || speaking.welfare!=WelfareState::Hurt)
+        line=L"EMS not requested. This person isn't waiting for EMS.";
+    else if(responders.treating(who))line=L"EMS not requested. A paramedic is already with this person.";
+    else if(!responders.needsCare(who))line=L"EMS not requested. This person no longer needs treatment.";
+    else {
+        const std::wstring reply=FFR_WELFARE_EMS_REQUEST(me,request.shift,appearanceReady,who);
+        sent=serviceDispatched(Action::RequestEMS,reply);
+        noteServiceDispatch(Action::RequestEMS,request.shift,reply); // Once, like a normal EMS request.
+        line=sent?reply:L"EMS not requested. "+reply;
+        retry=!sent; // Dispatch refusals (no road, staging) may clear; healed or treated never offer again.
+    }
+    fleetSample(sent?"Dialogue / welfare EMS requested / conversation hold released":"Dialogue / welfare EMS not requested");
+    // Hand the person to EMS: no further turn or stand tasks, ambient events restored.
+    if(sent)releaseTalkHold();
+    std::lock_guard<std::mutex> lock(gate);
+    if(talkView.epoch!=epoch)return {};
+    talkView.epoch=nextTalkEpoch(epoch);
+    talkView.line=line;
+    // A dispatch leaves only End conversation; only a dispatch refusal keeps the option.
+    talkView.options=sent?std::vector<Entry>{}:talkTopics(speaking,Topic::WelfareEMS);
+    auto& opts=talkView.options;
+    if(!retry)opts.erase(std::remove_if(opts.begin(),opts.end(),
+        [](const Entry& e){return e.key==unsigned(Topic::WelfareRequestEMS);}),opts.end());
+    return {};
+}
+std::wstring talkAction(const Request& request,Ped me,bool (*appearanceReady)(Vehicle)) {
     const auto epoch=unsigned(request.key>>32),choice=unsigned(request.key);
     Dispatch state;
     {
@@ -417,6 +464,7 @@ std::wstring talkAction(const Request& request,Ped me) {
         speaking.nextCheck=0; monitorTalk(me,state,request.shift,dialogueClerk,dialogueSurrenderMask,dialogueBanana);return {};
     }
     const auto topic=Topic(choice);
+    if(topic==Topic::WelfareRequestEMS)return welfareEMS(request,me,epoch,appearanceReady);
     std::lock_guard<std::mutex> lock(gate);
     if(talkView.epoch!=epoch || !desired.duty || shift!=request.shift) return {};
     talkView.options=talkTopics(speaking,topic);talkView.epoch=nextTalkEpoch(epoch);

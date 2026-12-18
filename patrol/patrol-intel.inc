@@ -61,16 +61,27 @@ struct PatrolIntel {
         if(slash==std::wstring::npos)return {};
         return recordsPath.substr(0,slash+1)+L"Florinida FR-streets.ini";
     }
-    // GET_STREET_NAME_AT_COORD returns label keys, not text. Use a local
-    // table from the same build. Never recite raw keys or invent an address.
+    // GET_STREET_NAME_AT_COORD returns road ids. [RoadIds] maps them to the
+    // label keys of [Streets]; older tables and descriptive entries key
+    // [Streets] by road id. Never recite raw keys or invent an address.
     static void location(IntelReport& event,Vector3 point,unsigned road,const std::wstring& table){
         if(road && !table.empty()){
-            wchar_t id[9]{},name[96]{};
+            wchar_t id[9]{},alias[16]{},name[96]{};
+            auto street=[&](unsigned key){
+                swprintf_s(id,L"%08x",key);
+                const auto n=GetPrivateProfileStringW(L"Streets",id,L"",name,96,table.c_str());
+                return n && n<95;
+            };
             swprintf_s(id,L"%08x",road);
-            const auto n=GetPrivateProfileStringW(L"Streets",id,L"",name,96,table.c_str());
-            if(n && n<95){
+            unsigned label=0;
+            if(GetPrivateProfileStringW(L"RoadIds",id,L"",alias,16,table.c_str())==8 &&
+               std::all_of(alias,alias+8,[](wchar_t c){return wcschr(L"0123456789abcdefABCDEF",c)!=nullptr;}))
+                label=static_cast<unsigned>(wcstoul(alias,nullptr,16));
+            unsigned spoken=label && street(label)?label:0;
+            if(!spoken && street(road))spoken=road;
+            if(spoken){
                 event.text+=L"on ";event.text+=name;
-                char key[32]{};sprintf_s(key,"intel-st-%08x",road);
+                char key[32]{};sprintf_s(key,"intel-st-%08x",spoken);
                 event.clips.push_back(key);
                 return;
             }
@@ -158,15 +169,16 @@ struct PatrolIntel {
             best=local.y;choice=target;plate=std::move(key);
         }
         if(!choice.valid())return;
-        const auto area=district(position(choice));
         IntelReport event{Kind::Bulletin,briefed?L"All units, BOLO. ":L"Shift briefing. BOLO. ",
                           {briefed?"intel-bolo":"intel-brief"}};
         describe(event,choice);
         const auto suffix=plate.substr(plate.size()-3);
-        event.text+=L", plate ending in "+suffix+L", "+std::to_wstring(std::lround(best))+L" m ahead, "+area.text+L".";
+        event.text+=L", plate ending in "+suffix+L", "+std::to_wstring(std::lround(best))+L" m ahead, ";
         event.clips.push_back("intel-plate");
         for(auto c:suffix)event.clips.push_back(std::string("letter-")+static_cast<char>(c));
-        event.clips.push_back(area.key);
+        const auto seen=position(choice);
+        location(event,seen,roadHash(seen),streetFile());
+        event.text+=L".";
         submit(std::move(event));
         bulletin={choice,std::move(plate),now+180000,false};
         markThrough=now+15000;refreshAt=now+500;

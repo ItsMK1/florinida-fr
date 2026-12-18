@@ -25,7 +25,7 @@ void exerciseWorldInteraction() {
     const patrol::FieldHint driver{patrol::Action::AskID,civilian,car,L"Driver",7,true};
     const patrol::FieldHint tow{patrol::Action::MarkTowVehicle,{},car,L"Tow",7,true};
     W prompt;
-    expect(!prompt.poll(driver,1000,label) && anchor==civilian && caption=="Request ID  |  [H] Talk");
+    expect(!prompt.poll(driver,1000,label) && anchor==civilian && caption=="Request ID" && caption.find('|')==std::string::npos);
     buttonDown=true;
     auto pressed=prompt.poll(driver,1010,label);
     expect(pressed && W::same(*pressed,driver) && !prompt.poll(driver,1020,label));

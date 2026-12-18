@@ -19,7 +19,8 @@ static void refresh() {
         rows.push_back({option.label.c_str(),{},"",Tool::DialogueChoice,0,(uint64_t(view.epoch)<<32)|option.key});
     if(!view.subject.valid())
         rows.push_back({L"Try speaking again",{},"",Tool::DialogueChoice,0,(uint64_t(view.epoch)<<32)|UINT_MAX});
-    else rows.push_back({L"Run ID by radio",{},"",Tool::DialogueChoice,0,(uint64_t(view.epoch)<<32)|dispatchID});
+    // A live subject with no questions is a closing page (the EMS handoff): result and End only.
+    else if(!view.options.empty())rows.push_back({L"Run ID by radio",{},"",Tool::DialogueChoice,0,(uint64_t(view.epoch)<<32)|dispatchID});
     rows.push_back({L"End conversation",{},"",Tool::DialogueChoice});
 }
 static const std::vector<Choice>& choices(){refresh();return rows;}

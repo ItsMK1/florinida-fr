@@ -400,6 +400,50 @@
     puts("Cop Lucia Test 18: badge refused by an empty build, garments-first repair held, verified reload and safe restore passed.");
 }
 {
+    // 0.7.0 Test #7 diagnostic. Test 6 verified Lucia's belt 1cd3b40f at 01:31:01, then logged nothing:
+    // a belt-only loss never repairs her. Now each change of that belt in the worn sample is one
+    // logKit line, first against the verified outfit. Stable samples log nothing; nothing is reapplied.
+    auto& f=lockerFixture;f={};
+    f.story=unsigned(luciaChoice);
+    f.before={{81,1,style("heads")},{82,1,style("hair")},{83,2,style("skin")},{84,1,style("tattoos")},{85,1,style("skirts")}};
+    const lockerLook::Look klpd={{91,5,style("heads")},{0x48fe568au,0x44e21c90u,style("badges")},
+        {0x1cd3b40fu,0x44e21c90u,style("belts")},{0xc6ce2dd2u,0x44e21c90u,style("shirts")},
+        {0x93cb929bu,0x44e21c90u,style("pants")},{0xe5783f10u,1,style("boots")},{0x0430cb46u,1,style("hats")}};
+    f.worn=f.before;f.officer=klpd;fleetSamples.clear();
+    expect(dressLucia(player,f)==L"Lucia equipped the Key Lento uniform.");
+    const auto good=f.worn;
+    const auto belt=std::find_if(good.begin(),good.end(),[](const auto& piece){return piece.item==0x1cd3b40fu;});
+    expect(belt!=good.end() && belt->variant==0x44e21c90u && jasonLocker.beltTracked && jasonLocker.beltSeen==0x44e21c90u);
+    const auto beltLines=[]{
+        return std::count_if(fleetSamples.begin(),fleetSamples.end(),[](const auto& line){return line.find("Locker / Cop Lucia / belt ")==0;});
+    };
+    const auto lastBelt=[](const char* event,const char* variants){
+        for(auto line=fleetSamples.rbegin();line!=fleetSamples.rend();++line)if(line->find("Locker / Cop Lucia / belt ")==0)
+            return line->find(std::string("Locker / Cop Lucia / ")+event+" / ")==0 && line->find(variants)!=std::string::npos;
+        return false;
+    };
+    const auto calls=f.wearCalls;
+    for(auto now:{1000u,2000u,3000u})jasonLocker.maintain(f,player,now);                     // stable
+    expect(!beltLines() && f.wearCalls==calls);
+    auto noBelt=good;noBelt.erase(noBelt.begin()+(belt-good.begin()));
+    f.worn=noBelt;                                                                          // belt alone gone
+    for(auto now:{4000u,5000u,6000u})jasonLocker.maintain(f,player,now);
+    expect(beltLines()==1 && lastBelt("belt missing","44e21c90 44e21c90 44e21c90 ffffffff (ffffffff absent)"));
+    expect(f.wearCalls==calls && !jasonLocker.lossChecks && !jasonLocker.loadUntil && !jasonLocker.restoring &&
+           f.worn.size()==noBelt.size() && !JasonLocker::wears(f.worn,*belt));
+    f.worn=good;                                                                            // back by itself
+    for(auto now:{7000u,8000u})jasonLocker.maintain(f,player,now);
+    expect(beltLines()==2 && lastBelt("belt back","44e21c90 44e21c90 44e21c90 44e21c90 (") && f.wearCalls==calls);
+    auto other=good;other[size_t(belt-good.begin())].variant=0x0badbe17u;                 // same belt, other variant
+    f.worn=other;
+    for(auto now:{9000u,10000u})jasonLocker.maintain(f,player,now);
+    expect(beltLines()==3 && lastBelt("belt variant changed","44e21c90 0badbe17 (") && f.wearCalls==calls &&
+           !jasonLocker.lossChecks && !JasonLocker::has(f.worn,*belt));
+    expect(jasonLocker.restore(f) && !jasonLocker.beltTracked && jasonLocker.beltSeen==JasonLocker::none);
+    f.story=unsigned(jasonChoice);
+    puts("Cop Lucia belt diagnostic: stable silent, belt-only loss, return and variant each logged once, never reapplied, reset on restore.");
+}
+{
     // Test 19: on Jason and Lucia, shirt, pants, badge and patch vanished within a
     // second of the hidden reference officer being deleted; the belt stayed. Model
     // that dependency: deleting the reference strips those four pieces.

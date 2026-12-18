@@ -1,4 +1,4 @@
-# Florinida FR 0.6.0 field guide
+# Florinida FR 0.7.0 field guide
 
 **First shift in Key Lento** · [Controls](#controls) · [Calls](#the-five-calls) · [Known issues](#what-to-expect) · [Report a problem](#report-a-problem)
 
@@ -6,7 +6,7 @@ One installer covers **LARP, LARP Frontier and VODKA**. A player on VODKA 0.7.3 
 
 ## Install or update
 
-Close the game and launcher. Run **FlorinidaFR-Setup-0.6.0.exe** and check the selected folder before choosing **Install** or **Update**. Use **Browse** if Setup found a different copy. Choose the launcher folder itself, one level above `mods`.
+For the local Main profile, use **Start FFR Main.cmd**. For an installer build, close the game and launcher, confirm the version in Setup and check the selected folder before choosing **Install** or **Update**. Use **Browse** if Setup found a different copy. Choose the launcher folder itself, one level above `mods`.
 
 | Launcher | Folder contains | Before starting |
 | --- | --- | --- |
@@ -56,6 +56,8 @@ These are fresh-install defaults. Updates preserve custom bindings. Turn on Num 
 | Toggle plate reader and speed display from the driver's seat | **Num 9** | Use **Hotkeys** to check bindings |
 | Mark an empty vehicle near the hood or side | **F** | Right bumper + right stick click, or **Request assistance → Mark vehicle for tow** |
 | Collect a vehicle at the motor pool | **E** at the prompt | **Station services → Vehicle motor pool** |
+| Running tackle (on foot) | **N** | Rebind under **Hotkeys** |
+| Horn and Code 2 → 3 → 1 lights and siren (in a vehicle) | **N** (the game's own; the mod never takes N in a vehicle, even with the radio open) | Stock controller binding |
 | Cycle emergency patterns | **F2** with lights active and radio closed | **Police services → Emergency lighting** |
 | Open coordinate tools | **.** on the main keyboard | Left bumper + right stick click |
 
@@ -67,7 +69,7 @@ These are fresh-install defaults. Updates preserve custom bindings. Turn on Num 
 
 **Stolen car**, **Shots fired** and **Stabbing** draw from 17 surveyed locations. Each call type shuffles its own locations, so different calls can send you to the same place. The radio can offer a call every 90 seconds while you are available with the radio closed. **Set busy** pauses offers.
 
-| Call | What to look for | What to check in 0.6.0 |
+| Call | What to look for | What to check in 0.7.0 |
 | --- | --- | --- |
 | **Stolen car** | Dispatch names one of 16 equally likely vehicles. Check streaming at 225 m and placement at 150 m. Follow the vehicle marker if the car appears on a nearby road. Approach within 80 m of the car to start the pursuit. | If the original spot stays blocked for two checks, dispatch searches for a clear lane within 40 m. After four unsuccessful searches the range expands to 75 m. If every lane is blocked, dispatch waits and retries. |
 | **Shots fired** | Watch for loading at 300 m, placement at 200 m and contact at 150 m. The call requests 1–15 suspects. Tight locations can fit fewer. Check the individual markers and request EMS for injuries. | If the game reports a suspect fleeing after leaving the encounter, the mod can retry that person's task twice. Surrender, custody and release take priority. Report anyone who still disappears from the scene. |
@@ -99,9 +101,9 @@ For a handoff, select **Request prisoner pickup**. Watch for the corrections van
 
 ## Emergency lighting and preferences
 
-Use your vehicle's siren control to cycle off, lights only, and lights with siren. In an issued patrol car with lights active, **F2** cycles **Scene → Cruise → Parked → Pursuit**. The menu also offers **Pattern / Default**. Changing the pattern should leave siren audio alone.
+While driving, press **N** or the controller's siren button to cycle through **Code 2** (lights only), **Code 3** (lights and siren) and **Code 1** (off). Hold **N** while leaving the vehicle and check that tackle waits for a fresh press on foot.
 
-**Police services → Emergency lighting** has separate **Off**, **Low**, **Medium** and **High** levels. **Off** disables emergency lighting. **Low** is the default for a missing setting. At night, compare the roof, road ahead and a nearby wall from the same camera position. In Scene mode, watch the front white and rear amber lighting for flicker.
+With the issued car's emergency lights on, press **F2** to cycle supported VIbrant FR patterns. Try a named preset under **Police services → Emergency lighting**. Confirm the bulbs change while the siren stays in its current stage. The last two menu rows control reflected light intensity and reach.
 
 With the game closed, edit `Florinida FR.ini` in the mods folder to adjust these preferences.
 
@@ -110,7 +112,7 @@ With the game closed, edit `Florinida FR.ini` in the mods folder to adjust these
 | `[Dispatch]` | `OfferIntervalSeconds=90` controls automatic offers. Use `0` for manual dispatch only. |
 | `[Audio]` | `Volume` and `StoreAlarmVolume` accept 0–100. `DispatchChime`, `DispatchVoice` and `DialogueVoice` switch individual sounds on or off. The public release includes prerecorded synthetic speech with Windows speech as a fallback. The public build uses a generated alarm unless you supply a compatible recording via `BusinessAlarmWav`. |
 | `[MDT]` | `HearingDelayMinutes=5` uses real minutes, including time between sessions. |
-| `[Lighting]` | `EmergencySpill` stores Off through High as 0–3. |
+| `[Lighting]` | Retired in 0.7.0 Test #4. An old `EmergencySpill` value is ignored and left in place. |
 
 ## What to expect
 
@@ -118,11 +120,11 @@ With the game closed, edit `Florinida FR.ini` in the mods folder to adjust these
 
 **Still inconsistent** are hands-up poses, paired cuff timing and alignment, escort hand contact and visible cuffs. The prop may show only on the right wrist. Carrying and dropping a restrained person can break the restraint. Check custody status afterward. Crowded roads, multiple patients and vehicle-entry prompts can also interfere with service calls.
 
-**Still under review** are store entry and indoor behavior, hook-truck positioning, cuff presentation and emergency brightness, reach and flash synchronization.
+**Still under review** are store entry and indoor behavior, hook-truck positioning, cuff presentation and factory flash patterns. Emergency illumination is now the game's own.
 
 ## If the radio will not open
 
-Put the game phone away. Check `mods/Florinida FR.log` for **0.6.0** and the latest **Input** line.
+Put the game phone away. Check `mods/Florinida FR.log` for **0.7.0** and the latest **Input** line.
 
 - On **VODKA**, expect `Input / VODKA`. If you see the LARP trainer warning, check for an older plugin in the extra mods folder and confirm you updated the folder containing the active `vodka.exe`. VODKA does not need `LARP_TRAINER`.
 - On **LARP and Frontier**, expect `Input / LARP`. The keyboard works when the optional controller page is absent. Close any competing trainer menu first. Controller navigation requires `LARP_TRAINER=1`.

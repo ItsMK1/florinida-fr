@@ -16,6 +16,9 @@ struct CuffProp {
     static constexpr float poseDrift=.010f;
     static constexpr unsigned maxRefits=3;
     static constexpr ULONGLONG refitCooldown=4000,refitSettle=1000,refitMeasure=3000;
+    // Test 10: 2 s after a good fit, plausible hands (.052-.164 m) left a ring .141-.210 m off, beyond
+    // any ringLimit (<= .070). A ring that far off skips the cooldown; stability, budget, rollback stay.
+    static constexpr float farRing=.100f;
     Object item{};
     int wrist=0,leftWrist=0;
     ULONGLONG checkAt=0;
@@ -29,6 +32,19 @@ struct CuffProp {
     unsigned refits=0;
     ULONGLONG settledAt=0,staleSince=0,measureUntil=0;
     float staleWidth=-1.f;
+    // Test 10: the left ring sat ~14 cm off on samples after a good fit, and the log only records a
+    // change of fit, not why no refit followed. The chain is rigid on the right hand, so any change of
+    // the left hand relative to it moves the left ring; the refit gates decide. Each gate that keeps a
+    // settled fit that no longer fits is logged once per settled fit (at most four lines).
+    unsigned heldLogged=0;
+    void explainHeld(Ped holder,unsigned bit,const char* heldGate,float hands,float rightRing,float leftRing,float off,float allowed){
+        if(heldLogged&bit)return;
+        heldLogged|=bit;
+        char line[136];
+        sprintf_s(line,"settled fit off / %s / hands %.3f / rings %.3f %.3f / mismatch %.3f of %.3f / refits %u",
+                  heldGate,hands,rightRing,leftRing,off,allowed,refits);
+        note(holder,line);
+    }
 
     static void note(Ped holder,const char* what){
         char line[200];
@@ -75,13 +91,13 @@ struct CuffProp {
     void settle(ULONGLONG now,bool both){
         if(both){settledSpan=span;settledAlternate=fit==Fit::CheckAlternate;}
         settledBoth=both;
-        fit=Fit::Settled;settledAt=now;staleSince=measureUntil=0;
+        fit=Fit::Settled;settledAt=now;staleSince=measureUntil=0;heldLogged=0;
     }
     // Reapply the last accepted attachment without another check.
     void restoreSettled(Ped holder,ULONGLONG now,const char* why){
         if(settledBoth){span=settledSpan;pinBoth(holder,now,settledAlternate);}
         else pinRight(holder,now);
-        fit=Fit::Settled;settledAt=now;staleSince=measureUntil=0;
+        fit=Fit::Settled;settledAt=now;staleSince=measureUntil=0;heldLogged=0;
         note(holder,why);
     }
     void issue(Ped holder,ULONGLONG now){
@@ -148,8 +164,21 @@ struct CuffProp {
             // Test 12 settled at about 0.216 m, then the escort pose held the
             // hands 0.236 m apart with one ring 82 mm away. Refit only a pose
             // that stays plausible at one width, within a per-prop budget.
-            if(fits || !possible || refits>=maxRefits || now<settledAt+refitCooldown){staleSince=0;return;}
-            if(!staleSince || !(std::abs(width-staleWidth)<=poseDrift)){staleSince=now;staleWidth=width;return;}
+            const bool farOff=rightGap>farRing || leftGap>farRing;
+            if(fits || !possible || refits>=maxRefits || (now<settledAt+refitCooldown && !farOff)){
+                staleSince=0;
+                if(!fits){
+                    if(!possible)explainHeld(holder,1,mismatch>spanLimit?"span implausible":!shown?"not shown":
+                                             !IS_PED_CUFFED(holder)?"not cuffed":"not on foot",width,rightGap,leftGap,mismatch,spanLimit);
+                    else if(refits>=maxRefits)explainHeld(holder,2,"refit budget used",width,rightGap,leftGap,mismatch,spanLimit);
+                    else explainHeld(holder,4,"refit cooldown",width,rightGap,leftGap,mismatch,spanLimit);
+                }
+                return;
+            }
+            if(!staleSince || !(std::abs(width-staleWidth)<=poseDrift)){
+                if(staleSince)explainHeld(holder,8,"pose not stable",width,rightGap,leftGap,mismatch,spanLimit);
+                staleSince=now;staleWidth=width;return;
+            }
             if(now<staleSince+refitSettle)return;
             ++refits;
             char line[96];

@@ -68,7 +68,7 @@ static void checkBank() {
         for(auto line:{welcome,pursuit,custody,clearCall,signOff})check(line);
         for(const auto& call:keyLentoCalls)if(call.incident!=Incident::Report)check(accepted(call.incident));
         // Test 13. The 15 service replies must all exist in the embedded bank.
-        for(auto line:{backupResponse,airResponse,emsResponse,fireResponse,transportResponse})check(line);
+        for(auto line:{backupResponse,airResponse,emsResponse,fireResponse,transportResponse,roadblockResponse})check(line);
         // 0.6.0: on-scene and traffic-stop acknowledgements.
         for(auto line:{onScene,onTrafficStop})check(line);
         // 0.6.0 Test 15: alternate wording and the status check.
@@ -89,6 +89,17 @@ static void checkBank() {
             ++roads;
         }
         printf("Rendered %u street updates.\n",roads);
+        // 0.7.0: every road-id alias must land on a recorded [Streets] label.
+        wchar_t aliases[32768]{};
+        unsigned linked=0;
+        if(GetPrivateProfileStringW(L"RoadIds",nullptr,L"",aliases,32768,streets)>0)
+            for(auto id=aliases;*id;id+=wcslen(id)+1){
+                wchar_t label[16]{},name[96]{};
+                require(GetPrivateProfileStringW(L"RoadIds",id,L"",label,16,streets)==8 &&
+                        GetPrivateProfileStringW(L"Streets",label,L"",name,96,streets)>0,"road id alias without a street label");
+                ++linked;
+            }
+        printf("Linked %u road ids to street labels.\n",linked);
     }
     for(const char* key:{"intel-brief","intel-bolo","intel-plate","intel-hit","intel-lost","intel-move","intel-hold","intel-vehicle","intel-n","intel-e","intel-s","intel-w","intel-gas","intel-store","intel-marina","intel-home","intel-station","intel-town","intel-unknown","backup-unavailable","unit-alpha","unit-arrival","intel-Black","intel-Gray","intel-Silver","intel-White","intel-Red","intel-Blue","intel-Navy","intel-Green","intel-Yellow","intel-Orange","intel-Brown","intel-Tan","intel-Purple","intel-Pink","intel-Teal"})
         render(Script{{{key}}});
@@ -110,6 +121,26 @@ static void checkBank() {
         }
     }
     require(active==5,"check coverage for new call types");
+    // 0.7.0: offers at every surveyed point end with the near-street clip; the gas site names its own road.
+    unsigned nearOffers=0;
+    for(auto call:keyLentoCalls) {
+        if(call.incident==Incident::Report)continue;
+        call.location=L"Key Lento";
+        for(const auto& site:dispatchSites::sites) {
+            call.destination=site.point;
+            const auto script=callScript(call);
+            const auto* street=dispatchSites::offerStreet(call);
+            require(street && script.back().back().key==street->key,"offer near-street clip");
+            render(script,call.incident==Incident::Medical && &site==&dispatchSites::sites[13]?"out/patrol-test/near.wav":nullptr);
+            ++nearOffers;
+        }
+        call.location=L"Arrow Gas / Route 1";call.destination=dispatchSites::sites.front().point;
+        require(callScript(call).back().back().key.rfind("near-",0)!=0,"gas offer names Route 1 once");
+    }
+    for(auto call:keyLentoCalls)
+        if(call.incident==Incident::Medical || call.incident==Incident::StoreAlarm)
+            require(dispatchSites::offerStreet(call) && callScript(call).back().back().key==dispatchSites::offerStreet(call)->key,"surveyed scene street");
+    printf("Rendered %u offers with surveyed near streets.\n",nearOffers);
     for(auto first:{L"Alex",L"Robin",L"Marisol",L"Casey",L"Drew",L"Jordan",L"Riley",L"Quinn",
                     L"Reese",L"Taylor",L"Avery",L"Jamie",L"Morgan",L"Sam",L"Noel",L"Blair"})
         for(auto last:{L"Mercer",L"Alvarez",L"Brooks",L"Vega",L"Navarro",L"Banks",L"Cruz",L"Delaney",
@@ -185,7 +216,8 @@ int main(int argc,char** argv) {
                 {patrolAudio::fireResponse,"fire",L"Copy, 17B3. Fire crew en route."},
                 {patrolAudio::transportResponse,"transport",L"Copy, 17B3. Prisoner transport is en route."},
                 {patrolAudio::onScene,"scene",L"Copy, 17B3. Showing you on scene."},
-                {patrolAudio::onTrafficStop,"traffic",L"Copy, 17B3. Showing you on a traffic stop."}};
+                {patrolAudio::onTrafficStop,"traffic",L"Copy, 17B3. Showing you on a traffic stop."},
+                {patrolAudio::roadblockResponse,"roadblock",L"Copy, 17B3, roadblock requested. Units are setting up ahead."}};
             unsigned keys=0;
             for(const auto& service:services){
                 require(!strcmp(service.line.key,service.key) && service.line.text(L"17B3")==service.text,"service reply text");
@@ -197,7 +229,10 @@ int main(int argc,char** argv) {
                     ++keys;
                 }
             }
-            require(keys==21,"service reply coverage");
+            require(keys==24,"service reply coverage");
+            require(patrolAudio::roadblockResponse.text(patrolAudio::callsigns[1].spoken)==
+                    std::wstring(L"Copy, ")+patrolAudio::callsigns[1].spoken+L", roadblock requested. Units are setting up ahead.",
+                    "roadblock spoken text");
             require(patrolAudio::transportResponse.text(patrolAudio::callsigns[2].spoken)==
                     L"Copy, Seventeen Sierra One. Prisoner transport is en route.","transport spoken text");
             require(strcmp(patrolAudio::transportResponse.key,patrolAudio::custody.key)!=0,"custody reply stays separate");

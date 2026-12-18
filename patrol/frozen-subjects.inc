@@ -23,6 +23,8 @@ struct WaitingPrisoner {
     int seat=-2;
     ULONGLONG deadlineAt=0,retryAt=0;
     CuffProp prop{};
+    Ped driver{};       // see checkSeat
+    unsigned reclaims=0;
 };
 std::vector<WaitingPrisoner> waitingPrisoners;
 WaitingPrisoner* waitingFor(Ped p) {
@@ -37,7 +39,7 @@ bool canSetAside(){
 bool canSelectStop() {return stage==Custody::None || (stage==Custody::Stopped && freezeOwnsTasks) || canSetAside();}
 void setAside(){
     waitingPrisoners.push_back({suspect,officer,releasedWithCustody,currentIntake,cuffedHold,custodyCarry,
-        cuffFlagSet,transport,prisonerSeat,seatRetryDeadline,nextSeatAttempt,cuffProp});
+        cuffFlagSet,transport,prisonerSeat,seatRetryDeadline,nextSeatAttempt,cuffProp,seatDriver,seatReclaims});
     cuffProp={};
     releasedWithCustody={};
     reset();
@@ -59,6 +61,7 @@ bool selectPrisoner(Ped p,Ped me){
     cuffedHold=selected.hold;custodyCarry=selected.carry;cuffFlagSet=selected.flag;
     transport=selected.car;prisonerSeat=selected.seat;
     seatRetryDeadline=selected.deadlineAt;nextSeatAttempt=selected.retryAt;
+    seatDriver=selected.driver;seatReclaims=selected.reclaims;
     stage=transport.valid()?Custody::Seated:Custody::Cuffed;
     fleetSample("Custody / selected retained prisoner");
     return true;

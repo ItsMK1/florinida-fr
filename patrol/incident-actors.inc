@@ -22,8 +22,14 @@ std::array<EncounterCheck,actorLimit> encounterChecks{};
 
 void resetActors() {
     for(auto& person:incidentCivilians) {
-        if(exists(person) && person!=pickupPassenger && !keepSceneSubject(person))
-            vh::invoke<void>(0xE9D4698BB68E2D07ull,&person);
+        if(exists(person) && person!=pickupPassenger && !keepSceneSubject(person)){
+            // Keep a living victim EMS is treating or has queued; releasing
+            // them mid-treatment let the game despawn them (0.6.0 KL-STAB).
+            const auto slot=std::find(emsHeldVictims.begin(),emsHeldVictims.end(),Ped{});
+            if(slot!=emsHeldVictims.end() && !IS_ENTITY_DEAD(person) && underTreatment(person)){
+                *slot=person;fleetSample("EMS / scene cleared / victim kept for treatment");
+            }else vh::invoke<void>(0xE9D4698BB68E2D07ull,&person);
+        }
         person={};
     }
     actorTarget={}; placementPass=combatIssued=0; actorInventory={}; encounterChecks={};

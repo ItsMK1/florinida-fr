@@ -1,4 +1,4 @@
-# Florinida FR 0.6.0
+# Florinida FR 0.7.0
 
 ![Florinida FR white Key Lento Police SUV on a coastal causeway](https://raw.githubusercontent.com/ItsMK1/florinida-fr/cdfb4a3d1e08cb885b78b76312fa372124e2bbd7/assets/branding/florinida-fr-banner.png)
 
@@ -10,7 +10,7 @@ Patrol Key Lento in GTA VI single-player. Take dispatch calls, stop drivers, cal
 
 ## Install or update
 
-Use **[FlorinidaFR-Setup-0.6.0.exe](https://github.com/ItsMK1/florinida-fr/releases/download/v0.6.0/FlorinidaFR-Setup-0.6.0.exe)** on Windows x64 with Scarlett **1.0.2.1**. The same plugin and HUD cover all three launchers. Frontier support is awaiting an in-game test.
+The local 0.7.0 Main profile uses the final Test #11 binaries. The startup log retains that build label. For a public installer, check the [release page](https://github.com/ItsMK1/florinida-fr/releases) and confirm the version before installing. Use Windows x64 with Scarlett **1.0.2.1**. Frontier support is awaiting an in-game test.
 
 1. Close the game and launcher. Move any old `TKFR.dll` out of the active mods folders.
 2. Run Setup. Choose your launcher folder and confirm the launcher name shown. Use **Browse** if it isn't listed.
@@ -76,7 +76,7 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | Left / D-pad Left | Back or close |
 | Hold Alt, type a row number, release Alt | Choose a numbered radio row |
 | F3 inside the radio | Bind a supported row. Esc cancels, Delete clears an optional binding. |
-| F2 while driving with radio closed and emergency lights active | Cycle Scene, Cruise, Parked and Pursuit patterns |
+| F2 while driving with radio closed and emergency lights active | Cycle supported VIbrant FR patterns on the issued unit |
 | Game siren button | Cycle lights only, lights with siren and off |
 | E at the motor pool | Choose a patrol vehicle |
 | E at Arrow Gas | Stop in the service area as the driver to repair and refuel |
@@ -86,6 +86,7 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | Numpad 0 | Take the displayed field action |
 | Numpad 1 / 2 / 3 / 4 | Freeze or release, cuff or uncuff, toggle walking escort, seat |
 | Numpad 5 / Tab in MDT | Toggle the mobile data terminal / switch desks |
+| N | Tackle while running on foot or use the horn and siren controls in a vehicle |
 | Numpad + / Numpad 9 | Start or manage a stop / toggle patrol radar while driving |
 | F on foot / RB + right-stick click | Mark an empty vehicle for tow when prompted |
 | Period / LB + right-stick click | Open coordinate and travel tools |
@@ -136,7 +137,11 @@ To recover a car, stand near its hood or side and mark it while stationary and e
 
 Station services include the motor pool, locker, armory and vehicle workshop. Supported vehicles have options for paint, livery, equipment and saved wheels. The locker offers seven police models and **Restore story character**. Station positions and vehicle lists are configurable in `mods/Florinida FR-station.ini`. Restart after editing the file.
 
-**Police services → Emergency lighting** adjusts brightness on the issued patrol cars. Off switches the emergency lights off. Low, Medium and High adjust the added illumination. The separate F2 pattern selector works with or without siren audio. Use one siren controller at a time.
+In a patrol vehicle, press **N** or the controller's siren button to cycle through **Code 2** (lights only), **Code 3** (lights and siren) and **Code 1** (off). On foot, **N** still tackles.
+
+Switch on the issued unit's lights, then press **F2** to cycle through compatible VIbrant patterns or pick one in **Police services → Emergency lighting**. The first choice is **W Split**. The vehicle's live lighting layout determines which of the 15 presets are available. A vehicle that fails validation keeps its native lighting. The last two menu rows control reflected light intensity and reach.
+
+Main uses **VIbrantFR.asi** beside **ViceHook.dll** in the hook's mods folder. It was built for ViceHook 0.14.0's VISE host. Use a fresh game launch. Keep standalone VIbrant and Lightbar disabled to avoid competing controls. See the [lighting build notes](vibrant/README.txt).
 
 ## Travel and settings
 
@@ -147,7 +152,7 @@ The installer includes dispatcher and civilian voice clips and a street table. U
 ## Troubleshooting
 
 - **`getPatterns` missing in `ViceMenu.asi`** — Close the game and run Setup again. If Repair is unavailable, check VODKA’s extra mods folder for duplicate loaders. Reinstall a matching ViceHook and ViceMenu pair or temporarily move the original `ViceMenu.asi` out of the active mods folder. The copy under `Temp` is recreated. A custom DLL stays untouched. Keep ZombieMode and its required runtime separate from ViceMenu.
-- **Radio won't open** — Put the game phone away, tap its back binding and try T again in free roam. Check the latest lines in `mods/Florinida FR.log` for **0.6.0** and `Input / VODKA` or `Input / LARP`. Check `mods/ViceHook.log` for runtime errors.
+- **Radio won't open** — Put the game phone away, tap its back binding and try T again in free roam. Check the latest lines in `mods/Florinida FR.log` for **0.7.0** and `Input / VODKA` or `Input / LARP`. Check `mods/ViceHook.log` for runtime errors.
 - **LARP trainer message on VODKA** — Check that Setup updated the folder containing the `vodka.exe` you actually run. In **Mods**, check the optional extra folder for duplicate plugins. Keep a single copy of the updated DLL and matching renderer. Restart the game.
 - **Stalled call** — If all nearby lanes are occupied, leave room for dispatch to retry. You can also stand down and request another call. The 24/7 can remain locked. See [known issues and next fixes](RELEASE-NOTES.md).
 - **Update or uninstall** — Use the same Setup executable. Uninstall keeps your records, settings, logs and the shared ViceHook runtime. The [developer guide](TESTING.md) covers package checks and building from source.

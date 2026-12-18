@@ -9,8 +9,15 @@ enum class Action { Freeze, Cuff, Drag, Seat, Release, Book, Spawn, Issue, Wear,
     Paint, Equipment, SaveWheels, CycleWheels, AskID, RequestGround, RequestAir, RequestEMS, RequestFire,
     DismissResponders, Tow, Flatbed, Coroner, CancelRecovery, Talk, TalkChoice, MarkTowVehicle, RadioPlate, ToggleRadar, FlashPattern, CyclePattern, GasService,
     // Quick keys: freeze or free, cuff or uncuff the same targeted person.
-    ToggleFreeze, ToggleCuff };
-enum class Pattern : unsigned { Default=1, Scene=2, Cruise=3, Parked=4, Pursuit=5 };
+    ToggleFreeze, ToggleCuff,
+    // 0.7.0: pursuit spike roadblock. Appended so earlier action IDs keep their values.
+    Roadblock,
+    // 0.7.0 Test #1: dedicated running tackle (QuickTackle). Appended likewise.
+    Tackle };
+// 0.7.0 Test #5: VIbrant FR presets, key n = presets36[n-1] in vibrant/preset_pack.hpp.
+inline constexpr const wchar_t* lightPresets[]{L"W Split",L"Crossfire",L"W Double",L"W SigAlert",L"W Comet",L"W Action",
+    L"FS Double 80",L"FS Double120",L"FS Triple90",L"FS Quad75",L"FS Legend",L"Amber Sweep",L"DVI Sync",L"DVI Ultra 12",L"DVI Ultra"};
+inline constexpr unsigned lightPresetCount=15;
 bool issuedDriver();
 enum Site { Jail, MotorPool, Armory, Locker, MotorPoolSpawn, Workshop, SiteCount };
 struct Location { bool set=false; gps::Position p{}; };
@@ -21,12 +28,8 @@ std::optional<std::string> takeInterviewStatement();
 void endConversation();
 std::optional<std::wstring> takeDialogueSpeech();
 void init(HMODULE module,const std::wstring& directory);
-unsigned emergencySpill();
-bool emergencySpillActive();
-void setEmergencySpill(unsigned level);
-using BarProjection=void (*)(float,float,float,float,float,unsigned);
-using LampReader=uint64_t (*)(unsigned char*,unsigned);
-void configureBarProjection(BarProjection submit,LampReader read=nullptr);
+// Published by the script tick: on duty, player valid, on foot and using no vehicle. False until known.
+bool playerOnFoot();
 void sync(bool onDuty,const char* incident,gps::Point scene,bool accepted=false,bool onScene=false,unsigned carIndex=0,unsigned actorCount=1);
 void send(Action action,uint64_t key=0,Ped expected={});
 std::wstring result();
@@ -37,12 +40,20 @@ const std::vector<Entry>& vehicles();
 const std::vector<Entry>& weapons();
 const std::vector<Entry>& uniforms();
 enum Prompt : unsigned { FreezePrompt=1, CuffPrompt=2, EscortPrompt=4, StopEscortPrompt=8, SearchPrompt=16,
-    RearLeftPrompt=32, RearRightPrompt=64, FrontPrompt=128, BookPrompt=256, MarkTowPrompt=512 };
+    RearLeftPrompt=32, RearRightPrompt=64, FrontPrompt=128, BookPrompt=256, MarkTowPrompt=512,
+    // Set only with CuffPrompt, when this exact person is under a freeze order (or the stopped suspect).
+    FrozenPrompt=1024 };
 struct TargetPrompt { unsigned mask=0; Ped ped{}; Vehicle car{}; };
 TargetPrompt targetOptions();
 TargetPrompt towMarkOption();
 struct FieldHint { Action action=Action::Release; Ped ped{}; Vehicle car{}; const wchar_t* label=nullptr; unsigned generation=0; bool native=false; float anchorY=0.f,anchorZ=.75f; };
-void allowFieldInteractions(bool allowed,bool nativeTow=false);
+// talkKey: the radio would open a conversation on physical H now (no menu, phone or H rebinding).
+void allowFieldInteractions(bool allowed,bool nativeTow=false,bool talkKey=false);
+// A native Talk completion (focus group B45525E9 child F0D89AC9), taken once by the radio within
+// one second. The radio re-checks the live talk focus before opening the dialogue.
+FieldHint takeNativeTalk();
+// Cosmetic prop while the menu is open: 0 none, 1 radio (walkie), 2 MDT (tablet).
+void setHandheld(unsigned wanted);
 FieldHint fieldHint();
 FieldHint talkFocus();
 void sendField(FieldHint shown);

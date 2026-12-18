@@ -16,16 +16,38 @@
 #include "patrol-audio.hpp"
 #include "patrol/cuff-audio.hpp"
 #include "renderer/api.h"
+#include "vibrant/light-settings.hpp"
 #include <algorithm>
 
 static TownDispatch& dispatch() {
     static TownDispatch pool;
     return pool;
 }
+// Optional reflected light (2026-12-18). Radio thread only: the saved levels, the last
+// FfrVibrantLightV1 reply, and the export lookup. FfrVibrantV1 and the patrol bridge are
+// untouched. An older VIbrantFR.asi without this export simply reports not supported.
+using VibrantLightFn=int(*)(unsigned,unsigned);
+static VibrantLightFn vibrantLightExport(){
+    const HMODULE module=GetModuleHandleW(L"VIbrantFR.asi"); // already loaded by VISE; never LoadLibrary
+    if(!module)return nullptr;
+    const auto address=GetProcAddress(module,"FfrVibrantLightV1");
+    VibrantLightFn fn=nullptr;
+    static_assert(sizeof(address)==sizeof(fn));
+    memcpy(&fn,&address,sizeof(fn));
+    return fn;
+}
+static VibrantLightFn (*vibrantLightLookup)()=&vibrantLightExport; // replaceable in tests
+static unsigned lightLevels=ffrlight::packLevels(0,ffrlight::defaultRange);
+static int lightStatus=ffrlight::notLoaded;
+// Settings row labels are string literals, so a Choice label never dangles. Each fits one
+// 18 px radio row (217 px); "Reflected light: Medium" wrapped.
+static constexpr const wchar_t* reflectionLabels[]{L"Reflections: Off",L"Reflections: Low",L"Reflections: Medium",L"Reflections: High"};
+static constexpr const wchar_t* reachLabels[]{L"Light reach: Short",L"Light reach: Medium",L"Light reach: Long"};
+static_assert(std::size(reflectionLabels)==ffrlight::brightnessCount && std::size(reachLabels)==ffrlight::rangeCount);
 
 enum class State { Off, Available, Busy, Offer, EnRoute, Scene, Reported };
 enum class Page { Radio, Tools, Coordinates, Dial, Patrol, Fleet, Armory, Locker, Workshop, Notebook, Board, MDT, Traffic, Requests, Dialogue, Transmissions, Custody, StationServices, Occupants, Lighting, Hotkeys, Dispatch };
-enum class Tool { None, Show, ShowH, Copy, CopyH, Waypoint, Station, Coordinates, Paste, Submit, Log, Dial, Character, Navigate, PatrolAction, FollowLead, FileLocally, Interview, InspectVehicle, DriverReport, FileOffline, ReadEntry, PreviewCall, Disposition, StandDown, Empty, Terminal, DialogueChoice, ReadTransmission, EditBinding, SetSpill, Department, Soon, BeginShift, SelectUnit, DispatchSetting };
+enum class Tool { None, Show, ShowH, Copy, CopyH, Waypoint, Station, Coordinates, Paste, Submit, Log, Dial, Character, Navigate, PatrolAction, FollowLead, FileLocally, Interview, InspectVehicle, DriverReport, FileOffline, ReadEntry, PreviewCall, Disposition, StandDown, Empty, Terminal, DialogueChoice, ReadTransmission, EditBinding, Department, Soon, BeginShift, SelectUnit, DispatchSetting, LightSetting };
 // Until the unit is assigned, patrol and automatic calls remain off.
 enum class SignIn { Departments, Station, Callsigns };
 static SignIn signIn=SignIn::Departments;
@@ -139,7 +161,7 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
         action(L"EMS",A::RequestEMS),action(L"Fire department",A::RequestFire),
         action(L"Mark vehicle for tow",A::MarkTowVehicle),action(L"Tow truck (hook)",A::Tow),action(L"Load onto flatbed",A::Flatbed),action(L"Coroner",A::Coroner),
         link(L"Radio traffic",Page::Transmissions),action(L"Dismiss responding units",A::DismissResponders),
-        action(L"Cancel recovery",A::CancelRecovery)};
+        action(L"Cancel recovery",A::CancelRecovery),action(L"Roadblock with spikes",A::Roadblock)};
     if(menu==Page::Requests) return assistance;
     static const Choice stopLink=link(L"Traffic stop",Page::Traffic);
     static const auto askID=action(L"Ask for ID",A::AskID);
@@ -156,16 +178,21 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
     static const std::vector<Choice> police{askID,talk,action(L"Order to freeze",A::Freeze),custodyLink,stationServices,mdtLink,hotkeys,
         action(L"Search nearby vehicle",A::SearchVehicle),action(L"Mark vehicle for tow",A::MarkTowVehicle),
         link(L"Emergency lighting",Page::Lighting),link(L"Dispatch settings",Page::Dispatch)};
-    using P=patrol::Pattern;
-    static const std::vector<Choice> lighting{
-        {L"Off",{},"",Tool::SetSpill,0},{L"Low",{},"",Tool::SetSpill,1},
-        {L"Medium",{},"",Tool::SetSpill,2},{L"High",{},"",Tool::SetSpill,3},
-        action(L"Pattern / Default",A::FlashPattern,unsigned(P::Default)),
-        action(L"Pattern / Scene",A::FlashPattern,unsigned(P::Scene)),
-        action(L"Pattern / Cruise",A::FlashPattern,unsigned(P::Cruise)),
-        action(L"Pattern / Parked",A::FlashPattern,unsigned(P::Parked)),
-        action(L"Pattern / Pursuit",A::FlashPattern,unsigned(P::Pursuit))};
-    if(menu==Page::Lighting)return lighting;
+    // 0.7.0 Test #5: the VIbrant FR presets by their real names; the companion decides availability.
+    // Two settings rows follow the presets, so preset order and preset shortcuts are unchanged.
+    if(menu==Page::Lighting){
+        // Built once. A call only repoints the two settings labels at literals: no clear, no reallocation.
+        static std::vector<Choice> lighting=[]{
+            std::vector<Choice> rows;
+            for(unsigned i=0;i<patrol::lightPresetCount;++i)rows.push_back(action(patrol::lightPresets[i],patrol::Action::FlashPattern,i+1));
+            rows.push_back({reflectionLabels[0],{},"",Tool::LightSetting,0});
+            rows.push_back({reachLabels[ffrlight::defaultRange],{},"",Tool::LightSetting,1});
+            return rows;
+        }();
+        lighting[patrol::lightPresetCount].label=reflectionLabels[ffrlight::packedBrightness(lightLevels)];
+        lighting[patrol::lightPresetCount+1].label=reachLabels[ffrlight::packedRange(lightLevels)];
+        return lighting;
+    }
     static const std::vector<Choice> custody{action(L"Cuff subject",A::Cuff),action(L"Search stopped subject",A::Search),
         action(L"Walking escort",A::Drag),action(L"Put in car",A::Seat),action(L"Request prisoner pickup",A::Pickup),
         action(L"Book at jail intake",A::Book),action(L"Release subject",A::Release)};
@@ -320,14 +347,16 @@ static const wchar_t* detail() {
     if(!positionNote.empty()) return positionNote.c_str();
     if(menu==Page::Dispatch) return dispatchSettingsDetail(selected);
     if(menu==Page::Lighting){
-        if(selected>=4)return L"Turn on emergency lights first.\nF2 cycles four patterns.";
-        const auto level=patrol::emergencySpill();
-        if(!level)return L"Brightness Off. Emergency lights disabled.";
-        static std::wstring status;
-        status=std::wstring(L"Brightness ")+choices(state)[level].label;
-        status+=patrol::emergencySpillActive()?L" / Active\nF2 cycles four patterns.":
-            L" / Standby\nSwitch on emergency lights.";
-        return status.c_str();
+        if(selected<patrol::lightPresetCount)return L"F2 cycles presets.\nN cycles siren stages.";
+        switch(lightStatus){
+            case ffrlight::notLoaded: return L"Needs a VIbrant FR build with reflected light. Off keeps the light bar alone.";
+            case ffrlight::unavailable: return L"Reflected light is unavailable. VIbrant FR could not verify the light functions or stopped them. The light bar is unaffected.";
+            case ffrlight::invalid: return L"VIbrant FR refused this setting. Nothing is drawn.";
+            case ffrlight::active: return L"Reflected light is following the confirmed red and blue flashes on your unit.";
+            default: return ffrlight::packedBrightness(lightLevels)?
+                L"Waiting for a confirmed VIbrant FR pattern on your unit. DVI Ultra presets and Amber Sweep add no reflected light.":
+                L"Off by default. Adds red and blue light around your own unit, timed to confirmed VIbrant FR flashes.";
+        }
     }
     if(menu==Page::Custody) return L"Manage the detained person.";
     if(menu==Page::StationServices) return L"Choose a station facility.";
@@ -374,11 +403,11 @@ static const wchar_t* detail() {
 }
 
 enum Control { Toggle, Up, Down, Select, Back, Phone, PhoneBack, Freeze, Cuff, ToolsToggle, FleetPickup,
-    QuickFreeze, QuickCuff, QuickDrag, QuickSeat, QuickMDT, QuickStop, FieldAction, MarkTowKey, QuickRadar, Count };
+    QuickFreeze, QuickCuff, QuickDrag, QuickSeat, QuickMDT, QuickStop, FieldAction, MarkTowKey, QuickRadar, QuickTackle, Count };
 static constexpr const wchar_t* controlNames[]{L"Toggle",L"Up",L"Down",L"Select",L"Back",L"PhoneOpen",L"PhoneBack",L"Freeze",L"Cuff",L"ToolsToggle",L"FleetPickup",
-    L"QuickFreeze",L"QuickCuff",L"QuickDrag",L"QuickSeat",L"QuickMDT",L"QuickStop",L"FieldAction",L"MarkTow",L"QuickRadar"};
+    L"QuickFreeze",L"QuickCuff",L"QuickDrag",L"QuickSeat",L"QuickMDT",L"QuickStop",L"FieldAction",L"MarkTow",L"QuickRadar",L"QuickTackle"};
 static constexpr const wchar_t* controlLabels[]{L"Open radio",L"Browse up",L"Browse down",L"Select",L"Back",L"Phone open",L"Phone back",L"Context left",L"Context right",L"Coordinate tools",L"Motor pool pickup",
-    L"Freeze",L"Cuff",L"Escort",L"Seat",L"Mobile data terminal",L"Pull over",L"Suggested action",L"Mark empty car for tow",L"ALPR and lidar (driver)"};
+    L"Freeze",L"Cuff",L"Escort",L"Seat",L"Mobile data terminal",L"Pull over",L"Suggested action",L"Mark empty car for tow",L"ALPR and lidar (driver)",L"Tackle"};
 static_assert(std::size(controlNames)==Count && std::size(controlLabels)==Count);
 static std::array<UINT,Count> keys,chords;
 static std::array<bool,Count> held;
@@ -561,14 +590,32 @@ static bool patrolShortcutsEnabled() {
                   menu==Page::Custody || menu==Page::Occupants : !ownsHold);
 }
 static bool talkPrompt(const patrol::FieldHint& field){
-    return field.action==patrol::Action::AskID && field.ped.valid() && field.label &&
+    // talkFocus only passes RequestEMS for a conscious, talkable injured person on foot.
+    return (field.action==patrol::Action::AskID || field.action==patrol::Action::RequestEMS) && field.ped.valid() && field.label &&
         state!=State::Off && !opened && !phoneRequested && !ownsHold &&
         !rowBindings['H'] && std::find(std::begin(keys),std::end(keys),UINT('H'))==std::end(keys);
+}
+static const char* tackleDrop=nullptr;
+static bool phoneCleared=false; // set in the hook, logged from tick()
+// 0.7.0 Test 7 logged no "Dialogue / H" line: an H press that does not talk now says why, once per press.
+static const char* talkMiss=nullptr; // set in the hook, logged from tick()
+static constexpr UINT tackleDefault='N'; // 0.7.0 Test #4: N (0x4E), was Num 6
+// Patrol shortcuts without the phone latch: the latch can be stale (Up opens it,
+// only PhoneBack closes it) and Tackle is a deliberate, closed-menu key.
+static bool tackleAllowed(){return state!=State::Off && !opened && !ownsHold && keys[QuickTackle] && patrol::playerOnFoot();}
+// In a vehicle N is the game's horn/siren (Code 2 -> 3 -> 1). A fresh press there is never
+// taken, menu open or not, unless the key also has another radio meaning.
+static bool vehicleKeyPasses(UINT vk){
+    if(vk!=keys[QuickTackle] || patrol::playerOnFoot() || captured[vk] || rowBindings[vk] || vk=='H')return false;
+    for(int i=0;i<Count;++i)if(i!=QuickTackle && keys[i]==vk)return false;
+    return true;
 }
 // Only consume configured buttons while the game is foreground and the menu is open.
 // Keep the matching key-up paired with a swallowed key-down when the menu closes.
 static bool capture(UINT vk,bool down) {
     if (vk>=captured.size() || !isRadioKey(vk)) return false;
+    // Uncaptured down, repeat and up all pass; a press captured on foot keeps its paired release.
+    if (vehicleKeyPasses(vk)) return false;
     if (down && !opened && !ownsHold && !captured[vk] && gameFocused()) {
         if (vk==keys[Phone]) phoneRequested=true;
         else if (vk==keys[PhoneBack]) phoneRequested=false;
@@ -583,6 +630,8 @@ static bool capture(UINT vk,bool down) {
             if(panel)PostMessageW(panel,inputReady,0,0);
             return true;
         }
+        talkMiss=!focus.ped.valid()?"Dialogue / H / not taken / no talkable person in focus":
+            "Dialogue / H / not taken / off duty, phone, menu hold or H bound to another control";
     }
     bool menuKey=(vk==keys[ToolsToggle] || vk==keys[Toggle]) && gameFocused();
     std::optional<Control> shortcut;
@@ -596,6 +645,17 @@ static bool capture(UINT vk,bool down) {
         for(Control c:{Freeze,Cuff,QuickFreeze,QuickCuff,QuickDrag,QuickSeat,QuickMDT,QuickStop})
             if(vk==keys[c]) {shortcut=c;break;}
     }
+    // Tackle is a closed-menu, on-foot action only; an open menu never consumes it.
+    // 0.7.0 Test #3: 15 of 15 presses were refused as "phone open" by a stale Up latch
+    // (only PhoneBack clears it). An explicit Tackle press ends that latch instead.
+    if(tackleAllowed() && gameFocused() && vk==keys[QuickTackle]) {
+        shortcut=QuickTackle;
+        if(firstDown && !captured[vk] && phoneRequested) {phoneRequested=false;phoneCleared=true;}
+    }
+    // Why a Tackle press wasn't taken. Logged from tick(), never from the hook.
+    if(vk==keys[QuickTackle] && firstDown && !captured[vk] && gameFocused() && shortcut!=QuickTackle)
+        tackleDrop=opened?"menu open":state==State::Off?"off duty":phoneRequested?"phone open":
+                   ownsHold?"another menu holds input":shortcut?"key bound to another control":"shortcuts unavailable";
     bool pickupKey=vk==keys[FleetPickup] && pickupAvailable() && state!=State::Off && gameFocused();
     bool consumed=captured[vk] || (firstDown && ((opened && gameFocused()) || shortcut || menuKey || pickupKey));
     if(consumed && down && !captured[vk]) {
@@ -613,11 +673,29 @@ static bool capture(UINT vk,bool down) {
     captured[vk]=consumed && down;
     return consumed;
 }
+// 0.7.0 Test #3: with Shift held to sprint (NumLock on), or with NumLock off, keypad 6
+// reaches the hook as a non-extended VK_RIGHT on scan 0x4D. The dedicated arrow key is
+// extended and never mapped. Only for Tackle on Num 6, only with the menu closed and no
+// binding being edited, and only while Right isn't bound itself. The release follows the
+// press, whichever VK it arrives as.
+static bool rightUsedClosed(){
+    // Right is Select by default; menu navigation keys only act with the menu open.
+    if(rowBindings[VK_RIGHT])return true;
+    for(int i=0;i<Count;++i)
+        if(keys[i]==VK_RIGHT && i!=Select && i!=Up && i!=Down && i!=Back)return true;
+    return false;
+}
+static UINT physicalKey(UINT vk,DWORD scan,DWORD flags,bool down){
+    if(vk!=VK_RIGHT || scan!=0x4D || (flags & LLKHF_EXTENDED) || keys[QuickTackle]!=VK_NUMPAD6)return vk;
+    if(!down || captured[VK_NUMPAD6])return captured[VK_NUMPAD6]?VK_NUMPAD6:vk;
+    if(opened || ownsHold || editingRow || editingControl || enteringNumber || captured[VK_RIGHT] || rightUsedClosed())return vk;
+    return VK_NUMPAD6;
+}
 static LRESULT CALLBACK keyInput(int code,WPARAM msg,LPARAM data) {
     if (code==HC_ACTION) {
         auto k=reinterpret_cast<const KBDLLHOOKSTRUCT*>(data);
         bool down=msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN;
-        if (editKey(k->vkCode,down) || capture(k->vkCode,down)) return 1;
+        if (editKey(k->vkCode,down) || capture(physicalKey(k->vkCode,k->scanCode,k->flags,down),down)) return 1;
     }
     return CallNextHookEx(nullptr,code,msg,data);
 }
@@ -687,7 +765,7 @@ static void changePage(Page next) {
     if(next==Page::Board) refreshBoard();
     if(next==Page::MDT) terminal::open();
     menu=next;
-    selected=next==Page::Lighting?patrol::emergencySpill():0;
+    selected=0;
     positionNote.clear();
 
 }
@@ -730,7 +808,8 @@ static void offerCall(bool automatic,std::optional<size_t> requested={}) {
                   call.incident==Incident::Pursuit?stolen::cars[call.carIndex].name:L"none");
         record(log);
     }
-    const auto briefing=subjectOf(call)+L". "+call.location+L". "+call.report;
+    auto briefing=subjectOf(call)+L". "+call.location+L". "+call.report;
+    if(const auto* street=dispatchSites::offerStreet(call)) briefing+=std::wstring(L" ")+street->text+L".";
     logTransmission(briefing);
     // 0.6.0: urgent incidents get the three-tone priority alert instead of the chime.
     const bool urgent=call.incident==Incident::Shooting || call.incident==Incident::Stabbing || call.incident==Incident::StoreAlarm;
@@ -778,6 +857,7 @@ static const patrolAudio::DispatchLine* serviceLine(patrol::Action action) {
         case patrol::Action::RequestEMS:return &patrolAudio::emsResponse;
         case patrol::Action::RequestFire:return &patrolAudio::fireResponse;
         case patrol::Action::Pickup:return &patrolAudio::transportResponse;
+        case patrol::Action::Roadblock:return &patrolAudio::roadblockResponse;
         default:return nullptr;
     }
 }
@@ -893,6 +973,35 @@ static bool atScene(PositionReader readPosition,const patrol::IncidentStatus& st
     positionNote=message;
     return false;
 }
+// Each tick: the saved levels while on duty, otherwise off. VIbrant FR draws only while its own
+// confirmed custom playback runs on the car FR's patrol bridge commands. If these calls stop for
+// 1.5 s it stops by itself.
+static void sendReflectedLight() {
+    const VibrantLightFn fn=vibrantLightLookup();
+    const auto r=state!=State::Off?ffrlight::toSend(lightLevels):ffrlight::Request{0,0};
+    const int reply=fn?fn(r.brightness,r.range):int(ffrlight::notLoaded);
+    if(reply==lightStatus)return;
+    lightStatus=reply;
+    char event[128];
+    sprintf_s(event,"Lighting / reflected light / %s / brightness %u / range %u",ffrlight::statusName(reply),r.brightness,r.range);
+    record(event);
+}
+static void changeLightSetting(int row) {
+    unsigned brightness=ffrlight::packedBrightness(lightLevels),range=ffrlight::packedRange(lightLevels);
+    if(row==0)brightness=(brightness+1)%ffrlight::brightnessCount;
+    else range=(range+1)%ffrlight::rangeCount;
+    lightLevels=ffrlight::packLevels(brightness,range);
+    const unsigned value=row==0?brightness:range;
+    const bool saved=!settingsPath.empty() &&
+        WritePrivateProfileStringW(L"Lighting",row==0?L"ReflectedBrightness":L"ReflectedRange",std::to_wstring(value).c_str(),settingsPath.c_str());
+    if(!saved)positionNote=L"Changed for this session. Could not save the setting.";
+    char event[128];
+    sprintf_s(event,"Lighting / reflected light setting / %s %u / %s",row==0?"brightness":"range",
+        row==0?ffrlight::brightnessPercent[brightness]:ffrlight::rangeMeters[range],saved?"saved":"session only");
+    record(event);
+    // Apply now, not on the next tick (tick() sends before input is handled): Off stops the glow at once.
+    sendReflectedLight();
+}
 static void activate(PositionReader readPosition=gps::playerPosition,IncidentReader readIncident=patrol::incidentStatus) {
     if(gpsStatus==gps::Result::Waiting) return;
     const auto& available=choices(state,readIncident);
@@ -902,6 +1011,7 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
     noteRadioActivity();
     switch(item.tool) {
         case Tool::DispatchSetting: changeDispatchSetting(item.arg); return;
+        case Tool::LightSetting: changeLightSetting(item.arg); return;
         case Tool::Soon: positionNote=L"This department is coming soon.";return;
         case Tool::Department: signIn=SignIn::Station;changePage(Page::Radio);return;
         case Tool::BeginShift: signIn=SignIn::Callsigns;changePage(Page::Radio);return;
@@ -915,17 +1025,6 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
             return;
         case Tool::Terminal: terminal::choose(); return;
         case Tool::EditBinding: startControlEdit(item.arg); return;
-        case Tool::SetSpill: {
-            patrol::setEmergencySpill(static_cast<unsigned>(item.arg));
-            const auto level=std::to_wstring(patrol::emergencySpill());
-            const bool saved=!settingsPath.empty() && WritePrivateProfileStringW(
-                L"Lighting",L"EmergencySpill",level.c_str(),settingsPath.c_str());
-            if(!saved)positionNote=L"Changed for this session. Could not save the setting.";
-            char event[96];
-            sprintf_s(event,"Lighting / emergency spill %d / %s",item.arg,saved?"saved":"session only");
-            record(event);
-            return;
-        }
         case Tool::Disposition: {
             const auto reading=readIncident(stop().id);
             if(reading.finished) fileReport(reading.detail);
@@ -1140,6 +1239,7 @@ static void showServiceReply(const std::wstring& reply) {
     else inform(reply.c_str());
 }
 static void tick() {
+    sendReflectedLight();
     bool assigned=state==State::Offer || state==State::EnRoute || state==State::Scene || state==State::Reported;
     patrol::sync(state!=State::Off,assigned?stop().id:nullptr,assigned?stop().destination:gps::Point{},
         assigned && state!=State::Offer && (state!=State::Reported || stop().incident==Incident::Report),
@@ -1238,6 +1338,7 @@ static void tick() {
     if (!gameFocused(game)) {
         emergency={};
         patrol::allowFieldInteractions(false);
+        patrol::setHandheld(0);
         keyEvents.clear();
         clearBindingInput(); displayedField={};pendingTalk={};
         if (wasFocused) { closeRadio(); releaseHold();radioAudio.silence(); }
@@ -1322,6 +1423,7 @@ static void tick() {
     std::optional<Control> tap;
     if(!keyEvents.empty()) {tap=keyEvents.front();keyEvents.pop_front();}
     auto edge=[&](Control c){return tap==c || (wasFocused && pressed[c] && !held[c]);};
+    bool tackleSent=false;
     if (!opened && !ownsHold) {
         if (edge(Phone)) phoneRequested=true;
         else if (edge(PhoneBack)) phoneRequested=false;
@@ -1334,7 +1436,14 @@ static void tick() {
         !(GetAsyncKeyState(VK_MENU)&0x8000) && !(GetAsyncKeyState(VK_CONTROL)&0x8000),
         emergencyKey && (GetAsyncKeyState(int(emergencyKey))&0x8000));
     displayedField=(!opened && !ownsHold && !phoneRequested && state!=State::Off)?patrol::fieldHint():patrol::FieldHint{};
-    const auto talkPress=std::exchange(pendingTalk,{});
+    auto talkPress=std::exchange(pendingTalk,{});
+    // 0.7.0 Test #7 native Talk row: its completion takes the H path below, once. Physical H wins
+    // a tie; once the dialogue is open talkPrompt is false, so a late twin opens nothing.
+    const char* talkSource="Dialogue / H / native focus target";
+    if(const auto native=patrol::takeNativeTalk();native.ped.valid()){
+        if(talkPress.ped.valid())record("Dialogue / native Talk ignored / H already pressed");
+        else {talkPress=native;talkSource="Dialogue / native Talk row / focus target";}
+    }
     const auto talkNow=talkPress.ped.valid()?patrol::talkFocus():patrol::FieldHint{};
     static int lastHint=0;
     int hint=0;
@@ -1367,7 +1476,7 @@ static void tick() {
         if(opened && menu==Page::Dialogue){
             selected=0;
             conversationMenu::open(false,talkPress.ped);
-            record("Dialogue / H / native focus target");
+            record(talkSource);
         }
     }
     else if(edge(Toggle) || edge(ToolsToggle)) toggle(edge(Toggle)?(patrol::trafficStopActive()?Page::Traffic:Page::Radio):Page::Tools);
@@ -1386,6 +1495,12 @@ static void tick() {
     else if(patrolShortcutsEnabled() && edge(QuickMDT)) {
         if(!opened) toggle(Page::MDT);
         if(opened) changePage(Page::MDT);
+    }
+    // Live aim and the running subject are resolved on the script thread; Num 2 stays cuff only.
+    else if(tackleAllowed() && edge(QuickTackle)) {
+        if(phoneRequested){phoneRequested=false;phoneCleared=true;}
+        patrol::send(patrol::Action::Tackle);tackleSent=true;
+        record("Tackle / key / sent to patrol");
     }
     else if(patrolShortcutsEnabled() && (edge(QuickFreeze)||edge(QuickCuff)||edge(QuickDrag)||edge(QuickSeat)||edge(QuickStop))) {
         using A=patrol::Action;
@@ -1438,14 +1553,28 @@ static void tick() {
         else if (confirm) activate();
 
     }
+    // A captured Tackle press must leave a trace: sent, or why it went nowhere.
+    if(tap==QuickTackle && !tackleSent)
+        record(opened || !patrolShortcutsEnabled()?"Tackle / key / refused at dispatch / menu open, off duty or phone":
+                                                   "Tackle / key / dropped / other input handled this tick");
+    if(std::exchange(phoneCleared,false))record("Tackle / key / stale phone latch cleared");
+    if(const char* miss=std::exchange(talkMiss,nullptr))record(miss);
+    if(const char* why=std::exchange(tackleDrop,nullptr)){
+        char line[112];sprintf_s(line,"Tackle / key / not captured / %s",why);record(line);
+    }
     if (ownsHold) {
         // Drain the closing D-pad/button press before resuming delivery to the game.
         if (opened || (raw & 0xffc)) InterlockedIncrement(&page->heartbeat);
         else releaseHold();
     }
     static ULONGLONG nextStatusPaint=0;
+    // The script tick decides on-foot eligibility. Here: only the real open state.
+    // Our own toggle() holds page->open=1; only another menu owning it blocks the prop.
+    patrol::setHandheld(opened && !phoneRequested && state!=State::Off &&
+        (!page || ownsHold || InterlockedCompareExchange(&page->open,0,0)==0)?(menu==Page::MDT?2u:1u):0u);
     patrol::allowFieldInteractions(!opened && !ownsHold && !phoneRequested && state!=State::Off &&
-        (!page || InterlockedCompareExchange(&page->open,0,0)==0),keys[MarkTowKey]=='F');
+        (!page || InterlockedCompareExchange(&page->open,0,0)==0),keys[MarkTowKey]=='F',
+        !rowBindings['H'] && std::find(std::begin(keys),std::end(keys),UINT('H'))==std::end(keys));
     const bool interactive=opened || targetMask || displayedField.label || shown!=Tool::None || pickupAvailable() || GetTickCount64()<noticeUntil;
     if (interactive) {
         nextStatusPaint=0;
@@ -1461,6 +1590,18 @@ static UINT binding(const wchar_t* section,const wchar_t* key,UINT fallback,UINT
     UINT v=GetPrivateProfileIntW(section,key,fallback,settingsPath.c_str());
     return v<=max ? v : fallback;
 }
+// 0.7.0 Test #4: Tackle defaults to N, which an older config may already use for a control,
+// a radio row or emergency assist. Keep the older binding and leave Tackle unbound in memory.
+static bool resolveTackleConflict(){
+    const UINT k=keys[QuickTackle];
+    if(!k)return false;
+    bool taken=rowBindings[k].has_value() || k==selectAlt || k==selectMouse || k==emergencyKey;
+    for(int i=0;i<Count && !taken;++i) taken=i!=QuickTackle && keys[i]==k;
+    if(!taken)return false;
+    keys[QuickTackle]=0;
+    record(("Hotkeys / Tackle unbound / "+std::to_string(k)+" already in use").c_str());
+    return true;
+}
 static DWORD WINAPI run(void* module) {
     wchar_t path[32768];
     DWORD n=GetModuleFileNameW((HMODULE)module,path,32768);
@@ -1473,15 +1614,18 @@ static DWORD WINAPI run(void* module) {
     for(const auto& [type,key]:calloutKeys)dispatch().setEnabled(type,binding(L"Callouts",key,1,1)!=0);
     chatterLevel=Chatter(binding(L"Dispatch",L"RadioChatter",1,3));
     welfareHoldSeconds=binding(L"Dispatch",L"WelfareHoldSeconds",60,600);
+    // New keys only; the legacy brightness value is never read. Missing means Off.
+    lightLevels=ffrlight::packLevels(binding(L"Lighting",L"ReflectedBrightness",0,ffrlight::brightnessCount-1),
+        binding(L"Lighting",L"ReflectedRange",ffrlight::defaultRange,ffrlight::rangeCount-1));
     emergencyKey=keyboardBinding(L"EmergencyAssist",VK_END);
     emergencyHoldMs=binding(L"Dispatch",L"EmergencyHoldMs",1200,10000);
     welfareIdleMinutes=(std::max)(1u,binding(L"Dispatch",L"WelfareIdleMinutes",5,60));
     terminal::hearingMinutes=(std::max)(1u,binding(L"MDT",L"HearingDelayMinutes",5,10080));
     patrol::init((HMODULE)module,directory);
     const UINT defaults[]{'T',VK_UP,VK_DOWN,VK_RIGHT,VK_LEFT,VK_UP,VK_BACK,0,0,VK_OEM_PERIOD,'E',
-        VK_NUMPAD1,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD5,VK_ADD,VK_NUMPAD0,'F',VK_NUMPAD9};
+        VK_NUMPAD1,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD5,VK_ADD,VK_NUMPAD0,'F',VK_NUMPAD9,tackleDefault};
     const UINT pads[Count]{0xc0,1,2,8,4,1,0x2000,0,0,0x0180,0,
-        0,0,0,0,0,0,0,XINPUT_GAMEPAD_RIGHT_SHOULDER|XINPUT_GAMEPAD_RIGHT_THUMB,0};
+        0,0,0,0,0,0,0,XINPUT_GAMEPAD_RIGHT_SHOULDER|XINPUT_GAMEPAD_RIGHT_THUMB,0,0};
     static_assert(std::size(defaults)==Count);
     for (size_t i=0;i<Count;++i) {
         keys[i]=keyboardBinding(controlNames[i],defaults[i]);
@@ -1491,6 +1635,15 @@ static DWORD WINAPI run(void* module) {
     refreshControlLabels();
     selectAlt=keyboardBinding(L"SelectAlt",VK_RETURN);
     selectMouse=keyboardBinding(L"SelectMouse",VK_LBUTTON);
+    resolveTackleConflict();
+    {
+        // Effective Tackle binding on load: a legacy profile has no QuickTackle line.
+        const bool saved=GetPrivateProfileIntW(L"Keyboard",L"QuickTackle",-1,settingsPath.c_str())!=UINT(-1);
+        char line[160]; // longest case 114 chars; _TRUNCATE never aborts
+        _snprintf_s(line,_TRUNCATE,"Hotkeys / Tackle / key 0x%02X / %s%s",keys[QuickTackle]&0xFFu,saved?"saved":"default (no QuickTackle line)",
+                  keys[QuickTackle]==VK_NUMPAD6?" / keypad 6 also accepted as Shift or NumLock-off Right":"");
+        record(line);
+    }
     WNDCLASSW cls{};
     cls.lpfnWndProc=DefWindowProcW;
     cls.hInstance=(HMODULE)module;
@@ -1506,15 +1659,6 @@ static DWORD WINAPI run(void* module) {
     patrol::PortraitCapture capture=nullptr;
     auto photoExport=GetProcAddress(renderer,"FlorinidaPortrait");
     memcpy(&capture,&photoExport,sizeof(capture));patrol::configurePortrait(capture);
-    patrol::BarProjection bar=nullptr;
-    auto barExport=GetProcAddress(renderer,"FlorinidaBar");
-    memcpy(&bar,&barExport,sizeof(bar));
-    patrol::LampReader lamps=nullptr;
-    auto lampExport=GetProcAddress(renderer,"FlorinidaLampMask");
-    memcpy(&lamps,&lampExport,sizeof(lamps));
-    patrol::configureBarProjection(bar,lamps);
-    if(!lamps)record("Lighting / renderer lacks lamp readback");
-    if(!bar)record("Lighting / renderer lacks bar projection");
     auto tabletExport=GetProcAddress(renderer,"FlorinidaTablet");
     memcpy(&tabletFrame,&tabletExport,sizeof(tabletFrame));
     const auto volume=binding(L"Audio",L"Volume",70,100);
@@ -1525,7 +1669,7 @@ static DWORD WINAPI run(void* module) {
                          binding(L"Audio",L"DialogueVoice",1,1)!=0,binding(L"Audio",L"DispatchVolume",volume,100))) record("Windows speech fallback unavailable");
     if(binding(L"Audio",L"PocketDispatch",1,1) && radioAudio.loadVoice((HMODULE)module))
         record("Dispatch / Pocket TTS voice bank loaded");
-    record("Florinida FR 0.6.0 / OFF DUTY / D3D12 menu");
+    record("Florinida FR 0.7.0 Test #11 / OFF DUTY / D3D12 menu");
     record(menuInput::isVodka() ? "Input / VODKA / local menu and ViceHook controller"
                                 : "Input / LARP / checking optional controller input");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }

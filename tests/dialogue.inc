@@ -85,6 +85,70 @@
         const auto queued=takeServiceDispatch();expect(!queued);
         act(ask(Topic::WelfareEMS),player);
         expect(takeDialogueSpeech().has_value() && !takeServiceDispatch());
+        {
+            // 0.7.0: after the person agrees, the officer's explicit choice is first. Only
+            // selecting it requests EMS, pinned to this person, with no spoken reply.
+            // The ambulance spawn is stubbed at compile time (custody.cpp); responders.inc runs the real request.
+            welfareStubbed=true;welfareStubCalls=0;welfareStubPinned=0;welfareStubShift=0;
+            expect(!conversation().options.empty() && conversation().options.front().key==unsigned(Topic::WelfareRequestEMS) &&
+                   conversation().options.front().label==std::wstring(L"Request EMS for this person"));
+            // Stale shift or another subject: ignored, nothing sent.
+            auto staleShift=ask(Topic::WelfareRequestEMS);staleShift.shift=shift+1;act(staleShift,player);
+            auto otherSubject=ask(Topic::WelfareRequestEMS);otherSubject.target=passenger;act(otherSubject,player);
+            expect(welfareStubCalls==0 && !takeServiceDispatch() && offers(Topic::WelfareRequestEMS));
+            // A temporary refusal from dispatch: shown, retry offered, nothing queued, hold kept.
+            welfareStubReply=L"No clear service road near the patient.";
+            act(ask(Topic::WelfareRequestEMS),player);
+            expect(welfareStubCalls==1 && welfareStubPinned==civilian.a && welfareStubShift==shift && !takeDialogueSpeech() && !takeServiceDispatch());
+            expect(conversation().line==L"EMS not requested. No clear service road near the patient." && offers(Topic::WelfareRequestEMS));
+            expect(quietPerson==civilian.a && speaking.person==civilian);
+            // Healed meanwhile: refused without calling dispatch, and no retry offered.
+            injuredFieldSubject=false;
+            act(ask(Topic::WelfareRequestEMS),player);
+            expect(welfareStubCalls==1 && !takeDialogueSpeech() && !takeServiceDispatch() &&
+                   conversation().line==L"EMS not requested. This person no longer needs treatment." && !offers(Topic::WelfareRequestEMS));
+            injuredFieldSubject=true;
+            // Asking again re-offers the choice; still nothing is dispatched by asking.
+            act(ask(Topic::WelfareEMS),player);
+            expect(takeDialogueSpeech().has_value() && offers(Topic::WelfareRequestEMS) && welfareStubCalls==1 && !takeServiceDispatch());
+            // Accepted: one EMS acknowledgement queued, hold released, no replay or second request.
+            welfareStubReply=L"EMS dispatched. Ambulance en route.";
+            const auto accept=ask(Topic::WelfareRequestEMS);
+            act(accept,player);
+            expect(welfareStubCalls==2 && welfareStubPinned==civilian.a && !takeDialogueSpeech());
+            const auto ack=takeServiceDispatch();
+            expect(ack && *ack==Action::RequestEMS && !takeServiceDispatch());
+            expect(conversation().line==welfareStubReply && conversation().options.empty() && conversation().subject==civilian);
+            expect(!quietPerson && !speaking.person.valid());
+            act(accept,player);
+            expect(welfareStubCalls==2 && !takeServiceDispatch());
+            monitorTalk(player,desired,shift,{});
+            expect(!quietPerson && welfareStubCalls==2);
+            welfareStubbed=false;welfareStubReply.clear();
+            endConversation();
+            puts("Welfare EMS: explicit pinned request only, stale shift/subject ignored, dispatch refusal retryable, healed not, one acknowledgement, hold released.");
+        }
+        {
+            // 0.7.0: H on an EMS prompt only for the same talkable person; ID route unchanged.
+            const FieldHint emsHint{Action::RequestEMS,civilian,{},L"Call EMS for this person",shift};
+            expect(talkableCasualty(player,emsHint,desired,shift));
+            dialogueFighting=true;expect(!talkableCasualty(player,emsHint,desired,shift));dialogueFighting=false;
+            expect(!talkableCasualty(player,{Action::Coroner,civilian,{},L"Request coroner for this person",shift},desired,shift));
+            officerPosition={30,0,0,0};expect(!talkableCasualty(player,emsHint,desired,shift));officerPosition={};
+            const bool wasOnline=online,wasBusy=busy,wasAllowed=fieldInteractionsAllowed;
+            const auto wasHint=currentFieldHint;
+            online=true;busy=false;fieldInteractionsAllowed=true;
+            currentFieldHint=emsHint;fieldHintTalkable=false;expect(!talkFocus().label);
+            fieldHintTalkable=true;expect(talkFocus().ped==civilian && talkFocus().action==Action::RequestEMS);
+            busy=true;expect(!talkFocus().label);busy=false;
+            fieldInteractionsAllowed=false;expect(!talkFocus().label);fieldInteractionsAllowed=true;
+            currentFieldHint.generation=shift+1;expect(!talkFocus().label);
+            currentFieldHint={Action::Coroner,civilian,{},L"Request coroner for this person",shift};expect(!talkFocus().label);
+            currentFieldHint={Action::AskID,passenger,{},L"Ask this person for ID",shift};fieldHintTalkable=false;
+            expect(talkFocus().ped==passenger);
+            currentFieldHint=wasHint;fieldHintTalkable=false;online=wasOnline;busy=wasBusy;fieldInteractionsAllowed=wasAllowed;
+            puts("H focus: EMS prompt only when that person can talk, not busy, off-shift or for a coroner prompt; ID prompt unchanged.");
+        }
         injuredFieldSubject=false;
         // An active traffic stop close by (not this person's): shaken, with its cause.
         const auto savedDriver=trafficStop.driver;const auto savedVehicle=trafficStop.vehicle;const bool savedParked=trafficStop.parked;

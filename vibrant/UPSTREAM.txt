@@ -1,0 +1,35 @@
+VIbrant - Emergency Lighting Enhancement by Proper
+Project creator and maintainer: Proper.
+
+VIbrant v0.9 contains adapted logic from Lightbar v1.1.0 by keiranross, GPL-3.0.
+https://github.com/keiranross/lightbar/releases/tag/v1.1.0
+Upstream commit: befdbb47e19d3edc77b4653e6be53e7bed3d8832.
+The stick suppression logic was adapted to native C++ on Dec 10, 2026.
+VIbrant is provided under GPL-3.0; VISE-derived MIT components retain their notice in VISE-LICENSE.txt.
+
+VIbrant 0.12.0: native emergency pattern hashes, availability check and
+selection signature, and AI-lit-with-siren-off observation informed by
+ViceNativeELS (MIT), Copyright (c) 2026 paulohenriquekavasouza.
+https://github.com/paulohenriquekavasouza/vicenativeels
+Source: user-provided vicenativeels-main.zip, src/main.cpp and sdk/vicehook/inc/natives.h.
+MIT notice retained in VICENATIVEELS-LICENSE.txt. No ViceNativeELS controller
+bindings, patches, overlay, or runtime binaries are included.
+Native wrapper RVAs cross-checked against VISE profiles/natives.1.0.2.1.json.
+
+0.12.2: horn/manual-siren pattern-1 branch guard adapted from ViceNativeELS
+src/main.cpp g_keepSiren, MIT, commit 4d23a3a20c39ba81899da1e66b95eb843675ebe1.
+See VICENATIVEELS-LICENSE.txt. No audio input patch borrowed.
+
+0.13.1: ST300 confirmation tone from Luxart Vehicle Control (GPL-3.0).
+Confirmation tone: ST300 On.ogg from Luxart Vehicle Control (GPL-3.0).
+Source: https://github.com/TrevorBarns/luxart-vehicle-control/blob/f48a92f35df5a9dbdecf0fac206972332a01fa63/UI/sounds/ST300/On.ogg
+Upstream credits: Lt. Caine, TrevorBarns and Faction (ELS Clicks).
+Original Git blob: 9313c758d931460ea6315107871bcb84acdc9019.
+The original uploaded file matches the upstream blob exactly. Included unmodified
+as source/On.ogg; generate_chirp.py converts it to mono 44.1 kHz PCM for playback
+without pitch, speed or gain effects. See LICENSE.txt and UPSTREAM.txt.
+
+RP59 VISE integration: public SDK ABI prefix, checked against VISE v0.6.0
+sdk/include/vise.h (ABI 1.7), MIT, letilav0.
+https://github.com/letilav0/VISE/blob/v0.6.0/sdk/include/vise.h
+VISE is a separately installed dependency; no VISE binary redistributed.

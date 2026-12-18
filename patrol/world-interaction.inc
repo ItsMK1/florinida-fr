@@ -1,6 +1,10 @@
 struct WorldInteraction {
     static constexpr uint64_t create=0x80354D9FD1E3C19Full, grant=0x1E2183CFA8476A5Bull,
         valid=0xBF3072E0CFFAE89Eull, completed=0xBBCAC00C33D6CC3Cull, remove=0x00F6E2618E1D85F7ull;
+    // 0.7.0 Test #5 review 24-25 s: a merged "[H] Talk~n~Request ID" row vanished whenever Cuff
+    // and Search filled the group. F stays Request ID; Talk is its own native row (focus-actions.inc
+    // B45525E9 trial) and physical H stays the keyboard shortcut.
+    static constexpr const char* talkLabel="Request ID";
     FieldHint shown{};
     int id=0;
     bool held=false;
@@ -30,7 +34,7 @@ struct WorldInteraction {
                 if(tow)fleetSample("Tow / native registration declined");
                 retryAt=now+1000;return {};
             }
-            if(!label(id,tow?"Mark for tow":"Request ID  |  [H] Talk")) {
+            if(!label(id,tow?"Mark for tow":talkLabel)) {
                 if(tow)fleetSample("Tow / native label unavailable");
                 vh::invoke<void>(remove,id); id=0; retryAt=now+5000;return {};
             }

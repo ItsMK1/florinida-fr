@@ -1,8 +1,9 @@
 void exerciseStagedSiren() {
     using S=patrol::PatrolSiren;
+    using C=S::Companion;
     static Vehicle fixture{900,45};
     static bool driving,emergencyClass,law,lit,audible,muted;
-    static unsigned restores,writes,modeWrites,pattern,stops;
+    static unsigned restores,writes,stops,factoryWrites;
     const auto original=vh::runtime.call;
     vh::runtime.call=[]()->uint64_t* {
         std::fill(std::begin(ret),std::end(ret),0);
@@ -13,9 +14,7 @@ void exerciseStagedSiren() {
             case S::lawVehicle: ret[0]=law; break;
             case S::lights: ret[0]=lit; break;
             case S::audio: ret[0]=audible; break;
-            case S::selectPattern:
-                expect(args.size()==5 && args[0]==fixture.a && args[1]==fixture.b && !args[3] && !args[4]);
-                pattern=unsigned(args[2]);++modeWrites;break;
+            case 0x23E82748BCEE97B8ull: ++factoryWrites; break; // retired factory pattern selector: never used
             case S::mute: expect(args[0]==fixture.a && args[1]==fixture.b); muted=args.at(2)!=0; ++writes; break;
             case S::setLights:
                 expect(args[0]==fixture.a && args[1]==fixture.b);
@@ -31,12 +30,20 @@ void exerciseStagedSiren() {
     const bool priorDuty=patrol::desired.duty;
     patrol::lastFleetCar=fixture;
     patrol::desired.duty=true;
+    vibrantLoaded=false;vibrantCalls.clear();
     auto cycle=[](){return patrol::act({patrol::Action::CyclePattern,0,patrol::shift},player);};
+    auto pick=[](uint64_t key){return patrol::act({patrol::Action::FlashPattern,key,patrol::shift},player);};
+    auto select=[&](uint64_t key){return patrol::requestPattern(controller,player,fixture,key);};
+    auto last=[](unsigned stage,unsigned preset){
+        return !vibrantCalls.empty() && vibrantCalls.back().lo==fixture.a && vibrantCalls.back().hi==fixture.b &&
+               vibrantCalls.back().stage==stage && vibrantCalls.back().preset==preset;
+    };
     expect(controller.supported());
     auto previousExists=vh::runtime.exists;
     vh::runtime.exists=[](uint64_t id)->BOOL{return id!=S::setLights;};
     expect(!controller.supported());
     vh::runtime.exists=previousExists;
+    // Stock N cycle on the game's own toggle; the script only mutes and restores.
     driving=true;
     controller.update(true,0); // civilian
     expect(!writes);
@@ -47,37 +54,17 @@ void exerciseStagedSiren() {
     expect(muted && writes==1);
     lit=true; controller.update(true,30);
     expect(muted && controller.stage==S::Stage::Lights);
-    auto select=[&](uint64_t key){return patrol::requestPattern(controller,player,fixture,key);};
-    const auto initialWrites=writes;
-    for(unsigned i=1;i<=5;++i) {
-        expect(select(i).find(L"requested")!=std::wstring::npos);
-        expect(pattern==i && modeWrites==i && !restores && muted && initialWrites==writes);
-    }
-    select(0);select(6);select(0x100000001ull);
-    driving=false;select(2);driving=true;
-    patrol::requestPattern(controller,player,Vehicle{901,45},2);
-    vh::runtime.exists=[](uint64_t id)->BOOL{return id!=S::selectPattern;};
-    expect(controller.supported());select(2);vh::runtime.exists=previousExists;
-    expect(modeWrites==5);
-    for(unsigned expected:{2u,3u,4u,5u,2u}){
-        expect(cycle().find(L"requested")!=std::wstring::npos);
-        expect(pattern==expected && controller.pattern==expected && muted && writes==initialWrites);
-    }
+    // No companion: native lighting only, said plainly; nothing stored, no factory selector.
+    expect(controller.companion==C::Absent && vibrantCalls.empty());
+    expect(select(2)==L"VIbrant FR isn't loaded. Native lighting only." && cycle()==L"VIbrant FR isn't loaded. Native lighting only.");
+    expect(controller.preset==1);
     lit=false; controller.update(true,40);
-    select(4);expect(modeWrites==10);
     controller.update(true,60);
     expect(restores==1 && !muted && controller.stage==S::Stage::StartingSiren);
     lit=true; controller.update(true,80);
-    expect(controller.stage==S::Stage::Sound);
-    controller.update(true,85);
-    expect(modeWrites==11 && pattern==2 && !muted && restores==1 && writes==initialWrites+1);
-    for(unsigned expected:{3u,4u,5u,2u,3u}){
-        expect(cycle().find(L"requested")!=std::wstring::npos);
-        expect(pattern==expected && !muted && writes==initialWrites+1);
-    }
+    expect(controller.stage==S::Stage::Sound && !muted);
     lit=false; controller.update(true,90);
     expect(muted && controller.stage==S::Stage::Off && restores==1);
-    cycle();expect(modeWrites==16 && controller.nextPattern()==2);
     controller.update(false,100);
     expect(!muted);
     emergencyClass=false; law=true; lit=true; audible=true;
@@ -90,41 +77,79 @@ void exerciseStagedSiren() {
     expect(muted && controller.stage==S::Stage::Off && restores==2);
     lit=true; controller.update(true,610); driving=false; controller.update(true,620);
     expect(muted && !controller.driverCar.valid()); // parked with lights only
-    const auto priorLevel=patrol::emergencySpillLevel.load();
+    // 0.7.0 Test #5: the VIbrant FR bridge, called every script tick with the full handle.
+    vibrantLoaded=true;vibrantReply=0;
     driving=true;audible=false;lit=false;
-    patrol::emergencySpillLevel.store(0); // an INI default is not an Off command
     patrol::updateDutySiren(true,630);
-    expect(!stops && controller.stage==S::Stage::Off);
-    lit=true;patrol::updateDutySiren(true,640);
-    expect(patrol::emergencySpill()==1 && controller.stage==S::Stage::Lights && muted);
-    patrol::setEmergencySpill(3);patrol::updateDutySiren(true,650);
-    expect(cycle().find(L"requested")!=std::wstring::npos && pattern==2);
-    driving=false;patrol::updateDutySiren(true,660);
-    expect(!controller.driverCar.valid() && controller.patternFor(fixture)==2 && controller.patternFor({901,45})==1);
-    driving=true;patrol::updateDutySiren(true,670);
-    expect(controller.patternFor(fixture)==2 && controller.stage==S::Stage::Lights);
-    patrol::setEmergencySpill(0);
-    expect(!stops && !patrol::emergencySpill()); // UI thread has made no native writes
-    patrol::updateDutySiren(true,680);patrol::updateDutySiren(true,690);
-    expect(stops==1 && restores==2 && !pattern && muted && controller.stage==S::Stage::Stopping && !patrol::emergencySpill());
-    expect(cycle().find(L"Turn on")!=std::wstring::npos && controller.nextPattern()==2);
-    patrol::updateDutySiren(true,1081);
-    expect(stops==2 && restores==2 && muted && controller.stage==S::Stage::Stopping);
-    lit=false;patrol::updateDutySiren(true,1100);
-    expect(controller.stage==S::Stage::Off && controller.nextPattern()==2 && !patrol::emergencySpill());
-    lit=true;patrol::updateDutySiren(true,1110);
-    expect(patrol::emergencySpill()==3 && controller.stage==S::Stage::Lights && muted);
-    expect(cycle().find(L"requested")!=std::wstring::npos && pattern==2);
-    lit=false;patrol::updateDutySiren(true,1120);lit=true;patrol::updateDutySiren(true,1130);
-    expect(restores==3 && !muted && controller.stage==S::Stage::Sound);
-    patrol::setEmergencySpill(0);lit=false;patrol::updateDutySiren(true,1140);
-    expect(stops==3 && restores==3 && muted && controller.stage==S::Stage::Off && !patrol::emergencySpill());
-    patrol::setEmergencySpill(0);patrol::updateDutySiren(false,1150);
-    expect(stops==3);
-    patrol::emergencySpillLevel.store(priorLevel);
+    expect(controller.stage==S::Stage::Off && last(0,0) && controller.companion==C::Pending);
+    expect(select(1)==L"VIbrant FR is still checking this vehicle. Try again shortly." && controller.preset==1);
+    lit=true;patrol::updateDutySiren(true,640); // Code 2: lights only, W Split from the start
+    expect(controller.stage==S::Stage::Lights && muted && last(1,1));
+    vibrantReply=-1;patrol::updateDutySiren(true,645);
+    expect(controller.companion==C::Unsupported && !controller.mask &&
+           cycle()==L"VIbrant FR doesn't support this vehicle. Native lighting only." && controller.preset==1);
+    vibrantReply=-2;patrol::updateDutySiren(true,646);
+    expect(controller.companion==C::Fault && select(3)==L"VIbrant FR is unavailable. Native lighting only.");
+    // Confirmed with every preset: picks are stored and sent on the next tick, never claimed applied.
+    vibrantReply=0x7fff;patrol::updateDutySiren(true,650);
+    expect(controller.companion==C::Ready && controller.mask==0x7fffu && last(1,1));
+    expect(select(3)==L"W Double selected." && controller.preset==3);
+    patrol::updateDutySiren(true,655);
+    expect(last(1,3));
+    expect(cycle()==L"W SigAlert selected." && pick(15)==L"DVI Ultra selected." && cycle()==L"W Split selected.");
+    expect(pick(16)==L"Unknown lighting preset." && pick(0)==L"Unknown lighting preset." && controller.preset==1);
+    // A partial mask: unavailable presets refused, F2 skips them, a lost selection falls back.
+    expect(pick(4)==L"W SigAlert selected.");
+    vibrantReply=0x5;patrol::updateDutySiren(true,660); // W Split and W Double only
+    expect(controller.preset==1 && last(1,4));
+    patrol::updateDutySiren(true,661);
+    expect(last(1,1));
+    expect(select(2)==L"Crossfire isn't available on this vehicle." && controller.preset==1);
+    expect(cycle()==L"W Double selected." && cycle()==L"W Split selected.");
+    vibrantReply=0x4;patrol::updateDutySiren(true,662); // no W Split: first allowed
+    expect(controller.preset==3);
+    vibrantReply=0x7fff;patrol::updateDutySiren(true,663);
+    // N: Code 3 sends sound, Code 1 sends the release; the preset is kept for this car.
+    lit=false;patrol::updateDutySiren(true,680);
+    expect(controller.stage==S::Stage::StartingSiren && last(1,3));
+    lit=true;patrol::updateDutySiren(true,690);
+    expect(restores==3 && !muted && controller.stage==S::Stage::Sound && last(2,3));
+    lit=false;patrol::updateDutySiren(true,700); // Code 1: off
+    expect(!stops && muted && controller.stage==S::Stage::Off && last(0,0) && controller.preset==3);
+    expect(cycle()==L"W SigAlert selected. Turn on the emergency lights with N.");
+    lit=true;patrol::updateDutySiren(true,710);
+    expect(last(1,4));
+    // On foot: one release for that car, then silence. Back in the same car keeps its preset.
+    const auto beforeExit=vibrantCalls.size();
+    driving=false;patrol::updateDutySiren(true,720);
+    expect(vibrantCalls.size()==beforeExit+1 && last(0,0) && controller.companion==C::Idle);
+    patrol::updateDutySiren(true,730);patrol::updateDutySiren(true,740);
+    expect(vibrantCalls.size()==beforeExit+1 && select(1)==L"Take the driver seat of your issued patrol vehicle.");
+    driving=true;patrol::updateDutySiren(true,750);
+    expect(last(1,4) && controller.preset==4);
+    // Another car: the old one released, the new one starts on W Split.
+    const Vehicle firstCar=fixture;
+    fixture=Vehicle{901,45};patrol::lastFleetCar=fixture;
+    patrol::updateDutySiren(true,760); // seat change
+    patrol::updateDutySiren(true,770);
+    bool released=false;
+    for(const auto& c:vibrantCalls)if(c.lo==firstCar.a && c.hi==firstCar.b && !c.stage && !c.preset)released=true;
+    expect(released && last(1,1) && controller.preset==1);
+    // Off duty: released, nothing more sent; the companion gone means native only.
+    const auto beforeOff=vibrantCalls.size();
+    patrol::updateDutySiren(false,780);
+    expect(vibrantCalls.size()==beforeOff+1 && last(0,0));
+    patrol::updateDutySiren(false,790);
+    expect(vibrantCalls.size()==beforeOff+1);
+    vibrantLoaded=false;patrol::updateDutySiren(true,800);patrol::updateDutySiren(true,810);
+    expect(controller.companion==C::Absent && vibrantCalls.size()==beforeOff+1);
+    patrol::updateDutySiren(false,820);
+    expect(!stops && !factoryWrites); // never the factory selector, never the lights switched off by script
+    fixture=firstCar;
+    vibrantCalls.clear();vibrantReply=0;
     patrol::desired.duty=priorDuty;
     patrol::lastFleetCar=priorFleet;
     controller=priorSiren;
     vh::runtime.call=original;
-    puts("Stock siren cycle, explicit Off with delayed readback, N brightness restore, F2 and parked Scene passed.");
+    puts("Stock N Code 2/3/1, VIbrant FR bridge (pending, unsupported, fault, masks, W Split default), F2 and preset picks without overclaiming, releases on foot, swap and off duty.");
 }

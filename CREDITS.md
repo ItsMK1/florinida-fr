@@ -35,7 +35,7 @@ Cop Jason follows the outfit transfer approach in [Leonida Patrol’s uniform sc
 - The LSPDFR team and its callout community inspired the patrol loop, traffic-stop dialogue and requests for assistance. [LSPDFR](https://www.lcpdfr.com/lspdfr/)
 - Zockernext's Leonida Patrol inspired the installer workflow, spoken ID checks, evidence by charge, pursuit work and shift reports. [Leonida Patrol 0.8.0](https://github.com/Zockernext/leonida-patrol/releases/tag/v0.8.0)
 - [Leonida Patrol 1.0.0](https://github.com/Zockernext/leonida-patrol/tree/v1.0.0) by Zockernext provided a reference for queuing radio transmissions and comparing pull-over tasks. Florinida FR synthesizes its own dispatch audio locally and includes no Leonida Patrol voice clips.
-- Keiran Ross's Lightbar inspired the three-stage lights and siren control. [Lightbar](https://github.com/keiranross/lightbar)
+- The 0.7.0 test companion adapts [VIbrant 0.15.5 by Proper](https://github.com/properrrr/VIbrant/releases/tag/0.15.5) under GPL-3.0. Florinida handles the radio, F2 and the native siren stages. The [upstream notices](vibrant/UPSTREAM.txt) credit Keiran Ross's Lightbar, VISE and ViceNativeELS.
 
 ## Audio in 0.6.0
 

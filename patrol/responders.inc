@@ -28,6 +28,7 @@ struct Responders {
         float bestWalk=10000.f;
         int beforeAid=-1; bool treatedDown=false,recoveryStep=false,recoveryLogged=false;
         ULONGLONG nextRevive=0,assessment=0,recoveryCheck=0;
+        ULONGLONG lastAid=0; unsigned minorLosses=0; // last confirmed revive or reset
         ULONGLONG ragdollSince=0;
         Vector3 ragdollPosition{};
         bool recoveryReset=false,aided=false,unavailable=false;
@@ -791,7 +792,13 @@ struct Responders {
         if(p==me) return true;
         if(p==storyPed || IS_PED_A_PLAYER(p)) return false;
         if(!IS_ENTITY_A_MISSION_ENTITY(p)) return true;
-        return p==medicalScene.patient || isIncidentCivilian(p) || isIncidentPed(p) || p==suspect || p==trafficStop.driver || p==trafficStop.contact;
+        return p==medicalScene.patient || isIncidentCivilian(p) || heldForEms(p) || isIncidentPed(p) || p==suspect || p==trafficStop.driver || p==trafficStop.contact;
+    }
+    // Our own scene victims stay mission entities until the scene clears.
+    // Any other mission actor belongs to another script and is never reset.
+    static bool resettablePatient(Ped p){
+        return !IS_ENTITY_A_MISSION_ENTITY(p) ||
+            (p!=suspect && !hasCustodyRestraint(p) && (isIncidentCivilian(p) || heldForEms(p) || p==medicalScene.patient));
     }
     // Keep a crash response tied to the people originally seated in the same stopped car.
     static bool seatedIn(Ped p,Vehicle car){
@@ -855,8 +862,12 @@ struct Responders {
     static bool nextPatient(Unit& u,Ped me,ULONGLONG now){
         while(!u.medicalAssignment && !u.additionalPatients.empty()){
             const auto other=u.additionalPatients.back();u.additionalPatients.pop_back();
-            if(other==u.second.focus || !patientAllowed(other,me) || distance(position(other),u.scene)>12.f ||
-               (!injured(other) && !(IS_PED_ON_FOOT(other) && lyingDown(other))))continue;
+            if(other==u.second.focus)continue;
+            // A dead casualty still reads as lying down; never hand it to the crew.
+            const char* skip=!exists(other)?"gone":IS_ENTITY_DEAD(other)?"dead":!patientAllowed(other,me)?"not allowed":
+                distance(position(other),u.scene)>12.f?"left scene":
+                (!injured(other) && !(IS_PED_ON_FOOT(other) && lyingDown(other)))?"not injured":nullptr;
+            if(skip){char note[64];sprintf_s(note,"EMS / next patient skipped / %s",skip);fleetSample(note);continue;}
             if(!seatedIn(other,u.accidentCar)){
                 if(GET_VEHICLE_PED_IS_USING(other,FALSE).valid())continue;
                 // Retain the original crash car for any remaining passengers.
@@ -919,7 +930,14 @@ struct Responders {
         return best;
     }
     bool treatmentTimeout(const Assignment& task,ULONGLONG now){
-        if(!task.assessment || now<=task.assessment || now-task.assessment<=30000)return false;
+        if(!task.assessment || now<=task.assessment)return false;
+        // Each revive or one-time reset earns 30 s to show an upright pose, capped at 60 s per patient.
+        const auto since=(std::max)(task.assessment,task.lastAid);
+        if(now-task.assessment<=60000 && (now<=since || now-since<=30000))return false;
+        char timedOut[112];
+        sprintf_s(timedOut,"EMS / recovery unconfirmed after %llu s / step %d / reset %d / minor losses %u",
+            (now-task.assessment)/1000,int(task.recoveryStep),int(task.recoveryReset),task.minorLosses);
+        fleetSample(timedOut);
         if(task.treatedDown && task.nextRevive){
             if(unconfirmed.size()>=16)unconfirmed.pop_front();
             unconfirmed.push_back({task.focus,task.shiftId,now+90000});
@@ -1161,7 +1179,21 @@ struct Responders {
         // change, not another health write.
         if(down && !u.nextRevive && previous>=maximum && !inSeat && !downOnGround(patient))
             u.nextRevive=GetTickCount64();
-        if(down && u.nextRevive && previous>=maximum && !inSeat){
+        // 0.6.0 KL-STAB: 1-2 HP losses after a confirmed revive re-ran it, pushing
+        // the reset past the timeout. Top those up. Dying, fatal or a >10% loss
+        // is a real re-collapse and is revived again below.
+        const bool minorLoss=down && u.lastAid && !inSeat && previous<maximum && previous*10>=maximum*9 &&
+            !IS_PED_DEAD_OR_DYING(patient,FALSE) && vh::runtime.exists(0xA912A57F27C6BAF8ull) &&
+            !vh::invoke<bool>(0xA912A57F27C6BAF8ull,patient);
+        if(minorLoss){
+            if(!u.minorLosses++){
+                char loss[112];
+                sprintf_s(loss,"EMS / minor loss after revive / health %d of %d / topped up, recovery kept",previous,maximum);
+                fleetSample(loss);
+            }
+            vh::invoke<void>(heal,patient,maximum,Entity{},FALSE,FALSE);
+        }
+        if(down && u.nextRevive && (previous>=maximum || minorLoss) && !inSeat){
             // A successful health write is not evidence that the patient got
             // up. Avoid interrupting the recovery window with another revive.
             // Series X caf5431c:01095d and 01099c use the same injured actor
@@ -1187,7 +1219,7 @@ struct Responders {
                 // Never request a step during physics. Only reset a stationary
                 // actor after the revive grace plus four more seconds.
                 if(IS_PED_DEAD_OR_DYING(patient,FALSE) || !vh::runtime.exists(0xA912A57F27C6BAF8ull) ||
-                   vh::invoke<bool>(0xA912A57F27C6BAF8ull,patient) || IS_ENTITY_A_MISSION_ENTITY(patient) ||
+                   vh::invoke<bool>(0xA912A57F27C6BAF8ull,patient) || !resettablePatient(patient) ||
                    !vh::runtime.exists(gettingUp) || !vh::runtime.exists(Escort::attachedAny) ||
                    !(GET_ENTITY_SPEED(patient)<.15f))return;
                 const auto at=position(patient);
@@ -1202,12 +1234,12 @@ struct Responders {
                 vh::invoke<void>(approach,patient,u.crew,3000,.8f,1.f);
                 fleetSample("EMS / health restored but prone / requested one step toward medic");
             }else if((ragdoll || (u.recoveryCheck && GetTickCount64()>=u.recoveryCheck)) &&
-                     !IS_ENTITY_A_MISSION_ENTITY(patient) && vh::runtime.exists(gettingUp) &&
+                     resettablePatient(patient) && vh::runtime.exists(gettingUp) &&
                      vh::runtime.exists(Escort::clearNow) && vh::runtime.exists(0xD8B095E444631F88ull) &&
                      !rising() && (ragdoll || lyingDown(patient))){
                 // Graceful clear + a step left both Test 21 casualties prone.
                 // Escalate once, then wait for pose proof.
-                u.recoveryCheck=0;u.recoveryReset=true;
+                u.recoveryCheck=0;u.recoveryReset=true;u.lastAid=GetTickCount64();
                 vh::invoke<void>(Escort::clearNow,patient,FALSE,FALSE);
                 if(inCustody){
                     fleetSample("EMS / stationary cuffed patient / reset once / awaiting upright pose");
@@ -1236,6 +1268,7 @@ struct Responders {
             vh::invoke<void>(revive,patient);
             if(!exists(patient) || IS_ENTITY_DEAD(patient))return;
             if(vh::invoke<int>(health,patient)<maximum)vh::invoke<void>(heal,patient,maximum,Entity{},FALSE,FALSE);
+            u.lastAid=GetTickCount64();
             char aid[130];
             sprintf_s(aid,"EMS / native treatment / health %d -> %d of %d / seated %d / medic %d",previous,vh::invoke<int>(health,patient),maximum,int(inSeat),medic);
             fleetSample(aid);
@@ -1361,6 +1394,10 @@ struct Responders {
             // assignment without this crew having administered treatment.
             const bool closed=u.medicalAssignment && medicalScene.targetFor(u.medicalAssignment,u.shiftId)!=u.focus;
             if(closed || !exists(u.focus) || IS_ENTITY_DEAD(u.focus)){
+                char lost[80];
+                sprintf_s(lost,"EMS / patient lost / closed %d / exists %d / dead %d",
+                    int(closed),int(exists(u.focus)),int(exists(u.focus) && IS_ENTITY_DEAD(u.focus)));
+                fleetSample(lost);
                 if(nextPatient(u,me,now))return;
                 reportUnit(L"Patient unavailable or medical call closed.");
                 if(u.phase==Phase::EnRoute){finish(u);return;}

@@ -4,6 +4,7 @@
 #include <string>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <numeric>
 #include <random>
 #include <string_view>
@@ -69,6 +70,35 @@ struct TownCall {
     Incident incident=Incident::Report;
     unsigned carIndex=0,actorCount=1;
 };
+namespace dispatchSites {
+struct NearStreet { const wchar_t* text; const char* key; };
+// Nearest named road to each surveyed dispatch point (local road-node survey).
+// Many points are lots with no street of their own, so offers say "near".
+// shortcut: surveyed points only (1 m match); add rows when sites are added.
+inline const NearStreet* nearStreet(gps::Point point){
+    static constexpr NearStreet roads[]{
+        {L"Near Sunbelt Hwy","near-d3753add"},{L"Near Peach Palm Dr","near-02dd0428"},
+        {L"Near Surfside Dr","near-38e7d17d"},{L"Near Sunset Dr","near-9dd95182"},
+        {L"Near Ocean Sound Rd","near-cc3b5cd0"}};
+    struct Survey { float x,y; unsigned road; };
+    static constexpr Survey survey[]{
+        {-2111.026f,-5225.631f,0},{-2136.321f,-5542.804f,0},{-2131.570f,-5715.080f,0},{-2174.138f,-5674.635f,0},
+        {-2272.939f,-5508.980f,1},{-2364.803f,-5588.896f,1},{-2430.594f,-5673.134f,1},
+        {-2424.858f,-5867.774f,0},{-2532.410f,-5946.486f,0},{-2515.479f,-6012.058f,0},
+        {-2477.405f,-6121.519f,2},{-2566.402f,-6238.235f,2},{-2655.993f,-6355.917f,2},
+        {-2782.817f,-6199.292f,3},
+        {-2957.352f,-6493.280f,0},{-3156.176f,-6572.124f,0},{-3201.471f,-6672.787f,0},
+        {-2143.64f,-5226.41f,0},  // Arrow Gas forecourt (medical).
+        {-2003.62f,-5352.98f,4}}; // 24/7.
+    for(const auto& s:survey)
+        if(std::hypot(point.x-s.x,point.y-s.y)<1.f) return &roads[s.road];
+    return nullptr;
+}
+// "Arrow Gas / Route 1" already names its road; don't announce a second one.
+inline const NearStreet* offerStreet(const TownCall& call){
+    return std::wstring_view(call.location)==L"Arrow Gas / Route 1"?nullptr:nearStreet(call.destination);
+}
+} // namespace dispatchSites
 // Follow-up stops use the same surveyed town locations as the first response.
 inline constexpr TownCall coolerReturn{"KL-COLD-2", "Dispatch - marina handoff", {-2538.6f,-5858.3f}, L"Brian's marina",
     L"The deckhand is waiting by the marina entrance.", L"Meet the deckhand at the marina entrance.",

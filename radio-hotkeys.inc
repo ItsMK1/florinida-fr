@@ -11,6 +11,7 @@ static State numberState=State::Off;
 static Page numberPage=Page::Radio;
 struct ShortcutPress { Page page; State state; bool fromMenu; std::wstring label; };
 static std::optional<ShortcutPress> pendingShortcut;
+static UINT emergencyKey=VK_END; // [Keyboard] EmergencyAssist; used by dispatch-settings.inc.
 
 static bool releasedKey(UINT key){return key==VK_F7 || key==VK_F8;}
 static bool reservedKey(UINT key){return releasedKey(key) || key==VK_F2 || key==VK_F3;}
@@ -57,10 +58,12 @@ static void loadRowBindings() {
                 rowBindings[key]->label=L"Tow truck (hook)";
             if(Page(pageId)==Page::Workshop && rowBindings[key]->label==L"Toggle ALPR and lidar")
                 rowBindings[key]->label=L"Toggle scanner hardware";
-            // Test 22: the roadblock row is gone. Ignore its saved binding in memory
-            // only, so it is neither listed nor pressed. The INI is left untouched.
-            if(Page(pageId)==Page::Requests && rowBindings[key]->label==L"Roadblock with spikes")
-                rowBindings[key].reset();
+            // 0.7.0 Test #4 removed the brightness rows and Test #5 the factory pattern rows. Old binds
+            // are ignored in memory so none can fire a different preset; the INI is left as is.
+            if(Page(pageId)==Page::Lighting)
+                for(const wchar_t* gone:{L"Off",L"Low",L"Medium",L"High",L"Pattern / Default",L"Pattern / Scene",
+                                         L"Pattern / Cruise",L"Pattern / Parked",L"Pattern / Pursuit"})
+                    if(rowBindings[key]->label==gone){rowBindings[key].reset();break;}
         }
     }
 }
@@ -124,6 +127,8 @@ static bool saveEditedKey(UINT key) {
             if((editingControl==QuickRadar && i==MarkTowKey) || (editingControl==MarkTowKey && i==QuickRadar))continue;
             taken=true;break;
         }
+        // Tackle on the emergency key would disable emergency assist (startup rejects it too).
+        if(editingControl==QuickTackle && key==emergencyKey) taken=true;
         if(key==selectAlt || key==selectMouse || rowBindings[key] || taken) {
             positionNote=L"That key is already bound. Choose another.";return false;
         }

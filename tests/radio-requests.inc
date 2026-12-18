@@ -7,7 +7,8 @@ static void exerciseRadioRequests() {
     using A=patrol::Action;
     const std::pair<const wchar_t*,A> orders[]{
         {L"Patrol backup",A::RequestGround},{L"Airship",A::RequestAir},{L"EMS",A::RequestEMS},
-        {L"Fire department",A::RequestFire},{L"Tow truck (hook)",A::Tow},{L"Load onto flatbed",A::Flatbed},{L"Coroner",A::Coroner}
+        {L"Fire department",A::RequestFire},{L"Tow truck (hook)",A::Tow},{L"Load onto flatbed",A::Flatbed},{L"Coroner",A::Coroner},
+        {L"Roadblock with spikes",A::Roadblock}
     };
     const auto previousCall=followUpStop;
     state=State::Available;gpsStatus=gps::Result::Idle;menu=Page::Radio;opened=true;
@@ -42,5 +43,10 @@ static void exerciseRadioRequests() {
     pick(L"End conversation");require(menu==Page::Patrol && state==State::Scene);
     patrol::simulatedReply.reset();patrol::captureActions=false;patrol::capturedAction.reset();
     followUpStop=previousCall;state=State::Available;menu=Page::Radio;opened=false;
-    puts("Radio routed seven services, returned from radio traffic, and addressed the patient's follow-up.");
+    // 0.7.0 Test 7: an H press that cannot talk leaves one reason line, then nothing.
+    patrol::focusForTest={};talkMiss=nullptr;
+    require(!capture('H',true) && talkMiss && std::string_view(talkMiss).find("no talkable person")!=std::string_view::npos);
+    capture('H',false);tick();
+    require(!talkMiss && !opened && !pendingTalk.ped.valid());
+    puts("Radio routed eight services including the spike roadblock, returned from radio traffic, and addressed the patient's follow-up.");
 }

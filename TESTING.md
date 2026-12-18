@@ -1,4 +1,4 @@
-# Florinida FR 0.6.0 testing
+# Florinida FR 0.7.0 testing
 
 For controls, call descriptions and player workarounds, see the [field guide](PLAYTEST.md). For changes in the public package, see the [release notes](RELEASE-NOTES.md).
 
@@ -13,6 +13,8 @@ The source repository includes `assets/audio/Florinida FR.dispatch`. The build e
 With a bank, check the startup log for `Dispatch / Pocket TTS voice bank loaded`. The test reads the compiled resource and writes WAV previews to `out/patrol-test`. In game, accept a call, run a manual plate check and an ID check, then request EMS. Compare each spoken result with the radio log. The automatic plate feed should remain quiet. Civilian conversations use local clips when available and can fall back to Windows speech. Set `PocketDispatch=0` in `[Audio]` to compare the original dispatcher after restarting.
 
 ## What the results cover
+
+**0.7.0 Main.** The final Test #11 run used VODKA 0.7.0 on Series X and exited cleanly. Four of six tackle attempts reached cuff confirmation. In those four, both clips showed matching progress at officer release, 1.958–1.990 seconds before prone V2 finished. The two incomplete attempts lost staging or failed the prone transition. This run did not exercise V1 or breakout. All three issued Lowlines were parked units. Fresh player spawns need separate verification.
 
 **0.6.0.** The release omits the experimental roadblock, draw animation and holster refresh. Verify that the assistance list ends with Cancel recovery. Check the street table beside the plugin, callsign audio, dispatch settings, Arrow Gas and both locker outfits. Series X development tests used VODKA 0.7.0. Earlier field results below describe their respective builds.
 
@@ -56,7 +58,7 @@ Use a separate save and identify the profile, launcher version, game version, mo
 
 1. **First launch and input.** Verify `Input / LARP` or `Input / VODKA` in the latest startup log. Open the radio with T and choose Go on duty. Check for Available. Close and reopen with both stick clicks. Check arrow and D-pad navigation, back, mouse selection and rebinding. Confirm normal phone and vehicle controls return after closing. On an upgrade, verify that custom bindings survived.
 2. **Station and vehicle.** Go on duty and set busy. Collect one Lowline and one Montagne in turn. Check markings, roof equipment and wheel choice after driving away. Request backup several times and compare both types to the motor pool. A 50/50 draw allows repeats.
-3. **Emergency lighting.** At night, park beside a wall and keep the camera fixed. Compare Off, Low, Medium and High. Repeat F2 through Scene, Cruise, Parked and Pursuit with lights only, then with siren. Record the lamps, roof, road and wall separately. Watch for spill during dark intervals or flicker under steady amber and white lamps.
+3. **Emergency lighting.** Check the Lowline and Montagne separately. Compare the profile result in VIbrantFR.log with the mask in Florinida FR.log. Check F2 and direct radio selection in Code 2 and Code 3. Verify visible front and rear changes, N returning to Code 1 and stock lighting after exit. A preset request alone does not confirm lamp direction. Verify no second panel, custom wash or brightness shortcut appears.
 4. **Traffic and records.** Stop a vehicle, check a driver's ID and run the plate. Compare driver and registered owner. Check the portrait at a window and on foot. Issue a ticket and reopen it. End the stop, confirm the driver moves and try another stop. Compare a fleeing driver with the Stolen car pursuit.
 5. **Dispatch.** Set available and check the five entries on the dispatch board. Run the three variable calls using the field checks above. For Store alarm, record store hours, door access, indoor actors, alarm direction and cleanup. For Medical assist, check patient recovery at Arrow Gas. Clear one scene normally and stand down on another. Look for lingering markers, sounds or tasks.
 6. **Custody and handoff.** Try two people, approaching from behind and at an angle. Record raised hands, alignment, paired playback, wrist props and custody state separately. Walk around a corner. Request transport for one and watch the guard load the prisoner and drive away. Book the other at intake with separate evidence for each charge.
@@ -71,7 +73,7 @@ Use Windows x64, Windows PowerShell 5.1, Visual Studio C++ x64 build tools with 
 .\build.ps1
 ```
 
-The output directory contains `Florinida FR.dll`, `FlorinidaHud.renderer`, `Florinida FR.zip` and `FlorinidaFR-Setup-0.6.0.exe`. Build the ZIP and installer together so they carry the same gameplay files.
+The output directory contains `Florinida FR.dll`, `FlorinidaHud.renderer`, `Florinida FR.zip` and `FlorinidaFR-Setup-0.7.0.exe`. Build the ZIP and installer together so they carry the same gameplay files. To include the VIbrant companion used by Main, pass `-VibrantZig` with the path to zig.exe to the build script.
 
 For a two-launcher check, prepare both test folders with the supported cached image at `cache\images\larp-image-b99f876b74d4a77f.dll` and the corresponding verified `mods\ViceHook.dll`. The setup tests use 0.3.2 for LARP and 0.3.3 for VODKA. The patrol script rebuilds the package. Run it **before** inspecting or approving final artifact hashes.
 
@@ -97,7 +99,7 @@ Check fresh install and update separately on each launcher. Confirm the displaye
 An independent reviewer should exercise the exact candidate and record the outcome plus both hashes. A rebuild requires another review. Compare the downloads after publication with those approved hashes.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath 'out\Florinida FR.zip','out\FlorinidaFR-Setup-0.6.0.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath 'out\Florinida FR.zip','out\FlorinidaFR-Setup-0.7.0.exe'
 ```
 
 ## Diagnostics

@@ -12,12 +12,14 @@ static std::optional<Conversation> simulatedReply;
 static bool captureActions=false;
 static FieldHint focusForTest;
 static FieldHint mockTalkFocus(){return focusForTest;}
+static FieldHint nativeTalkForTest; // one native Talk row completion, taken like the script's hand-off
+static FieldHint mockTakeNativeTalk(){return std::exchange(nativeTalkForTest,FieldHint{});}
 static bool radarSeat=false;
 static bool testRadarSeat(){return radarSeat;}
 static bool simulatedDriver=false;
 static bool testIssuedDriver(){return simulatedDriver;}
-static bool simulatedSpill=false;
-static bool testLightingActive(){return simulatedSpill;}
+static bool simulatedOnFoot=true; // the script tick's on-foot gate
+static bool testPlayerOnFoot(){return simulatedOnFoot;}
 static void sendFromRadio(Action action,uint64_t key=0,Ped target={}) {
     if(captureActions) capturedAction=SentRadioAction{action,key,target};
     else send(action,key,target);
@@ -25,6 +27,8 @@ static void sendFromRadio(Action action,uint64_t key=0,Ped target={}) {
 static Conversation readRadioConversation() {
     return simulatedReply?*simulatedReply:conversation();
 }
+static unsigned lastHandheld=99;
+static void captureHandheld(unsigned wanted){lastHandheld=wanted;setHandheld(wanted);}
 }
 
 // Drive the radio callbacks with foreground focus and physical keys initially up.
@@ -32,7 +36,8 @@ static Conversation readRadioConversation() {
 static HWND testForeground() { return reinterpret_cast<HWND>(1); }
 static DWORD testWindowPid(HWND,DWORD* pid) { *pid=GetCurrentProcessId(); return 1; }
 static BOOL testIconic(HWND) { return FALSE; }
-static SHORT testPhysicalKey(int) { return 0; }
+static int heldPhysical=0; // a key physically held for polling tests
+static SHORT testPhysicalKey(int key) { return key && key==heldPhysical?SHORT(-32768):SHORT(0); }
 static RECT testClient{0,0,2560,1440};
 static BOOL testClientRect(HWND,RECT* rect){*rect=testClient;return TRUE;}
 namespace gps {
@@ -52,13 +57,17 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #define request requestFromRadio
 #define canToggleRadar testRadarSeat
 #define issuedDriver testIssuedDriver
-#define emergencySpillActive testLightingActive
+#define playerOnFoot testPlayerOnFoot
 #define talkFocus mockTalkFocus
+#define takeNativeTalk mockTakeNativeTalk
+#define setHandheld captureHandheld
 #include "../radio.cpp"
+#undef setHandheld
+#undef takeNativeTalk
 #undef talkFocus
-#undef emergencySpillActive
 #undef canToggleRadar
 #undef issuedDriver
+#undef playerOnFoot
 #undef request
 #undef conversation
 #undef send
@@ -97,13 +106,48 @@ static void expectRow(const wchar_t* label) {
     drawn.clear();
     paintMenu(testForeground());
     hud=nullptr;
-    require(std::find(drawn.begin(),drawn.end(),label)!=drawn.end());
+    if(std::find(drawn.begin(),drawn.end(),label)!=drawn.end())return;
+    // Name the missing label and show everything drawn (rows, detail, footer); non-ASCII as '?'.
+    auto narrow=[](const std::wstring& s){std::string out;for(wchar_t c:s)out+=c>0&&c<128?char(c):'?';return out;};
+    std::string message="expectRow: label not drawn: ["+narrow(label)+"] menu "+std::to_string(int(menu))+
+        " selected "+std::to_string(selected)+" of "+std::to_string(choices(state).size())+"; drawn:";
+    for(const auto& text:drawn)message+=" ["+narrow(text)+"]";
+    throw std::runtime_error(message);
 }
 #include "radio-requests.inc"
 #include "lighting-menu.inc"
 #include "dispatch-settings.inc"
 #include "radio-hotkeys.inc"
+#include "field-cards.inc"
 #include "mdt-catalog.inc"
+static void exerciseHandheld() {
+    // The radio publishes only its real open state; the script tick owns props.
+    const auto savedMenu=menu;const auto savedState=state;const bool savedOpen=opened;
+    state=State::Available;phoneRequested=false;
+    opened=false;tick();require(patrol::lastHandheld==0);
+    opened=true;menu=Page::Radio;tick();require(patrol::lastHandheld==1);
+    menu=Page::Lighting;tick();require(patrol::lastHandheld==1);
+    menu=Page::MDT;tick();require(patrol::lastHandheld==2);
+    menu=Page::Radio;tick();require(patrol::lastHandheld==1);
+    phoneRequested=true;tick();require(patrol::lastHandheld==0);phoneRequested=false;
+    state=State::Off;tick();require(patrol::lastHandheld==0);state=State::Available;
+    closeRadio();releaseHold();tick();require(patrol::lastHandheld==0);
+    // Real open path: toggle() acquires page->open=1 and ownsHold (live 0.7 Test #1 had no gear).
+    require(page!=nullptr && !ownsHold && InterlockedCompareExchange(&page->open,0,0)==0);
+    toggle(Page::Radio);require(opened && ownsHold && InterlockedCompareExchange(&page->open,0,0)==1);
+    tick();require(patrol::lastHandheld==1);
+    changePage(Page::MDT);tick();require(patrol::lastHandheld==2);
+    closeRadio();tick();tick();require(patrol::lastHandheld==0 && !ownsHold && InterlockedCompareExchange(&page->open,0,0)==0);
+    toggle(Page::MDT);tick();require(ownsHold && patrol::lastHandheld==2);
+    closeRadio();tick();tick();require(patrol::lastHandheld==0 && !ownsHold);
+    // Another trainer menu owning the page: our toggle is refused and no prop is requested.
+    InterlockedExchange(&page->open,1);toggle(Page::Radio);require(!opened && !ownsHold);
+    tick();require(patrol::lastHandheld==0);
+    opened=true;menu=Page::Radio;tick();require(patrol::lastHandheld==0); // stale flag without our hold
+    opened=false;InterlockedExchange(&page->open,0);tick();
+    menu=savedMenu;state=savedState;opened=savedOpen;
+    puts("Handheld prop request follows the real radio and MDT open state, phone and off-duty.");
+}
 static void exerciseTerminal() {
     // Use the shipped radio/input paths against an isolated in-memory database.
     terminal::db.open(L":memory:");
@@ -385,6 +429,16 @@ static void exerciseCalls() {
         offerCall(false);require(state==State::Available && positionNote.find(L"board")!=std::wstring::npos);
         offerCall(false,1);
         require(state==State::Offer && dispatch().active().incident==Incident::Pursuit && !dispatch().anyEnabled());
+        {
+            // 0.7.0: the offer text carries the surveyed near street once, matching the voice clip.
+            const auto* nearRoad=dispatchSites::offerStreet(dispatch().active());
+            const auto& offerLine=radioTraffic.front();
+            require(nearRoad || std::wstring_view(dispatch().active().location)==L"Arrow Gas / Route 1");
+            const auto nearAt=offerLine.find(L"Near ");
+            require(nearRoad?offerLine.find(std::wstring(L" ")+nearRoad->text+L".")!=std::wstring::npos &&
+                             offerLine.find(L"Near ",nearAt+1)==std::wstring::npos:nearAt==std::wstring::npos);
+            require(!nearRoad || patrolAudio::callScript(dispatch().active()).back().back().key==nearRoad->key);
+        }
         state=State::Available;
         dispatch().setEnabled(Incident::Medical,true);
         scheduleOffer(1000);require(nextOffer==1000+90000ull);
@@ -399,7 +453,7 @@ static void exerciseCalls() {
         // callsign and its own bank key. Patrol queues only successes.
         using patrol::Action;
         const std::pair<Action,const char*> services[]{{Action::RequestGround,"backup"},{Action::RequestAir,"air"},
-            {Action::RequestEMS,"ems"},{Action::RequestFire,"fire"},{Action::Pickup,"transport"}};
+            {Action::RequestEMS,"ems"},{Action::RequestFire,"fire"},{Action::Pickup,"transport"},{Action::Roadblock,"roadblock"}};
         for(const auto& sign:patrolAudio::callsigns){
             unit=&sign;
             for(const auto& [kind,clip]:services){
@@ -411,55 +465,113 @@ static void exerciseCalls() {
                 require(voiced->script(sign).front().front().key==std::string(sign.id)+"-"+clip);
             }
         }
-        require(radioTraffic.front().find(L"Copy, 17S1. Prisoner transport is en route.")!=std::wstring::npos);
-        require(radioTraffic[1].find(L"Copy, 17S1. Fire crew en route.")!=std::wstring::npos);
-        require(radioTraffic[3].find(L"Copy, 17S1. Air support is en route.")!=std::wstring::npos);
+        require(radioTraffic.front().find(L"Copy, 17S1, roadblock requested. Units are setting up ahead.")!=std::wstring::npos);
+        require(radioTraffic[1].find(L"Copy, 17S1. Prisoner transport is en route.")!=std::wstring::npos);
+        require(radioTraffic[2].find(L"Copy, 17S1. Fire crew en route.")!=std::wstring::npos);
+        require(radioTraffic[4].find(L"Copy, 17S1. Air support is en route.")!=std::wstring::npos);
+        require(std::count_if(radioTraffic.begin(),radioTraffic.end(),[](const std::wstring& line){
+            return line.find(L"roadblock requested. Units are setting up ahead.")!=std::wstring::npos;})==3);
         const auto logged=radioTraffic;
         announceService(Action::DismissResponders);announceService(Action::Tow);announceService(Action::Coroner);
-        state=State::Off;announceService(Action::RequestGround);
-        state=State::Available;unit=nullptr;announceService(Action::RequestEMS);
+        state=State::Off;announceService(Action::RequestGround);announceService(Action::Roadblock);
+        state=State::Available;unit=nullptr;announceService(Action::RequestEMS);announceService(Action::Roadblock);
         require(radioTraffic==logged && !serviceLine(Action::Flatbed));
         state=State::Available;
-        puts("Service replies for backup, air, EMS, fire and prisoner transport on all three callsigns, with no reply off duty, unassigned or for other actions.");
+        puts("Service replies for backup, air, EMS, fire, prisoner transport and roadblock on all three callsigns, with no reply off duty, unassigned or for other actions.");
     }
     {
-        // Test 22: the spike roadblock is removed from the build. The assistance
-        // menu keeps every other row in its order, and a saved label binding for
-        // the old row is ignored in memory without changing the settings file.
+        // 0.7.0 Test #1: the spike roadblock is back as the last assistance row,
+        // after every earlier row in its original order, and routes Action::Roadblock.
         unit=&patrolAudio::callsigns[0];
         menu=Page::Requests;
         const auto& assistRows=choices(state);
         const wchar_t* assistLabels[]{L"Patrol backup",L"Airship",L"EMS",L"Fire department",L"Mark vehicle for tow",
-            L"Tow truck (hook)",L"Load onto flatbed",L"Coroner",L"Radio traffic",L"Dismiss responding units",L"Cancel recovery"};
+            L"Tow truck (hook)",L"Load onto flatbed",L"Coroner",L"Radio traffic",L"Dismiss responding units",L"Cancel recovery",
+            L"Roadblock with spikes"};
         require(assistRows.size()==std::size(assistLabels));
         for(size_t rbIndex=0;rbIndex<std::size(assistLabels);++rbIndex)
             require(std::wstring_view(assistRows[rbIndex].label)==assistLabels[rbIndex]);
-        require(std::none_of(assistRows.begin(),assistRows.end(),[](const Choice& c){
-            return std::wstring_view(c.label).find(L"oadblock")!=std::wstring_view::npos ||
-                   std::wstring_view(c.label).find(L"spike")!=std::wstring_view::npos;}));
+        // A saved Requests hotkey for the restored row loads again and is listed.
         wchar_t rbTemp[MAX_PATH]{},rbFile[MAX_PATH]{};
         require(GetTempPathW(MAX_PATH,rbTemp) && GetTempFileNameW(rbTemp,L"ffr",0,rbFile));
         const auto rbPath=settingsPath;const auto rbBindings=rowBindings;
         settingsPath=rbFile;
-        const auto rbStale=std::to_wstring(int(Page::Requests))+L"|Roadblock with spikes";
-        require(WritePrivateProfileStringW(L"RadioActions",std::to_wstring(VK_F9).c_str(),rbStale.c_str(),rbFile));
+        const auto rbSaved=std::to_wstring(int(Page::Requests))+L"|Roadblock with spikes";
+        require(WritePrivateProfileStringW(L"RadioActions",std::to_wstring(VK_F9).c_str(),rbSaved.c_str(),rbFile));
         loadRowBindings();
-        require(!rowBindings[VK_F9]);
+        require(rowBindings[VK_F9] && rowBindings[VK_F9]->page==Page::Requests &&
+                rowBindings[VK_F9]->label==L"Roadblock with spikes");
         menu=Page::Hotkeys;
-        for(const auto& hotkeyRow:choices(state))
-            require(std::wstring_view(hotkeyRow.label).find(L"Roadblock")==std::wstring_view::npos);
+        const auto& hotkeyList=choices(state);
+        require(std::any_of(hotkeyList.begin(),hotkeyList.end(),[](const Choice& c){
+            return std::wstring_view(c.label).find(L"Roadblock with spikes")!=std::wstring_view::npos;}));
         wchar_t rbKept[384]{};
         GetPrivateProfileStringW(L"RadioActions",std::to_wstring(VK_F9).c_str(),L"",rbKept,384,rbFile);
-        require(rbStale==rbKept); // Settings untouched.
-        // Another saved service binding still loads.
-        const auto rbBackup=std::to_wstring(int(Page::Requests))+L"|Patrol backup";
-        require(WritePrivateProfileStringW(L"RadioActions",std::to_wstring(VK_F9).c_str(),rbBackup.c_str(),rbFile));
-        loadRowBindings();
-        require(rowBindings[VK_F9] && rowBindings[VK_F9]->label==L"Patrol backup");
+        require(rbSaved==rbKept); // Loading never rewrites the settings file.
         settingsPath=rbPath;rowBindings=rbBindings;
         require(DeleteFileW(rbFile)!=0);
         menu=Page::Radio;selected=0;
-        puts("Roadblock removed: no assistance row, other services in order, stale saved binding ignored and left in settings.");
+        puts("Roadblock restored: last assistance row, other services in order, saved hotkey reloads.");
+    }
+    {
+        // 0.7.0 Test #4: Tackle hotkey defaults to N, rebinds, persists, clears, and
+        // gives way to an older binding that already uses its key.
+        static_assert(tackleDefault==0x4E);
+        const auto tkKeys=keys;const auto tkPath=settingsPath;const auto tkRows=rowBindings;
+        const UINT tkEmergency=emergencyKey,tkAlt=selectAlt,tkMouse=selectMouse;
+        wchar_t tkTemp[MAX_PATH]{},tkFile[MAX_PATH]{};
+        require(GetTempPathW(MAX_PATH,tkTemp) && GetTempFileNameW(tkTemp,L"ffr",0,tkFile));
+        settingsPath=tkFile;rowBindings={};
+        keys={};keys[Toggle]='T';keys[QuickCuff]=VK_NUMPAD2;selectAlt=VK_RETURN;selectMouse=VK_LBUTTON;emergencyKey=VK_END;
+        // Older config (the real legacy profile): no QuickTackle key at all.
+        keys[QuickTackle]=keyboardBinding(controlNames[QuickTackle],tackleDefault);
+        require(keys[QuickTackle]=='N' && !resolveTackleConflict() && keys[QuickTackle]=='N');
+        require(!wcscmp(controlNames[QuickTackle],L"QuickTackle") && !wcscmp(controlLabels[QuickTackle],L"Tackle"));
+        menu=Page::Hotkeys;
+        const auto& tkList=choices(state);
+        const std::wstring tkLabel=L"Tackle  /  "+keyLabel('N');
+        require(std::count_if(tkList.begin(),tkList.end(),[&](const Choice& c){return std::wstring_view(c.label)==tkLabel;})==1);
+        // Rebind: an in-use key is refused, a free key saves and reloads.
+        editingControl=QuickTackle;
+        require(!saveEditedKey(VK_NUMPAD2) && keys[QuickTackle]=='N');
+        // The emergency key, default or custom, is refused with the usual message and stays free.
+        for(UINT tkEm:{UINT(VK_END),UINT(VK_NUMPAD9)}){
+            emergencyKey=tkEm;
+            require(!saveEditedKey(tkEm) && keys[QuickTackle]=='N' && editingControl==QuickTackle);
+            require(positionNote==L"That key is already bound. Choose another." && emergencyKey==tkEm);
+            require(std::find(keys.begin(),keys.end(),tkEm)==keys.end());
+        }
+        emergencyKey=VK_END;
+        // A custom Num 6 still works for players who want it.
+        require(saveEditedKey(VK_NUMPAD6) && keys[QuickTackle]==VK_NUMPAD6 && !editingControl);
+        require(keyboardBinding(controlNames[QuickTackle],tackleDefault)==VK_NUMPAD6);
+        editingControl=QuickTackle;
+        require(saveEditedKey(VK_NUMPAD8) && keys[QuickTackle]==VK_NUMPAD8 && !editingControl);
+        require(keyboardBinding(controlNames[QuickTackle],tackleDefault)==VK_NUMPAD8);
+        // Clear persists as unbound rather than falling back to N.
+        editingControl=QuickTackle;
+        require(saveEditedKey(VK_DELETE) && keys[QuickTackle]==0);
+        require(keyboardBinding(controlNames[QuickTackle],tackleDefault)==0 && !resolveTackleConflict());
+        // A saved radio row on N keeps its key; Tackle is unbound in memory only.
+        require(WritePrivateProfileStringW(L"Keyboard",controlNames[QuickTackle],nullptr,tkFile));
+        const auto tkRow=std::to_wstring(int(Page::Requests))+L"|Patrol backup";
+        require(WritePrivateProfileStringW(L"RadioActions",std::to_wstring(UINT('N')).c_str(),tkRow.c_str(),tkFile));
+        loadRowBindings();
+        keys[QuickTackle]=keyboardBinding(controlNames[QuickTackle],tackleDefault);
+        require(keys[QuickTackle]=='N' && resolveTackleConflict() && keys[QuickTackle]==0 && rowBindings['N']);
+        wchar_t tkKept[64]{};
+        require(!GetPrivateProfileStringW(L"Keyboard",controlNames[QuickTackle],L"",tkKept,64,tkFile));
+        rowBindings={};
+        // A control or emergency assist already on N also wins.
+        keys[QuickTackle]='N';keys[QuickSeat]='N';
+        require(resolveTackleConflict() && keys[QuickTackle]==0 && keys[QuickSeat]=='N');
+        keys[QuickSeat]=0;keys[QuickTackle]='N';emergencyKey='N';
+        require(resolveTackleConflict() && keys[QuickTackle]==0);
+        keys=tkKeys;settingsPath=tkPath;rowBindings=tkRows;emergencyKey=tkEmergency;selectAlt=tkAlt;selectMouse=tkMouse;
+        clearBindingInput();positionNote.clear();
+        require(DeleteFileW(tkFile)!=0);
+        menu=Page::Radio;selected=0;
+        puts("Tackle hotkey: N default for old configs, custom Num 6, rebind, persist, clear, and older N bindings keep priority.");
     }
     unit=&patrolAudio::callsigns[0];
     opened=false; ownsHold=false; phoneRequested=false; gpsStatus=gps::Result::Idle;
@@ -691,7 +803,87 @@ int main(int argc,char** argv) {
         patrol::captureActions=false;patrol::capturedAction.reset();
         phoneRequested=true;
         require(!capture('H',true) && !capture('H',false) && !pendingTalk.ped.valid());
-        phoneRequested=false;patrol::focusForTest={};
+        phoneRequested=false;
+        {
+            // 0.7.0: an injured person whose prompt is EMS can still be talked to with H,
+            // pinned to that same person; a changed focus opens nothing.
+            patrol::focusForTest={patrol::Action::RequestEMS,{16,1},{},L"Call EMS for this person",1};
+            patrol::captureActions=true;patrol::capturedAction.reset();
+            require(capture('H',true) && capture('H',false) && pendingTalk.ped==patrol::focusForTest.ped);tick();
+            require(opened && menu==Page::Dialogue && patrol::capturedAction &&
+                    patrol::capturedAction->action==patrol::Action::Talk && patrol::capturedAction->target==decltype(patrol::focusForTest.ped){16,1});
+            closeRadio();releaseHold();patrol::capturedAction.reset();
+            require(capture('H',true) && capture('H',false));
+            patrol::focusForTest.ped={17,1};tick();
+            require(!opened && !patrol::capturedAction);
+            patrol::focusForTest={patrol::Action::Coroner,{16,1},{},L"Request coroner for this person",1};
+            require(!capture('H',true) && !capture('H',false) && !pendingTalk.ped.valid());
+            patrol::captureActions=false;
+            puts("H talks to the same injured person on an EMS prompt; stale focus and other prompts open nothing.");
+        }
+        {
+            // 0.7.0: after the welfare EMS handoff the page shows the result and End conversation only.
+            const decltype(patrol::focusForTest.ped) hurt{16,1};
+            patrol::simulatedReply=patrol::Conversation{4101,hurt,L"Pedestrian",L"EMS dispatched. Ambulance en route.",{},0};
+            const auto& closing=conversationMenu::choices();
+            require(closing.size()==1 && std::wstring_view(closing[0].label)==L"End conversation");
+            require(std::wstring_view(conversationMenu::detail())==L"EMS dispatched. Ambulance en route.");
+            // A normal page keeps its questions and Run ID by radio.
+            patrol::simulatedReply=patrol::Conversation{4102,hurt,L"Pedestrian",L"I'm fine.",{{L"Other questions",1}},0};
+            const auto& normal=conversationMenu::choices();
+            require(normal.size()==3 && std::wstring_view(normal[0].label)==L"Other questions" &&
+                    std::wstring_view(normal[1].label)==L"Run ID by radio" && std::wstring_view(normal[2].label)==L"End conversation");
+            patrol::simulatedReply.reset();
+            puts("Welfare EMS closing page: dispatch result and End conversation, no ID or second request.");
+        }
+        {
+            // 0.7.0 Test #6 screenshot 4: FR's own "H Talk" box sat apart from the native stack. FR now
+            // never draws Talk, an H key or a merged ~n~ caption, whatever the rows, while physical H
+            // still talks. Test #7: the native Talk row's completion opens that same dialogue, once.
+            const auto noTalkCue=[]{
+                hud=&captureHud;drawn.clear();paintMenu(testForeground());hud=nullptr;
+                return std::none_of(drawn.begin(),drawn.end(),[](const std::wstring& s){
+                    return s==L"H" || s==L"Talk" || s.find(L"~n~")!=std::wstring::npos;});
+            };
+            const auto mask=targetMask;
+            patrol::focusForTest={patrol::Action::AskID,{14,1},{},L"Request ID",1};
+            for(const unsigned m:{0u,unsigned(patrol::FreezePrompt|patrol::CuffPrompt),
+                                  unsigned(patrol::CuffPrompt|patrol::SearchPrompt|patrol::FrozenPrompt),
+                                  unsigned(patrol::CuffPrompt|patrol::SearchPrompt|patrol::BookPrompt)}){
+                targetMask=m;require(talkPrompt(patrol::focusForTest) && noTalkCue());
+            }
+            targetMask=mask;
+            require(capture('H',true) && capture('H',false) && pendingTalk.ped==patrol::focusForTest.ped);
+            pendingTalk={};
+            const patrol::FieldHint nativeTalk{patrol::Action::Talk,{14,1},{},nullptr,1};
+            patrol::captureActions=true;patrol::capturedAction.reset();
+            patrol::nativeTalkForTest=nativeTalk;tick();
+            require(opened && menu==Page::Dialogue && patrol::capturedAction &&
+                    patrol::capturedAction->action==patrol::Action::Talk && patrol::capturedAction->target==patrol::focusForTest.ped);
+            // A late twin while the dialogue is open opens and sends nothing.
+            patrol::capturedAction.reset();patrol::nativeTalkForTest=nativeTalk;tick();
+            require(opened && menu==Page::Dialogue && !patrol::capturedAction);
+            closeRadio();releaseHold();patrol::capturedAction.reset();
+            // Another person, a stale generation, the phone, or H rebound: nothing opens.
+            patrol::nativeTalkForTest={patrol::Action::Talk,{15,1},{},nullptr,1};tick();
+            require(!opened && !patrol::capturedAction);
+            patrol::nativeTalkForTest={patrol::Action::Talk,{14,1},{},nullptr,2};tick();
+            require(!opened && !patrol::capturedAction);
+            phoneRequested=true;patrol::nativeTalkForTest=nativeTalk;tick();
+            require(!opened && !patrol::capturedAction);phoneRequested=false;
+            keys[FieldAction]='H';patrol::nativeTalkForTest=nativeTalk;tick();
+            require(!opened && !patrol::capturedAction);keys[FieldAction]=VK_NUMPAD0;
+            // Physical H and the native row in the same tick: one dialogue, one request.
+            require(capture('H',true) && capture('H',false));
+            patrol::nativeTalkForTest=nativeTalk;tick();
+            require(opened && menu==Page::Dialogue && patrol::capturedAction && patrol::capturedAction->action==patrol::Action::Talk);
+            patrol::capturedAction.reset();tick();
+            require(opened && menu==Page::Dialogue && !patrol::capturedAction && !patrol::nativeTalkForTest.ped.valid());
+            closeRadio();releaseHold();patrol::capturedAction.reset();patrol::captureActions=false;
+            patrol::focusForTest={};targetMask=mask;
+            puts("No FR Talk cue at all; physical H and the native Talk row each open the same dialogue once, never stale.");
+        }
+        patrol::focusForTest={};
         displayedField={patrol::Action::MarkTowVehicle,{},{30,1},L"Mark for tow",1,true,.5f,.5f};
         require(!capture('H',true) && !capture('H',false));
         hud=&captureHud;drawn.clear();paintMenu(testForeground());hud=nullptr;
@@ -734,6 +926,133 @@ int main(int argc,char** argv) {
             for(Control c:{QuickFreeze,QuickCuff,QuickDrag,QuickSeat,QuickMDT,QuickStop}) {
                 require(capture(keys[c],true) && capture(keys[c],false) && keyEvents.front()==c);keyEvents.clear();
             }
+        }
+        {
+            // 0.7.0 Test #1: Num 6 tackle sends Action::Tackle with no prompt target, closed menu only.
+            keys[QuickTackle]=VK_NUMPAD6;
+            opened=false;ownsHold=false;menu=Page::Radio;
+            patrol::captureActions=true;patrol::capturedAction.reset();
+            require(capture(VK_NUMPAD6,true) && capture(VK_NUMPAD6,false) && keyEvents.size()==1 && keyEvents.front()==QuickTackle);
+            tick();
+            require(patrol::capturedAction && patrol::capturedAction->action==patrol::Action::Tackle &&
+                    !patrol::capturedAction->target.valid() && !opened);
+            patrol::capturedAction.reset();
+            // Num 2 is still the cuff toggle, never a tackle.
+            require(capture(VK_NUMPAD2,true) && capture(VK_NUMPAD2,false) && keyEvents.size()==1 && keyEvents.front()==QuickCuff);
+            keyEvents.clear();
+            // Open radio page: the key is swallowed by the menu but queues no tackle.
+            opened=true;ownsHold=true;
+            require(capture(VK_NUMPAD6,true) && capture(VK_NUMPAD6,false) && keyEvents.empty());
+            opened=false;ownsHold=false;
+            // 0.7.0 Test #4: a phone latch no longer swallows Tackle; the press ends the latch.
+            phoneRequested=true;
+            require(capture(VK_NUMPAD6,true) && capture(VK_NUMPAD6,false) && !phoneRequested && keyEvents.size()==1 && keyEvents.front()==QuickTackle);
+            keyEvents.clear();
+            state=State::Off;require(!capture(VK_NUMPAD6,true) && keyEvents.empty());state=State::Available;
+            ownsHold=true;require(!capture(VK_NUMPAD6,true) && keyEvents.empty());ownsHold=false;
+            keys[QuickTackle]=0;require(!capture(VK_NUMPAD6,true) && keyEvents.empty());
+            tick();require(!patrol::capturedAction);
+            {
+                // 0.7.0 Test #3: legacy profile (Tackle on its Num 6 default, Select on Right).
+                // Sprinting holds Shift, so keypad 6 reaches the real hook as non-extended
+                // VK_RIGHT on scan 0x4D; NumLock off does the same.
+                const UINT savedSelect=keys[Select];
+                keys[Select]=VK_RIGHT;keys[QuickTackle]=VK_NUMPAD6;
+                auto hook=[](UINT vk,bool extended,bool down){
+                    KBDLLHOOKSTRUCT k{};k.vkCode=vk;k.scanCode=0x4D;k.flags=extended?LLKHF_EXTENDED:0;
+                    return keyInput(HC_ACTION,down?WM_KEYDOWN:WM_KEYUP,reinterpret_cast<LPARAM>(&k))==1;
+                };
+                opened=false;ownsHold=false;keyEvents.clear();patrol::capturedAction.reset();
+                // Press, auto-repeat and release, all as Right: one tackle, paired release.
+                require(hook(VK_RIGHT,false,true) && hook(VK_RIGHT,false,true) && keyEvents.size()==1 && keyEvents.front()==QuickTackle);
+                require(hook(VK_RIGHT,false,false) && !captured[VK_NUMPAD6] && !captured[VK_RIGHT]);
+                tick();
+                require(patrol::capturedAction && patrol::capturedAction->action==patrol::Action::Tackle && !opened);
+                patrol::capturedAction.reset();
+                // Shift released or pressed mid-press: the VK changes, the pair still closes.
+                require(hook(VK_RIGHT,false,true) && hook(VK_NUMPAD6,false,false) && !captured[VK_NUMPAD6] && keyEvents.size()==1);
+                keyEvents.clear();
+                require(hook(VK_NUMPAD6,false,true) && hook(VK_RIGHT,false,false) && !captured[VK_NUMPAD6] && keyEvents.size()==1);
+                keyEvents.clear();
+                // The dedicated, extended Right arrow is never a tackle and isn't swallowed closed.
+                require(!hook(VK_RIGHT,true,true) && !hook(VK_RIGHT,true,false) && keyEvents.empty());
+                // Menu open: keypad Right stays menu input (Select), never a tackle.
+                opened=true;ownsHold=true;
+                hook(VK_RIGHT,false,true);hook(VK_RIGHT,false,false);
+                require(std::find(keyEvents.begin(),keyEvents.end(),QuickTackle)==keyEvents.end() && !captured[VK_NUMPAD6]);
+                keyEvents.clear();opened=false;ownsHold=false;
+                // Editing a binding, Right bound to a closed-menu action, or Tackle moved: no mapping.
+                editingControl=QuickTackle;require(physicalKey(VK_RIGHT,0x4D,0,true)==VK_RIGHT);editingControl.reset();
+                const UINT savedSeat=keys[QuickSeat];
+                keys[QuickSeat]=VK_RIGHT;require(physicalKey(VK_RIGHT,0x4D,0,true)==VK_RIGHT);keys[QuickSeat]=savedSeat;
+                keys[QuickTackle]=VK_NUMPAD8;require(physicalKey(VK_RIGHT,0x4D,0,true)==VK_RIGHT);keys[QuickTackle]=VK_NUMPAD6;
+                require(physicalKey(VK_RIGHT,0x4B,0,true)==VK_RIGHT && physicalKey(VK_RIGHT,0x4D,0,true)==VK_NUMPAD6);
+                // Stale phone latch: the Shift+keypad 6 press is still a tackle and ends the latch.
+                phoneRequested=true;
+                require(hook(VK_RIGHT,false,true) && !phoneRequested && !tackleDrop);
+                require(hook(VK_RIGHT,false,false) && !captured[VK_NUMPAD6] && keyEvents.size()==1 && keyEvents.front()==QuickTackle);
+                tick();require(!tackleDrop && patrol::capturedAction && patrol::capturedAction->action==patrol::Action::Tackle);
+                patrol::capturedAction.reset();
+                keys[Select]=savedSelect;
+            }
+            {
+                // 0.7.0 Test #3 live: Up latched the phone, never closed by PhoneBack; then 15 tackle
+                // presses were refused. Default N: Up, stale latch, N -> one tackle, latch gone.
+                const UINT savedPhone=keys[Phone],savedSelect=keys[Select];
+                keys[Phone]=VK_UP;keys[Select]=VK_RIGHT;keys[QuickTackle]=tackleDefault;
+                opened=false;ownsHold=false;state=State::Available;phoneRequested=false;
+                keyEvents.clear();patrol::capturedAction.reset();
+                require(!capture(VK_UP,true) && !capture(VK_UP,false) && phoneRequested && keyEvents.empty());
+                tick();require(phoneRequested && !patrol::capturedAction); // still latched on its own
+                require(capture('N',true) && capture('N',false) && !phoneRequested && keyEvents.size()==1 && keyEvents.front()==QuickTackle);
+                tick();
+                require(patrol::capturedAction && patrol::capturedAction->action==patrol::Action::Tackle &&
+                        !patrol::capturedAction->target.valid() && !opened && !phoneCleared);
+                patrol::capturedAction.reset();
+                // Other shortcuts work again once the latch is gone.
+                require(capture(VK_NUMPAD2,true) && capture(VK_NUMPAD2,false) && keyEvents.size()==1 && keyEvents.front()==QuickCuff);
+                keyEvents.clear();
+                // Num 6 no longer tackles by default, nor does Shift+keypad 6 as Right.
+                require(!capture(VK_NUMPAD6,true) && !capture(VK_NUMPAD6,false) && keyEvents.empty());
+                require(physicalKey(VK_RIGHT,0x4D,0,true)==VK_RIGHT);
+                // Menu open: N is menu input only, never a tackle, and the phone latch is untouched.
+                opened=true;ownsHold=true;phoneRequested=false;
+                capture('N',true);capture('N',false);
+                require(std::find(keyEvents.begin(),keyEvents.end(),QuickTackle)==keyEvents.end() && !captured['N']);
+                keyEvents.clear();opened=false;ownsHold=false;
+                // Off duty or another menu holding input: still refused, even with the latch set.
+                phoneRequested=true;state=State::Off;
+                require(!capture('N',true) && !capture('N',false) && keyEvents.empty() && phoneRequested);
+                state=State::Available;ownsHold=true;
+                require(!capture('N',true) && !capture('N',false) && keyEvents.empty() && phoneRequested);
+                ownsHold=false;phoneRequested=false;tackleDrop=nullptr;tick();
+                // 0.7.0 Test #4: in a vehicle N is the game's horn/siren (Code 2 -> 3 -> 1). Never taken.
+                patrol::simulatedOnFoot=false;keyEvents.clear();patrol::capturedAction.reset();
+                require(!capture('N',true) && !capture('N',true) && !capture('N',false) && keyEvents.empty() && !captured['N'] && !tackleDrop);
+                opened=true;ownsHold=true;menu=Page::Radio; // radio open: N still reaches the game
+                require(!capture('N',true) && !capture('N',false) && keyEvents.empty() && !captured['N']);
+                opened=false;ownsHold=false;
+                heldPhysical='N';tick();heldPhysical=0;tick(); // polling: no tackle from a held N
+                require(!patrol::capturedAction && !tackleDrop);
+                // Held from the seat onto foot: no edge, so no tackle until a fresh press.
+                heldPhysical='N';tick();patrol::simulatedOnFoot=true;tick();
+                require(!patrol::capturedAction);
+                heldPhysical=0;tick();
+                // Pressed on foot, seated before release: repeats stay swallowed, the release stays paired,
+                // and the queued press is not sent from the vehicle.
+                require(capture('N',true) && captured['N']);
+                patrol::simulatedOnFoot=false;
+                require(capture('N',true) && capture('N',false) && !captured['N'] && keyEvents.size()==1);
+                tick();require(!patrol::capturedAction);
+                // Back on foot: one fresh N is exactly one tackle.
+                patrol::simulatedOnFoot=true;keyEvents.clear();
+                require(capture('N',true) && capture('N',false) && keyEvents.size()==1);
+                tick();require(patrol::capturedAction && patrol::capturedAction->action==patrol::Action::Tackle);
+                patrol::capturedAction.reset();tick();require(!patrol::capturedAction);
+                keys[Phone]=savedPhone;keys[Select]=savedSelect;
+            }
+            patrol::captureActions=false;
+            puts("Tackle (N default, custom Num 6) queues on foot with the menu closed and ends a stale phone latch; Num 2 stays cuff; off duty, held radio and unbound are ignored.");
         }
         opened=true; ownsHold=true; menu=Page::Radio;
         tap(VK_NUMPAD5); require(opened && menu==Page::MDT);
@@ -795,9 +1114,12 @@ int main(int argc,char** argv) {
         exerciseDispatchSettings();
         exerciseCalls();
         exerciseTerminal();
+        exerciseHandheld(); // after the terminal database is open, so the MDT page can paint
+
         exerciseLicenseDatabase();
         exerciseLicenseWorkflow();
         exerciseRadioHotkeys();
+        exerciseFieldCards();
         puts("Passed Tools navigation, coordinate entry, confirmation, F7/F8 pass-through and acceptance with no GPS manager.");
     } catch (const std::exception& e) {puts(e.what());return 1;}
 }

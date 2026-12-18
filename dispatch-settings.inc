@@ -87,7 +87,7 @@ struct WelfareCheck {
     bool seen=false,pending=false,wasOpen=false;
 };
 static WelfareCheck welfare;
-static UINT emergencyKey=VK_END;
+// emergencyKey is declared in radio-hotkeys.inc so the Tackle rebind can refuse it.
 static unsigned emergencyHoldMs=1200;
 struct EmergencyHold {
     ULONGLONG start=0;

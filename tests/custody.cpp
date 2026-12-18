@@ -1,3 +1,24 @@
+#include <string>
+#include <cstdint>
+// Test build only: the dialogue tests stand in for the ambulance spawn when welfareStubbed is
+// set. Otherwise the real responders.request runs (see tests/responders.inc).
+static bool welfareStubbed=false;
+static unsigned welfareStubCalls=0,welfareStubShift=0;
+static uint64_t welfareStubPinned=0;
+static std::wstring welfareStubReply;
+#define FFR_WELFARE_EMS_REQUEST(me,generation,ready,pinned) (welfareStubbed?\
+    (++welfareStubCalls,welfareStubPinned=(pinned).a,welfareStubShift=(generation),welfareStubReply):\
+    responders.request(Action::RequestEMS,me,generation,ready,pinned))
+// Test build only: VIbrantFR.asi's FfrVibrantV1 export, present while vibrantLoaded is set.
+#include <vector>
+struct VibrantCall { unsigned long long lo,hi; unsigned stage,preset; };
+static std::vector<VibrantCall> vibrantCalls;
+static bool vibrantLoaded=false;
+static int vibrantReply=0;
+static int vibrantStub(unsigned long long lo,unsigned long long hi,unsigned stage,unsigned preset){
+    vibrantCalls.push_back({lo,hi,stage,preset});return vibrantReply;
+}
+#define FFR_VIBRANT_EXPORT() (vibrantLoaded?&vibrantStub:static_cast<int(*)(unsigned long long,unsigned long long,unsigned,unsigned)>(nullptr))
 #include "../patrol.cpp"
 #include <stdexcept>
 #include <limits>
@@ -8,6 +29,13 @@
 namespace {
 uint64_t current,ret[16];
 bool testingStop=false,hasCurb=true,passengerOnStop=false;
+// Traffic-stop geometry: a cross street's nodes between these world Y values,
+// and a road-side answer displaced to the right by curbEdgeOffset.
+float junctionFrom=0.f,junctionTo=0.f,curbEdgeOffset=0.f;
+// When positive, road ends at this world X wherever the car is (not padPosition-relative).
+float worldRoadEdge=0.f;
+// When positive, the road-side answer is this world X (0.7 Test #2 replays). See the roadSide mock.
+float roadSideLine=0.f,roadSideSnapBelow=-1e9f,roadSideGapFrom=1e9f,roadSideGapTo=-1e9f;
 bool claimedCar=false,claimedDriver=false;
 int stopHaltsReleased=0;
 float trafficCruise=0;
@@ -126,6 +154,9 @@ bool wheelTest=false;
 bool paintTest=false;
 unsigned carPaint=1,paintInstalls=0;
 bool rejectWhite=false;
+// 0.7.0 Test #4: the station fit (paint swap plus individual parts) on a motor-pool Montagne.
+bool stationFitTest=false;
+unsigned stationSirenFit=0,installedSpecular=0;
 bool lockerTest=false;
 patrol::StoryState storyFlags{true,true,false};
 std::array<uint64_t,6> kitPresets{};
@@ -185,8 +216,9 @@ uint64_t* call(){
     if(testClips && current==patrol::TrafficStop::claimTraffic && args.at(0)==civilian.a){
         expect(!subjectClaimed);subjectClaimed=true;++subjectClaims;return ret;
     }
-    if(testClips && subjectClaimed && args.at(0)==civilian.a &&
-       (current==0xB24B442EEC7E6F09ull || current==patrol::TrafficStop::owned)){ret[0]=1;return ret;}
+    // Hash first: zero-argument natives (PLAYER_PED_ID) also pass through while the subject is claimed.
+    if(testClips && subjectClaimed && (current==0xB24B442EEC7E6F09ull || current==patrol::TrafficStop::owned) &&
+       args.at(0)==civilian.a){ret[0]=1;return ret;}
     if(testClips && current==patrol::TrafficStop::releaseTraffic && reinterpret_cast<Entity*>(args.at(0))->a==civilian.a){
         expect(subjectClaimed);subjectClaimed=false;++subjectReleases;return ret;
     }
@@ -348,7 +380,25 @@ uint64_t* call(){
             case 0x4F1ED7B7E7660CD7:
                 memcpy(&vec,args.data()+2,sizeof(vec)); vec.x+=padPosition.x;vec.y+=padPosition.y; memcpy(ret,&vec,sizeof(vec));return ret;
             case patrol::TrafficStop::roadSide:
-                memcpy(reinterpret_cast<void*>(args.at(3)),args.data(),sizeof(vec));ret[0]=hasCurb;return ret;
+                memcpy(reinterpret_cast<void*>(args.at(3)),args.data(),sizeof(vec));
+                reinterpret_cast<Vector3*>(args.at(3))->x+=curbEdgeOffset;
+                if(roadSideLine>0.f){
+                    // World-fixed right edge. Queries from inside the lane snap to the far side;
+                    // a driveway mouth between gapFrom and gapTo reports an edge 4 m further out.
+                    auto* edge=reinterpret_cast<Vector3*>(args.at(3));
+                    memcpy(&vec,args.data(),sizeof(vec));
+                    edge->x=vec.x<roadSideSnapBelow?-6.f:roadSideLine+(vec.y>=roadSideGapFrom && vec.y<=roadSideGapTo?4.f:0.f);
+                }
+                ret[0]=hasCurb;return ret;
+            case 0x34DBCCABDC3002B3: // closest node with heading: cross-street nodes inside the junction
+                memcpy(&vec,args.data(),sizeof(vec));
+                if(junctionTo>junctionFrom && vec.y>=junctionFrom && vec.y<=junctionTo){
+                    const float crossing=1.5707963f;
+                    memcpy(reinterpret_cast<void*>(args.at(2)),&vec,sizeof(vec));
+                    memcpy(reinterpret_cast<void*>(args.at(3)),&crossing,sizeof(crossing));
+                    ret[0]=1;return ret;
+                }
+                break;
             case patrol::TrafficStop::park:
                 expect(args[0]==civilian.a && args[2]==car.a && args.size()==10 && args[7]==1 && args[9]);
                 ++alignOrders;return ret;
@@ -556,6 +606,7 @@ uint64_t* call(){
         }
         case 0x03AC94F6EDA40B54: {
             Vector3 point{};memcpy(&point,args.data(),sizeof(point));
+            if(testingStop && worldRoadEdge>0.f){ret[0]=point.x<worldRoadEdge;break;}
             ret[0]=!noRoad && !rejectRoadSurface && (!roadEndsAt || point.y<roadEndsAt) && (!testingStop || point.x-padPosition.x<5.f);break;
         }
         case 0x272487E09EC3EA2A: ret[0]=hasSight;break;
@@ -649,7 +700,7 @@ uint64_t* call(){
         case patrol::stolenFlag: expect(args.at(2)==0); break;
         case patrol::itemSlot: ret[0]=wheelTest?patrol::rimSlot:patrol::primaryPaintSlot; break;
         case patrol::paintRgb: {
-            if(args[0]==0x07446f7bu && factoryPaintTest){
+            if(args[0]==0x07446f7bu && (factoryPaintTest || stationFitTest)){
                 for(unsigned i=0;i<3;++i)*reinterpret_cast<unsigned*>(args[i+1])=232;
                 ret[0]=1;break;
             }
@@ -669,6 +720,12 @@ uint64_t* call(){
                 else if(!rejectTransportDecal)installedLivery=unsigned(args[2]);
                 break;
             }
+            if(stationFitTest && args[2]==0xec172ba9u){
+                // The station fit swaps paint before anyone is seated, as backup units do.
+                expect(args.size()==3 && occupied==-2);
+                ++paintInstalls;if(!rejectWhite){carPaint=0x07446f7bu;installedSpecular=0xbe2ab100u;}break;
+            }
+            if(stationFitTest && args[2]==0xe98f6ca0u){stationSirenFit=unsigned(args[2]);break;}
             if(args[2]==0xec172ba9u && factoryPaintTest){
                 expect(args.size()==3);
                 expect(seated==player && occupied==-1);
@@ -680,7 +737,8 @@ uint64_t* call(){
                 break;
             }
             expect(args.at(0)==car.a && args.at(1)==car.b);
-            if(args.at(2)==::fleet::marked[0].livery || (args.at(2)==0x3d690294u && acceptMontagneDecal))installedLivery=unsigned(args[2]);
+            if(args.at(2)==::fleet::marked[0].livery || (args.at(2)==0x3d690294u && acceptMontagneDecal) ||
+               (stationFitTest && args.at(2)==::fleet::stationMontagneDecal))installedLivery=unsigned(args[2]);
             if(args[2]==0x7e6c0562u && acceptLightMod)installedLightMod=unsigned(args[2]);
             if(args[2]==::fleet::roofBar && acceptRoof) installedRoof=unsigned(args[2]);
             if(args[2]==0x82a28e34 || args[2]==0xad78e3e0 || (wheelTest && args[2]==0xabb1e036)) installedRim=unsigned(args[2]);
@@ -690,6 +748,8 @@ uint64_t* call(){
             if(args.at(2)==patrol::PriorityScene::alarmSlot)break;
             if(args.at(2)==patrol::primaryPaintSlot){ret[0]=carPaint;break;}
             if(args.at(2)==0x2964c66au){ret[0]=installedLightMod;break;}
+            if(stationFitTest && args.at(2)==0x6bb95519u){ret[0]=stationSirenFit;break;}
+            if(stationFitTest && args.at(2)==0xace68306u){ret[0]=installedSpecular;break;}
             if(args.at(2)==0xee6777a4u){ret[0]=lowlinePartA;break;}
             if(args.at(2)==0x07be9004u){ret[0]=lowlinePartB;break;}
             ret[0]=args.at(2)==patrol::rimSlot?installedRim:args.at(2)==patrol::liverySlot?installedLivery:installedRoof; break;
@@ -854,7 +914,6 @@ uint64_t* call(){
 #include "staged-siren.inc"
 #include "world-interaction.inc"
 #include "focus-actions.inc"
-#include "emergency-spill.inc"
 #include "cuff-prop.inc"
 #include "gas-service.inc"
 int main(){
@@ -1122,7 +1181,7 @@ int main(){
             fieldDriving=false;
             trafficSpeed=20.f; hasSight=true;
 #include "patrol-intel.inc"
-// Test 22: roadblock.inc is dormant with patrol/roadblock.inc.
+#include "roadblock.inc"
             scanTraffic(player,true,shift,knownPlate);
             expect(result()==L"Plate scanner / KLTEST");
             expect(lidarReading() && lidarReading()->front.mph==45 && lidarReading()->front.plate==L"KLTEST" && lidarReading()->patrolMph==0);
@@ -1183,7 +1242,10 @@ int main(){
             padPosition=stop.curb;padPosition.y-=8.f;trafficSpeed=.79f;stop.nextCheck=0;
             auto sampleTime=GetTickCount64();
             stop.update(player,true,4,sampleTime);
-            expect(!stop.parked && parkingBrake && !stop.contact.valid());
+            // 8 m short is still in the lane: no brake. Only a close arrival brakes.
+            expect(!stop.haltIssued && !stop.parked && !parkingBrake && !stop.contact.valid());
+            padPosition.y+=5.f;sampleTime+=250;stop.update(player,true,4,sampleTime);
+            expect(stop.haltIssued && !stop.parked && parkingBrake && !stop.contact.valid());
             auto sample=[&](float speed){
                 trafficSpeed=speed;sampleTime+=250;stop.update(player,true,4,sampleTime);
             };
@@ -1261,10 +1323,12 @@ int main(){
                 suv.update(player,true,4,start+11500);
                 expect(!suv.haltIssued && !suv.parked);
                 padPosition=suv.curb;
+                // No road-side answer here: fix the road edge 1.5 m right of the final point.
+                worldRoadEdge=suv.curb.x+1.5f;
                 suv.update(player,true,4,start+11750);
                 suv.update(player,true,4,start+12500);
                 expect(suv.parked && alignOrders==aligns+1);
-                suv.end();padPosition={0,15.f,0,0};
+                suv.end();worldRoadEdge=0.f;padPosition={0,15.f,0,0};
                 trafficSpeed=16.f;suv.start(player,4,[]{return false;});
                 suv.update(player,true,4,suv.deadline+1);
                 expect(!suv.driver.valid());
@@ -1339,6 +1403,7 @@ int main(){
                 yield.end();padPosition={0,15.f,0,0};
                 puts("Lights: ambient yield, cancellation, in-lane stop and scripted fallback passed.");
             }
+#include "traffic-stop.inc"
             testTopSpeed=59.46f;
             desired.duty=true;
             stop.start(player,4,[]{++stopRolls;return true;});
@@ -1421,6 +1486,8 @@ int main(){
         }
         expect(issue(player,0x5875b5dc)==L"Item issued. Reserve ammo full." && reserve==120);
         puts("Service pistol refill and reserve readback passed without a magazine native.");
+        #include "locker-visual.inc"
+        #include "gear-visual.inc"
         DutyWanted wanted;
         int callsBeforeOffDuty=nativeCalls;
         wanted.update(false); expect(nativeCalls==callsBeforeOffDuty && wantedLimit==3 && stars==2);
@@ -1455,13 +1522,17 @@ int main(){
         officerRestrained=true;
         expect(custody(Action::Cuff,player)==L"An arrest is already in progress." && stage==Custody::None && !arrests);
         officerRestrained=false;
+        // 0.7.0 Test #7: before any freeze the native list may not offer Cuff (no FrozenPrompt);
+        // CuffPrompt alone stays for the explicit Cuff keys.
+        expect(!(contextFor(player).mask&FrozenPrompt));
         auto declined=custody(Action::Freeze,player,Ped{22,1},true);
         expect(!orders && declined==L"Target changed or out of reach.");
         custody(Action::Freeze,player,civilian,true); custody(Action::Freeze,player); expect(orders==1 && keepingCivilian);
         stage=Custody::Stopped;
-        expect(contextFor(player).mask&SearchPrompt);
+        expect((contextFor(player).mask&(CuffPrompt|SearchPrompt|FrozenPrompt))==(CuffPrompt|SearchPrompt|FrozenPrompt));
         expect(custody(Action::Search,player,civilian,true).find(L"Klose")!=std::wstring::npos);
         stage=Custody::Fled;
+        expect(!(contextFor(player).mask&FrozenPrompt)); // fled: no longer frozen
         expect(custody(Action::Search,player).find(L"Stop the subject")!=std::wstring::npos);
         const auto clearsBefore=subjectClears,wristsBefore=wristChecks;
         desired.duty=true;
@@ -1570,12 +1641,14 @@ int main(){
         officerCar=car;
         officerDriving=true;
         auto seatWritesBefore=seatWrites;
-        monitor(player); expect(seatWrites==seatWritesBefore);
+        // Driver entry: renew the passenger hold once, before any exit reaction.
+        monitor(player); expect(seatWrites==seatWritesBefore && passengerHolds==2);
+        monitor(player); expect(passengerHolds==2);
         // Driver entry interrupts the passenger. The door animation briefly reserves the empty seat.
         seated={}; occupied=-2; seatTransition=true;
         monitor(player); expect(stage==Custody::Seated && seatWrites==seatWritesBefore);
         seatTransition=false; monitor(player); monitor(player);
-        expect(seated==civilian && occupied==2 && seatWrites==seatWritesBefore+1 && passengerHolds==2);
+        expect(seated==civilian && occupied==2 && seatWrites==seatWritesBefore+1 && passengerHolds==3);
         // Never displace a different passenger; an unconfirmed write also returns control to the officer.
         seated=Ped{24,1}; monitor(player); expect(stage==Custody::Cuffed && seatWrites==seatWritesBefore+1 && !reactionBlocked);
         officerPosition={}; lastDrivenCar=car; lastFleetCar=fullCar; // Closer/equidistant full car cannot mask an open rear seat.
@@ -1605,6 +1678,7 @@ int main(){
         intakeAccepts=true; act(bookRequest,player); expect(booked && stage==Custody::None);
         expect(takeBooking().has_value() && !takeBooking());
         expect(bookingDb.query("SELECT id FROM cases WHERE due-filed=420 AND evidence='Officer observation'").size()==2);
+        #include "seated-prisoner.inc"
         lastFleetCar={}; seated={};
         alive=true;booked=false;cuffs=true;arrestPlaying=true;officer=player;suspect=civilian;
         stage=Custody::Arresting;cuffApplied=false;deadline=0;
@@ -1805,6 +1879,7 @@ int main(){
             custodyClips.release();expect(clipLoads==clipDrops);
             puts("Cuffing placed both standing roles on the authored layout, waited for task 106 and confirmed both roles.");
 #include "arrest-alignment.inc"
+#include "tackle.inc"
             officerPosition={};followerPosition={0,1,0,0};clipYaw[0]=clipYaw[1]=0;
             checkingHands=true;raised=false;
             for(int status:{0,1}){
@@ -2034,30 +2109,38 @@ int main(){
         expect(carPaint==5 && keyDeliveries.size()==1);
         finishFleetKeys(issued+4500);expect(keyDeliveries.empty());
         {
+            // 0.7.0 Test #3: the trainer base left primary 0 (black) on 3 of 3 units and the
+            // deferred white never confirmed. Such a unit is now removed, never handed out.
             factoryPaintTest=true;carPaint=0;occupied=-2;seated={};
             vh::runtime.wait=previousWait;
             const auto initialFits=paintInstalls;
-            expect(act({Action::Spawn,::fleet::montagne.model,shift},player,appearanceReady).find(L"Vehicle issued.")==0);
-            expect(keyDeliveries.size()==1 && paintInstalls==initialFits);
-            issued=keyDeliveries.front().issued;
-            finishFleetKeys(issued+1000);
-            expect(carPaint==0x07446f7bu && paintInstalls==initialFits+1);
-            finishFleetKeys(issued+1500);finishFleetKeys(issued+4000);
-            expect(keyDeliveries.empty() && paintInstalls==initialFits+1);
-            rejectWhite=true;carPaint=0;occupied=-2;seated={};
-            expect(act({Action::Spawn,::fleet::montagne.model,shift},player,appearanceReady).find(L"Vehicle issued.")==0);
-            issued=keyDeliveries.front().issued;
-            for(auto elapsed:{1000,1500,4000,4500,9000})finishFleetKeys(issued+elapsed);
-            expect(keyDeliveries.empty() && paintInstalls==initialFits+3 && carPaint==5);
-            carPaint=0;
-            rejectWhite=false;occupied=-2;seated={};
-            expect(act({Action::Spawn,::fleet::montagne.model,shift},player,appearanceReady).find(L"Vehicle issued.")==0);
-            issued=keyDeliveries.front().issued;
-            occupied=-2;seated={};
-            finishFleetKeys(issued+1000);finishFleetKeys(issued+4000);
-            expect(keyDeliveries.empty() && paintInstalls==initialFits+3 && carPaint==0);
+            const std::wstring notWhite=L"Game did not confirm patrol white on this Montagne. Request the vehicle again.";
+            auto removedBefore=removedCars;
+            expect(act({Action::Spawn,::fleet::montagne.model,shift},player,appearanceReady)==notWhite);
+            expect(keyDeliveries.empty() && paintInstalls==initialFits && removedCars==removedBefore+1 && seated.a!=player.a);
             factoryPaintTest=false;
-            puts("Montagne missing primary at creation used factory white only after seating.");
+            // Station approach, as backup Montagnes verified in 0.6.0: the spawn paint is swapped
+            // to 07446F7B and the station parts fitted one by one; no whole-kit preset.
+            stationFitTest=true;carPaint=2;occupied=-2;seated={};
+            installedLivery=installedRoof=installedRim=installedLightMod=stationSirenFit=installedSpecular=0;
+            const auto presetsBefore=presetCount;
+            expect(act({Action::Spawn,::fleet::montagne.model,shift},player,appearanceReady)==L"Vehicle ready. You are in the driver seat.");
+            expect(presetCount==presetsBefore && paintInstalls==initialFits+1 && carPaint==0x07446f7bu &&
+                   installedSpecular==::fleet::stationSpecular && seated.a==player.a);
+            expect(installedLivery==::fleet::stationMontagneDecal && installedRim==::fleet::stationRim &&
+                   installedRoof==::fleet::roofBar && installedLightMod==::fleet::keyLentoLights && stationSirenFit==0xe98f6ca0u);
+            keyDeliveries.clear();
+            // Parts confirm but white never reads back: rejected and removed, not handed out black.
+            rejectWhite=true;carPaint=2;occupied=-2;seated={};
+            installedLivery=installedRoof=installedRim=installedLightMod=stationSirenFit=installedSpecular=0;
+            removedBefore=removedCars;
+            expect(act({Action::Spawn,::fleet::montagne.model,shift},player,appearanceReady)==notWhite);
+            expect(removedCars==removedBefore+1 && keyDeliveries.empty() && seated.a!=player.a && presetCount==presetsBefore);
+            // Leave the parts and paint as the old trainer-path case did for the blocks below.
+            rejectWhite=false;stationFitTest=false;occupied=-2;seated={};carPaint=0;
+            installedLivery=0x3d690294u;installedRoof=::fleet::roofBar;installedLightMod=0x7e6c0562u;
+            installedRim=::fleet::stockRim(::fleet::montagne);stationSirenFit=installedSpecular=0;
+            puts("Montagne: station fit keeps paint and verifies 07446F7B parts; a black (primary 0) or unwhitened unit is removed, never issued.");
         }
         {
             const auto previousModel=spawnedModel;
@@ -2144,10 +2227,11 @@ int main(){
         puts("Montagne and Lowline paint, delayed delivery, no patrol waits, respray and duty isolation passed.");
         seated=civilian; act(request,player,appearanceReady); expect(seated==civilian);
         occupied=-2; seated={}; installedRoof=0; acceptRoof=false;
-        act(request,player,appearanceReady); expect(removedCars==1 && !seated.valid());
-        act(request,player); expect(removedCars==2 && !seated.valid());
+        const int lowlineRemoved=removedCars; // the rejected black Montagnes above were removed too
+        act(request,player,appearanceReady); expect(removedCars==lowlineRemoved+1 && !seated.valid());
+        act(request,player); expect(removedCars==lowlineRemoved+2 && !seated.valid());
         acceptRoof=true; acceptPreset=false; sirenMuted=true; installedRoof=::fleet::roofBar;
-        act(request,player,appearanceReady); expect(removedCars==3 && !seated.valid() && sirenMuted);
+        act(request,player,appearanceReady); expect(removedCars==lowlineRemoved+3 && !seated.valid() && sirenMuted);
         acceptPreset=true;
         puts("Marked fleet confirms livery and roof and declines incomplete equipment or missing appearance.");
         expect(nearSite(Jail,{-2785.168f,-6253.023f,3.162f,0}));
@@ -2854,6 +2938,8 @@ int main(){
             expect(suspect==civilian && stage==Custody::Cuffed && cuffs && unitRouteCount==1);
             ignoreSeatWrite=false;transportUnit=loading;pickupSubject=civilian;
         }
+        // Cases filed by earlier scenarios (including the seated-prisoner block) stay; transport files exactly two.
+        const auto casesBeforeTransport=bookingDb.query("SELECT id FROM cases").size();
         pickupOfficerPosition=padPosition;pickupPrisonerPosition=padPosition;transportUnit.update(player,true,shift);
         expect(stage==Custody::None && pickupPassenger==civilian && seated==civilian && occupied==0 && pickupOfficerOutside && unitRouteCount==1);
 #include "pickup-departure.inc"
@@ -2863,11 +2949,10 @@ int main(){
         expect(!transportUnit.car.valid() && !pickupPassenger.valid() && !alive);
         expect(!transportUnit.kit.nextCheck && !transportUnit.driver.valid());
         passengers=3;
-        expect(takeBooking().has_value() && bookingDb.query("SELECT id FROM cases").size()==4);
+        expect(takeBooking().has_value() && bookingDb.query("SELECT id FROM cases").size()==casesBeforeTransport+2);
         exerciseResponders();
         exerciseMedicalScene();
 #include "dialogue.inc"
-        lightProbe::run();
         puts("Targeted search and escort, door-side revalidation, pickup dispatch, seat handoff and intake passed.");
         puts("Priority scenes: armed combat, seated fleeing driver, escape, 24/7 interior, Arrow Gas robbery removal and mixed outcomes passed.");
         puts("Motor pool config, car blip, pickup radius, blocked pad, exact spawn and driver seat passed.");

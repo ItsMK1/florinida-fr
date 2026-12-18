@@ -1,8 +1,19 @@
-# Florinida FR 0.6.0
+# Florinida FR 0.7.0
+
+## Changes since 0.6.0
+
+- **Arrests.** Press **N** on foot for a running tackle. Eight approach directions lead into paired cuffing with a chance of resistance. The officer can move up to two seconds earlier during a synchronized prone arrest.
+- **Traffic stops and pursuits.** Drivers look for usable roadside space beyond the mapped lane edge. Roadblocks survey the road ahead of the suspect and deploy patrol vehicles, barriers and spike strips when space allows.
+- **Emergency lighting.** Cycle compatible VIbrant FR patterns with **F2**. Adjust reflected light and reach through the radio. **N** cycles the response code in a vehicle.
+- **On duty.** Updated radio and tablet handling, pistol draw and stow behavior, native interactions and dispatch notifications.
+
+The local Main profile uses the final Test #11 binaries. See [testing](TESTING.md) for coverage and limitations.
+
+## Previous version · 0.6.0
 
 Choose your callsign, hear dispatch check in during a pursuit and talk to people on patrol. This update expands the Key Lento shift from the first radio call to prisoner pickup.
 
-## Changelog since 0.5.5
+### Changelog since 0.5.5
 
 - **Departments and callsigns.** Select Key Lento Police Dept and choose 17B3, 17D2 or 17S1 each shift. Dispatch welcomes your unit and uses its callsign on calls, pursuits and accepted service requests, including prisoner transport.
 - **Dispatch audio.** Hear prerecorded synthetic speech, background radio traffic, arrival reports and status checks. Replay the last transmission, adjust dispatch volume, choose chatter frequency and control which calls appear automatically.
@@ -12,7 +23,7 @@ Choose your callsign, hear dispatch check in during a pursuit and talk to people
 - **Callouts.** Shots Fired begins loading at 300 m, attempts placement at 200 m and activates at 150 m. Store Alarm tries to place the getaway car at 250 m and sends the crew to it at 110 m when an escape is available.
 - **Uniforms and vehicles.** Try Cop Lucia or Cop Jason on the matching story character. Hook towing has revised approach checks. Stop at the Arrow Gas service marker and press E to repair and refuel.
 
-## Install or update
+### Install or update
 
 1. Close the game and launcher. Download **FlorinidaFR-Setup-0.6.0.exe** from the release assets. The installer includes the mod, HUD, dispatch audio and street table. Setup needs internet access if it must download ViceHook.
 2. Select the active launcher folder. Choose **Install** or **Update**. Setup preserves existing controls, station settings and MDT records.
@@ -21,12 +32,12 @@ Choose your callsign, hear dispatch check in during a pursuit and talk to people
 
 The manual package is **Florinida-FR-0.6.0.zip**. Use one installation method. GitHub's automatic source archives are for development.
 
-## Compatibility
+### Compatibility
 
 - Windows x64, Scarlett 1.0.2.1. The installer supports LARP, LARP Frontier and VODKA. ViceHook is required.
 - Development playtests used VODKA 0.7.0 on Series X. The release checks cover LARP and VODKA offline. Series S and Frontier still need in-game confirmation for this version.
 
-## Known issues
+### Known issues
 
 - **Uniforms are experimental.** Changing a hat or another clothing item can remove Lucia's outfit or restore story clothes. Skin tone may differ. Jason's badge can appear black, shoulder patches can disappear and the belt may persist. Use **Restore story character** or go off duty. A standard officer outfit is available as a fallback.
 - **Custody.** Hands and cuffs can drift or clip. The paired animation may skip. Check custody status before arranging pickup.
@@ -34,7 +45,7 @@ The manual package is **Florinida-FR-0.6.0.zip**. Use one installation method. G
 - **Lighting and equipment.** Reflected light may flicker. A holstered item may disappear visually after a vehicle transition.
 - **Calls and radio.** Blocked parking or closed shop doors can change a getaway. A vehicle alert does not guarantee a sighting. Unknown streets use area reports. Some speech can fall back to a Windows voice.
 
-## Future plans
+### Future plans
 
 - Revisit staffed police roadblocks, the experimental draw animation and holster visuals. All three are excluded from 0.6.0.
 - Improve uniform stability and arrest alignment. Key Lento is the only playable department. Other departments marked **SOON** are previews.

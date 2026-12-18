@@ -173,15 +173,23 @@ void run(){
         const float share=std::abs(w-.128f)*.5f;
         return std::abs(distance(pin.at(.064f),hand)-share)<.001f && std::abs(distance(pin.at(-.064f),left)-share)<.001f;
     };
+    // Test 10: why a settled fit that no longer fits is kept, once per gate per settled fit.
+    const auto heldLines=[](const char* why){
+        unsigned n=0;
+        for(const auto& s:fleetSamples)if(s.find("settled fit off / ")!=std::string::npos && s.find(why)!=std::string::npos)++n;
+        return n;
+    };
     const auto before=firstPin.count;
     widthAt(.169f);
     cuffProp.issue(civilian,5000);
     for(ULONGLONG t:{5150,5650,5800})cuffProp.update(civilian,t);
     expect(cuffProp.fit==CuffProp::Fit::Settled && cuffProp.verified && firstPin.count==before+2 && centred(firstPin,.169f));
-    // Within the cooldown a changed pose is only logged.
+    expect(!heldLines("refit cooldown / hands 0.215")); // a fit that holds explains nothing
+    // Within the cooldown a changed pose is only logged (the cooldown named once, not every tick).
     widthAt(.215f);
     for(ULONGLONG t=6300;t<9800;t+=500)cuffProp.update(civilian,t);
     expect(!cuffProp.verified && firstPin.count==before+2 && !cuffProp.refits);
+    expect(heldLines("refit cooldown / hands 0.215")==1);
     // The same width for refitSettle starts one bounded remeasurement.
     cuffProp.update(civilian,9800);cuffProp.update(civilian,10300);
     expect(firstPin.count==before+2 && !cuffProp.refits);
@@ -195,11 +203,13 @@ void run(){
     for(ULONGLONG t=16100;t<=18100;t+=500)cuffProp.update(civilian,t);
     for(unsigned i=0;i<8;++i){widthAt(i%2?.190f:.160f);cuffProp.update(civilian,18600+500ull*i);}
     expect(!cuffProp.verified && cuffProp.refits==1 && firstPin.count==before+4 && cuffProp.fit==CuffProp::Fit::Settled);
+    expect(heldLines("span implausible / hands 0.398")==1 && heldLines("pose not stable")==1);
     // The per-prop budget stops further refits.
     cuffProp.refits=CuffProp::maxRefits;
     widthAt(.170f);
     for(ULONGLONG t=22600;t<=25100;t+=500)cuffProp.update(civilian,t);
     expect(firstPin.count==before+4 && cuffProp.refits==CuffProp::maxRefits);
+    expect(heldLines("refit budget used")==1);
     cuffProp.refits=1;
     // A refit whose pose becomes unusable restores the previous centred fit.
     for(ULONGLONG t:{25600,26100,26600})cuffProp.update(civilian,t);
@@ -234,8 +244,36 @@ void run(){
     for(ULONGLONG t=47500;t<=49500;t+=500)cuffProp.update(other,t);
     expect(!cuffProp.verified && cuffProp.refits==2 && secondPin.count==secondBefore+6);
     reset();expect(!secondPin.attached);secondIssue=false;
+    // Test 10 follow-up: 2 s after a good fit, plausible hands (.054 m) left the left ring ~.14 m off.
+    // Within the cooldown: a transient implausible span is still ignored; a stable far-off ring refits.
+    cuffProp.clear(civilian);
+    officer=player;suspect=civilian;stage=Custody::Cuffed;
+    const auto farBefore=firstPin.count;
+    widthAt(.169f);
+    cuffProp.issue(civilian,60000);
+    for(ULONGLONG t:{60150,60650,60800})cuffProp.update(civilian,t);
+    expect(cuffProp.fit==CuffProp::Fit::Settled && cuffProp.verified && !cuffProp.refits && firstPin.count==farBefore+2);
+    widthAt(.398f);
+    for(ULONGLONG t:{61300,61800})cuffProp.update(civilian,t);
+    expect(!cuffProp.refits && firstPin.count==farBefore+2);
+    widthAt(.040f); // left ring .1485 -> .040: .109 m off, mismatch .088
+    for(ULONGLONG t:{62300,62800})cuffProp.update(civilian,t);
+    expect(!cuffProp.refits && firstPin.count==farBefore+2); // waits refitSettle for a stable width
+    cuffProp.update(civilian,63300); // before settledAt + refitCooldown (64800)
+    expect(cuffProp.refits==1 && cuffProp.fit==CuffProp::Fit::Measure && firstPin.count==farBefore+3);
+    for(ULONGLONG t:{63450,63950,64100})cuffProp.update(civilian,t);
+    expect(cuffProp.fit==CuffProp::Fit::Settled && cuffProp.verified && firstPin.count==farBefore+4 && centred(firstPin,.040f));
+    // A near-off ring (.059 m) inside the cooldown still waits for it.
+    widthAt(.100f);
+    for(ULONGLONG t=64600;t<=67600;t+=500)cuffProp.update(civilian,t);
+    expect(cuffProp.refits==1 && !cuffProp.verified && firstPin.count==farBefore+4);
+    // Same cleanup as the earlier cases: custody reset, ring removed, no officer/suspect/Cuffed left for later tests.
+    reset();
+    expect(!firstPin.attached && !cuffProp.item.valid() && stage==Custody::None && !officer.valid() && !suspect.valid());
     vh::runtime=saved;
     puts("PASS. Both cuff rings, 169 mm replay, spacing limits, stable pose, rotation readback, right-hand fallback, two prisoners and cleanup.");
     puts("PASS. Test 13 refit after a stable pose change, cooldown, transient and walking poses, refit budget, restore on failed refit and two independent holders.");
+    puts("PASS. Test 10 settled-fit diagnostics: cooldown, implausible span, unstable pose and spent budget each named once.");
+    puts("PASS. Test 10 follow-up: a stable ring >10 cm off refits inside the cooldown; transient spans and near-off rings still wait.");
 }
 }

@@ -160,6 +160,23 @@ struct JasonLocker {
                   name(record),event,unsigned(look.size()),variants[0],variants[1],variants[2],variants[3]);
         fleetSample(detail);
     }
+    // 0.7.0 Test #7 diagnostic. Test 6 (01:31:01 local) verified Lucia's belt, then nothing: a
+    // belt-only loss never repairs Lucia, so the log cannot tell a missing belt from another variant.
+    // Read-only: one logKit line whenever the KLPD belt variant in the already captured worn look
+    // differs from the last one seen, starting from the verified outfit. Reset with *this={}.
+    unsigned beltSeen=none;
+    bool beltTracked=false;
+    static unsigned beltVariant(unsigned record,const Look& look){
+        const unsigned code=record==unsigned(luciaChoice)?0x1cd3b40fu:0x03b49e0fu;
+        for(const auto& piece:look)if(piece.item==code)return piece.variant;
+        return none;
+    }
+    void noteBelt(const Look& worn){
+        const unsigned variant=beltVariant(who,worn);
+        if(!beltTracked || variant==beltSeen)return;
+        logKit(who,variant==none?"belt missing":beltSeen==none?"belt back":"belt variant changed",worn);
+        beltSeen=variant;
+    }
     static std::wstring label(unsigned record){return record==unsigned(luciaChoice)?L"Lucia":L"Jason";}
     static bool isStory(Ped p,unsigned record){
         return exists(p) && persistentPed(record)==p;
@@ -282,6 +299,7 @@ struct JasonLocker {
             unreadable=true;return;
         }
         unreadable=false;
+        noteBelt(worn);
         // The duty cap is the player's choice. Its absence is never a loss, and
         // neither is the same piece in another variant.
         unsigned missing=0,drift=0,first[3]{},roles[4]{};
@@ -482,6 +500,7 @@ struct JasonLocker {
             dutyPieces=dutyKit;
             if(lucia){classify(merged);verifiedLook=merged;}
             logKit(record,"verified outfit",merged);
+            beltSeen=beltVariant(record,merged);beltTracked=true;
             // A capless copy, so a repair keeps a voluntarily removed cap off.
             if(std::any_of(dutyKit.begin(),dutyKit.end(),[](const Piece& item){return headwear(item.category);})){
                 Collection bare;
