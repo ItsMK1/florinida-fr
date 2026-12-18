@@ -2,12 +2,13 @@
 
 ## Changes since 0.6.0
 
+- **Holster ready and quick draw.** Press **Z** in a duty outfit to rest your hand on the holster. Walk normally, use your usual draw control for a faster draw, or press **Z** again to relax. Available to station police models, Cop Jason and Cop Lucia.
 - **Arrests.** Press **N** on foot for a running tackle. Eight approach directions lead into paired cuffing with a chance of resistance. The officer can move up to two seconds earlier during a synchronized prone arrest.
 - **Traffic stops and pursuits.** Drivers look for usable roadside space beyond the mapped lane edge. Roadblocks survey the road ahead of the suspect and deploy patrol vehicles, barriers and spike strips when space allows.
 - **Emergency lighting.** Cycle compatible VIbrant FR patterns with **F2**. Adjust reflected light and reach through the radio. **N** cycles the response code in a vehicle.
 - **On duty.** Updated radio and tablet handling, pistol draw and stow behavior, native interactions and dispatch notifications.
 
-The local Main profile uses the final Test #11 binaries. See [testing](TESTING.md) for coverage and limitations.
+Thanks to **DutchxArms** for permission to adapt [CopHolster 0.7.5](https://github.com/dutchxarms/GTA6-Copholster) and **Proper** for the [VIbrant 0.15.5](https://github.com/properrrr/VIbrant) lighting code. See [credits](CREDITS.md) and [testing](TESTING.md).
 
 ## Previous version · 0.6.0
 

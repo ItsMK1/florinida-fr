@@ -25,8 +25,8 @@ try {
     # 0.7.0 Test #6: FR never draws a Talk cue, native Cuff needs FrozenPrompt, and the startup marker names this candidate.
     if((Get-Content -Raw 'hud-menu.inc') -match 'L"Talk"|L"H"'){throw 'FR Talk overlay is drawn again.'}
     if((Get-Content -Raw 'patrol\focus-actions.inc') -notmatch '\(CuffPrompt\|FrozenPrompt\)\)==\(CuffPrompt\|FrozenPrompt\)\)add\(Action::Cuff\)'){throw 'Native Cuff row is not gated on a freeze.'}
-    # 0.7.0 Test #11: the startup marker names this candidate.
-    if((Get-Content -Raw 'radio.cpp') -notmatch 'record\("Florinida FR 0\.7\.0 Test #11 / OFF DUTY'){throw 'Stale startup test marker.'}
+    # 0.7.0: the startup marker names the release.
+    if((Get-Content -Raw 'radio.cpp') -notmatch 'record\("Florinida FR 0\.7\.0 / OFF DUTY / D3D12 menu"\)'){throw 'Stale startup marker.'}
     # 0.7.0 Test #7 native Talk trial: only the XML-listed group B45525E9 and its third slot F0D89AC9.
     if((Get-Content -Raw 'patrol\focus-actions.inc') -notmatch 'talkDefinition=0xB45525E9u,talkKey=0xF0D89AC9u'){throw 'Native Talk slot is not the verified B45525E9/F0D89AC9.'}
     # 0.7.0 Test #8: the Talk row (drawn on R in Test 7) is offered again for the person H would talk to.

@@ -128,7 +128,7 @@ static bool saveEditedKey(UINT key) {
             taken=true;break;
         }
         // Tackle on the emergency key would disable emergency assist (startup rejects it too).
-        if(editingControl==QuickTackle && key==emergencyKey) taken=true;
+        if((editingControl==QuickTackle || editingControl==QuickReady) && key==emergencyKey) taken=true;
         if(key==selectAlt || key==selectMouse || rowBindings[key] || taken) {
             positionNote=L"That key is already bound. Choose another.";return false;
         }

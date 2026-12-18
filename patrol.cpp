@@ -234,6 +234,8 @@ void drawAirSupport(bool duty,unsigned generation);
 std::atomic<bool> issuedDriverActive{false};
 // The radio thread reads this to give N to the game's horn/siren in any vehicle.
 std::atomic<bool> playerOnFootGate{false};
+// The radio thread reads this to take the ready-stance key only on FFR's duty outfit; Z goes to the game otherwise.
+std::atomic<bool> dutyOutfitGate{false};
 static bool readOnFoot(bool duty){
     if(!duty)return false;
     const Ped me=PLAYER_PED_ID();
@@ -2826,6 +2828,8 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
     if(r.action==Action::ToggleFreeze || r.action==Action::ToggleCuff)
         return toggleCustody(r.action==Action::ToggleCuff,me,r.target,r.aimed,r.shift,surrenderMask);
     if(r.action==Action::Tackle)return tackleCommand(me,r.target,r.aimed);
+    // The next locker tick toggles it and logs why if refused; no HUD text.
+    if(r.action==Action::ReadyStance){lockerVisual.readyRequest=true;return {};}
     return custody(r.action,me,r.target,r.aimed,{r.doorCar,static_cast<int>(r.key)},r.shift,surrenderMask);
 }
 // The custody choices the focus rows and presses read. 0.7.0 Test 8: these ran 60 ms apart and AFTER
@@ -2900,10 +2904,11 @@ void run() {
                GetTickCount64()>=refresh) {report(restoreStory());me=PLAYER_PED_ID();}
             // Holster key, ride/exit belt restore: FFR's actual on-duty locker outfit only (station police ped, or
             // Jason/Lucia while dressed and not being restored), never with the radio or tablet up.
-            lockerVisual.update(me,now.duty && !shiftChanged,GetTickCount64(),wearsLockerUniform(me),
-                                me.valid() && ((uniformPed.valid() && me==uniformPed) ||
+            const bool dutyOutfit=me.valid() && ((uniformPed.valid() && me==uniformPed) ||
                                     (jasonLocker.owner.valid() && me==jasonLocker.owner &&
-                                     jasonLocker.dutyLook!=JasonLocker::none && !jasonLocker.restoring)),
+                                     jasonLocker.dutyLook!=JasonLocker::none && !jasonLocker.restoring));
+            dutyOutfitGate.store(now.duty && !shiftChanged && dutyOutfit);
+            lockerVisual.update(me,now.duty && !shiftChanged,GetTickCount64(),wearsLockerUniform(me),dutyOutfit,
                                 gearVisual.item!=GearVisual::None || gearVisual.tabletProp.valid());
             gearVisual.update(me,now.duty && !shiftChanged,GetTickCount64());
             monitor(me);
@@ -3123,6 +3128,7 @@ void readCatalog(const wchar_t* section,std::vector<Entry>& out) {
 }
 bool issuedDriver(){return issuedDriverActive.load();}
 bool playerOnFoot(){return playerOnFootGate.load();}
+bool readyStanceAvailable(){return playerOnFootGate.load() && dutyOutfitGate.load();}
 void init(HMODULE module,const std::wstring& directory) {
     owner=module;
     path=directory+L"Florinida FR-station.ini";
@@ -3130,6 +3136,7 @@ void init(HMODULE module,const std::wstring& directory) {
     const auto config=directory+L"Florinida FR.ini";
     StoreAlarm::volume=(std::min)(100u,GetPrivateProfileIntW(L"Audio",L"StoreAlarmVolume",70,config.c_str()));
     resistance.percent=(std::min)(100u,GetPrivateProfileIntW(L"Custody",L"ResistancePercent",20,config.c_str()));
+    LockerVisual::readyContact=GetPrivateProfileIntW(L"Holster",L"ReadyContact",0,config.c_str())==1;
     // Only the isolated profile has a local reference path. No filesystem discovery.
     wchar_t sample[MAX_PATH]{};
     auto length=GetEnvironmentVariableW(L"FLORINIDA_TEST15_ALARM",sample,MAX_PATH);

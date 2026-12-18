@@ -8,6 +8,11 @@ Florinida FR is a community patrol mod. Original Florinida FR code is licensed u
 
 The project owner supplied the handset image and the Key Lento Police Department seal used in the radio and MDT. Both are embedded in the renderer. The public alarm uses generated audio unless the player selects a local recording.
 
+## Holster and emergency lighting
+
+- **DutchxArms** created [CopHolster](https://github.com/dutchxarms/GTA6-Copholster). With his permission, FFR adapts [CopHolster 0.7.5](https://github.com/dutchxarms/GTA6-Copholster/releases/tag/gtaholster) for its C++ patrol system. His work covers police sidearm handling, vehicle recovery, Jason and Lucia duty belts, the hand-on-holster stance, natural walking and quick draw. CopHolster © 2026 DutchxArms. The original Luau script is separate and retains its own license.
+- **Proper (properrrr)** created [VIbrant](https://github.com/properrrr/VIbrant). FFR adapts [VIbrant 0.15.5](https://github.com/properrrr/VIbrant/releases/tag/0.15.5) for emergency lighting patterns and vehicle layout checks. The [VIbrant FR companion](vibrant/README.txt) runs without the standalone panel. FFR supplies the radio controls, F2 pattern selection and siren controls. See the [GPL-3.0 license](vibrant/LICENSE.txt) and [upstream notices](vibrant/UPSTREAM.txt) for Keiran Ross's Lightbar, VISE and ViceNativeELS.
+
 ## Radar design
 
 [Prowler Radar by opus49](https://www.lcpdfr.com/downloads/gta5mods/scripts/38133-prowler-radar/) inspired the instrument display. Florinida FR draws its own segmented numbers, front and rear plate windows and patrol speed. No Prowler assets or code are bundled.
@@ -35,7 +40,6 @@ Cop Jason follows the outfit transfer approach in [Leonida Patrol’s uniform sc
 - The LSPDFR team and its callout community inspired the patrol loop, traffic-stop dialogue and requests for assistance. [LSPDFR](https://www.lcpdfr.com/lspdfr/)
 - Zockernext's Leonida Patrol inspired the installer workflow, spoken ID checks, evidence by charge, pursuit work and shift reports. [Leonida Patrol 0.8.0](https://github.com/Zockernext/leonida-patrol/releases/tag/v0.8.0)
 - [Leonida Patrol 1.0.0](https://github.com/Zockernext/leonida-patrol/tree/v1.0.0) by Zockernext provided a reference for queuing radio transmissions and comparing pull-over tasks. Florinida FR synthesizes its own dispatch audio locally and includes no Leonida Patrol voice clips.
-- The 0.7.0 test companion adapts [VIbrant 0.15.5 by Proper](https://github.com/properrrr/VIbrant/releases/tag/0.15.5) under GPL-3.0. Florinida handles the radio, F2 and the native siren stages. The [upstream notices](vibrant/UPSTREAM.txt) credit Keiran Ross's Lightbar, VISE and ViceNativeELS.
 
 ## Audio in 0.6.0
 

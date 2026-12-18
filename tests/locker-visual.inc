@@ -1712,6 +1712,205 @@
             expect(!hkHas("Locker / ride belt") && !hkHas("Locker / exit restore") && reseats==plainReseats+1 && hkEquips==keyEquips+1);
             lockerVisual={};objectSlot=0;objectVisible=false;hkSelected=0;
         }
+        {
+            // 0.7.0 ready stance, behaviour adapted with permission from CopHolster 0.7.5 by DutchxArms: a pose only
+            // (no equip, hide or slot write), the walking filter while moving, the quick draw from the stance.
+            static const auto rsPrev=vh::runtime.call;
+            static bool rsStreamed=false,rsPlaying=false,rsSprint=false,rsContact=false;
+            static unsigned rsLoads=0,rsDrops=0,rsPlays=0,rsStops=0,rsQuickPlays=0;
+            static CustodyClips::Params rsLast{},rsQuick{};
+            vh::runtime.call=[]()->uint64_t*{
+                constexpr unsigned rd=LockerVisual::readyDict;
+                auto zero=[]{std::fill(std::begin(ret),std::end(ret),0);};
+                switch(current){
+                    case CustodyClips::valid:if(args[0]==rd){zero();ret[0]=1;return ret;}break;
+                    case CustodyClips::load:if(args[0]==rd){zero();++rsLoads;return ret;}break;
+                    case CustodyClips::ready:if(args[0]==rd){zero();ret[0]=rsStreamed;return ret;}break;
+                    case CustodyClips::drop:if(args[0]==rd){zero();++rsDrops;return ret;}break;
+                    // (ped: two cells, dict, clip, ...): the dictionary is args[2].
+                    case CustodyClips::playing:
+                        if(args[2]==rd || (rsContact && args[2]==LockerVisual::dict)){zero();ret[0]=rsPlaying;return ret;}
+                        break;
+                    case CustodyClips::stop:
+                        if(args[2]==rd || (rsContact && args[2]==LockerVisual::dict)){zero();++rsStops;return ret;}
+                        break;
+                    case CustodyClips::play:{
+                        const auto& p=*reinterpret_cast<const CustodyClips::Params*>(args[2]);
+                        if(p.duration==-1){
+                            zero();expect(args[0]==player.a && (p.dict==rd || p.dict==LockerVisual::dict));
+                            rsLast=p;++rsPlays;return ret;
+                        }
+                        if(p.duration==560){zero();expect(args[0]==player.a);rsQuick=p;++rsQuickPlays;return ret;}
+                        break;
+                    }
+                    case Tackle::sprinting:zero();ret[0]=rsSprint;return ret;
+                    default:break;
+                }
+                return rsPrev();
+            };
+            lockerVisual={};fleetSamples.clear();officerCar={};
+            handItem=hkUnarmed;slotWithService=2;beltItem=hkService;otherItemSlot=0;failSlot=-1;objectSlot=0;objectVisible=false;
+            lvMove=0.f;hkSpeed=0.f;hkPhase=0.f;hkSelected=0;hkAim=false;hkRagdoll=false;readyToDraw=true;
+            const auto rsEquips=hkEquips,rsHides=hkHides,rsReseats=reseats,rsPlainPlays=hkPlays;
+            auto rsOn=[&](){
+                rsStreamed=true;rsPlaying=true;
+                lockerVisual.readyRequest=true;hkFrame(16);hkFrame(16);
+                expect(lockerVisual.ready==LockerVisual::Ready::On);
+            };
+            auto rsEnds=[&](const char* why){
+                const std::string text=std::string("Locker / ready / ended / ")+why;
+                return lockerVisual.ready==LockerVisual::Ready::None && hkHas(text.c_str());
+            };
+            auto rsFresh=[&](){lockerVisual={};fleetSamples.clear();handItem=hkUnarmed;hkFrame(0);};
+            float rsFrom=-1.f;
+            hkFrame(0);
+            // Not on FFR's duty outfit: the request is dropped, nothing streams or plays.
+            lockerVisual.readyRequest=true;hkFrame(16,false,false);
+            expect(!lockerVisual.readyRequest && lockerVisual.ready==LockerVisual::Ready::None && !rsLoads && !rsPlays);
+            // Streams on request, then one standing pose: arrest idle, standing filter, looped, secondary layer.
+            lockerVisual.readyRequest=true;hkFrame(16);
+            expect(lockerVisual.ready==LockerVisual::Ready::Loading && rsLoads==1 && !rsPlays && hkHas("Locker / ready / streaming"));
+            hkFrame(300);
+            expect(lockerVisual.ready==LockerVisual::Ready::Loading && rsLoads==1 && !rsPlays);
+            rsStreamed=true;hkFrame(16);
+            memcpy(&rsFrom,&rsLast.field10,sizeof(rsFrom));
+            expect(rsPlays==1 && lockerVisual.ready==LockerVisual::Ready::Starting && rsLast.dict==0x587B440Du &&
+                   rsLast.clip==0x71C21326u && rsLast.duration==-1 && rsFrom==0.f && rsLast.field14==1.f && rsLast.rate==1.f &&
+                   rsLast.field1c==0xA2D3A818u && rsLast.fadeIn==.12f && rsLast.fadeOut==.15f && rsLast.flags==49 &&
+                   rsLast.secondary==1 && rsLast.field50==-1.f && hkHas("Locker / ready / on / standing / streamed"));
+            rsPlaying=true;hkFrame(16);
+            expect(lockerVisual.ready==LockerVisual::Ready::On && hkHas("Locker / ready / playing"));
+            // Walking input: one replay on the right-arm, no-spine filter; no replay while it continues.
+            lvMove=1.f;hkSpeed=1.4f;hkFrame(16);
+            expect(rsPlays==2 && rsStops==1 && rsLast.dict==0x587B440Du && rsLast.field1c==0x72BC0F25u && rsLast.flags==49 &&
+                   lockerVisual.readyWalk && hkHas("Locker / ready / walking"));
+            hkFrame(16);hkFrame(16);
+            expect(rsPlays==2);
+            // Stopping: walking held 120 ms against flicker, then one standing replay.
+            lvMove=0.f;hkSpeed=0.f;hkFrame(60);
+            expect(rsPlays==2 && lockerVisual.readyWalk);
+            hkFrame(70);
+            expect(rsPlays==3 && rsStops==2 && rsLast.field1c==0xA2D3A818u && !lockerVisual.readyWalk);
+            // Speed alone: .1 m/s stays standing, .5 m/s walks, then standing again after the hold.
+            hkSpeed=.1f;hkFrame(16);
+            expect(rsPlays==3);
+            hkSpeed=.5f;hkFrame(16);
+            expect(rsPlays==4 && rsLast.field1c==0x72BC0F25u);
+            hkSpeed=0.f;hkFrame(130);
+            expect(rsPlays==5 && rsLast.field1c==0xA2D3A818u);
+            // A pose only: no equip, hide, re-seat or holster-key clip.
+            expect(hkEquips==rsEquips && hkHides==rsHides && reseats==rsReseats && hkPlays==rsPlainPlays && !rsQuickPlays);
+            // Quick draw: the pose stops, then the draw starts at .22 for 560 ms (fade in .01) with one equip at 120 ms.
+            const auto rsStopsBefore=rsStops;
+            hkFrame(16,true);
+            float rsQ=-1.f;
+            memcpy(&rsQ,&rsQuick.field10,sizeof(rsQ));
+            expect(rsQuickPlays==1 && rsStops==rsStopsBefore+1 && lockerVisual.ready==LockerVisual::Ready::None &&
+                   rsQuick.dict==0xa354e861u && rsQuick.clip==style("on_spot") && rsQuick.duration==560 && rsQ==.22f &&
+                   rsQuick.fadeIn==.01f && rsQuick.flags==48 && lockerVisual.manual==LockerVisual::Manual::Draw &&
+                   lockerVisual.manualQuick && hkHas("Locker / ready / ended / quick draw") && hkHas("/ quick draw / played / item 5875b5dc"));
+            hkFrame(100);
+            expect(hkEquips==rsEquips);
+            hkFrame(20);
+            expect(hkEquips==rsEquips+1 && handItem==hkService && hkHas("Locker / holster key / quick draw / transfer +120 ms"));
+            for(int i=0;i<10;++i)hkFrame(100);
+            expect(hkEquips==rsEquips+1 && lockerVisual.manual==LockerVisual::Manual::None &&
+                   hkHas("Locker / manual draw / from unarmed / holster key clip / item 5875b5dc"));
+            // Without the stance the same key is the normal 720 ms draw, transfer at 360 ms.
+            rsFresh();
+            hkFrame(16,true);
+            expect(hkLast.duration==720 && rsQuickPlays==1 && !lockerVisual.manualQuick);
+            hkFrame(300);
+            expect(hkEquips==rsEquips+1);
+            hkFrame(60);
+            expect(hkEquips==rsEquips+2 && hkHas("Locker / holster key / draw / transfer +360 ms"));
+            // The game draws first during the quick draw: no transfer of ours.
+            rsFresh();rsOn();
+            const auto rsRace=hkEquips;
+            hkFrame(16,true);
+            expect(rsQuickPlays==2);
+            handItem=hkService;hkFrame(50);
+            expect(hkEquips==rsRace && lockerVisual.manual==LockerVisual::Manual::None &&
+                   hkHas("Locker / holster key / quick draw / aborted +50 ms / game drew first / no transfer"));
+            // No readable right belt: the pose still runs; the draw key goes to the game, the pose stays.
+            rsFresh();slotWithService=99;failSlot=2;
+            rsOn();
+            hkFrame(16,true);
+            expect(lockerVisual.ready==LockerVisual::Ready::On && rsQuickPlays==2 && hkEquips==rsRace &&
+                   hkHas("passed to game / no pistol on right belt"));
+            slotWithService=2;failSlot=-1;
+            // Cancels: each stops our own pose once; none replays.
+            rsFresh();
+            rsOn();hkSpeed=3.f;hkFrame(16);hkSpeed=0.f;
+            expect(rsEnds("sprint"));
+            rsOn();rsSprint=true;hkFrame(16);rsSprint=false;
+            expect(rsEnds("sprint"));
+            rsOn();hkRagdoll=true;hkFrame(16);hkRagdoll=false;
+            expect(rsEnds("ragdoll"));
+            rsOn();hkFrame(16,false,true,true);
+            expect(rsEnds("radio or tablet"));
+            rsOn();stage=Custody::Arresting;officer=player;hkFrame(16);stage=Custody::None;officer={};
+            expect(rsEnds("custody or tackle"));
+            rsOn();hkSelected=0x1b06d571u;hkFrame(120);hkSelected=0;
+            expect(rsEnds("weapon selection"));
+            rsOn();lockerVisual.readyRequest=true;hkFrame(16);
+            expect(rsEnds("toggled off"));
+            rsFresh();
+            rsOn();
+            {
+                const auto endedPlays=rsPlays;
+                rsPlaying=false;hkFrame(500);
+                expect(lockerVisual.ready==LockerVisual::Ready::On);
+                hkFrame(400);
+                expect(rsEnds("clip ended") && rsPlays==endedPlays);
+            }
+            rsPlaying=false;lockerVisual.readyRequest=true;hkFrame(16);hkFrame(400);
+            expect(lockerVisual.ready==LockerVisual::Ready::Starting);
+            hkFrame(400);
+            expect(rsEnds("not confirmed"));
+            {
+                const auto streamPlays=rsPlays,dictLoads=rsLoads,dictDrops=rsDrops;
+                rsStreamed=false;lockerVisual.readyRequest=true;hkFrame(16);hkFrame(400);
+                expect(lockerVisual.ready==LockerVisual::Ready::Loading && rsLoads==dictLoads+1);
+                hkFrame(400);
+                expect(rsEnds("dictionary not ready") && rsPlays==streamPlays);
+                // Off the duty outfit: ended, and the dictionary we streamed is released once.
+                rsOn();hkFrame(16,false,false);
+                expect(rsEnds("not on the duty outfit") && rsDrops==dictDrops+1);
+                hkFrame(16,false,false);
+                expect(rsDrops==dictDrops+1);
+            }
+            rsOn();hkNow+=16;lockerVisual.update(player,false,hkNow,false,true,false);
+            expect(rsEnds("off duty or player changed"));
+            rsFresh();
+            rsOn();handItem=hkService;hkFrame(120);handItem=hkUnarmed;
+            expect(rsEnds("weapon in hand"));
+            rsFresh();
+            rsOn();officerCar=car;hkFrame(16);officerCar={};
+            expect(rsEnds("vehicle"));
+            // Refused at the press: pistol in hand, sprint, in a vehicle.
+            lockerVisual={};fleetSamples.clear();handItem=hkService;hkFrame(0); // armed from the start: no draw transition
+            lockerVisual.readyRequest=true;hkFrame(16);
+            expect(lockerVisual.ready==LockerVisual::Ready::None && hkHas("Locker / ready / refused / hand not empty"));
+            rsFresh();hkSpeed=3.f;lockerVisual.readyRequest=true;hkFrame(16);hkSpeed=0.f;
+            expect(lockerVisual.ready==LockerVisual::Ready::None && hkHas("Locker / ready / refused / sprint"));
+            rsFresh();officerCar=car;lockerVisual.readyRequest=true;hkFrame(16);officerCar={};
+            expect(lockerVisual.ready==LockerVisual::Ready::None && hkHas("Locker / ready / refused / not on foot"));
+            // Experimental contact pose (INI [Holster] ReadyContact=1): standing holds the draw clip at .22, walking never does.
+            rsFresh();LockerVisual::readyContact=true;rsContact=true;
+            rsOn();
+            memcpy(&rsFrom,&rsLast.field10,sizeof(rsFrom));
+            expect(rsLast.dict==0xa354e861u && rsLast.clip==style("on_spot") && rsFrom==.22f && rsLast.field14==0.f &&
+                   rsLast.duration==-1 && rsLast.flags==49 && rsLast.field1c==0xA2D3A818u && hkHas("Locker / ready / on / contact"));
+            lvMove=1.f;hkFrame(16);
+            expect(rsLast.dict==0x587B440Du && rsLast.field1c==0x72BC0F25u && rsLast.field14==1.f);
+            lvMove=0.f;hkFrame(130);
+            expect(rsLast.dict==0xa354e861u && rsLast.field14==0.f);
+            LockerVisual::readyContact=false;rsContact=false;
+            expect(hkHides==rsHides && reseats==rsReseats);
+            vh::runtime.call=rsPrev;
+            lockerVisual={};officerCar={};handItem=hkUnarmed;lvMove=0.f;hkSpeed=0.f;rsStreamed=false;rsPlaying=false;
+        }
         vh::runtime.call=hkBase;
         handItem=0;slotWithService=2;lvMove=0.f;readyToDraw=false;
 #pragma pop_macro("expect")

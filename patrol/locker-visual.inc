@@ -1008,8 +1008,152 @@ struct LockerVisual {
     int manualLines=0;
     static constexpr int maxManualLines=48;
     struct ManualSpec {unsigned key;float from,fadeIn;int ms;float atPhase;unsigned atMs;const char* name;};
-    static ManualSpec specFor(Manual m){
-        return m==Manual::Put?ManualSpec{holsterDict,.33f,.01f,850,.60f,300,"put"}:ManualSpec{dict,0.f,.08f,720,.30f,360,"draw"};
+    // quick: a draw from the ready stance (hand already at the holster), from phase .22, transfer at .30 or 120 ms.
+    static ManualSpec specFor(Manual m,bool quick=false){
+        if(m==Manual::Put)return {holsterDict,.33f,.01f,850,.60f,300,"put"};
+        return quick?ManualSpec{dict,.22f,.01f,560,.30f,120,"quick draw"}:ManualSpec{dict,0.f,.08f,720,.30f,360,"draw"};
+    }
+    bool manualQuick=false; // the playing draw started from the ready stance
+    // ---- Ready stance (hand by the holster, toggled by the radio's QuickReady key, default Z) ----
+    // Behaviour adapted with permission from CopHolster 0.7.5 by DutchxArms; this is FFR's own code. Game arrest idle
+    // 587b440d/71c21326 looped (flags 49, secondary 1); walking swaps the filter to rightarm_nospine 72bc0f25 so the
+    // game's own locomotion drives the body, standing uses a2d3a818. Pose only: no equip, hide or inventory change.
+    // ReadyContact (INI [Holster], experimental): standing holds the draw clip at .22 instead, never while walking.
+    static constexpr unsigned readyDict=0x587B440Du,readyClip=0x71C21326u,walkFilter=0x72BC0F25u;
+    static constexpr float readyMoveSpeed=.18f,readyMaxSpeed=2.8f,contactPhase=.22f;
+    static constexpr ULONGLONG readyHoldMs=120,readyConfirmMs=800,readyCheckMs=100;
+    static inline bool readyContact=false;
+    enum class Ready {None,Loading,Starting,On};
+    Ready ready=Ready::None;
+    bool readyRequest=false,readyWalk=false,readyContactNow=false,readyLoaded=false;
+    ULONGLONG readyAt=0,readyPlayAt=0,readyMoveAt=0,readyCheckAt=0;
+    unsigned readySelected=0;
+    int readyLines=0;
+    static constexpr int maxReadyLines=40;
+    void readyNote(const char* text){if(readyLines<maxReadyLines){++readyLines;fleetSample(text);}}
+    unsigned readyKey() const {return readyContactNow?dict:readyDict;}
+    unsigned readyClipNow() const {return readyContactNow?clip:readyClip;}
+    static bool readySprint(Ped p){return vh::runtime.exists(Tackle::sprinting) && vh::invoke<bool>(Tackle::sprinting,p);}
+    // Stops only our own pose clip, on the ped it was played on.
+    bool readyOut=false; // a pose clip of ours was submitted
+    void readyStopClip(){
+        if(!std::exchange(readyOut,false) || !exists(owner) || IS_ENTITY_DEAD(owner))return;
+        if(vh::invoke<bool>(CustodyClips::playing,owner,readyKey(),readyClipNow(),1))
+            vh::invoke<void>(CustodyClips::stop,owner,readyKey(),readyClipNow(),.15f);
+    }
+    void readyEnd(const char* why,ULONGLONG now){
+        if(ready==Ready::None)return;
+        readyStopClip();
+        char line[112];
+        sprintf_s(line,"Locker / ready / ended / %s / +%u ms",why,unsigned(now-readyAt));
+        readyNote(line);
+        ready=Ready::None;readyWalk=false;readyContactNow=false;
+    }
+    // Moving: speed above .18 m/s or movement input; held 120 ms after stopping so the layout doesn't flicker.
+    bool readyMoving(Ped me,ULONGLONG now){
+        if(GET_ENTITY_SPEED(me)>readyMoveSpeed || playerMoveIntent())readyMoveAt=now;
+        return readyMoveAt && now-readyMoveAt<readyHoldMs;
+    }
+    void readyPlay(Ped me,bool walk,ULONGLONG now){
+        readyStopClip(); // the previous layout, if any
+        readyWalk=walk;
+        readyContactNow=readyContact && !walk && vh::invoke<bool>(CustodyClips::ready,dict);
+        const float from=readyContactNow?contactPhase:0.f;
+        CustodyClips::Params p;
+        p.dict=readyKey();
+        p.clip=readyClipNow();
+        p.duration=-1;
+        std::memcpy(&p.field10,&from,sizeof(from));
+        p.field14=readyContactNow?0.f:1.f; // contact holds its phase
+        p.rate=1.f;
+        p.field1c=walk?walkFilter:manualFilter;
+        p.fadeIn=.12f;
+        p.fadeOut=.15f;
+        p.flags=49;
+        p.secondary=1;
+        p.field50=-1.f;
+        vh::invoke<void>(CustodyClips::play,me,&p);
+        readyOut=true;readyPlayAt=now;
+    }
+    const char* readyRefusal(Ped me,bool gearBusy) const {
+        if(!me.valid() || !exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE))return "player unavailable";
+        for(auto id:{readSlot,CustodyClips::valid,CustodyClips::load,CustodyClips::ready,CustodyClips::play,
+                     CustodyClips::playing,CustodyClips::stop})
+            if(!vh::runtime.exists(id))return "unavailable";
+        if(manual!=Manual::None)return "own clip active";
+        if(const char* why=manualRefusal(me,gearBusy))return why;
+        if(GET_ENTITY_SPEED(me)>readyMaxSpeed || readySprint(me))return "sprint";
+        return nullptr;
+    }
+    void readyStart(Ped me,ULONGLONG now,bool gearBusy){
+        char line[128];
+        const char* why=readyRefusal(me,gearBusy);
+        if(!why){
+            const unsigned hand=handRead();
+            why=hand==unknown?"hand unreadable":!empty(hand)?"hand not empty":
+                !vh::invoke<bool>(CustodyClips::valid,readyDict)?"dictionary unavailable":nullptr;
+        }
+        if(why){sprintf_s(line,"Locker / ready / refused / %s",why);readyNote(line);return;}
+        readySelected=selected();
+        readyAt=now;readyMoveAt=0;readyCheckAt=now+readyCheckMs;
+        if(!vh::invoke<bool>(CustodyClips::ready,readyDict)){
+            vh::invoke<void>(CustodyClips::load,readyDict);
+            readyLoaded=true;readyPlayAt=now;ready=Ready::Loading;
+            readyNote("Locker / ready / streaming");
+            return;
+        }
+        ready=Ready::Starting;
+        readyPlay(me,readyMoving(me,now),now);
+        sprintf_s(line,"Locker / ready / on / %s / selected %08x",readyWalk?"walking":readyContactNow?"contact":"standing",readySelected);
+        readyNote(line);
+    }
+    // Every frame while the stance is wanted: cancels first, then streaming, confirmation and the layout.
+    void readyTick(Ped me,ULONGLONG now,bool gearBusy){
+        const char* why=nullptr;
+        if(!exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE))why="player unavailable";
+        else if(!IS_PED_ON_FOOT(me) || GET_VEHICLE_PED_IS_USING(me,FALSE).valid())why="vehicle";
+        else if(Escort::falling(me))why="ragdoll";
+        else if(custodyBusy())why="custody or tackle";
+        else if(requested)why="armory draw";
+        else if(gearBusy)why="radio or tablet";
+        else if(vh::runtime.exists(carried) && Escort::heldBy(me).valid())why="held item";
+        else if(vh::runtime.exists(usingScenario) && vh::invoke<bool>(usingScenario,me,FALSE))why="scenario";
+        else if(GET_ENTITY_SPEED(me)>readyMaxSpeed || readySprint(me))why="sprint";
+        else if(const char* aim=aimBusy(me))why=aim;
+        if(!why && now>=readyCheckAt){
+            // Weapon switch: a confirmed item in hand, or a changed selection between two real readings.
+            readyCheckAt=now+readyCheckMs;
+            const unsigned hand=read(0),sel=selected();
+            if(hand!=unknown && !empty(hand))why="weapon in hand";
+            else if(sel!=unknown && readySelected!=unknown && sel!=readySelected)why="weapon selection";
+        }
+        if(why){readyEnd(why,now);return;}
+        char line[112];
+        if(ready==Ready::Loading){
+            if(vh::invoke<bool>(CustodyClips::ready,readyDict)){
+                ready=Ready::Starting;
+                readyPlay(me,readyMoving(me,now),now);
+                sprintf_s(line,"Locker / ready / on / %s / streamed +%u ms",readyWalk?"walking":readyContactNow?"contact":"standing",
+                          unsigned(now-readyAt));
+                readyNote(line);
+            }else if(now-readyAt>=readyConfirmMs)readyEnd("dictionary not ready",now);
+            return;
+        }
+        if(!vh::invoke<bool>(CustodyClips::playing,me,readyKey(),readyClipNow(),1)){
+            // Bounded: one wait per play, never a replay of a clip the game ended.
+            if(now-readyPlayAt>=readyConfirmMs)readyEnd(ready==Ready::Starting?"not confirmed":"clip ended",now);
+            return;
+        }
+        if(ready==Ready::Starting){
+            ready=Ready::On;
+            sprintf_s(line,"Locker / ready / playing / +%u ms",unsigned(now-readyPlayAt));
+            readyNote(line);
+        }
+        const bool walk=readyMoving(me,now);
+        if(walk==readyWalk)return;
+        readyPlay(me,walk,now);
+        sprintf_s(line,"Locker / ready / %s",walk?"walking":readyContactNow?"standing / contact":"standing");
+        readyNote(line);
     }
     void manualNote(const char* text){
         if(manualLines>=maxManualLines)return;
@@ -1018,6 +1162,10 @@ struct LockerVisual {
     }
     // Drop what we preloaded (any owner); a dictionary the Armory clip is using stays with it.
     void manualUnload(){
+        if(readyLoaded && ready==Ready::None){
+            readyLoaded=false;
+            if(vh::runtime.exists(CustodyClips::drop))vh::invoke<void>(CustodyClips::drop,readyDict);
+        }
         if(!manualLoaded)return;
         manualLoaded=false;
         manualLoadAt=0; // eligible again: preload at once
@@ -1028,7 +1176,7 @@ struct LockerVisual {
     // Ends our clip (stops it if still playing on a live owner). why==nullptr: no log line.
     void manualStop(const char* why,ULONGLONG now){
         if(manual==Manual::None)return;
-        const auto s=specFor(manual);
+        const auto s=specFor(manual,manualQuick);
         if(exists(owner) && !IS_ENTITY_DEAD(owner) && vh::runtime.exists(CustodyClips::playing) &&
            vh::invoke<bool>(CustodyClips::playing,owner,s.key,clip,1))
             vh::invoke<void>(CustodyClips::stop,owner,s.key,clip,.0625f);
@@ -1099,9 +1247,12 @@ struct LockerVisual {
             want=Manual::Put;
             item=hand;
         }else{refuse("hand not a sidearm");return;}
-        const auto s=specFor(want);
+        // From a confirmed ready stance the hand is already at the holster: the shorter draw (CopHolster 0.7.5).
+        const bool quick=want==Manual::Draw && ready==Ready::On;
+        const auto s=specFor(want,quick);
         if(!vh::invoke<bool>(CustodyClips::ready,s.key)){pass("dictionary not ready");return;}
         vh::invoke<void>(disableControl,0,toggleHolster,TRUE); // this frame, before the clip
+        if(ready!=Ready::None)readyEnd(quick?"quick draw":"holster key",now); // our pose gives way before the draw plays
         CustodyClips::Params p;
         p.dict=s.key;
         p.clip=clip;
@@ -1117,6 +1268,7 @@ struct LockerVisual {
         p.field50=-1.f;
         vh::invoke<void>(CustodyClips::play,me,&p);
         manual=want;
+        manualQuick=quick;
         manualItem=item;
         manualAt=now;
         manualMoved=false;
@@ -1126,7 +1278,7 @@ struct LockerVisual {
         manualNote(line);
     }
     void manualTick(Ped me,ULONGLONG now,bool gearBusy){
-        const auto s=specFor(manual);
+        const auto s=specFor(manual,manualQuick);
         const unsigned age=unsigned(now-manualAt);
         const char* why=nullptr;
         if(!exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE))why="player unavailable";
@@ -1171,9 +1323,16 @@ struct LockerVisual {
     // Every frame, ahead of the 100 ms poll. police: the player wears FFR's duty outfit (station police ped, Jason/Lucia dressed).
     void manualFrame(Ped me,ULONGLONG now,bool police,bool gearBusy){
         if(!police){
+            readyRequest=false;
+            readyEnd("not on the duty outfit",now);
             manualStop("not on the duty outfit",now);
             manualUnload();
             return;
+        }
+        if(ready!=Ready::None)readyTick(me,now,gearBusy);
+        if(std::exchange(readyRequest,false)){
+            if(ready!=Ready::None)readyEnd("toggled off",now);
+            else readyStart(me,now,gearBusy);
         }
         if(!vh::runtime.exists(justPressed))return;
         if(manual!=Manual::None)manualTick(me,now,gearBusy);
@@ -1201,6 +1360,7 @@ struct LockerVisual {
             if(const char* broken=copyBroken(me,duty,lockerOutfit))dropCopy(broken);
         if(!duty || !me.valid() || owner!=me){
             dropCopy("off duty");
+            readyEnd("off duty or player changed",now);
             manualStop("off duty or player changed",now);
             manualUnload();
             release(true);
@@ -1215,7 +1375,7 @@ struct LockerVisual {
         const bool due=now>=poll;
         if(!requested && !due)return;
         if(due)poll=now+100;
-        if(!exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE)){manualStop(nullptr,now);manualUnload();release(false);*this={};return;}
+        if(!exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE)){readyEnd("player unavailable",now);manualStop(nullptr,now);manualUnload();release(false);*this={};return;}
         if(GET_VEHICLE_PED_IS_USING(me,FALSE).valid()){
             // Once per ride: where the service pistol sits as the ride begins.
             if(!riding && vh::runtime.exists(readSlot)){

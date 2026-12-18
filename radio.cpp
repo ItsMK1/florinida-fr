@@ -403,11 +403,12 @@ static const wchar_t* detail() {
 }
 
 enum Control { Toggle, Up, Down, Select, Back, Phone, PhoneBack, Freeze, Cuff, ToolsToggle, FleetPickup,
-    QuickFreeze, QuickCuff, QuickDrag, QuickSeat, QuickMDT, QuickStop, FieldAction, MarkTowKey, QuickRadar, QuickTackle, Count };
+    QuickFreeze, QuickCuff, QuickDrag, QuickSeat, QuickMDT, QuickStop, FieldAction, MarkTowKey, QuickRadar, QuickTackle, QuickReady, Count };
 static constexpr const wchar_t* controlNames[]{L"Toggle",L"Up",L"Down",L"Select",L"Back",L"PhoneOpen",L"PhoneBack",L"Freeze",L"Cuff",L"ToolsToggle",L"FleetPickup",
-    L"QuickFreeze",L"QuickCuff",L"QuickDrag",L"QuickSeat",L"QuickMDT",L"QuickStop",L"FieldAction",L"MarkTow",L"QuickRadar",L"QuickTackle"};
+    L"QuickFreeze",L"QuickCuff",L"QuickDrag",L"QuickSeat",L"QuickMDT",L"QuickStop",L"FieldAction",L"MarkTow",L"QuickRadar",L"QuickTackle",L"QuickReady"};
 static constexpr const wchar_t* controlLabels[]{L"Open radio",L"Browse up",L"Browse down",L"Select",L"Back",L"Phone open",L"Phone back",L"Context left",L"Context right",L"Coordinate tools",L"Motor pool pickup",
-    L"Freeze",L"Cuff",L"Escort",L"Seat",L"Mobile data terminal",L"Pull over",L"Suggested action",L"Mark empty car for tow",L"ALPR and lidar (driver)",L"Tackle"};
+    L"Freeze",L"Cuff",L"Escort",L"Seat",L"Mobile data terminal",L"Pull over",L"Suggested action",L"Mark empty car for tow",L"ALPR and lidar (driver)",L"Tackle",
+    L"Ready stance (hand by holster)"};
 static_assert(std::size(controlNames)==Count && std::size(controlLabels)==Count);
 static std::array<UINT,Count> keys,chords;
 static std::array<bool,Count> held;
@@ -603,6 +604,9 @@ static constexpr UINT tackleDefault='N'; // 0.7.0 Test #4: N (0x4E), was Num 6
 // Patrol shortcuts without the phone latch: the latch can be stale (Up opens it,
 // only PhoneBack closes it) and Tackle is a deliberate, closed-menu key.
 static bool tackleAllowed(){return state!=State::Off && !opened && !ownsHold && keys[QuickTackle] && patrol::playerOnFoot();}
+// Ready stance: Z by default. Taken only on foot on FFR's duty outfit with the menu closed; otherwise it is the game's.
+static constexpr UINT readyDefault='Z';
+static bool readyAllowed(){return state!=State::Off && !opened && !ownsHold && keys[QuickReady] && patrol::readyStanceAvailable();}
 // In a vehicle N is the game's horn/siren (Code 2 -> 3 -> 1). A fresh press there is never
 // taken, menu open or not, unless the key also has another radio meaning.
 static bool vehicleKeyPasses(UINT vk){
@@ -652,6 +656,8 @@ static bool capture(UINT vk,bool down) {
         shortcut=QuickTackle;
         if(firstDown && !captured[vk] && phoneRequested) {phoneRequested=false;phoneCleared=true;}
     }
+    // One toggle per physical press: repeats stay captured with no new event, so holding Z never re-toggles.
+    if(readyAllowed() && gameFocused() && vk==keys[QuickReady] && !shortcut) shortcut=QuickReady;
     // Why a Tackle press wasn't taken. Logged from tick(), never from the hook.
     if(vk==keys[QuickTackle] && firstDown && !captured[vk] && gameFocused() && shortcut!=QuickTackle)
         tackleDrop=opened?"menu open":state==State::Off?"off duty":phoneRequested?"phone open":
@@ -1497,6 +1503,7 @@ static void tick() {
         if(opened) changePage(Page::MDT);
     }
     // Live aim and the running subject are resolved on the script thread; Num 2 stays cuff only.
+    else if(tap==QuickReady && readyAllowed()) patrol::send(patrol::Action::ReadyStance);
     else if(tackleAllowed() && edge(QuickTackle)) {
         if(phoneRequested){phoneRequested=false;phoneCleared=true;}
         patrol::send(patrol::Action::Tackle);tackleSent=true;
@@ -1592,16 +1599,19 @@ static UINT binding(const wchar_t* section,const wchar_t* key,UINT fallback,UINT
 }
 // 0.7.0 Test #4: Tackle defaults to N, which an older config may already use for a control,
 // a radio row or emergency assist. Keep the older binding and leave Tackle unbound in memory.
-static bool resolveTackleConflict(){
-    const UINT k=keys[QuickTackle];
+static bool resolveKeyConflict(Control c,const char* name){
+    const UINT k=keys[c];
     if(!k)return false;
     bool taken=rowBindings[k].has_value() || k==selectAlt || k==selectMouse || k==emergencyKey;
-    for(int i=0;i<Count && !taken;++i) taken=i!=QuickTackle && keys[i]==k;
+    for(int i=0;i<Count && !taken;++i) taken=i!=c && keys[i]==k;
     if(!taken)return false;
-    keys[QuickTackle]=0;
-    record(("Hotkeys / Tackle unbound / "+std::to_string(k)+" already in use").c_str());
+    keys[c]=0;
+    record(("Hotkeys / "+std::string(name)+" unbound / "+std::to_string(k)+" already in use").c_str());
     return true;
 }
+static bool resolveTackleConflict(){return resolveKeyConflict(QuickTackle,"Tackle");}
+// The ready stance's default Z gives way the same way to anything an older config already put on it.
+static bool resolveReadyConflict(){return resolveKeyConflict(QuickReady,"Ready stance");}
 static DWORD WINAPI run(void* module) {
     wchar_t path[32768];
     DWORD n=GetModuleFileNameW((HMODULE)module,path,32768);
@@ -1623,9 +1633,9 @@ static DWORD WINAPI run(void* module) {
     terminal::hearingMinutes=(std::max)(1u,binding(L"MDT",L"HearingDelayMinutes",5,10080));
     patrol::init((HMODULE)module,directory);
     const UINT defaults[]{'T',VK_UP,VK_DOWN,VK_RIGHT,VK_LEFT,VK_UP,VK_BACK,0,0,VK_OEM_PERIOD,'E',
-        VK_NUMPAD1,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD5,VK_ADD,VK_NUMPAD0,'F',VK_NUMPAD9,tackleDefault};
+        VK_NUMPAD1,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD5,VK_ADD,VK_NUMPAD0,'F',VK_NUMPAD9,tackleDefault,readyDefault};
     const UINT pads[Count]{0xc0,1,2,8,4,1,0x2000,0,0,0x0180,0,
-        0,0,0,0,0,0,0,XINPUT_GAMEPAD_RIGHT_SHOULDER|XINPUT_GAMEPAD_RIGHT_THUMB,0,0};
+        0,0,0,0,0,0,0,XINPUT_GAMEPAD_RIGHT_SHOULDER|XINPUT_GAMEPAD_RIGHT_THUMB,0,0,0};
     static_assert(std::size(defaults)==Count);
     for (size_t i=0;i<Count;++i) {
         keys[i]=keyboardBinding(controlNames[i],defaults[i]);
@@ -1636,6 +1646,7 @@ static DWORD WINAPI run(void* module) {
     selectAlt=keyboardBinding(L"SelectAlt",VK_RETURN);
     selectMouse=keyboardBinding(L"SelectMouse",VK_LBUTTON);
     resolveTackleConflict();
+    resolveReadyConflict();
     {
         // Effective Tackle binding on load: a legacy profile has no QuickTackle line.
         const bool saved=GetPrivateProfileIntW(L"Keyboard",L"QuickTackle",-1,settingsPath.c_str())!=UINT(-1);
@@ -1669,7 +1680,7 @@ static DWORD WINAPI run(void* module) {
                          binding(L"Audio",L"DialogueVoice",1,1)!=0,binding(L"Audio",L"DispatchVolume",volume,100))) record("Windows speech fallback unavailable");
     if(binding(L"Audio",L"PocketDispatch",1,1) && radioAudio.loadVoice((HMODULE)module))
         record("Dispatch / Pocket TTS voice bank loaded");
-    record("Florinida FR 0.7.0 Test #11 / OFF DUTY / D3D12 menu");
+    record("Florinida FR 0.7.0 / OFF DUTY / D3D12 menu");
     record(menuInput::isVodka() ? "Input / VODKA / local menu and ViceHook controller"
                                 : "Input / LARP / checking optional controller input");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }

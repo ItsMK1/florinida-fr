@@ -57,6 +57,7 @@ These are fresh-install defaults. Updates preserve custom bindings. Turn on Num 
 | Mark an empty vehicle near the hood or side | **F** | Right bumper + right stick click, or **Request assistance → Mark vehicle for tow** |
 | Collect a vehicle at the motor pool | **E** at the prompt | **Station services → Vehicle motor pool** |
 | Running tackle (on foot) | **N** | Rebind under **Hotkeys** |
+| Holster ready | **Z** | Toggle with empty hands in a duty outfit. Walk with the hand on the holster, then use the regular draw control for a quick draw. |
 | Horn and Code 2 → 3 → 1 lights and siren (in a vehicle) | **N** (the game's own; the mod never takes N in a vehicle, even with the radio open) | Stock controller binding |
 | Cycle emergency patterns | **F2** with lights active and radio closed | **Police services → Emergency lighting** |
 | Open coordinate tools | **.** on the main keyboard | Left bumper + right stick click |
@@ -120,7 +121,11 @@ With the game closed, edit `Florinida FR.ini` in the mods folder to adjust these
 
 **Still inconsistent** are hands-up poses, paired cuff timing and alignment, escort hand contact and visible cuffs. The prop may show only on the right wrist. Carrying and dropping a restrained person can break the restraint. Check custody status afterward. Crowded roads, multiple patients and vehicle-entry prompts can also interfere with service calls.
 
-**Still under review** are store entry and indoor behavior, hook-truck positioning, cuff presentation and factory flash patterns. Emergency illumination is now the game's own.
+Rebind **Ready stance** in the radio hotkeys. If another action already uses Z, it keeps that key. Set `QuickReady=0` under `[Keyboard]` to disable the shortcut. The optional `ReadyContact=1` under `[Holster]` holds the draw animation at the belt while standing. This experimental option defaults to off.
+
+**Holster check.** Try the ready stance on a station police model, Cop Jason and Cop Lucia. Walk, turn and stop. Check that the right hand stays at the belt and the legs keep their normal gait. Compare a draw from ready with an ordinary draw. Verify that only one pistol appears and that pressing Z with no sidearm never adds a weapon. Check that sprinting and entering a car both cancel the stance.
+
+**Still under review** are store entry and indoor behavior, hook-truck positioning, cuff presentation and factory flash patterns.
 
 ## If the radio will not open
 

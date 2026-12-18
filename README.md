@@ -4,13 +4,15 @@
 
 Patrol Key Lento in GTA VI single-player. Take dispatch calls, stop drivers, call backup, transport prisoners and follow your cases through the court docket.
 
+FFR adapts [CopHolster 0.7.5](https://github.com/dutchxarms/GTA6-Copholster) with permission from **DutchxArms** and uses [VIbrant 0.15.5](https://github.com/properrrr/VIbrant) by **Proper** for emergency lighting. [Full credits](CREDITS.md)
+
 **LARP + LARP Frontier + VODKA** · [Release notes and known issues](RELEASE-NOTES.md) · [Public releases](https://github.com/ItsMK1/florinida-fr/releases)
 
 [First shift](#your-first-shift) · [Controls](#controls) · [Dispatch](#dispatch) · [Traffic stops](#traffic-stops) · [Custody](#custody-and-booking) · [MDT](#mobile-data-terminal) · [Support](#troubleshooting)
 
 ## Install or update
 
-The local 0.7.0 Main profile uses the final Test #11 binaries. The startup log retains that build label. For a public installer, check the [release page](https://github.com/ItsMK1/florinida-fr/releases) and confirm the version before installing. Use Windows x64 with Scarlett **1.0.2.1**. Frontier support is awaiting an in-game test.
+The local 0.7.0 Main profile includes holster controls and the VIbrant FR companion. Leave standalone CopHolster disabled while using FFR's holster controls. For a public installer, check the [release page](https://github.com/ItsMK1/florinida-fr/releases) and confirm the version before installing. Use Windows x64 with Scarlett **1.0.2.1**. Frontier support is awaiting an in-game test.
 
 1. Close the game and launcher. Move any old `TKFR.dll` out of the active mods folders.
 2. Run Setup. Choose your launcher folder and confirm the launcher name shown. Use **Browse** if it isn't listed.
@@ -87,6 +89,7 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | Numpad 1 / 2 / 3 / 4 | Freeze or release, cuff or uncuff, toggle walking escort, seat |
 | Numpad 5 / Tab in MDT | Toggle the mobile data terminal / switch desks |
 | N | Tackle while running on foot or use the horn and siren controls in a vehicle |
+| Z | Rest a hand on the holster while on foot in a duty outfit. Press again to relax. Use the normal draw control while ready for a quick draw. |
 | Numpad + / Numpad 9 | Start or manage a stop / toggle patrol radar while driving |
 | F on foot / RB + right-stick click | Mark an empty vehicle for tow when prompted |
 | Period / LB + right-stick click | Open coordinate and travel tools |

@@ -20,6 +20,8 @@ static bool simulatedDriver=false;
 static bool testIssuedDriver(){return simulatedDriver;}
 static bool simulatedOnFoot=true; // the script tick's on-foot gate
 static bool testPlayerOnFoot(){return simulatedOnFoot;}
+static bool simulatedReady=false; // the script tick's on-foot duty-outfit gate for the ready stance
+static bool testReadyStance(){return simulatedReady;}
 static void sendFromRadio(Action action,uint64_t key=0,Ped target={}) {
     if(captureActions) capturedAction=SentRadioAction{action,key,target};
     else send(action,key,target);
@@ -58,6 +60,7 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #define canToggleRadar testRadarSeat
 #define issuedDriver testIssuedDriver
 #define playerOnFoot testPlayerOnFoot
+#define readyStanceAvailable testReadyStance
 #define talkFocus mockTalkFocus
 #define takeNativeTalk mockTakeNativeTalk
 #define setHandheld captureHandheld
@@ -68,6 +71,7 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #undef canToggleRadar
 #undef issuedDriver
 #undef playerOnFoot
+#undef readyStanceAvailable
 #undef request
 #undef conversation
 #undef send
@@ -1050,6 +1054,49 @@ int main(int argc,char** argv) {
                 tick();require(patrol::capturedAction && patrol::capturedAction->action==patrol::Action::Tackle);
                 patrol::capturedAction.reset();tick();require(!patrol::capturedAction);
                 keys[Phone]=savedPhone;keys[Select]=savedSelect;
+            }
+            {
+                // 0.7.0 ready stance (CopHolster 0.7.5 behaviour): Z by default, one toggle per fresh press, taken
+                // only on foot on FFR's duty outfit with the menu closed; anywhere else Z is the game's.
+                static_assert(readyDefault=='Z');
+                require(!wcscmp(controlNames[QuickReady],L"QuickReady"));
+                const UINT savedSeat=keys[QuickSeat];
+                keys[QuickReady]=readyDefault;
+                opened=false;ownsHold=false;state=State::Available;phoneRequested=false;
+                keyEvents.clear();patrol::capturedAction.reset();patrol::simulatedReady=true;
+                // Press, two auto-repeats, release: one event, one toggle request.
+                require(capture('Z',true) && capture('Z',true) && capture('Z',true) && capture('Z',false) &&
+                        keyEvents.size()==1 && keyEvents.front()==QuickReady && !captured['Z']);
+                tick();require(patrol::capturedAction && patrol::capturedAction->action==patrol::Action::ReadyStance);
+                patrol::capturedAction.reset();tick();require(!patrol::capturedAction);
+                // Release, then a fresh press: the second toggle.
+                require(capture('Z',true) && capture('Z',false) && keyEvents.size()==1);
+                tick();require(patrol::capturedAction && patrol::capturedAction->action==patrol::Action::ReadyStance);
+                patrol::capturedAction.reset();
+                // A key held across polled ticks never toggles.
+                heldPhysical='Z';tick();tick();heldPhysical=0;tick();require(!patrol::capturedAction);
+                // Off the duty outfit or in a vehicle (gate false): Z passes to the game, nothing queued.
+                patrol::simulatedReady=false;
+                require(!capture('Z',true) && !capture('Z',true) && !capture('Z',false) && keyEvents.empty() && !captured['Z']);
+                // Menu open or off duty: never a toggle.
+                patrol::simulatedReady=true;opened=true;ownsHold=true;menu=Page::Radio;
+                capture('Z',true);capture('Z',false);
+                require(std::find(keyEvents.begin(),keyEvents.end(),QuickReady)==keyEvents.end());
+                keyEvents.clear();opened=false;ownsHold=false;
+                state=State::Off;
+                require(!capture('Z',true) && !capture('Z',false) && keyEvents.empty());
+                state=State::Available;
+                // Pressed on foot, seated before release: the release stays paired, the queued press is not sent.
+                require(capture('Z',true) && captured['Z']);
+                patrol::simulatedReady=false;
+                require(capture('Z',false) && !captured['Z'] && keyEvents.size()==1);
+                tick();require(!patrol::capturedAction);
+                // Zero disables; an older config's use of Z wins over the new default at startup.
+                patrol::simulatedReady=true;keys[QuickReady]=0;
+                require(!capture('Z',true) && !capture('Z',false) && keyEvents.empty() && !resolveReadyConflict());
+                keys[QuickReady]=readyDefault;keys[QuickSeat]='Z';
+                require(resolveReadyConflict() && keys[QuickReady]==0 && keys[QuickSeat]=='Z');
+                keys[QuickSeat]=savedSeat;patrol::simulatedReady=false;keyEvents.clear();patrol::capturedAction.reset();
             }
             patrol::captureActions=false;
             puts("Tackle (N default, custom Num 6) queues on foot with the menu closed and ends a stale phone latch; Num 2 stays cuff; off duty, held radio and unbound are ignored.");

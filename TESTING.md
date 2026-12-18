@@ -14,7 +14,9 @@ With a bank, check the startup log for `Dispatch / Pocket TTS voice bank loaded`
 
 ## What the results cover
 
-**0.7.0 Main.** The final Test #11 run used VODKA 0.7.0 on Series X and exited cleanly. Four of six tackle attempts reached cuff confirmation. In those four, both clips showed matching progress at officer release, 1.958–1.990 seconds before prone V2 finished. The two incomplete attempts lost staging or failed the prone transition. This run did not exercise V1 or breakout. All three issued Lowlines were parked units. Fresh player spawns need separate verification.
+**0.7.0 Main with CopHolster 0.7.5.** The simulated controls and native calls passed checks for a single toggle per press, walking and standing filters, quick draw, normal draw timing and cancellation. Confirm hand placement, walking and weapon transfer in game on Cop Jason, Cop Lucia and a station police model.
+
+**Original Test #11 baseline.** The final Test #11 run used VODKA 0.7.0 on Series X and exited cleanly. Four of six tackle attempts reached cuff confirmation. In those four, both clips showed matching progress at officer release, 1.958–1.990 seconds before prone V2 finished. The two incomplete attempts lost staging or failed the prone transition. This run did not exercise V1 or breakout. All three issued Lowlines were parked units. Fresh player spawns need separate verification.
 
 **0.6.0.** The release omits the experimental roadblock, draw animation and holster refresh. Verify that the assistance list ends with Cancel recovery. Check the street table beside the plugin, callsign audio, dispatch settings, Arrow Gas and both locker outfits. Series X development tests used VODKA 0.7.0. Earlier field results below describe their respective builds.
 

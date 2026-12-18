@@ -13,7 +13,9 @@ enum class Action { Freeze, Cuff, Drag, Seat, Release, Book, Spawn, Issue, Wear,
     // 0.7.0: pursuit spike roadblock. Appended so earlier action IDs keep their values.
     Roadblock,
     // 0.7.0 Test #1: dedicated running tackle (QuickTackle). Appended likewise.
-    Tackle };
+    Tackle,
+    // 0.7.0: ready stance toggle (QuickReady). Appended likewise.
+    ReadyStance };
 // 0.7.0 Test #5: VIbrant FR presets, key n = presets36[n-1] in vibrant/preset_pack.hpp.
 inline constexpr const wchar_t* lightPresets[]{L"W Split",L"Crossfire",L"W Double",L"W SigAlert",L"W Comet",L"W Action",
     L"FS Double 80",L"FS Double120",L"FS Triple90",L"FS Quad75",L"FS Legend",L"Amber Sweep",L"DVI Sync",L"DVI Ultra 12",L"DVI Ultra"};
@@ -30,6 +32,8 @@ std::optional<std::wstring> takeDialogueSpeech();
 void init(HMODULE module,const std::wstring& directory);
 // Published by the script tick: on duty, player valid, on foot and using no vehicle. False until known.
 bool playerOnFoot();
+// Published by the script tick: on foot and wearing FFR's duty outfit (station police ped, Jason/Lucia dressed).
+bool readyStanceAvailable();
 void sync(bool onDuty,const char* incident,gps::Point scene,bool accepted=false,bool onScene=false,unsigned carIndex=0,unsigned actorCount=1);
 void send(Action action,uint64_t key=0,Ped expected={});
 std::wstring result();
