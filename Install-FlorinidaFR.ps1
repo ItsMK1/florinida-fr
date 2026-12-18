@@ -21,6 +21,10 @@ $data=@('Florinida FR-streets.ini')
 foreach($name in $binaries+$configs+$data){
     if(![IO.File]::Exists((Join-Path $PSScriptRoot $name))){throw "Extract the complete release ZIP first. Missing $name."}
 }
+# Optional FFR-owned VIbrant FR companion: only in the full release ZIP. Installed and updated with the
+# plugin when shipped; removed on uninstall whenever present. A core-only package leaves an existing copy alone.
+$companionName='VIbrantFR.asi'
+$companion=@($companionName | Where-Object {[IO.File]::Exists((Join-Path $PSScriptRoot $_))})
 [IO.Directory]::CreateDirectory($mods) | Out-Null
 $lockPath=Join-Path $mods 'Florinida FR.install.lock'
 $lock=[IO.FileStream]::new($lockPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::ReadWrite,
@@ -61,7 +65,7 @@ try {
     if($Operation -eq 'Uninstall'){
         $removed=@()
         try {
-            foreach($name in $present+@($data | Where-Object {[IO.File]::Exists((Join-Path $mods $_))})){
+            foreach($name in $present+@($data+$companionName | Where-Object {[IO.File]::Exists((Join-Path $mods $_))})){
                 $target=Join-Path $mods $name
                 [IO.File]::Move($target,"$target.$token.bak")
                 $removed+=$target
@@ -74,10 +78,10 @@ try {
         Write-Host 'Florinida FR removed. Settings, MDT records and the shared runtime were preserved.'
         return
     }
-    $runtimeArgs=@{LauncherFolder=$root;RuntimeFile=$RuntimeFile;RepairViceHook=$RepairViceHook}
+    $runtimeArgs=@{LauncherFolder=$root;RuntimeFile=$RuntimeFile;RepairViceHook=$RepairViceHook;Companion=[bool]$companion.Count}
     # Ask before touching the plugin or configs. Recheck before committing a shared runtime.
     if(!$SkipPatrolRuntime){& $runtimeInstaller @runtimeArgs -CheckOnly}
-    foreach($name in $binaries+$configs+$data){
+    foreach($name in $binaries+$companion+$configs+$data){
         $target=Join-Path $mods $name
         $source=Join-Path $PSScriptRoot $name
         if($name -in $configs) {

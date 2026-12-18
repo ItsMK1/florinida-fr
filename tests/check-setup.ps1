@@ -64,7 +64,17 @@ try {
         try{Require ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -eq (Hash (Join-Path $project $name))) "Missing or stale source file: $name"}
         finally{$stream.Dispose()}
     }
+    # Optional VIbrant FR companion (full package only): the freshly built out/VIbrantFR.asi.
+    $companionHash=$null
+    $companionEntry=$archive.GetEntry('VIbrantFR.asi')
+    if($companionEntry){
+        $stream=$companionEntry.Open()
+        try{$companionHash=(Get-FileHash -InputStream $stream -Algorithm SHA256).Hash}finally{$stream.Dispose()}
+        $built=Join-Path $project 'out/VIbrantFR.asi'
+        Require ([IO.File]::Exists($built) -and (Hash $built) -eq $companionHash) 'Stale VIbrantFR.asi in the release payload.'
+    }
 }finally{$archive.Dispose()}
+"Package: $(if($companionHash){'full, with the VIbrant FR companion'}else{'core only'})."
 'PASS: setup version, embedded ZIP, release notes, source files and renderer resources.'
 function VerifyPackage([string]$Folder=$mods) {
     foreach($name in 'Florinida FR.dll','FlorinidaHud.renderer'){
@@ -72,6 +82,9 @@ function VerifyPackage([string]$Folder=$mods) {
     }
     # The street table ships beside the plugin, from the repository root.
     Require ((Hash (Join-Path $Folder 'Florinida FR-streets.ini')) -eq (Hash (Join-Path $project 'Florinida FR-streets.ini'))) 'Installed Florinida FR-streets.ini differs.'
+    $installed=Join-Path $Folder 'VIbrantFR.asi'
+    if($companionHash){Require ([IO.File]::Exists($installed) -and (Hash $installed) -eq $companionHash) 'Installed VIbrantFR.asi missing or different.'}
+    else{Require (![IO.File]::Exists($installed)) 'Core-only setup installed VIbrantFR.asi.'}
 }
 $null=RunSetup @('--install',$qa,$runtime) $false
 Require (!(Test-Path -LiteralPath (Join-Path $qa 'mods'))) 'Invalid target changed.'
@@ -91,6 +104,9 @@ $original="# LARP_TRAINER=0`nLARP_WEATHER = off # keep this"
 $before=Hash $frontierEnv
 $null=RunSetup @('--install',$frontier,$exe) $false
 Require ((Hash $frontierEnv) -eq $before) 'Failed runtime installation changed Frontier settings.'
+foreach($name in 'Florinida FR.dll','FlorinidaHud.renderer','Florinida FR-streets.ini','VIbrantFR.asi'){
+    Require (![IO.File]::Exists((Join-Path $frontierMods $name))) "Failed runtime installation left $name."
+}
 $null=RunSetup @('--install',$frontier,$runtime)
 VerifyPackage $frontierMods
 Require ((Hash (Join-Path $frontierMods 'ViceHook.dll')) -eq (Hash $runtime)) 'Incorrect Frontier runtime.'
@@ -116,7 +132,8 @@ $null=RunSetup @('--update',$frontier)
 Require ([IO.File]::ReadAllText($frontierEnv) -cmatch '(?m)^LARP_TRAINER\s*=\s*1\s*(?:#.*)?$') 'Frontier update missed the default.'
 $configured=Hash $frontierEnv
 $null=RunSetup @('--uninstall',$frontier)
-Require ((Hash $frontierEnv) -eq $configured -and ![IO.File]::Exists((Join-Path $frontierMods 'Florinida FR.dll'))) 'Frontier uninstall changed settings or left the plugin.'
+Require ((Hash $frontierEnv) -eq $configured -and ![IO.File]::Exists((Join-Path $frontierMods 'Florinida FR.dll')) -and
+    ![IO.File]::Exists((Join-Path $frontierMods 'VIbrantFR.asi'))) 'Frontier uninstall changed settings or left the plugin or companion.'
 'PASS: Frontier detection, runtime rollback, default trainer input, user overrides, update and removal.'
 $null=RunSetup @('--install',$vodkaRoot,$runtime) $false
 Require (@(Get-ChildItem -LiteralPath $vodkaMods -Force).Count -eq 0) 'VODKA accepted the wrong offline runtime or did not roll back.'
@@ -278,10 +295,14 @@ $oldHash=Hash $plugin
 $streets=Join-Path $mods 'Florinida FR-streets.ini'
 [IO.File]::WriteAllText($streets,'previous street table')
 $oldStreets=Hash $streets
+# The companion is shipped like the plugin: kept on a failed update, replaced on success.
+$vibrant=Join-Path $mods 'VIbrantFR.asi'
+if($companionHash){[IO.File]::WriteAllText($vibrant,'previous companion');$oldVibrant=Hash $vibrant}
 $lock=[IO.File]::Open((Join-Path $mods 'FlorinidaHud.renderer'),'Open','Read','None')
 try{$null=RunSetup @('--update',$target) $false}finally{$lock.Dispose()}
 Require ((Hash $plugin) -eq $oldHash) 'Failed update did not roll back the plugin.'
 Require ((Hash $streets) -eq $oldStreets) 'Failed update did not roll back the street table.'
+if($companionHash){Require ((Hash $vibrant) -eq $oldVibrant) 'Failed update did not roll back VIbrantFR.asi.'}
 $null=RunSetup @('--update',$target)
 VerifyPackage
 Require (![IO.File]::Exists((Join-Path $target 'env.ini'))) 'Setup wrote Frontier settings to standard LARP.'
@@ -298,7 +319,7 @@ $lock=[IO.File]::Open((Join-Path $mods 'FlorinidaHud.renderer'),'Open','Read','N
 try{$null=RunSetup @('--uninstall',$target) $false}finally{$lock.Dispose()}
 VerifyPackage
 $null=RunSetup @('--uninstall',$target)
-foreach($name in 'Florinida FR.dll','FlorinidaHud.renderer','Florinida FR-streets.ini'){Require (!(Test-Path -LiteralPath (Join-Path $mods $name))) "Uninstall left $name."}
+foreach($name in 'Florinida FR.dll','FlorinidaHud.renderer','Florinida FR-streets.ini','VIbrantFR.asi'){Require (!(Test-Path -LiteralPath (Join-Path $mods $name))) "Uninstall left $name."}
 foreach($name in $preserved.Keys){Require ((Hash (Join-Path $mods $name)) -eq $preserved[$name]) "Uninstall changed $name."}
 Require (!(Get-ChildItem -LiteralPath $mods -Force | Where-Object {$_.Name -match '\.(bak|pending|lock)$'})) 'Staging files remain.'
 $null=RunSetup @('--update',$target) $false

@@ -1,5 +1,5 @@
 param([Alias('LarpFolder')][string]$LauncherFolder,[string]$RuntimeFile,
-    [switch]$CheckOnly,[switch]$RepairViceHook,[switch]$IdentifyLauncher)
+    [switch]$CheckOnly,[switch]$RepairViceHook,[switch]$IdentifyLauncher,[switch]$Companion)
 $ErrorActionPreference='Stop'
 function Get-FlorinidaLauncher([string]$Folder) {
     if([IO.File]::Exists((Join-Path $Folder 'vodka.exe'))){return 'VODKA'}
@@ -41,6 +41,10 @@ $replaceHash=$null
 $compatibleHooks=@(
     'C9AE4E5CED8BFEDEE8FC0D67368F4AFB9C897617D7A53EB7AA0C94E45FBCF7EA', # 0.9.1
     '09A195F4CA558CF93AC284F2EFB161A5BD6958C11A4FDE89C2E689F049151541') # 0.9.0
+# ViceHook with VISE, needed by the VIbrant FR companion (verified offline on LARP and VODKA).
+$viseHooks=@(
+    'DB1DD0E7248A0FFA6CF22029A7B07BD73363CA6309F4D92B6AB5569EFECAF8BC', # 0.14.0
+    '99C7584C4381BF463F88F0CE6383A20E886876A850101D4AE8F1B9108A49A8EF') # 0.15.0
 $entry='mods/ViceHook.dll'
 $url="https://github.com/ACDevkit/Kerosene/releases/download/v$release/Kerosene-$release-larp.zip"
 
@@ -59,7 +63,7 @@ if ($vodka) {
     if ($extra -is [string] -and $extra -match '^[A-Za-z]:[\\/]' -and
         [IO.Path]::GetFullPath($extra).TrimEnd('\','/') -ne $mods -and
         [IO.File]::Exists((Join-Path $extra 'ViceHook.dll'))) {
-        if (!$hasMenu -and !$hasHook -and (Get-FileHash -LiteralPath (Join-Path $extra 'ViceHook.dll')).Hash -in $compatibleHooks) {
+        if (!$hasMenu -and !$hasHook -and (Get-FileHash -LiteralPath (Join-Path $extra 'ViceHook.dll')).Hash -in ($compatibleHooks+$viseHooks)) {
             return # A usable runtime loads first. Do not install a second copy.
         }
         if ($hasMenu -or [IO.File]::Exists((Join-Path $extra 'ViceMenu.asi'))) {
@@ -86,7 +90,7 @@ if ($hasMenu) {
     $expected=$compatibleHooks[0]
     if ($hasHook) {
         $current=(Get-FileHash -LiteralPath $dll).Hash
-        if ($current -in $compatibleHooks) {return}
+        if ($current -in ($compatibleHooks+$viseHooks)) {return}
         if ($current -notin @('895899F745180FC138B4AB8BCC58932351713369DE11974540F043591551E9B8',
                              'DA1BB82BD28F41F60917CDF51F425BAD1BBF75F88911474B2432B2610F53CB57')) {
             if (!$RepairViceHook -and (Get-Item -LiteralPath $dll).Length -lt 16MB -and
@@ -104,6 +108,16 @@ if ($hasMenu) {
 } elseif ($hasHook) {
     return
 }
+$offline=@($expected)
+if ($Companion -and !$hasMenu) {
+    # Fresh install of the full package (no ViceHook, no ViceMenu): ViceHook 0.15.0 with VISE for VIbrant FR.
+    # An offline -RuntimeFile may still be the verified legacy runtime for this launcher.
+    $url='https://github.com/0x000NULL/vicehook/releases/download/v0.15.0/ViceHook-0.15.0-windows-x64.zip'
+    $entry='bin/ViceHook.dll'
+    $zipHash='5F35DA6A9E4788BD4FC4A3ECE8A729143221390F12138390295E70A8FDA650CA'
+    $offline=@($viseHooks[1],$expected)
+    $expected=$viseHooks[1]
+}
 if ($CheckOnly) {return}
 New-Item -ItemType Directory -Force -Path $mods | Out-Null
 $zip=[IO.Path]::GetTempFileName()
@@ -111,7 +125,7 @@ $stage=Join-Path $mods ([Guid]::NewGuid().ToString()+'.pending')
 try {
     if($RuntimeFile){
         [IO.File]::Copy((Resolve-Path -LiteralPath $RuntimeFile).Path,$stage)
-        if((Get-FileHash -LiteralPath $stage).Hash -ne $expected){throw 'Offline ViceHook runtime checksum mismatch.'}
+        if((Get-FileHash -LiteralPath $stage).Hash -notin $offline){throw 'Offline ViceHook runtime checksum mismatch.'}
     } else {
         Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri $url -OutFile $zip
         if ((Get-FileHash -LiteralPath $zip).Hash -ne $zipHash) {throw 'Release checksum mismatch.'}

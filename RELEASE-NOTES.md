@@ -1,12 +1,26 @@
 # Florinida FR 0.7.0
 
-## Changes since 0.6.0
+## Changelog since 0.6.0
 
 - **Holster ready and quick draw.** Press **Z** in a duty outfit to rest your hand on the holster. Walk normally, use your usual draw control for a faster draw, or press **Z** again to relax. Available to station police models, Cop Jason and Cop Lucia.
 - **Arrests.** Press **N** on foot for a running tackle. Eight approach directions lead into paired cuffing with a chance of resistance. The officer can move up to two seconds earlier during a synchronized prone arrest.
 - **Traffic stops and pursuits.** Drivers look for usable roadside space beyond the mapped lane edge. Roadblocks survey the road ahead of the suspect and deploy patrol vehicles, barriers and spike strips when space allows.
 - **Emergency lighting.** Cycle compatible VIbrant FR patterns with **F2**. Adjust reflected light and reach through the radio. **N** cycles the response code in a vehicle.
 - **On duty.** Updated radio and tablet handling, pistol draw and stow behavior, native interactions and dispatch notifications.
+
+## Install and upgrade
+
+Both downloads include VIbrant FR. Disable standalone CopHolster, VIbrant and Lightbar. Close the game, select your launcher folder and choose **Install** or **Update**. Press **T** in free roam to open the radio.
+
+Fresh installs without ViceMenu use ViceHook 0.15.0. Setup preserves installed hooks, settings and MDT records. Older hooks may lack the VISE support needed for lighting. See [installation and compatibility](README.md#install-or-update).
+
+## Known issues and testing
+
+- Obstacles or interrupted movement can prevent a tackle from reaching cuffs. Verify the suspect is restrained before escorting them.
+- Belt visibility and prisoner seating can be inconsistent after vehicle transitions. Roadblocks can stand down if the route changes or the site becomes unsafe.
+- Offline checks passed on LARP and VODKA with Scarlett 1.0.2.1. The latest holster changes, Frontier and Series S still need in-game verification.
+
+## Credits
 
 Thanks to **DutchxArms** for permission to adapt [CopHolster 0.7.5](https://github.com/dutchxarms/GTA6-Copholster) and **Proper** for the [VIbrant 0.15.5](https://github.com/properrrr/VIbrant) lighting code. See [credits](CREDITS.md) and [testing](TESTING.md).
 

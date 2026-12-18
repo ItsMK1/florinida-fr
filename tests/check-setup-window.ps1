@@ -22,6 +22,26 @@ if(!$VodkaReferenceMods){$VodkaReferenceMods=$ReferenceMods}
 $pref=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Florinida FR/larp-folder.txt'
 $before=if([IO.File]::Exists($pref)){[IO.File]::ReadAllText($pref)}
 $assembly=[Reflection.Assembly]::LoadFrom($exe)
+# Full package: the optional VIbrant FR companion is embedded and a fresh install offers ViceHook 0.15.0.
+# Core-only: no companion and the original 0.3.x guidance.
+Add-Type -AssemblyName System.IO.Compression
+$payloadZip=[IO.Compression.ZipArchive]::new($assembly.GetManifestResourceStream('release.zip'),[IO.Compression.ZipArchiveMode]::Read)
+try{
+    $companionEntry=$payloadZip.GetEntry('VIbrantFR.asi')
+    $companionHash=$null
+    if($companionEntry){
+        $companionStream=$companionEntry.Open()
+        try{$companionHash=(Get-FileHash -InputStream $companionStream -Algorithm SHA256).Hash}finally{$companionStream.Dispose()}
+    }
+}finally{$payloadZip.Dispose()}
+$larpHookText=if($companionHash){'0.15.0'}else{'0.3.2'}
+$vodkaHookText=if($companionHash){'0.15.0'}else{'0.3.3'}
+function CheckCompanion([string]$Folder){
+    $installed=Join-Path $Folder 'VIbrantFR.asi'
+    if($companionHash){
+        if(![IO.File]::Exists($installed) -or (Get-FileHash -LiteralPath $installed).Hash -ne $companionHash){throw 'VIbrant FR companion missing or different.'}
+    }elseif([IO.File]::Exists($installed)){throw 'Core-only setup installed a VIbrant FR companion.'}
+}
 [Windows.Forms.Application]::EnableVisualStyles()
 $openDraft=[Action[string]]{param($url) $script:openedDraft=$url}
 $ctor=$assembly.GetType('SetupWindow').GetConstructor([Reflection.BindingFlags]'Instance,NonPublic',$null,[Type[]]@([Action[string]]),$null)
@@ -39,13 +59,14 @@ try {
     $folders=$win.Controls | Where-Object {$_ -is [Windows.Forms.ComboBox]}
     $status=$win.Controls | Where-Object {$_.AccessibleRole -eq 'StatusBar'}
     $folders.Text=$frontier
-    if(!(Button 'Install').Enabled -or !$status.Text.Contains('LARP Frontier detected') -or !$status.Text.Contains('0.3.2')){throw 'Missing Frontier setup guidance.'}
+    if(!(Button 'Install').Enabled -or !$status.Text.Contains('LARP Frontier detected') -or !$status.Text.Contains($larpHookText)){throw 'Missing Frontier setup guidance.'}
     if([IO.File]::Exists((Join-Path $frontier 'env.ini'))){throw 'Selecting a Frontier folder changed its settings.'}
     $frontierMods=Join-Path $frontier 'mods'
     $null=New-Item -ItemType Directory -Path $frontierMods
     Copy-Item -LiteralPath (Join-Path $ReferenceMods 'ViceHook.dll') -Destination $frontierMods
     (Button 'Install').PerformClick()
     PumpUntil {$status.Text.StartsWith('Installed ')}
+    CheckCompanion $frontierMods
     $frontierEnv=Join-Path $frontier 'env.ini'
     if(!$status.Text.Contains('LARP Frontier') -or [IO.File]::ReadAllText($frontierEnv).Trim() -cne 'LARP_TRAINER=1'){throw 'Frontier GUI did not enable trainer input.'}
     (Button 'Update').PerformClick()
@@ -53,9 +74,10 @@ try {
     if([IO.File]::ReadAllText($frontierEnv).Trim() -cne 'LARP_TRAINER=1'){throw 'Frontier update duplicated trainer input.'}
     (Button 'Uninstall').PerformClick();(Button 'Confirm').PerformClick()
     PumpUntil {$status.Text.StartsWith('Uninstalled.')}
+    if([IO.File]::Exists((Join-Path $frontierMods 'VIbrantFR.asi'))){throw 'Uninstall left the VIbrant FR companion.'}
     'GUI Frontier detection, install, automatic trainer input, update and removal passed.'
     $folders.Text=$vodkaRoot
-    if(!(Button 'Install').Enabled -or !$status.Text.Contains('VODKA detected') -or !$status.Text.Contains('0.3.3')){throw 'Missing fresh VODKA setup guidance.'}
+    if(!(Button 'Install').Enabled -or !$status.Text.Contains('VODKA detected') -or !$status.Text.Contains($vodkaHookText)){throw 'Missing fresh VODKA setup guidance.'}
     Copy-Item -LiteralPath (Join-Path $VodkaReferenceMods 'ViceHook.dll') -Destination $vodkaMods
     $folders.Text=$qa
     if(!$status.Text.Contains('LARP detected')){throw 'Missing LARP setup guidance.'}
@@ -67,6 +89,7 @@ try {
     foreach($name in 'Florinida FR.dll','FlorinidaHud.renderer'){
         if((Get-FileHash -LiteralPath (Join-Path $vodkaMods $name)).Hash -ne (Get-FileHash -LiteralPath (Join-Path "$root/out" $name)).Hash){throw "Unexpected VODKA $name."}
     }
+    CheckCompanion $vodkaMods
     (Button 'Update').PerformClick()
     PumpUntil {$status.Text.StartsWith('Updated ')}
     if(!$status.Text.Contains('VODKA')){throw 'Wrong post-update instructions for VODKA.'}

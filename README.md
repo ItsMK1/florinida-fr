@@ -12,18 +12,22 @@ FFR adapts [CopHolster 0.7.5](https://github.com/dutchxarms/GTA6-Copholster) wit
 
 ## Install or update
 
-The local 0.7.0 Main profile includes holster controls and the VIbrant FR companion. Leave standalone CopHolster disabled while using FFR's holster controls. For a public installer, check the [release page](https://github.com/ItsMK1/florinida-fr/releases) and confirm the version before installing. Use Windows x64 with Scarlett **1.0.2.1**. Frontier support is awaiting an in-game test.
+**[Windows Setup 0.7.0](https://github.com/ItsMK1/florinida-fr/releases/download/v0.7.0/FlorinidaFR-Setup-0.7.0.exe)** · [Full ZIP](https://github.com/ItsMK1/florinida-fr/releases/download/v0.7.0/Florinida-FR-0.7.0.zip)
+
+Use Windows x64 with Scarlett **1.0.2.1**. Both downloads include VIbrant FR and the integrated holster controls. Disable standalone CopHolster, VIbrant and Lightbar to avoid duplicate controls. Frontier still needs in-game verification.
 
 1. Close the game and launcher. Move any old `TKFR.dll` out of the active mods folders.
 2. Run Setup. Choose your launcher folder and confirm the launcher name shown. Use **Browse** if it isn't listed.
 3. Select **Install** or **Update**. Setup keeps your settings, stations, MDT records and working ViceHook. Confirm **Repair** only if Setup reports a ViceMenu conflict.
 4. Launch your usual profile, load free roam, put the phone away and press **T**. The mod starts off duty.
 
-| Launcher | Folder to select | Default without ViceMenu | Before starting |
+| Launcher | Folder to select | Fresh ViceHook without ViceMenu | Before starting |
 | --- | --- | --- | --- |
-| LARP | Folder containing `series-x.cmd` or `series-s.cmd` | 0.3.2 | Use your usual profile. |
-| LARP Frontier | Active installation with `launcher.cmd` and the `bin` folder | 0.3.2 | Select the game installation if you have several tracks. |
-| VODKA | Folder containing `vodka.exe` | 0.3.3 | Enable native mods. Check the extra mods folder for an older copy of the plugin. |
+| LARP | Folder containing `series-x.cmd` or `series-s.cmd` | 0.15.0 | Use your usual profile. |
+| LARP Frontier | Active installation with `launcher.cmd` and the `bin` folder | 0.15.0 | Select the game installation if you have several tracks. |
+| VODKA | Folder containing `vodka.exe` | 0.15.0 | Enable native mods. Check the extra mods folder for an older copy of the plugin. |
+
+**Upgrading from 0.6.0?** Setup preserves your existing ViceHook. If F2 patterns are unavailable, check for an older runtime. VIbrant FR needs a VISE host. Use one compatible [ViceHook](https://github.com/0x000NULL/vicehook/releases/tag/v0.15.0) installation and check compatibility with your other mods before changing it.
 
 With official ViceMenu 0.9.0 or 0.9.1 in the selected mods folder, Setup downloads [ViceHook 0.9.1](https://github.com/0x000NULL/vicehook/releases/tag/v0.9.1) if the DLL is missing. If Setup recognizes a conflicting 0.3.2 or 0.3.3 DLL from Florinida FR, choose **Repair** to save the old DLL as `mods/ViceHook.dll.<id>.bak` and install 0.9.1. **Cancel** leaves the files alone.
 
@@ -144,7 +148,7 @@ In a patrol vehicle, press **N** or the controller's siren button to cycle throu
 
 Switch on the issued unit's lights, then press **F2** to cycle through compatible VIbrant patterns or pick one in **Police services → Emergency lighting**. The first choice is **W Split**. The vehicle's live lighting layout determines which of the 15 presets are available. A vehicle that fails validation keeps its native lighting. The last two menu rows control reflected light intensity and reach.
 
-Main uses **VIbrantFR.asi** beside **ViceHook.dll** in the hook's mods folder. It was built for ViceHook 0.14.0's VISE host. Use a fresh game launch. Keep standalone VIbrant and Lightbar disabled to avoid competing controls. See the [lighting build notes](vibrant/README.txt).
+FFR uses **VIbrantFR.asi** beside **ViceHook.dll** in the hook's mods folder. It was built for ViceHook 0.14.0's VISE host. Use a fresh game launch. Keep standalone VIbrant and Lightbar disabled to avoid competing controls. See the [lighting build notes](vibrant/README.txt).
 
 ## Travel and settings
 

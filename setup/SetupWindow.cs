@@ -76,7 +76,7 @@ internal sealed class SetupWindow : Form
         remove.Text=confirmingRemoval?"Confirm":"Uninstall";
         folders.Enabled=browse.Enabled=report.Enabled=notes.Enabled=!busy;
         if (busy) return;
-        if(confirmingRemoval){status.Text="Remove Florinida FR from the selected folder? Confirm to remove the plugin and HUD. Your settings, MDT records and shared runtime will be kept.";return;}
+        if(confirmingRemoval){status.Text="Remove Florinida FR from the selected folder? Confirm to remove the plugin, HUD and VIbrant FR companion. Your settings, MDT records and shared runtime will be kept.";return;}
         if(!valid){
             status.Text=folders.Items.Count>1 && folders.Text.Length==0 ?
                 "Multiple installations found. Select the one you want." : Setup.ChooseLauncher;
@@ -86,7 +86,8 @@ internal sealed class SetupWindow : Form
             "ViceMenu detected. Setup will check ViceHook and ask before replacing a shared DLL." :
             File.Exists(Path.Combine(folders.Text,"mods","ViceHook.dll")) ?
             "Setup will keep your existing ViceHook." :
-            "Setup will download and verify ViceHook "+(launcher=="VODKA" ? "0.3.3." : "0.3.2.");
+            "Setup will download and verify ViceHook "+(Setup.HasCompanion ? "0.15.0 (VISE, for VIbrant FR), unless the extra mods folder already has it." :
+                launcher=="VODKA" ? "0.3.3." : "0.3.2.");
         status.Text=launcher+" detected. Close the game and launcher before "+(present?"updating or uninstalling.":"installing.")+
             Environment.NewLine+dependency+
             (launcher=="LARP Frontier" ? Environment.NewLine+"Setup enables trainer input in env.ini unless you already set a preference." : "");

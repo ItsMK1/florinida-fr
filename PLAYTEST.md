@@ -2,11 +2,11 @@
 
 **First shift in Key Lento** · [Controls](#controls) · [Calls](#the-five-calls) · [Known issues](#what-to-expect) · [Report a problem](#report-a-problem)
 
-One installer covers **LARP, LARP Frontier and VODKA**. A player on VODKA 0.7.3 confirmed radio access, duty and an active Stabbing call after manually reinstalling ViceHook. Frontier still needs a live test. See [Testing](TESTING.md) for the December 15, 2026 test notes.
+One installer covers **LARP, LARP Frontier and VODKA**. A player on VODKA 0.7.3 confirmed radio access, duty and an active Stabbing call after manually reinstalling ViceHook. Frontier still needs a live test. See [Testing](TESTING.md) for test coverage.
 
 ## Install or update
 
-For the local Main profile, use **Start FFR Main.cmd**. For an installer build, close the game and launcher, confirm the version in Setup and check the selected folder before choosing **Install** or **Update**. Use **Browse** if Setup found a different copy. Choose the launcher folder itself, one level above `mods`.
+Close the game and launcher, confirm the version in Setup and check the selected folder before choosing **Install** or **Update**. Use **Browse** if Setup found a different copy. Choose the launcher folder itself, one level above `mods`.
 
 | Launcher | Folder contains | Before starting |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ For the local Main profile, use **Start FFR Main.cmd**. For an installer build, 
 | LARP Frontier | `launcher.cmd` and `bin` | Use the active installation. Setup enables controller input if unset. |
 | VODKA | `vodka.exe` | Enable native mods and check the optional extra mods folder for duplicate copies. Keep the original executable name. |
 
-Setup normally keeps your existing runtime. With official ViceMenu 0.9.0 or 0.9.1 in the selected mods folder, Setup downloads [ViceHook 0.9.1](https://github.com/0x000NULL/vicehook/releases/tag/v0.9.1) if the DLL is missing. If Setup recognizes a conflicting 0.3.2 or 0.3.3 DLL from Florinida FR, choose **Repair** to save the old DLL as `mods/ViceHook.dll.<id>.bak` and install 0.9.1. **Cancel** leaves the files alone.
+Setup keeps an existing runtime. On a clean install without ViceMenu, it downloads ViceHook 0.15.0 for VIbrant FR. With official ViceMenu 0.9.0 or 0.9.1 in the selected mods folder, Setup downloads [ViceHook 0.9.1](https://github.com/0x000NULL/vicehook/releases/tag/v0.9.1) if the DLL is missing. If Setup recognizes a conflicting 0.3.2 or 0.3.3 DLL from Florinida FR, choose **Repair** to save the old DLL as `mods/ViceHook.dll.<id>.bak` and install 0.9.1. **Cancel** leaves the files alone.
 
 Updates preserve your controls, station settings and MDT records. Run the same installer once per folder. Each installation keeps its own records.
 

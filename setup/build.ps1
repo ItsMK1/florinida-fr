@@ -22,6 +22,16 @@ try {
             throw "Stale $name in the installer payload. Run the full build.ps1."
         }
     }
+    # Optional VIbrant FR companion (full package only): must match the freshly built out\VIbrantFR.asi.
+    $companion=$payload.GetEntry('VIbrantFR.asi')
+    if($companion){
+        $built=Join-Path $out 'VIbrantFR.asi'
+        $stream=$companion.Open()
+        try{$actual=(Get-FileHash -Algorithm SHA256 -InputStream $stream).Hash}finally{$stream.Dispose()}
+        if(![IO.File]::Exists($built) -or $actual -ne (Get-FileHash -Algorithm SHA256 -LiteralPath $built).Hash){
+            throw 'Stale VIbrantFR.asi in the installer payload. Run the full build.ps1 with -VibrantZig.'
+        }
+    }
 } finally {$payload.Dispose()}
 $csc=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 if(!(Test-Path -LiteralPath $csc)){throw 'Windows .NET Framework 4.x x64 compiler is required.'}

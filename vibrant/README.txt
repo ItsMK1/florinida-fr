@@ -1,4 +1,4 @@
-VIbrant FR for Florinida FR 0.7.0 Test #5
+VIbrant FR for Florinida FR 0.7.0
 =========================================
 
 This is a headless build of Proper's VIbrant 0.15.5, modified December 17, 2026.
@@ -11,11 +11,10 @@ Build from the Florinida FR project root with PowerShell 7.
 For the companion and offline layout checks alone, run
   ./vibrant/build.ps1 -Zig C:\path\to\zig.exe -Test
 
-The local test uses a separate VODKA folder, with ViceHook 0.14.0 and
-VIbrantFR.asi together in the root mods folder. The channel's mods folder
-contains Florinida FR.dll, the renderer and the officer's settings.
-The test launcher uses both folders. The public 0.6.0 installer does not
-provision this test arrangement. A standard build omits the companion.
+The 0.7.0 release includes VIbrantFR.asi in both Setup and the full ZIP.
+Clean installs without ViceMenu use ViceHook 0.15.0. Updates preserve
+the existing runtime. The field test used ViceHook 0.14.0.
+A source build without -VibrantZig omits the companion.
 Use a fresh launch, avoiding hot reload and other lighting plugins.
 
 Florinida handles the radio and N's native siren stages. F2 cycles presets

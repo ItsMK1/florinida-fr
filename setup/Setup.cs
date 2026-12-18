@@ -24,7 +24,14 @@ internal static class Setup
     static readonly string Preference = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Florinida FR", "larp-folder.txt");
 
+    // Optional VIbrant FR companion: only in the full release ZIP, extracted beside the scripts when present.
+    internal const string Companion = "VIbrantFR.asi";
     internal static Stream Payload() { return typeof(Setup).Assembly.GetManifestResourceStream("release.zip"); }
+    internal static readonly bool HasCompanion = CompanionShipped();
+    static bool CompanionShipped()
+    {
+        using (var zip = new ZipArchive(Payload(), ZipArchiveMode.Read)) return zip.GetEntry(Companion) != null;
+    }
     internal static string ReleaseNotes()
     {
         using (var zip = new ZipArchive(Payload(), ZipArchiveMode.Read))
@@ -116,9 +123,12 @@ internal static class Setup
         string temp = Path.Combine(Path.GetTempPath(), "FlorinidaFR-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
         try {
-            using (var zip = new ZipArchive(Payload(), ZipArchiveMode.Read))
+            using (var zip = new ZipArchive(Payload(), ZipArchiveMode.Read)) {
                 foreach (var name in InstallFiles)
                     zip.GetEntry(name).ExtractToFile(Path.Combine(temp, name));
+                var companion = zip.GetEntry(Companion);
+                if (companion != null) companion.ExtractToFile(Path.Combine(temp, Companion));
+            }
             var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"));
             info.UseShellExecute = false; info.CreateNoWindow = true;
             info.RedirectStandardOutput = info.RedirectStandardError = true;
@@ -140,6 +150,7 @@ internal static class Setup
         } finally {
             // Remove only files extracted by this invocation.
             foreach (string name in InstallFiles) File.Delete(Path.Combine(temp, name));
+            File.Delete(Path.Combine(temp, Companion));
             Directory.Delete(temp);
         }
     }
