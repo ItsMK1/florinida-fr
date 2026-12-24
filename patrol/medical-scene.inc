@@ -1,5 +1,6 @@
 // Only the script fiber reads/writes the patient. The assignment counters reject
 // treatment callbacks from a previous call, including reaccepting the same call.
+bool recoveryPending(Ped patient); // patrol.cpp, after responders.inc
 struct MedicalScene {
     enum class Outcome { Waiting, Treated, Recovered, Died, Missing };
     static constexpr uint64_t readHealth=0x158C3F087DC97878ull,readMaximum=0x92E8F3C3EA28A89Full,setHealth=0x742054EA53D89812ull;
@@ -39,7 +40,10 @@ struct MedicalScene {
             else if(IS_ENTITY_DEAD(patient)) outcome=Outcome::Died;
             else {
                 const int maximum=vh::invoke<int>(readMaximum,patient,FALSE);
-                if(maximum>baseline && vh::invoke<int>(readHealth,patient)>=maximum) outcome=Outcome::Recovered;
+                // The medic's own health write used to close the call here, sending
+                // the crew away while the patient was still on the ground.
+                if(maximum>baseline && vh::invoke<int>(readHealth,patient)>=maximum && !recoveryPending(patient))
+                    outcome=Outcome::Recovered;
             }
         }
         switch(outcome) {

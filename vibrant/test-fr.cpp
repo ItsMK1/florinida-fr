@@ -24,6 +24,7 @@
 #include "lighting.hpp"
 #include "release_sync.hpp"
 #include "light-settings.hpp"
+#include "timing58.hpp"
 
 static int checks=0,failures=0;
 #define CHECK(x) do{++checks;if(!(x)){++failures;std::printf("FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);}}while(0)
@@ -145,6 +146,34 @@ static void layoutFilter(){
     }
 }
 
+// FR status and the Montagne census budget (vehicle_profile.hpp).
+static void profileStatus(){
+    // on, checked, refused, locked, supported, retried, mask
+    CHECK(replyFR(true,false,false,false,false,false,0x7fff)==0);    // not checked yet
+    CHECK(replyFR(true,true,false,false,false,false,0)==0);          // waiting for the settled retry
+    CHECK(replyFR(true,true,true,false,false,true,0)==-1);           // refused after the retry
+    CHECK(replyFR(false,false,true,false,false,false,0)==-1);        // switched off: R11 read pending here
+    CHECK(replyFR(true,false,false,false,false,false,0)==0);         // on again: refusal dropped, checking afresh
+    CHECK(replyFR(true,true,false,false,true,false,0x7fff)==0x7fff); // and it can now be accepted
+    CHECK(replyFR(true,true,true,true,true,false,0x7fff)==-1);       // refused at acquisition
+    CHECK(replyFR(false,true,true,false,true,false,0x7fff)==-1);     // switched off: never read as confirmed
+    CHECK(replyFR(true,true,false,true,true,false,0x7fff)==-2);      // recovery exhausted is not a refusal
+    CHECK(replyFR(false,true,false,false,true,false,0x5)==0x5);      // a supported car keeps its mask while off
+    CHECK(replyFR(false,true,false,false,false,false,0)==0);         // off before any verdict: still unknown
+
+    // The settled retry: a stage that ends early never reports, each stage waits its own 750 ms.
+    Handle a{1,2},b{3,4};
+    ProfileRetry53 r;r.begin(a,1,1000);
+    CHECK(!r.ready(a,1,1749)&&!r.ready(a,2,1750)&&!r.retried&&!r.ready(a,2,2499)&&r.ready(a,2,2500)&&r.retried);
+    CHECK(!r.ready(a,2,9000));
+    r.reset();CHECK(!r.retried&&!r.ready(a,2,9000)&&!r.ready(a,2,9749)&&r.ready(a,2,9750));
+
+    CensusOnceFR c;
+    CHECK(!c.take({},1)&&!c.take(a,0)&&!c.take(a,3));
+    CHECK(c.take(a,1)&&!c.take(a,1)&&c.take(a,2)&&!c.take(a,2)&&!c.take(a,1));
+    CHECK(c.take(b,2)&&!c.take(b,2)&&c.take(b,1));
+}
+
 // Guards and restore (test_pattern_guard.cpp, test_restore_check.cpp, test_memory_guard80.cpp).
 static void guardsAndRestore(){
     Handle a{1,2},b{3,4};
@@ -243,6 +272,36 @@ static void reflectedLight(){
     CHECK(phase_intensity(ffrlight::maxBrightness,true,1,104)==800&&phase_intensity(ffrlight::maxBrightness,false,1,104)==832);
 }
 
+// Stall diagnostics (timing58.hpp): callback duration told apart from the start gap, per window.
+static void wallTime(){
+    constexpr long long f=10000000,ms=f/1000; // 10 MHz QPC
+    WallTime59 w;
+    CHECK(w.mean()==0&&w.sum()==0);
+    CHECK(w.add(0,ms,0)==0&&w.add(0,ms,-1)==0&&w.add(ms,0,f)==0&&w.count==0); // no frequency, clock went back
+    CHECK(w.add(5,5,f)==0&&w.count==1);
+    CHECK(w.add(100,100+3*ms,f)==3000&&w.add(0,ms,f)==1000);
+    CHECK(w.count==3&&w.peak==3000&&w.mean()==1333&&w.sum()==4000);
+    CHECK(w.add(0,1,3)==333333&&w.add(0,7000000000LL,3500000000LL)==2000000);
+    CHECK(w.add(0,INT64_MAX,f)==4000000000u&&w.add(0,INT64_MAX,1)==4000000000u&&w.peak==4000000000u&&w.sum()==0xffffffffu);
+
+    // A 2.1 s gap after a 2 ms callback was spent outside the callback.
+    CallbackTime59 c;long long t=50*ms;
+    const auto call=[&](long long run,long long rest){c.begin(t,f);c.end(t+run*ms,f);t+=(run+rest)*ms;};
+    call(1,15);CHECK(c.gap.count==0&&c.run.count==1); // the first callback has no gap
+    call(2,2098);call(1,15);call(3,13);
+    CHECK(c.run.count==4&&c.run.peak==3000&&c.gap.count==3&&c.gap.peak==2100000&&c.beforeGap==2000);
+    // The report runs inside a callback: that callback's duration belongs to the next window.
+    c.begin(t,f);CHECK(c.gap.count==4);c.window();
+    CHECK(!c.run.count&&!c.run.peak&&!c.gap.count&&!c.gap.peak&&!c.beforeGap);
+    c.end(t+2050*ms,f);t+=2060*ms;call(1,15);
+    // A stall inside the callback shows in its duration as well as in the gap it caused.
+    CHECK(c.run.count==2&&c.run.peak==2050000&&c.gap.count==1&&c.gap.peak==2060000&&c.beforeGap==2050000);
+    // A callback that never returned normally does not lend its predecessor's duration to the gap.
+    CallbackTime59 lost;
+    lost.begin(ms,f);lost.end(2*ms,f);lost.begin(17*ms,f);lost.begin(517*ms,f);
+    CHECK(lost.gap.peak==500000&&lost.beforeGap==0&&lost.run.count==1);
+}
+
 // Export names of a PE32+ x64 DLL, read as bytes only. False if the file is not one.
 static bool exportNames(const char* path,std::vector<std::string>& names){
     std::FILE* f=std::fopen(path,"rb");
@@ -288,9 +347,11 @@ int main(int argc,char** argv){
     std::puts("VIbrant FR hermetic tests (no game, no natives, no settings)");
     presetPack();
     layoutFilter();
+    profileStatus();
     guardsAndRestore();
     hostAbi();
     reflectedLight();
+    wallTime();
     int status=failures?1:0;
     if(argc<2){std::puts("FAIL exports: no companion ASI path given");status=status?status:2;}
     else{

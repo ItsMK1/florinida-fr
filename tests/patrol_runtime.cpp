@@ -18,6 +18,11 @@ int wmain(int argc,wchar_t** argv) {
     if(!image) return 3;
     if(!lockerLook::Engine::compatible(reinterpret_cast<const BYTE*>(image)))return 13;
     puts("Verified Jason locker wardrobe layout against the supported game image.");
+    // Signature bytes only: modelLook() would call into the title.
+    if(lockerLook::Engine::modelCompatible(nullptr) || !lockerLook::Engine::modelCompatible(reinterpret_cast<const BYTE*>(image))) {
+        puts("K9 model outfit layout mismatch.");return 14;
+    }
+    puts("Verified the K9 model outfit entries in the supported game image.");
     if(!promptLabel::compatible(reinterpret_cast<const BYTE*>(image))){puts("Interaction label layout mismatch.");return 12;}
     puts("Verified the interaction label command and lock pair in the supported title image.");
     if(!plateLayout(reinterpret_cast<const BYTE*>(image))) {puts("Vehicle plate reader layout mismatch.");return 11;}

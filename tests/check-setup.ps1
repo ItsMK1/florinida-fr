@@ -59,7 +59,7 @@ try {
     foreach($name in 'RELEASE-NOTES.md','Florinida FR-streets.ini','renderer/handset.rc','renderer/handset.png','renderer/key-lento-seal.png',
         'Install-FlorinidaFR.ps1','Install-patrol-runtime.ps1','setup/Setup.cs','setup/SetupWindow.cs',
         'patrol/menu-input.hpp','tests/menu-host.inc',
-        'patrol/incident-actors.inc','patrol/stolen-cars.hpp','patrol/priority-scenes.inc','mdt.hpp','callouts.hpp','radio.cpp'){
+        'patrol/incident-actors.inc','patrol/stolen-cars.hpp','patrol/priority-scenes.inc','mdt.hpp','callouts.hpp','radio.cpp','radio-radial.inc','radial-direction.hpp','radial-input.inc'){
         $stream=$archive.GetEntry($name).Open()
         try{Require ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -eq (Hash (Join-Path $project $name))) "Missing or stale source file: $name"}
         finally{$stream.Dispose()}

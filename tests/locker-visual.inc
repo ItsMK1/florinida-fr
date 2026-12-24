@@ -99,6 +99,7 @@
             case CuffProp::show:
                 if(args[0]==950){expect(lvCopyAlive);lvCopyShown=args[2]!=0;return ret;}
                 if(args[0]==901){expect(args[2]==1);objectVisible=showSticks;++shows;return ret;}
+                if(args[0]==904){expect(args[2]==1 && lvOtherObject);lvOtherVisible=showSticks;++shows;return ret;} // second belt point
                 if(args[0]==902){expect(args[2]==1);handVisible=true;++handShows;return ret;}
                 if(args[0]==903){expect(args[2]==1);lvReplacedVisible=showSticks;++shows;return ret;}
                 return originalVisualCall();
@@ -116,8 +117,12 @@
                 return ret;
             case LockerVisual::pointVisible:
                 // (PLAYER_PED_ID, point, TRUE) as in 774bf99e:006978/00698c; only our own belt point.
-                expect(args.size()==4 && args[0]==player.a && (args[2]==2 || args[2]==3) && args[2]==objectSlot && args[3]==1);
-                ++pointShows;pointSlot=unsigned(args[2]);if(pointFixes)objectVisible=true;return ret;
+                // Test 1: or the second belt point's own object (904) during its exit check.
+                expect(args.size()==4 && args[0]==player.a && (args[2]==2 || args[2]==3) && args[3]==1 &&
+                       (args[2]==objectSlot || (lvOtherObject && args[2]==otherItemSlot)));
+                ++pointShows;pointSlot=unsigned(args[2]);
+                if(pointFixes)(args[2]==objectSlot?objectVisible:lvOtherVisible)=true;
+                return ret;
             case 0x21C39C1303337791ull:
                 // Guide-only _HIDE_PED_WEAPONS: never called on these paths (Test 7 review); the holster key and the duty-outfit
                 // exit restore call it under their own mock below. Counted so tests prove it.
@@ -126,11 +131,11 @@
                 expect(args[0]==0);
                 const float v=args[1]==GearVisual::moveUD?lvMove:0.f;memcpy(ret,&v,sizeof(v));return ret;
             }
-            case LockerVisual::scriptVisible:if(args[0]==901 || args[0]==903){ret[0]=lvScriptVisible;return ret;}return originalVisualCall();
-            case LockerVisual::entityAlpha:if(args[0]==901 || args[0]==903){ret[0]=args[0]==901?unsigned(lvAlpha):255u;return ret;}return originalVisualCall();
+            case LockerVisual::scriptVisible:if(args[0]==901 || args[0]==903 || args[0]==904){ret[0]=lvScriptVisible;return ret;}return originalVisualCall();
+            case LockerVisual::entityAlpha:if(args[0]==901 || args[0]==903 || args[0]==904){ret[0]=args[0]==901?unsigned(lvAlpha):255u;return ret;}return originalVisualCall();
             case LockerVisual::attachedTo:
                 if(args[0]==950){ret[0]=lvCopyAlive && lvCopyAttached && args[2]==901;return ret;} // copy on the original
-                if(args[0]==901 || args[0]==903){expect(args.size()==4 && args[2]==player.a);ret[0]=lvAttached;return ret;}
+                if(args[0]==901 || args[0]==903 || args[0]==904){expect(args.size()==4 && args[2]==player.a);ret[0]=lvAttached;return ret;}
                 return originalVisualCall();
             case LockerVisual::carried:if(args[0]==player.a){if(lvHeld){ret[0]=777;ret[1]=1;}return ret;}return originalVisualCall();
             case LockerVisual::usingScenario:if(args[0]==player.a){expect(args.size()==3 && !args[2]);ret[0]=lvScenario;return ret;}return originalVisualCall();
@@ -344,6 +349,57 @@
         lockerVisual.update(player,true,start+1200);
         expect(shows==shownBefore && !objectVisible && fleetSamples.back()=="Locker / belt pistol check skipped / hand busy");
         handItem=0;
+        {
+            // R9: an arrest or tackle already running at the exit. The delayed recovery wrote through it; now it waits,
+            // bounded, then re-reads everything for its one write.
+            const auto lostKept=lockerVisual;
+            const auto lostStage=stage;const auto lostOfficer=officer;const auto lostTackle=tackle.step;
+            auto lostFree=[&](){stage=lostStage;officer=lostOfficer;tackle.step=lostTackle;};
+            auto lostHeld=[&](bool tackled){
+                start=lockerVisual.poll+1000;before=reseats;objectSlot=0;objectVisible=false;handItem=0;fleetSamples.clear();
+                if(tackled)tackle.step=Tackle::Step::Tackling;
+                else{stage=Custody::Arresting;officer=player;}
+                exitWithout(start);
+                for(unsigned waited=1200;waited<=2700;waited+=500)lockerVisual.update(player,true,start+waited);
+                expect(reseats==before && lockerVisual.missingSlot==2);
+                expect(std::count(fleetSamples.begin(),fleetSamples.end(),
+                                  "Locker / exit / belt write waiting / custody action / up to 30 s")==1);
+            };
+            for(bool tackled:{false,true}){
+                lostHeld(tackled);lostFree();
+                lockerVisual.update(player,true,start+3200);
+                expect(reseats==before+1 && lastReseat==2 && fleetSamples.back()=="Locker / exit recovery / slot 2 / restored");
+                lockerVisual.update(player,true,start+3800);lockerVisual.update(player,true,start+4400);
+                expect(reseats==before+1); // one write per exit
+            }
+            // The game put it back meanwhile: no write, but a hidden one still gets the on-foot visibility check.
+            lostHeld(false);lostFree();
+            slotWithService=2;objectSlot=2;
+            const auto lostShows=shows;
+            lockerVisual.update(player,true,start+3200);
+            expect(reseats==before && fleetSamples.back()=="Locker / exit recovery / slot 2 / back at slot");
+            lockerVisual.update(player,true,start+3300);
+            expect(reseats==before && shows==lostShows+1 && objectVisible && !lockerVisual.beltFromExit);
+            // A weapon in hand once it is over: refused.
+            lostHeld(false);lostFree();
+            handItem=0x1b06d571u;
+            lockerVisual.update(player,true,start+3200);
+            expect(reseats==before && fleetSamples.back()=="Locker / exit recovery / slot 2 / hand busy");
+            // Back in the car while waiting: cancelled, also for the next exit.
+            lostHeld(false);
+            officerCar=car;lockerVisual.update(player,true,start+3200);officerCar={};lostFree();
+            expect(!lockerVisual.missingSlot);
+            for(unsigned later:{3400u,3800u,4400u,5000u})lockerVisual.update(player,true,start+later);
+            expect(reseats==before);
+            // Still busy after 30 s: given up, nothing written, not even once it is over.
+            lostHeld(false);
+            for(unsigned waited=3200;waited<=31200;waited+=500)lockerVisual.update(player,true,start+waited);
+            expect(reseats==before && !lockerVisual.missingSlot && fleetSamples.back()=="Locker / exit recovery / slot 2 / custody action");
+            lostFree();
+            lockerVisual.update(player,true,start+31700);
+            expect(reseats==before);
+            lockerVisual=lostKept;handItem=0;objectVisible=false;
+        }
         recoverSlot=0;objectSlot=0;slotWithService=2;
     }
     readyToDraw=false;
@@ -451,6 +507,42 @@
         expect(lvLines("Locker / draw did not start / 2500 ms")==1 && !lockerVisual.drawing(player) && stops==lvNoStartStops);
         clipLive=true;lvAt(100);lvAt(100);
         expect(plays==lvTransient+2 && !lockerVisual.drawing(player));
+        // R9: the Armory draw was the one player clip without a custody gate. An arrest, custody clip or tackle begun while it
+        // streams: never played. Once playing: stopped once. Either way the dictionary is dropped once and nothing replays.
+        {
+            const auto claimStage=stage;const auto claimOfficer=officer;const auto claimTackle=tackle.step;const auto claimClips=custodyClips;
+            for(int claimCase:{0,1,2})for(bool running:{false,true}){
+                fleetSamples.clear();
+                readyToDraw=running;lvNow+=100;lockerVisual.issued(player,lvService,lvNow);lvAt(20);
+                expect(lockerVisual.drawing(player) && lockerVisual.started==running);
+                const auto claimPlays=plays,claimStops=stops,claimDrops=drops,claimLoads=loads,claimEquips=handEquips;
+                if(claimCase==0){stage=Custody::Arresting;officer=player;}
+                else if(claimCase==1){custodyClips.dict=1;custodyClips.actor=player;}
+                else tackle.step=Tackle::Step::Loading;
+                readyToDraw=true;lvAt(20);
+                expect(!lockerVisual.drawing(player) && plays==claimPlays && stops==claimStops+(running?1u:0u) &&
+                       drops==claimDrops+1 && lvLines("Locker / draw stopped / custody action")==1);
+                // Requested while claimed: refused before any native, so no grant, ammo or weapon in the officer's hand.
+                const int claimCalls=nativeCalls;
+                expect(issue(player,lvService)==L"Finish the arrest or escort first, then request this item.");
+                expect(nativeCalls==claimCalls && handEquips==claimEquips && loads==claimLoads);
+                // The gate in issued() itself: the draw is not even queued.
+                lockerVisual.issued(player,lvService,lvNow);
+                expect(loads==claimLoads && !lockerVisual.drawing(player) &&
+                       lvLines("Locker / armory draw skipped / custody action")==1);
+                stage=claimStage;officer=claimOfficer;tackle.step=claimTackle;custodyClips=claimClips;
+                lvAt(100);lvAt(100);
+                expect(plays==claimPlays && drops==claimDrops+1 && !lockerVisual.drawing(player));
+            }
+            // Someone else's arrest doesn't claim the player: the normal draw plays and ends unstopped.
+            const auto otherPlays=plays,lvOtherStopCount=stops;
+            stage=Custody::Arresting;officer=civilian;
+            lvNow+=100;lockerVisual.issued(player,lvService,lvNow);lvAt(20);
+            expect(plays==otherPlays+1 && lockerVisual.drawing(player));
+            lvAt(2000);
+            expect(!lockerVisual.drawing(player) && plays==otherPlays+1 && stops==lvOtherStopCount);
+            stage=claimStage;officer=claimOfficer;
+        }
         // Any pistol through the Armory path: an issued ES9 plays one draw, never a second manual one.
         fleetSamples.clear();
         const auto esPlays=plays;
@@ -640,6 +732,77 @@
         vh::runtime.exists=[](uint64_t id)->BOOL{return id!=LockerVisual::equip;};
         lvExit(false);
         vh::runtime.exists=lvSavedExists;
+        {
+            // R9: an arrest or tackle already running at the exit. The slot 3 re-seat wrote through it; now the whole
+            // exit read waits, bounded, and is taken afresh for its one write.
+            const auto heldKept=lockerVisual;const auto heldClock=lvNow;
+            const auto heldStage=stage;const auto heldOfficer=officer;const auto heldTackle=tackle.step;
+            unsigned heldReseats=0;
+            auto heldFree=[&](){stage=heldStage;officer=heldOfficer;tackle.step=heldTackle;};
+            auto lvExitHeld=[&](bool tackled){
+                fleetSamples.clear();heldReseats=reseats;
+                handItem=lvUnarmed;slotWithService=3;objectSlot=3;objectVisible=false;
+                if(tackled)tackle.step=Tackle::Step::Tackling;
+                else{stage=Custody::Arresting;officer=player;}
+                lvNow=lockerVisual.poll+1000;
+                officerCar=car;lockerVisual.update(player,true,lvNow);
+                officerCar={};lvAt(200);lvAt(400);
+                for(int i=0;i<4;++i)lvAt(500);
+                expect(reseats==heldReseats && lvLines("Locker / exit / belt write waiting / custody action / up to 30 s")==1);
+            };
+            for(bool tackled:{false,true}){
+                lvExitHeld(tackled);heldFree();
+                lvAt(500);
+                expect(reseats==heldReseats+1 && lastReseat==3 && fleetSamples.back().find(
+                    "Locker / exit / owned 1 / hand 5595784f / slot 3 1 / slot 2 0 / re-seated 3")==0);
+                lvAt(600);
+                expect(fleetSamples.back()=="Locker / belt pistol hidden / shown / now visible 1" && objectVisible);
+                lvAt(600);lvAt(1500);
+                expect(reseats==heldReseats+1); // one write per exit
+            }
+            // Moved while waiting: re-seated where it is now, not where the exit first read it.
+            lvExitHeld(false);heldFree();
+            slotWithService=2;objectSlot=2;
+            lvAt(500);lvAt(600);
+            expect(reseats==heldReseats+1 && lastReseat==2);
+            // A weapon in hand once it is over: nothing written.
+            lvExitHeld(false);heldFree();
+            handItem=0x1b06d571u;
+            lvAt(500);lvAt(600);
+            expect(reseats==heldReseats);
+            // Drawn and put away while waiting: the old exit write is stale; the put-away's own check still runs.
+            lvExitHeld(false);
+            const auto heldShows=shows;
+            handItem=lvService;lvAt(100);handItem=lvUnarmed;lvAt(100);
+            heldFree();
+            lvAt(500);lvAt(100);
+            expect(reseats==heldReseats && shows==heldShows+1 && objectVisible);
+            lvAt(600);lvAt(1500);
+            expect(reseats==heldReseats);
+            // Back in the car while waiting: cancelled; the next exit gets its own single write.
+            lvExitHeld(false);
+            officerCar=car;lvAt(500);officerCar={};heldFree();
+            lvAt(200);
+            expect(reseats==heldReseats);
+            lvAt(400);lvAt(600);lvAt(600);
+            expect(reseats==heldReseats+1 && lastReseat==3);
+            // Still busy after 30 s: no exit write, so a still-hidden pistol keeps its one on-foot re-seat for later.
+            lvExitHeld(false);
+            showSticks=false;pointFixes=false;
+            for(int i=0;i<56;++i)lvAt(500);
+            expect(reseats==heldReseats && fleetSamples.back().find(
+                "Locker / exit / owned 1 / hand 5595784f / slot 3 1 / slot 2 0 / re-seated 0")==0);
+            lvAt(600);lvAt(600);
+            expect(reseats==heldReseats && fleetSamples.back()=="Locker / belt pistol still hidden / re-seat queued");
+            heldFree();
+            lvAt(1000);
+            expect(reseats==heldReseats+1 && lastReseat==3);
+            lvAt(600);
+            expect(reseats==heldReseats+1);
+            showSticks=true;pointFixes=true;
+            lockerVisual=heldKept;lvNow=heldClock;
+            handItem=lvUnarmed;slotWithService=3;objectSlot=3;objectVisible=false;
+        }
         // 0.7.0 Test #3 exact exits: an owned Girardi ES9 at slot 3, service pistol not owned,
         // never re-seated before. Now re-seated as itself at slot 3 and read back.
         beltItem=lvEs9;lvNotOwned=lvService;objectVisible=false;
@@ -1065,6 +1228,20 @@
                        fleetSamples.back()=="Locker / exit / owned 1 / hand 5595784f / slot 3 1 / slot 2 0 / re-seated 3 / locker outfit 0 / seen 3 / belt 5875b5dc");
                 lvAt(600);
                 expect(lvLines("Locker / exit recheck / slot 3 holds pistol 1 / hand 5595784f")==1 && lvLast("Locker / belt pistol visible"));
+                // Test 1 (Jason): only the chosen point was ever checked. The ES9's point gets the same visibility check
+                // after the first ends (here hidden, then shown): no re-seat or equip of its own; the K17's watch is kept.
+                expect(lockerVisual.beltOther==2 && lockerVisual.beltOtherItem==lvEs9 && lockerVisual.beltWatchSlot==3);
+                {
+                    const auto otherShows=shows,otherEquips=handEquips;
+                    lvAt(600);
+                    expect(lvLines("Locker / second belt point check / slot 2 / item 362c337e")==1 &&
+                           lvLast("Locker / belt pistol hidden / shown / now visible 1") && shows==otherShows+1 && lvOtherVisible &&
+                           lockerVisual.secondSlot==2);
+                    lvAt(600);lvAt(1500);
+                    expect(lvLast("Locker / belt pistol sustained / visible 1") && lockerVisual.beltWatchSlot==3 &&
+                           lockerVisual.beltWatch.a==901 && !lockerVisual.secondSlot && !lockerVisual.beltOther &&
+                           reseats==twoBefore+1 && handEquips==otherEquips && shows==otherShows+1);
+                }
                 // ES9 put away last (second trip): its point is taken; the K17 at slot 3 is left alone.
                 slotWithService=2;beltItem=lvEs9;objectSlot=2;objectVisible=true;otherItemSlot=3;otherItem=lvService;
                 handItem=lvEs9;lvAt(100);handItem=lvUnarmed;lvAt(100);lvAt(600);
@@ -1079,14 +1256,49 @@
                 handItem=lvOrdinary;lvAt(100);handItem=lvUnarmed;lvAt(100);lvAt(600);lvAt(400);lvAt(400);
                 expect(lvLines("Locker / put-away belt check / no pistol read on belt after 3 reads")==1 &&
                        lockerVisual.stowItem==lvOrdinary && !lockerVisual.stowSlot);
+                // Test 1 (Jason): with no confirmed stow neither point was checked. Still no re-seat or restore, but both points
+                // get the visibility check: slot 2 first, then slot 3 (the K17, hidden here) once slot 2's check has ended.
                 twoBefore=reseats;
-                const auto twoShows=shows;
+                const auto twoShows=shows,twoEquips=handEquips;
+                lvOtherVisible=false;
                 twoExit();
-                expect(reseats==twoBefore && !lockerVisual.missingSlot && !lockerVisual.beltSlot &&
-                       lvLines("Locker / exit / two belt pistols / slot 2 362c337e / slot 3 5875b5dc / remembered stow 22d8fe39 confirmed 0 / no write")==1 &&
+                expect(reseats==twoBefore && !lockerVisual.missingSlot && lockerVisual.beltSlot==2 && lockerVisual.beltOther==3 &&
+                       lvLines("Locker / exit / two belt pistols / slot 2 362c337e / slot 3 5875b5dc / remembered stow 22d8fe39 confirmed 0 / no re-seat / both points checked")==1 &&
                        fleetSamples.back()=="Locker / exit / owned 1 / hand 5595784f / slot 3 1 / slot 2 0 / re-seated 0 / locker outfit 0 / seen 3 / belt 00000000");
-                lvAt(600);lvAt(600);
-                expect(reseats==twoBefore && shows==twoShows);
+                lvAt(600);
+                expect(lvLast("Locker / belt pistol visible") && lockerVisual.beltWatchSlot==2 && shows==twoShows &&
+                       !lvLines("Locker / second belt point check / slot 3 / item 5875b5dc")); // not in the same tick
+                lvAt(600);
+                expect(lvLines("Locker / second belt point check / slot 3 / item 5875b5dc")==1 &&
+                       lvLast("Locker / belt pistol hidden / shown / now visible 1") && shows==twoShows+1 && lvOtherVisible);
+                lvAt(600);lvAt(1500);
+                expect(lvLast("Locker / belt pistol sustained / visible 1") && lockerVisual.beltWatchSlot==2 &&
+                       reseats==twoBefore && handEquips==twoEquips && stockCalls==0);
+                // Nothing takes on the second point: one attach-point call for that point, then it gives up. No re-seat or
+                // equip; slot 2's watch and its re-seat episode are left as they were.
+                {
+                    showSticks=false;pointFixes=false;lvOtherVisible=false;
+                    const auto points=pointShows;
+                    twoExit();lvAt(600);lvAt(600);
+                    expect(lvLast("Locker / belt pistol attach point 3 enabled / now visible 0") && pointShows==points+1 && pointSlot==3);
+                    lvAt(600);
+                    expect(lvLast("Locker / belt pistol still hidden / gave up") && lockerVisual.beltWatchSlot==2 &&
+                           lockerVisual.beltWatchSeen==LockerVisual::SeenVisible && !lockerVisual.footReseatSlot &&
+                           !lockerVisual.footReseatUsed && !lockerVisual.secondSlot && reseats==twoBefore && handEquips==twoEquips &&
+                           !lvOtherVisible);
+                    lvAt(1000);lvAt(600);
+                    expect(reseats==twoBefore && handEquips==twoEquips && pointShows==points+1);
+                    showSticks=true;pointFixes=true;
+                }
+                // The second point changed before its turn (the K17 drawn): skipped, nothing shown.
+                {
+                    const auto changedShows=shows;
+                    twoExit();lvAt(600);
+                    otherItemSlot=0;lvAt(600);
+                    expect(lvLines("Locker / second belt point check skipped / slot 3 / item 00000000 / exit read 5875b5dc / other 362c337e")==1 &&
+                           shows==changedShows && !lockerVisual.beltOther && !lockerVisual.secondSlot);
+                    otherItemSlot=3;
+                }
                 lockerVisual.stopWatch();
                 otherItemSlot=0;otherItem=0x1b06d571u;lvOtherObject=false;lvOtherVisible=false;
                 slotWithService=2;beltItem=lvService;objectSlot=2;objectVisible=false;
@@ -1354,6 +1566,63 @@
                     handItem=lvService;dressed(100);handItem=lvUnarmed;dressed(100);
                     expect(!lockerVisual.copySlot && !lockerVisual.copyAt && lvSpawns==spawnsBefore+2);
                 }
+                // R10 16:48:16 (Jason dressed): after the exit slot 3's 5875b5dc stayed hidden and the copy (live model
+                // e612820e3be5e777) was shown there, a flat gun on his back. Same exit here: none for story Jason, on the exit or
+                // a later put-away. The same exit in Lucia's outfit keeps the fallback (control).
+                {
+                    const Ped jcOwner=jasonLocker.owner;
+                    const unsigned jcWho=jasonLocker.who;
+                    auto jcWear=[&](uint64_t record){jasonLocker.owner=player;jasonLocker.who=unsigned(record);};
+                    auto jcExit=[&](bool nativeShown){
+                        beltReset();fleetSamples.clear();
+                        slotWithService=3;objectSlot=3;objectVisible=nativeShown;
+                        lvNow=lockerVisual.poll+1000;
+                        officerCar=car;lockerVisual.update(player,true,lvNow,true);officerCar={};
+                        dressed(200);dressed(400);dressed(600);dressed(600);
+                    };
+                    const char* jcRefused="Locker / belt copy not used / story Jason / native weapon only / slot 3 / item 5875b5dc";
+                    const auto jcSpawns=lvSpawns,jcErases=lvCopyErases;
+                    auto jcReseats=reseats;
+                    jcWear(jasonChoice);jcExit(false);
+                    expect(reseats==jcReseats+1 && lastReseat==3 && lvLines("Locker / belt pistol still hidden / gave up")==1);
+                    dressed(1000);
+                    expect(lvSpawns==jcSpawns && !lockerVisual.copySlot && !lockerVisual.copy.valid()); // R10: a copy was shown here
+                    expect(lvLines(jcRefused)==1);
+                    handItem=lvService;dressed(100);handItem=lvUnarmed;dressed(100);dressed(600);dressed(600);dressed(1000);
+                    dressed(LockerVisual::beltWatchMs);dressed(LockerVisual::beltWatchMs);
+                    expect(lvSpawns==jcSpawns && !lockerVisual.copySlot && !lockerVisual.copy.valid() && reseats==jcReseats+1 &&
+                           slotWithService==3 && beltItem==lvService); // the pistol itself stays where the game has it
+                    // A working native pistol: read as visible, nothing shown or spawned over it.
+                    {
+                        const auto jcShows=shows;
+                        jcExit(true);dressed(1000);
+                        expect(lvLines("Locker / belt pistol visible")==1 && objectVisible && shows==jcShows && lvSpawns==jcSpawns);
+                    }
+                    // Queued, or already shown, before he is dressed: never spawned, and an existing one is deleted at once.
+                    jasonLocker.owner={};beltReset();
+                    lockerVisual.queueCopy(Entity{901,1},2,lvService,lvNow);
+                    expect(lockerVisual.copySlot==2);
+                    jcWear(jasonChoice);dressed(1000);
+                    expect(lvSpawns==jcSpawns && !lockerVisual.copySlot && lvLast("Locker / belt copy skipped / story Jason / slot 2 / item 5875b5dc"));
+                    jasonLocker.owner={};beltReset();copyNow();
+                    expect(lvSpawns==jcSpawns+1 && lockerVisual.copy.a==950 && lvCopyShown);
+                    jcWear(jasonChoice);dressed(1);
+                    expect(!lvCopyAlive && lvCopyErases==jcErases+1 && !lockerVisual.copy.valid() &&
+                           lvLast("Locker / belt copy removed / story Jason"));
+                    // Controls: this player in Lucia's outfit, then with another ped as the dressed Jason. Fallback unchanged.
+                    for(const bool jcOther:{false,true}){
+                        const auto jcSpawned=lvSpawns,jcErased=lvCopyErases;
+                        jcReseats=reseats;
+                        jcWear(jcOther?jasonChoice:luciaChoice);
+                        if(jcOther)jasonLocker.owner=civilian;
+                        jcExit(false);dressed(1000);
+                        expect(reseats==jcReseats+1 && lvSpawns==jcSpawned+1 && lockerVisual.copy.a==950 && !lvLines(jcRefused) &&
+                               lvLast("Locker / belt copy shown / slot 3 / item 5875b5dc / model 1122334455667788 / copy 1 of 3"));
+                        handItem=lvService;dressed(1);handItem=lvUnarmed;
+                        expect(!lvCopyAlive && lvCopyErases==jcErased+1);
+                    }
+                    jasonLocker.owner=jcOwner;jasonLocker.who=jcWho;
+                }
                 beltReset();
                 showSticks=true;pointFixes=true;lockerVisual.outfitNow=false;lvCopyAlive=false;
                 vh::runtime.spawnObject=lvPriorSpawn;
@@ -1468,7 +1737,7 @@
         float hkFrom=-1.f;
         memcpy(&hkFrom,&hkLast.field10,sizeof(hkFrom));
         expect(hkLast.dict==0xa354e861u && hkLast.clip==style("on_spot") && hkLast.duration==720 && hkFrom==0.f &&
-               hkLast.field14==1.25f && hkLast.rate==1.f && hkLast.field1c==0xA2D3A818u && hkLast.fadeIn==.08f &&
+               hkLast.field14==1.25f && hkLast.rate==1.f && hkLast.field1c==0x72BC0F25u && hkLast.fadeIn==.08f &&
                hkLast.fadeOut==.15f && hkLast.flags==48 && hkLast.secondary==1 && hkLast.field50==-1.f);
         hkFrame(100);hkFrame(100);hkFrame(100);
         expect(!hkEquips && lockerVisual.drawing(player));                       // 300 ms at phase 0: not yet
@@ -1497,10 +1766,12 @@
         expect(hkEquips==1 && stops==hkStops+1 && !lockerVisual.drawing(player) &&
                hkHas("Locker / holster key / draw / aborted +100 ms / game drew first / no transfer"));
         // Test #11: a pistol in hand with no right-side history on FFR's duty outfit is ours to put away (CopHolster
-        // 0.6.0); another pistol already on the right point still sends it to the game, with every read logged.
-        lockerVisual={};fleetSamples.clear();handItem=hkOrdinary;
+        // 0.6.0); another pistol on the right point with slot 3 not free still sends it to the game, with every read logged.
+        lockerVisual={};fleetSamples.clear();handItem=hkOrdinary;otherItemSlot=3;otherItem=0x362c337eu;
         hkFrame(0);hkFrame(50,true);
-        expect(hkHas("passed to game / right belt occupied") && hkHas("Locker / holster key reads / hand T1 22d8fe39") && hkPlays==3);
+        expect(hkHas("passed to game / right belt occupied / slot 3 not free") && hkHas("Locker / holster key reads / hand T1 22d8fe39") &&
+               hkPlays==3);
+        otherItemSlot=0;otherItem=0x1b06d571u;
         lockerVisual={};fleetSamples.clear();slotWithService=99; // nothing on either belt point
         hkFrame(0);hkFrame(50,true);
         expect(hkPlays==4 && hkLast.dict==0x845b5f0fu && hkHas("/ put / played / item 22d8fe39 / slot 2 00000000") &&
@@ -1523,7 +1794,20 @@
         const auto hkFalse=lvFalseReads;
         otherItemSlot=3;otherItem=0x362c337eu;hkFrame(0);hkFrame(50,true);otherItemSlot=0;otherItem=0x1b06d571u;
         expect(lvFalseReads==hkFalse+3); // FALSE only in the refusal's comparison line: hand, slot 2, slot 3
-        slotWithService=3;hkFrame(50,true);slotWithService=2;
+        slotWithService=9;hkFrame(50,true);slotWithService=2; // no belt pistol at all
+        {   // a pistol alone at slot 3 is drawn by our own clip, taken from slot 3. Moved away: nothing.
+            const auto keep=std::tuple(hkPlays,hkEquips,hkDisables,handItem);
+            const auto keepLocker=lockerVisual;const auto keepLog=fleetSamples;const auto keepFalse=lvFalseReads;const auto keepNow=hkNow;
+            fleetSamples.clear();slotWithService=3;hkFrame(50,true);
+            expect(hkPlays==std::get<0>(keep)+1 && hkHas("/ draw / played / item 5875b5dc / slot 2 00000000 / slot 3 5875b5dc / belt slot 3"));
+            for(int i=0;i<40 && hkEquips==std::get<1>(keep);++i)hkFrame(50);
+            expect(hkEquips==std::get<1>(keep)+1 && hkHas("/ draw / transfer +"));
+            lockerVisual=keepLocker;handItem=std::get<3>(keep);fleetSamples.clear();
+            hkFrame(50,true);slotWithService=9;for(int i=0;i<40;++i)hkFrame(50);
+            expect(hkEquips==std::get<1>(keep)+1 && hkHas("belt slot changed / no transfer"));
+            slotWithService=2;lockerVisual=keepLocker;fleetSamples=keepLog;lvFalseReads=keepFalse;hkNow=keepNow;
+            hkPlays=std::get<0>(keep);hkEquips=std::get<1>(keep);hkDisables=std::get<2>(keep);handItem=std::get<3>(keep);
+        }
         failSlot=3;otherItemSlot=3;lvOtherObject=true;hkFrame(50,true);
         expect(hkHas("passed to game / slot 3 unreadable with object") &&
                hkHas("/ slot 3 T0 ffffffff F0 ffffffff object 1 / selected"));
@@ -1581,6 +1865,38 @@
             hkFrame(0);hkFrame(50,true);
             expect(hkPlays==altPlays+2 && hkHas("passed to game / hand unreadable"));
             lockerVisual={};failSlot=-1;lvFalseReadsWork=false;handItem=hkUnarmed;slotWithService=2;
+        }
+        // Test 1 (Jason, 21:57:23): ES9 at slot 2, the service pistol in hand, slot 3 empty. The key went to the game ("right
+        // belt occupied"), which stowed it beside the ES9. Now our put clip and its one _HIDE_PED_WEAPONS; the game places the
+        // pistol (here at slot 3), the ES9 is never written and reads back kept, and the put-away check confirms slot 3.
+        {
+            const auto opPlays=hkPlays,opHides=hkHides,opEquips=hkEquips,opReseats=reseats;
+            lockerVisual={};fleetSamples.clear();
+            slotWithService=2;beltItem=lvEs9;otherItemSlot=0;handItem=hkService;
+            hkFrame(0);hkFrame(50,true);
+            expect(hkPlays==opPlays+1 && hkLast.dict==0x845b5f0fu && !hkHas("passed to game") &&
+                   hkHas("/ put / played / item 5875b5dc / slot 2 362c337e / slot 3 00000000 / beside right belt"));
+            hkPhase=.6f;hkFrame(50);hkPhase=0.f;
+            expect(hkHides==opHides+1 && handItem==hkUnarmed && hkEquips==opEquips);
+            otherItemSlot=3;otherItem=hkService; // where the game stowed it (Test 1: both pistols on the belt afterwards)
+            for(int i=0;i<4;++i)hkFrame(100);
+            expect(hkHas("Locker / holster key / put / readback +350 ms / hand 5595784f / slot 2 362c337e / slot 3 5875b5dc / other kept 1") &&
+                   hkHas("Locker / manual holster / to unarmed / holster key clip / item 5875b5dc"));
+            for(int i=0;i<8;++i)hkFrame(100);
+            expect(lockerVisual.stowItem==hkService && lockerVisual.stowSlot==3 && hkHides==opHides+1 && hkEquips==opEquips &&
+                   reseats==opReseats && beltItem==lvEs9 && !lockerVisual.drawing(player));
+            // The belt changes before the transfer (slot 3 now taken): stopped, nothing moved.
+            lockerVisual={};fleetSamples.clear();otherItemSlot=0;handItem=hkService;
+            hkFrame(0);hkFrame(50,true);
+            expect(hkPlays==opPlays+2);
+            otherItemSlot=3;otherItem=lvOrdinary;hkPhase=.6f;hkFrame(50);hkPhase=0.f;
+            expect(hkHides==opHides+1 && handItem==hkService && !lockerVisual.drawing(player) &&
+                   hkHas("Locker / holster key / put / aborted +50 ms / belt changed before transfer / no transfer"));
+            // The same pistol also read at slot 3 (a duplicate): the game's, as before.
+            lockerVisual={};fleetSamples.clear();otherItemSlot=3;otherItem=hkService;
+            hkFrame(0);hkFrame(50,true);
+            expect(hkPlays==opPlays+2 && hkHas("passed to game / pistol also at slot 3"));
+            lockerVisual={};fleetSamples.clear();otherItemSlot=0;otherItem=0x1b06d571u;beltItem=hkService;handItem=hkUnarmed;
         }
         // Test #11, CopHolster 0.6.0's ride/exit restore on FFR's duty outfit. Test 10 (Jason): the K17 stowed at slot 2
         // stayed attached, alpha 255, script 1, visible 0 through the ride and after the same-point re-seat.
@@ -1685,6 +2001,21 @@
             rsArm();hkFrame(100);
             hkSelected=hkOrdinary;hkFrame(200);hkSelected=hkService;
             expect(hkHas("/ selected 22d8fe39 / selection changed") && !lockerVisual.beltSlot);
+            // Test #10 (Jason): the empty slot 3 always reads ffffffff with no object. The ride arms on that, so its exit
+            // must restore too; an object appearing on the unreadable point still refuses, nothing written.
+            {
+                const auto blindEquips=hkEquips,blindHides=hkHides;
+                failSlot=3;rsArm();
+                expect(lockerVisual.restoreAt && hkHas("Locker / ride belt / restore armed / item 5875b5dc"));
+                hkFrame(100);
+                expect(hkEquips==blindEquips+1 && hkHides==blindHides+1 && !hkHas("Locker / exit restore / skipped") &&
+                       hkHas("Locker / exit restore / equip and hide / item 5875b5dc / selected 5875b5dc / 0 deferrals"));
+                hkFrame(200);
+                rsArm();otherItemSlot=3;lvOtherObject=true;hkFrame(100);
+                expect(hkEquips==blindEquips+1 && hkHides==blindHides+1 && !lockerVisual.restoreAt &&
+                       hkHas("Locker / exit restore / skipped / other slot changed / item 5875b5dc / 0 deferrals"));
+                failSlot=-1;otherItemSlot=0;lvOtherObject=false;
+            }
             // The holster key while it is pending: cancelled, the key goes to the game, nothing written.
             rsArm();
             const auto keyEquips=hkEquips;
@@ -1705,11 +2036,121 @@
                    hkHas("Locker / ride belt / restore not at right belt / item 5875b5dc") &&
                    !hkHas("Locker / ride belt / slot 2 hidden"));
             beltItem=hkService;
+            // Enter and exit during a transient slot/object loss. One verified owned restore.
+            const auto lostEquips=hkEquips;
+            beltItem=0;objectSlot=0;rsArm();hkFrame(100);
+            expect(hkEquips==lostEquips+1 && lockerVisual.restoreCheckAt);
+            beltItem=hkService;objectSlot=2;hkFrame(200);
+            expect(hkEquips==lostEquips+1 && !lockerVisual.restoreCheckAt);
             // Not FFR's duty outfit: no ride show, no restore; the old same-point re-seat.
             lockerVisual.stowItem=hkService;lockerVisual.stowSlot=2;lockerVisual.restoreArmed=true;objectVisible=false;fleetSamples.clear();
             const auto plainReseats=reseats;
             officerCar=car;hkFrame(100,false,false);officerCar={};hkFrame(100,false,false);hkFrame(400,false,false);hkFrame(100,false,false);
-            expect(!hkHas("Locker / ride belt") && !hkHas("Locker / exit restore") && reseats==plainReseats+1 && hkEquips==keyEquips+1);
+            expect(!hkHas("Locker / ride belt") && !hkHas("Locker / exit restore") && reseats==plainReseats+1 && hkEquips==lostEquips+1);
+            // The same slot loss with a point that reads ffffffff and has no object (Jason's empty slot 3, Test #10; or slot 2
+            // itself). The ride armed on it, but the exit's own read gave up after three reads and never restored.
+            for(int lostPoint:{3,2}){
+                lockerVisual={};handItem=hkUnarmed;hkSelected=hkService;beltItem=0;objectSlot=0;failSlot=lostPoint;
+                hkFrame(100);
+                const auto gapEquips=hkEquips,gapHides=hkHides,gapReseats=reseats;
+                rsArm();
+                expect(lockerVisual.restoreAt && !lockerVisual.exitRetryAt && !hkHas("Locker / exit / read failed"));
+                hkFrame(100);
+                expect(hkEquips==gapEquips+1 && hkHides==gapHides+1 && lockerVisual.restoreCheckAt);
+                failSlot=-1;beltItem=hkService;objectSlot=2;hkFrame(200);
+                expect(hkEquips==gapEquips+1 && reseats==gapReseats && !lockerVisual.restoreCheckAt && objectVisible);
+            }
+            // Slot 2 still unreadable, but an object appears on it before the attempt: not empty, so refused, nothing written.
+            {
+                const auto heldEquips=hkEquips,heldHides=hkHides,heldReseats=reseats;
+                beltItem=0;objectSlot=0;failSlot=2;rsArm();
+                expect(lockerVisual.restoreAt);
+                objectSlot=2;hkFrame(100);
+                expect(hkEquips==heldEquips && hkHides==heldHides && reseats==heldReseats && !lockerVisual.restoreAt &&
+                       !lockerVisual.restoreCheckAt &&
+                       hkHas("Locker / exit restore / skipped / not at right belt / item 5875b5dc / 0 deferrals"));
+                failSlot=-1;beltItem=hkService;
+            }
+            // On the belt as the ride begins, lost during it, and an arrest at the exit. The delayed service-pistol recovery ran
+            // beside the waiting restore: a slot 2 equip during the arrest, then a second transfer after it.
+            {
+                lockerVisual={};handItem=hkUnarmed;beltItem=hkService;objectSlot=2;objectVisible=true;hkFrame(100);
+                lockerVisual.stowItem=hkService;lockerVisual.stowSlot=2;
+                const auto onceEquips=hkEquips,onceHides=hkHides,onceReseats=reseats;
+                officerCar=car;hkFrame(100);
+                expect(lockerVisual.restoreArmed && lockerVisual.seenSlot==2);
+                beltItem=0;objectSlot=0;hkFrame(100);
+                stage=Custody::Arresting;officer=player;
+                officerCar={};hkFrame(100);hkFrame(400);
+                expect(lockerVisual.restoreAt && !lockerVisual.missingSlot);
+                for(int i=0;i<4;++i)hkFrame(500);
+                expect(reseats==onceReseats && hkEquips==onceEquips && hkHides==onceHides && lockerVisual.restoreAt);
+                stage=savedStage;officer=savedOfficer;
+                hkFrame(500);
+                expect(hkEquips==onceEquips+1 && hkHides==onceHides+1 && reseats==onceReseats);
+                beltItem=hkService;objectSlot=2;hkFrame(200);
+                expect(hkEquips==onceEquips+1 && reseats==onceReseats && !lockerVisual.restoreCheckAt);
+            }
+            // The game's stow lands after +200 ms. One read ended the check, so the late, hidden object was never shown. Now two
+            // more read-only reads, 400 ms apart, for an empty slot or an unreadable hand; then it stops, with nothing written.
+            {
+                lockerVisual={};handItem=hkUnarmed;beltItem=hkService;objectSlot=2;hkFrame(100);
+                const auto lateEquips=hkEquips,lateReseats=reseats;
+                rsArm();hkFrame(100);
+                beltItem=0;objectSlot=0;hkFrame(200);
+                expect(lockerVisual.restoreCheckAt && !lockerVisual.beltSlot && hkEquips==lateEquips+1);
+                beltItem=hkService;objectSlot=2;objectVisible=false;hkFrame(400);
+                expect(!lockerVisual.restoreCheckAt && objectVisible && hkHas("Locker / exit restore / +600 ms / hand 5595784f / slot 2 5875b5dc") &&
+                       hkEquips==lateEquips+1 && reseats==lateReseats);
+                rsArm();hkFrame(100);
+                objectVisible=false;failSlot=0;hkFrame(200);
+                expect(lockerVisual.restoreCheckAt && !objectVisible);
+                failSlot=-1;hkFrame(400);
+                expect(!lockerVisual.restoreCheckAt && objectVisible && hkEquips==lateEquips+2);
+                rsArm();hkFrame(100);
+                beltItem=0;objectSlot=0;hkFrame(200);hkFrame(400);hkFrame(400);
+                expect(!lockerVisual.restoreCheckAt && !lockerVisual.beltSlot && hkHas("Locker / exit restore / +1000 ms /") &&
+                       hkHas("/ not at right belt"));
+                hkFrame(1000);
+                expect(hkEquips==lateEquips+3 && reseats==lateReseats);
+                // Another pistol on slot 2 is an answer, not a late stow: no further reads, never shown.
+                beltItem=hkService;objectSlot=2;rsArm();hkFrame(100);
+                beltItem=lvEs9;objectVisible=false;hkFrame(200);
+                expect(!lockerVisual.restoreCheckAt && !objectVisible && hkEquips==lateEquips+4 && reseats==lateReseats);
+                beltItem=hkService;
+            }
+            // Put away, then straight into the car, before the 600 ms belt check. Boarding dropped the check, so the stow was never
+            // confirmed and the trip never armed. Slot 2 already reads that pistol: confirmed. Not on the belt: still not.
+            for(const bool onBelt:{true,false}){
+                lockerVisual={};fleetSamples.clear();beltItem=hkService;objectSlot=2;objectVisible=true;handItem=hkService;
+                hkFrame(100);handItem=hkUnarmed;hkFrame(100);
+                expect(lockerVisual.stowItem==hkService && !lockerVisual.stowSlot && lockerVisual.holsterCheckAt);
+                if(!onBelt){beltItem=0;objectSlot=0;}
+                const auto boardEquips=hkEquips,boardReseats=reseats;
+                officerCar=car;hkFrame(100);
+                expect(lockerVisual.stowSlot==(onBelt?2:0) && lockerVisual.restoreArmed==onBelt && !lockerVisual.holsterCheckAt);
+                officerCar={};
+                if(!onBelt)continue;
+                hkFrame(100);hkFrame(400);hkFrame(100);
+                expect(hkEquips==boardEquips+1 && reseats==boardReseats);
+                hkFrame(200);
+            }
+            // Drawn again while the belt check was still re-reading: the next put-away inherited its two used reads and gave up
+            // after one, unconfirmed. Each put-away has its own three; boarding clears them too.
+            {
+                lockerVisual={};fleetSamples.clear();beltItem=0;objectSlot=0;handItem=hkService;
+                hkFrame(100);handItem=hkUnarmed;hkFrame(100);hkFrame(600);hkFrame(400);
+                expect(lockerVisual.holsterReads==2 && lockerVisual.holsterCheckAt);
+                handItem=hkService;hkFrame(100);handItem=hkUnarmed;hkFrame(100);hkFrame(600);
+                expect(lockerVisual.holsterCheckAt && !hkHas("no pistol read on belt after 3 reads"));
+                beltItem=hkService;objectSlot=2;objectVisible=true;hkFrame(400);
+                expect(lockerVisual.stowSlot==2 && lockerVisual.stowItem==hkService);
+                beltItem=0;objectSlot=0;handItem=hkService;hkFrame(100);handItem=hkUnarmed;hkFrame(100);hkFrame(600);
+                expect(lockerVisual.holsterReads==1);
+                officerCar=car;hkFrame(100);officerCar={};
+                expect(!lockerVisual.holsterReads);
+                beltItem=hkService;
+            }
             lockerVisual={};objectSlot=0;objectVisible=false;hkSelected=0;
         }
         {
@@ -1864,10 +2305,31 @@
                 hkFrame(400);
                 expect(rsEnds("clip ended") && rsPlays==endedPlays);
             }
+            // R9: the endless pose was submitted but never read as playing, and no stop was sent: a late start had no owner.
+            const auto unseenStops=rsStops;
             rsPlaying=false;lockerVisual.readyRequest=true;hkFrame(16);hkFrame(400);
-            expect(lockerVisual.ready==LockerVisual::Ready::Starting);
+            expect(lockerVisual.ready==LockerVisual::Ready::Starting && rsStops==unseenStops);
             hkFrame(400);
-            expect(rsEnds("not confirmed"));
+            expect(rsEnds("not confirmed") && rsStops==unseenStops+1);
+            // Cancelled before that confirmation by an arrest, a tackle, the radio, a second press or the holster key: one stop,
+            // no replay. Still streaming (5): nothing was submitted, so nothing is stopped.
+            for(int lateCase:{0,1,2,3,4,5}){
+                rsFresh();
+                rsStreamed=lateCase!=5;
+                const auto latePlays=rsPlays+(lateCase==5?0u:1u),lateStops=rsStops;
+                lockerVisual.readyRequest=true;hkFrame(16);
+                expect(rsPlays==latePlays && rsStops==lateStops &&
+                       lockerVisual.ready==(lateCase==5?LockerVisual::Ready::Loading:LockerVisual::Ready::Starting));
+                if(lateCase==0 || lateCase==5){stage=Custody::Arresting;officer=player;}
+                if(lateCase==1)tackle.step=Tackle::Step::Loading;
+                if(lateCase==3)lockerVisual.readyRequest=true;
+                hkFrame(16,lateCase==4,true,lateCase==2);
+                stage=Custody::None;officer={};tackle.step=Tackle::Step::None;
+                expect(lockerVisual.ready==LockerVisual::Ready::None && rsStops==lateStops+(lateCase==5?0u:1u));
+                rsStreamed=true;hkFrame(16);hkFrame(900);
+                expect(lockerVisual.ready==LockerVisual::Ready::None && rsPlays==latePlays && rsStops==lateStops+(lateCase==5?0u:1u));
+            }
+            rsFresh();
             {
                 const auto streamPlays=rsPlays,dictLoads=rsLoads,dictDrops=rsDrops;
                 rsStreamed=false;lockerVisual.readyRequest=true;hkFrame(16);hkFrame(400);
@@ -1888,6 +2350,26 @@
             rsFresh();
             rsOn();officerCar=car;hkFrame(16);officerCar={};
             expect(rsEnds("vehicle"));
+            // R9: a fall while the Armory draw streams ends it before it plays.
+            rsFresh();
+            {
+                const auto fallPlays=plays,fallKeyPlays=hkPlays;
+                readyToDraw=false;handItem=hkService;lockerVisual.issued(player,hkService,hkNow);hkFrame(16);
+                expect(lockerVisual.drawing(player));
+                readyToDraw=true;hkRagdoll=true;hkFrame(16);hkRagdoll=false;
+                expect(!lockerVisual.drawing(player));
+                hkFrame(16);
+                expect(plays==fallPlays && hkPlays==fallKeyPlays && !lockerVisual.drawing(player));
+            }
+            // R9: an Armory request refused during an arrest works once it is over: one equip, its draw queued.
+            {
+                const auto afterEquips=hkEquips;
+                stage=Custody::Arresting;officer=player;
+                expect(issue(player,hkService)==L"Finish the arrest or escort first, then request this item." && hkEquips==afterEquips);
+                stage=Custody::None;officer={};
+                expect(issue(player,hkService)==L"Item issued. Reserve ammo full." && hkEquips==afterEquips+1 && lockerVisual.drawing(player));
+                lockerVisual.release(true);
+            }
             // Refused at the press: pistol in hand, sprint, in a vehicle.
             lockerVisual={};fleetSamples.clear();handItem=hkService;hkFrame(0); // armed from the start: no draw transition
             lockerVisual.readyRequest=true;hkFrame(16);
@@ -1916,7 +2398,8 @@
 #pragma pop_macro("expect")
         puts("Locker holster key: FFR duty outfit only (station police ped, Jason/Lucia dressed), preload before the press, disabled "
              "the same frame before the walkable clip, one equip (draw) and one _HIDE_PED_WEAPONS(ped,0,TRUE) (put) per transfer, "
-             "game-first race and duplicate press, put without right-side history on the duty outfit, unreadable point with no "
+             "game-first race and duplicate press, put without right-side history on the duty outfit, put beside another right-belt "
+             "pistol only with slot 3 empty (re-read before the transfer, other pistol read back kept, Test 1), unreadable point with no "
              "object as empty (Test 10), FALSE hand read only when the hand object agrees, ambiguous/occupied/unreadable-with-object/"
              "fast/aim/ragdoll/radio passed to the game with capped TRUE/FALSE read comparison, aim/outfit/duty interrupts and "
              "cleanup, ride belt show (bounded, empty hand, no equip), every trip re-armed from fresh reads, one exit equip+hide "
@@ -1926,5 +2409,5 @@
     lockerVisual={};
     vh::runtime.call=originalVisualCall;
     officerCar=priorVehicle;
-    puts("Locker visual: 1.77 s of the draw at 1x, no put-away chained onto our draw, walking first, on-foot belt check, stock exit call, timeout, vehicle and duty reset, verified belt re-seat only with an empty hand, Unarmed 5595784f exit, bounded exit re-reads, ordinary-pistol belt check, manual draw and put-away vanilla only (no stacked clip), Armory draw stopped by walking, aim guards, transient hand reads, observed clip start, owned ES9 belt re-seat, read-only belt probe before show/re-seat, at hidden or changed readback and watch, capped, unknown reads as ?, one guarded on-foot same-slot re-seat per hidden episode (ES9 and K17), watch follows replaced objects, starts on hidden/unavailable, tolerates brief unreadable reads, uniform change check, no _HIDE_PED_WEAPONS outside the holster key's put-away and the duty-outfit exit restore, busy copy waits up to 30 s.");
+    puts("Locker visual: 1.77 s of the draw at 1x, no put-away chained onto our draw, walking first, on-foot belt check, stock exit call, timeout, vehicle and duty reset, verified belt re-seat only with an empty hand, Unarmed 5595784f exit, bounded exit re-reads, ordinary-pistol belt check, manual draw and put-away vanilla only (no stacked clip), Armory draw stopped by walking, aim guards, transient hand reads, observed clip start, owned ES9 belt re-seat, read-only belt probe before show/re-seat, at hidden or changed readback and watch, capped, unknown reads as ?, one guarded on-foot same-slot re-seat per hidden episode (ES9 and K17), watch follows replaced objects, starts on hidden/unavailable, tolerates brief unreadable reads, uniform change check, both belt points visibility-checked after an exit with two different pistols (ambiguous too; second point after the first, no re-seat, first point's watch kept, Test 1), no _HIDE_PED_WEAPONS outside the holster key's put-away and the duty-outfit exit restore, busy copy waits up to 30 s.");
 }

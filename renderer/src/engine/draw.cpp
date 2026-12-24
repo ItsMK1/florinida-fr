@@ -30,6 +30,13 @@ void DrawList::AddPortrait(std::uint64_t token,float x,float y,float w,float h,f
     back_.push_back(std::move(item));
 }
 
+void DrawList::AddRadial(Radial wheel) {
+    Item item;
+    item.kind = Item::Kind::Radial;
+    item.radial = std::make_shared<const Radial>(std::move(wheel));
+    back_.push_back(std::move(item));
+}
+
 void DrawList::AddText(std::string_view text, float x, float y, float scale, std::uint32_t rgba, int align, int font) {
     Item it;
     it.kind = Item::Kind::Text;

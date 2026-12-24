@@ -185,6 +185,19 @@ struct Tackle {
     // once cuffTrimMs before finish and controls return; the subject finishes and the cuffs are applied
     // exactly as before (not earlier). Unreadable or lagging phases keep the full-length path.
     static constexpr ULONGLONG cuffTrimMs=2000;
+    // Shorten the standing pause by two seconds. Measured in all.glb (v2): the
+    // subject's hands meet at 2.75-3.0 s and stay .11-.18 m apart, the officer's hands leave at 5.5 s and they stand
+    // from 6.0 s to the end at 11.33 s. So a cuff without a resist ends cuffSkipMs before the clip does, and
+    // everything timed from its end moves with it: the officer is free at 7.33 s, the cuffs are applied at 9.33 s. The
+    // subject's clip is left to play out. Zero only in tests of the full-length timing.
+    static inline ULONGLONG cuffSkipMs=2000;
+    static float cuffShare(ULONGLONG ms,const Clip& c){return static_cast<float>(ms)/static_cast<float>(c.ms);}
+    static float cuffSettled(const Clip& c){return settledPhase-cuffShare(cuffSkipMs,c);}
+    // R9: one of five cuffs lost the subject's clip 735 ms after that release, at .888 with 1254 ms left. See
+    // resumeSubject(): one replay of the subject's clip only, from its last proven phase, while fresh and in place.
+    // R10: resumeAdvance (23 ms of v2) past the resumed phase confirms it; reading that phase back does not.
+    static constexpr float resumeDrift=.25f,resumeReach=5.f,resumeAdvance=.002f;
+    static constexpr ULONGLONG resumeFresh=350;
     // 0.7.0 Test 7 (log 00:37:04-00:39:20Z): 7 starts, every one lost the subject's clip with the
     // officer's still playing. Five at the first check (phase .24-.30 on measured entries, subject .26-.98
     // m off its mark), one after both were seen at .094 (back, 00:37:50), one ~3 s in after both read
@@ -235,6 +248,11 @@ struct Tackle {
     // phase; the next confirmation must read both within skewMax.
     bool earlyEnd=false,reacquired=false,rejoinPending=false;
     bool officerFreed=false; // the prone cuff's officer clip was stopped cuffTrimMs early (see cuffTrimMs)
+    // Since that release: the subject's phase then, its furthest phase read playing and where, a phase that
+    // went back, and the start phase of the one resume (-1: unused). rejoinPending: resume not confirmed yet.
+    float freedPhase=-1.f,proven=-1.f,resumeFrom=-1.f;
+    Vector3 provenSpot{};
+    bool rewound=false;
     ULONGLONG stagedMs=0; // time stage() yielded; the clip starts that much later than the tick's now
     // The tick clock advance() is given (patrol: GetTickCount64). Tests set a simulated one.
     static inline ULONGLONG (*clock)()=nullptr;
@@ -256,6 +274,7 @@ struct Tackle {
     ULONGLONG keyAt=0;
     unsigned starts=0;
     const char* guardNote=""; // which native-interaction read ended the attempt
+    ULONGLONG officerFellAt=0,officerLostAt=0; // breakout: first tick the officer read ragdoll / their clip not playing
     void observe(ULONGLONG now){
         if(!first || !second || !startedAt || now<startedAt)return;
         const Ped who[2]={actor,subject};
@@ -272,6 +291,11 @@ struct Tackle {
             }else if(plays && r.movedAt && now-r.movedAt>200 && !r.stalled){
                 r.stalled=true;++r.stalls;r.stallPhase=r.last;
             }
+        }
+        // R11 18:02:31: the breakout ended with the officer ragdolled and their clip gone, order unknown. Log only.
+        if(step==Step::Bridging || step==Step::Escaping){
+            if(!officerLostAt && !traced[0].playing)officerLostAt=now;
+            if(!officerFellAt && vh::runtime.exists(Escort::ragdoll) && vh::invoke<bool>(Escort::ragdoll,actor))officerFellAt=now;
         }
     }
     // Stored readings only; nothing is read here. Truncates, never overruns.
@@ -328,7 +352,8 @@ struct Tackle {
     static const char* uprightWhy(Ped p){
         if(!exists(p))return "gone";
         if(IS_ENTITY_DEAD(p) || IS_PED_DEAD_OR_DYING(p,FALSE))return "dead or dying";
-        if(!IS_PED_ON_FOOT(p))return Escort::outsideVehicle(p)?"on-foot read false":"in vehicle";
+        // R25: 90 refusals in the log were people .5 to 4.8 m away, outside any car, with IS_PED_ON_FOOT false. Test 27
+        // saw the same on a walking prisoner. Being outside a vehicle and not down, below, is what counts.
         if(!Escort::outsideVehicle(p))return "in vehicle";
         if(const char* r=Escort::downReason(p))return r;
         if(Escort::occupiedElsewhere(p))return "attached";
@@ -391,6 +416,21 @@ struct Tackle {
         if(stop && scene && !exiting && vh::runtime.exists(Surrender::exitScenario))vh::invoke<void>(Surrender::exitScenario,p);
         return item || scene || exiting;
     }
+    // R11: 9 of 10 ambient waits ran the full ambientMs with the scenario still active, no item in any, while the
+    // officer ran 2-3 m on through the keypress sector's entries to about .5 m. The wait gained nothing there:
+    // stage() clears the subject's task itself (18:03:10 staged with the scenario active, both roles played to a
+    // finished cuff). So a scenario alone stops the wait where the sector is about to run out (its shortest
+    // entry plus ambientLead, about .1 s of running) and only if that approach passes every check now.
+    // An item interaction, a farther or a refused approach waits as before.
+    static constexpr float ambientLead=.5f;
+    bool lastAmbientEntry(float gap) const {
+        if(vh::runtime.exists(CustodyClips::itemInteraction) && vh::invoke<bool>(CustodyClips::itemInteraction,subject,FALSE))return false;
+        float shortest=std::hypot(tackles[sector].x,tackles[sector].y)-entryWindow;
+        if(directional)for(const auto& e:entries)if(e.sector==sector)shortest=(std::min)(shortest,e.gap);
+        if(gap>shortest+ambientLead)return false;
+        Fit f{};Clip use=tackles[sector];float from=0.f;int entry=-1;char why[96]{};
+        return approach(sector,gap,f,use,from,entry,why,sizeof(why))==1;
+    }
     // See Test 7 above. clips: also no ragdoll at all (our clips about to play).
     void steady(bool clips){
         if(!exists(subject) || IS_ENTITY_DEAD(subject))return;
@@ -442,8 +482,70 @@ struct Tackle {
     // A shared layout fitted along the live officer-subject line: each role
     // moves half the span error, and turns to the authored headings.
     struct Fit { Vector3 a,b; float headingA,headingB,move,turnA,turnB,fx,fy; }; // fx,fy: officer forward
+    // R11: every occupied query below ignores the officer, also on the subject's own path, so the subject can be
+    // what answers. The first positive sample before the clips and the first one after them are each identified
+    // once through obstructionProbe: evidence only, still refused in this tick; guard() reads and logs the answer,
+    // also after the attempt ended. True: a listed vehicle's box is within range.
+    mutable unsigned identified=0; // once per attempt: 1 entry, 2 clips, 4 handoff, 8 floorNote(), 16 slide pass
+    bool identify(const char* where,const Vector3& at,float range) const {
+        const unsigned phaseBit=handoff?4u:step==Step::Loading || step==Step::Placing?1u:2u;
+        if(identified&phaseBit)return false;
+        identified|=phaseBit;
+        obstructionProbe.launch("Tackle",where,at,range,actor,subject,actor);
+        return obstructionProbe.vehicle();
+    }
+    // R12, the settled prone handoff only (handoff: both clips done, nobody running). R11 18:05:14: a mirrored
+    // pair with the authored relative heading was refused on the officer's own spot with the subject .60 m away,
+    // and their new marks lie on each other's old ones, so the subject answers on most of the slide. A sample
+    // passes only when its own completed probe says the subject alone is there. Bounded: one probe per sample
+    // (at most 3 per role: mirrorMove at .6 m steps), 6 reads each; a full table refuses.
+    bool handoff=false;
+    mutable bool probeWait=false; // this tick's slide check still waits for an answer
+    mutable std::array<ObstructionProbe,6> slideProbes{};
+    static constexpr float slideRange=.45f,officerReach=slideRange+.35f; // sampled sphere, plus the officer's body
+    bool onlySubjectThere(const Vector3& v) const {
+        ObstructionProbe* probe=nullptr;
+        for(auto& o:slideProbes)if(o.since && distance(o.at,v)<=ObstructionProbe::settled){probe=&o;break;}
+        if(!probe){
+            for(auto& o:slideProbes)if(!o.since){probe=&o;break;}
+            if(!probe)return false;
+            probe->launch("Tackle",distance(v,position(actor))<=.01f?"officer's own start":
+                                   distance(v,position(subject))<=.01f?"subject's own start":"handoff slide",
+                          v,slideRange,actor,subject,actor);
+        }
+        if(probe->vehicle())return false; // a measured car needs no answer: refused in this tick
+        if(probe->pending()){probeWait=true;return false;}
+        // Either role moved since: the answer is about another layout.
+        if(!probe->onlyPartner() || distance(position(actor),probe->officerAt)>ObstructionProbe::settled ||
+           distance(position(subject),probe->subjectAt)>ObstructionProbe::settled)return false;
+        // Still hit with the subject ignored: only the officer standing there explains that.
+        if(!probe->otherClears && distance(probe->officerAt,v)>officerReach)return false;
+        if(!(ObstructionProbe::nearestCar(actor,v)>slideRange))return false; // read now; unreadable is -1
+        if(!(identified&16u)){
+            identified|=16u;
+            fleetSample("Tackle / handoff slide hit only the subject / rest of the path checked");
+        }
+        return true;
+    }
+    // R19: at entry the occupied query answers on the officer's own feet with nothing there. Of the R12 shift's
+    // completed entry probes, every one with the nearest car's box beyond the sampled .45 m found no vehicle and
+    // no third person (.69 to 2.54 m), and every one that found something had a box within .33 m. 42 of 60 failed
+    // tackles ended this way. So a positive sample counts only with a measured car within its reach, or when the
+    // cars could not be read. Walls and bystanders have their own checks on the same path, unchanged. The settled
+    // prone handoff keeps its stricter proof.
+    bool nothingThere(const Vector3& v,float range) const {
+        if(handoff || step!=Step::Loading)return false;
+        const float car=ObstructionProbe::nearestCar(actor,v);
+        if(!(car>range+.05f))return false; // -1: unreadable
+        if(!(identified&32u)){
+            identified|=32u;
+            char line[128];sprintf_s(line,"Tackle / entry sample answered with no car within %.2f m / nearest %.2f m / walls and people checked",range,car);
+            fleetSample(line);
+        }
+        return true;
+    }
     // Wall, parked vehicle or third person on the straight move p -> q; landing: no car within 1 m of q.
-    bool blocked(const Vector3& p,const Vector3& q,bool landing,char* why,size_t size) const {
+    bool blocked(const Vector3& p,const Vector3& q,bool landing,char* why,size_t size,bool* person=nullptr) const {
         const float len=std::hypot(q.x-p.x,q.y-p.y);
         if(len>.05f && custodyWall(p,q)){sprintf_s(why,size,"wall on path");return true;}
         const int steps=(std::max)(1,static_cast<int>(std::ceil(len/.6f)));
@@ -453,28 +555,74 @@ struct Tackle {
             if(vh::invoke<bool>(CustodyClips::occupied,v,.45f,FALSE,TRUE,FALSE,FALSE,FALSE,actor,FALSE)){
                 // Test 10: three refusals at 0.0 m, on the start mark itself. Still refused; the log says
                 // whether a car is within .25 m of the mark (on it) or only beside it, to tell false positives.
+                if(nothingThere(v,slideRange))continue;
                 const int tight=i?-1:int(vh::invoke<bool>(CustodyClips::occupied,v,.25f,FALSE,TRUE,FALSE,FALSE,FALSE,actor,FALSE));
-                sprintf_s(why,size,"vehicle on path at %.1f m / within .25 m %d",t*len,tight);return true;
+                // Settled handoff only, and only this sample. Every other sample and check below still applies.
+                // Waiting: look at the rest now, so every answer is requested at once and a real refusal is seen.
+                if(handoff && (onlySubjectThere(v) || probeWait))continue;
+                const bool car=identify(i?"path":"start mark",v,.45f);
+                sprintf_s(why,size,"%s on path at %.1f m / within .25 m %d",car?"vehicle":"obstruction",t*len,tight);return true;
             }
         }
-        if(landing && vh::invoke<bool>(CustodyClips::occupied,q,1.f,FALSE,TRUE,FALSE,FALSE,FALSE,actor,FALSE)){
-            sprintf_s(why,size,"vehicle at landing");return true;
+        if(landing && vh::invoke<bool>(CustodyClips::occupied,q,1.f,FALSE,TRUE,FALSE,FALSE,FALSE,actor,FALSE) && !nothingThere(q,1.f)){
+            const bool car=identify("landing",q,1.f);
+            sprintf_s(why,size,"%s at landing",car?"vehicle":"obstruction");return true;
         }
         std::vector<Ped> roster;
         if(!nearbyRoster(actor,roster)){sprintf_s(why,size,"bystanders unknown");return true;}
         for(auto o:roster)if(o!=actor && o!=subject && exists(o)){
             const auto r=position(o);
-            const float t=len>.001f?(std::max)(0.f,(std::min)(1.f,((r.x-p.x)*(q.x-p.x)+(r.y-p.y)*(q.y-p.y))/(len*len))):0.f;
+            const float along=(r.x-p.x)*(q.x-p.x)+(r.y-p.y)*(q.y-p.y);
+            const float t=len>.001f?(std::max)(0.f,(std::min)(1.f,along/(len*len))):0.f;
             if(std::hypot(r.x-(p.x+t*(q.x-p.x)),r.y-(p.y+t*(q.y-p.y)))<.6f && std::abs(r.z-p.z)<1.8f){
+                // Prone handoff only (person given): someone strictly behind a real slide that ends clear of
+                // them is only being left. The other role's own check covers its path and mark.
+                if(person && len>.001f && along<0.f && std::hypot(r.x-q.x,r.y-q.y)>=.6f)continue;
+                if(person)*person=true;
                 sprintf_s(why,size,"bystander on path");return true;
             }
         }
+        if(probeWait){sprintf_s(why,size,"obstruction identity pending");return true;}
         return false;
     }
+    // R11 18:05:03/:06: "no floor" hid which of custodyFloor()'s limits refused. Log only, after a refusal, once
+    // per attempt: its two sources (RecoveryUnit::ground) read again. The ray is read in its launching tick there
+    // too, so "pending" means the floor was never answered, not that there is none.
+    void floorNote(const char* which,const Vector3& at) const {
+        if(identified&8u)return;
+        identified|=8u;
+        constexpr uint64_t cast=0x5CE1AA79C886F927ull;
+        char ground[64]="unavailable",ray[64]="unavailable";
+        auto above=at,below=at;
+        above.z+=2.5f;below.z-=2.3f;
+        if(vh::runtime.exists(CustodyClips::groundZ)){
+            alignas(16) float height[8]{},normal[8]{};
+            if(vh::invoke<bool>(CustodyClips::groundZ,above,height,normal))
+                _snprintf_s(ground,sizeof(ground),_TRUNCATE,"%+.2f m normal %.2f",height[0]-at.z,normal[2]);
+            else sprintf_s(ground,"miss");
+        }
+        if(vh::runtime.exists(cast) && vh::runtime.exists(casualty_query::result)){
+            const auto handle=vh::invoke<int>(cast,above,below,1,Entity{},7);
+            alignas(16) uint64_t hit=0;
+            alignas(16) Entity entity{};
+            alignas(16) Vector3 spot{},surface{};
+            const unsigned got=handle?vh::invoke<unsigned>(casualty_query::result,handle,&hit,&spot,&surface,&entity,FALSE):0u;
+            if(got==2 && hit)_snprintf_s(ray,sizeof(ray),_TRUNCATE,"%+.2f m normal %.2f",spot.z-at.z,surface.z);
+            else sprintf_s(ray,"%s",got==2?"miss":got==1?"pending":handle?"invalid":"not launched");
+        }
+        char line[256];
+        _snprintf_s(line,sizeof(line),_TRUNCATE,"Tackle / no floor / %s mark / ground %s / ray %s / limits normal above .82, height within 1.50 m",
+                    which,ground,ray);
+        fleetSample(line);
+    }
     // Same grade: mark's floor within .16 m of the floor under from; mark.z follows it.
-    static bool grade(const Vector3& from,Vector3& mark,char* why,size_t size){
+    bool grade(const Vector3& from,Vector3& mark,char* why,size_t size) const {
         float floorFrom=0,floorTo=0;
-        if(!custodyFloor(from,floorFrom) || !custodyFloor(mark,floorTo)){sprintf_s(why,size,"no floor");return false;}
+        const bool standing=custodyFloor(from,floorFrom);
+        if(!standing || !custodyFloor(mark,floorTo)){
+            floorNote(standing?"new":"current",standing?mark:from);
+            sprintf_s(why,size,"no floor");return false;
+        }
         if(std::abs(floorFrom-floorTo)>.16f){sprintf_s(why,size,"slope %.2f m",std::abs(floorFrom-floorTo));return false;}
         mark.z=from.z+floorTo-floorFrom;
         return true;
@@ -719,6 +867,48 @@ struct Tackle {
         fleetSample(line);
         return no;
     }
+    // Why the prone subject may not be resumed, or nullptr. Not uprightWhy()/downReason(): both refuse lying
+    // down, which is the cuff's own pose. advance() has already checked identity, death, arrest, grip, vehicle.
+    const char* proneConflict() const {
+        if(Escort::falling(subject))return "ragdoll";
+        if(Escort::rising(subject))return "getting up";
+        if(const char* hurt=Escort::injuryReason(subject))return hurt;
+        if(Escort::busy(subject))return "held or carried";
+        if(IS_PED_CUFFED(subject))return "already cuffed";
+        if(arrestActive(actor,subject) || arrestingSomeone(subject))return "native arrest";
+        if(underTreatment(subject))return "under treatment";
+        if(vh::runtime.exists(fleeing) && vh::invoke<bool>(fleeing,subject))return "fleeing";
+        // Read directly: ambientBusy() skips mission entities, and the subject is one while we hold it.
+        if((vh::runtime.exists(CustodyClips::itemInteraction) && vh::invoke<bool>(CustodyClips::itemInteraction,subject,FALSE)) ||
+           (vh::runtime.exists(Surrender::scenarioActive) && vh::invoke<bool>(Surrender::scenarioActive,subject,FALSE)))return "ambient task";
+        return nullptr;
+    }
+    // The subject's prone clip lost after the officer's release (only a non-resisting cuff releases). Once:
+    // that clip alone is replayed where they lie. The officer stays free, nobody is placed, no task is
+    // cleared, no roll. Unconfirmed at checkAt, rewound or lost again: no cuffs.
+    bool resumeSubject(ULONGLONG now){
+        const auto& c=cuffs[cuff];
+        const auto at=position(subject);
+        const float drift=std::hypot(at.x-provenSpot.x,at.y-provenSpot.y);
+        const float tail=1.f-cuffShare(cuffTrimMs+cuffSkipMs,c);
+        const char* no=resumeFrom>=0.f?"already resumed once":rewound?"phase went back":
+            proven<tail || proven<=freedPhase+stallBand?"no progress near the end":
+            now-traced[1].movedAt>resumeFresh?"last phase stale":
+            drift>resumeDrift || std::abs(at.z-provenSpot.z)>resumeDrift?"subject moved":
+            !closeTo(actor,subject,resumeReach)?"officer too far":proneConflict();
+        if(!no){
+            resumeFrom=proven;
+            play(subject,second,c,.125f,proven,1.f);
+            const auto left=static_cast<ULONGLONG>(static_cast<float>(c.ms)*(1.f-proven));
+            finish=now+(left>cuffSkipMs?left-cuffSkipMs:0);
+            checkAt=now+350;rejoinPending=true;
+        }
+        char line[176];
+        sprintf_s(line,"Tackle / prone cuff subject %s%s / last phase %.4f / moved %.2f m / %llu ms left",
+                  no?"not resumed / ":"resumed once",no?no:"",proven,drift,finish-now);
+        fleetSample(line);
+        return !no;
+    }
     // After a single-role replay: both read playing within skewMax, else the pair is not together.
     const char* rejoinCheck(){
         if(!rejoinPending || !seen)return nullptr;
@@ -827,6 +1017,7 @@ struct Tackle {
     // end, so a pair cut earlier is never completed on a late frame.
     bool confirmedNearEnd() const {return seen && lastSeen+700>=finish;}
     // 1 playing, 2 finished with both roles seen near the end, -1 otherwise.
+    // tackleEnd: the running tackle, called in the tick observe() read, so its status is used; others read live.
     int playback(const Clip& c,ULONGLONG now,bool tackleEnd=false){
         if(now>=finish){
             if(confirmedNearEnd() || (tackleEnd && earlyEnd))return 2; // earlyEnd: the handoff wait runs on
@@ -837,7 +1028,7 @@ struct Tackle {
             return -1;
         }
         if(now<checkAt)return 1;
-        const bool a=active(actor,first),b=active(subject,second);
+        const bool a=tackleEnd?traced[0].playing:active(actor,first),b=tackleEnd?traced[1].playing:active(subject,second);
         if(!a || !b){
             // Final blend-out. tackleEnd: one role may end first; the handoff wait takes over.
             if(confirmedNearEnd() && (tackleEnd || (!a && !b)) && finish-now<=350)return 2;
@@ -864,9 +1055,22 @@ struct Tackle {
             fleetSample(line);
             return -1;
         }
+        if(step==Step::Tackling)tackleObserved=true;
+        if(step==Step::Cuffing)cuffObserved=true;
         if(!seen)logLayout("both roles observed",c);
         seen=true;lastSeen=now;checkAt=now+350;
         return 1;
+    }
+    // One end record per attempted pair, including unsuccessful staging.
+    bool tackleObserved=false,cuffObserved=false;
+    ULONGLONG controlReturned=0;
+    void outcome(const char* status,const char* detail,ULONGLONG now) const {
+        char note[256];
+        const auto controlAt=controlReturned?controlReturned:now;
+        _snprintf_s(note,sizeof(note),_TRUNCATE,
+            "Tackle / outcome / %s / sector %u / both started %d / both cuff %d / control after %llu ms / %s",
+            status,unsigned(sector),int(tackleObserved),int(cuffObserved),controlAt>=keyAt?controlAt-keyAt:0ull,detail);
+        fleetSample(note);
     }
     Result advance(Ped me,Ped p,ULONGLONG now){
         if(step==Step::None)return Result::Failed;
@@ -880,6 +1084,14 @@ struct Tackle {
             if(guardNote[0])_snprintf_s(guarded,sizeof(guarded),_TRUNCATE," / guard %s / grappler %s",guardNote,grappler(p,me));
             _snprintf_s(line,sizeof(line),_TRUNCATE,"Tackle / ended / %s / step %u / no cuffs%s%s%s",why,static_cast<unsigned>(step),guarded,playNote,taskNote);
             fleetSample(line);
+            if(broke){
+                const ULONGLONG cut=bridgeEnd-bridgeMs;
+                auto after=[&](ULONGLONG t){return t?static_cast<long long>(t-cut):-1ll;};
+                sprintf_s(line,"Tackle / breakout evidence / ms after the cut, -1 never / officer ragdoll %lld / officer clip lost %lld / ended %lld",
+                          after(officerFellAt),after(officerLostAt),after(now));
+                fleetSample(line);
+            }
+            outcome(broke?"escape":"failed",why,now);
             reason=why;release();
             return broke?Result::Escaped:Result::Failed;
         };
@@ -892,7 +1104,8 @@ struct Tackle {
                              grappled(p)?"subject grappled":grappled(me)?"officer grappled":nullptr){
             guardNote=fired;return end("native interaction");
         }
-        if(!Escort::outsideVehicle(p) || !Escort::outsideVehicle(me))return end("vehicle");
+        // Once released from the cuff's tail the officer may also step into a car; the subject's clip decides.
+        if(!Escort::outsideVehicle(p) || (!officerFreed && !Escort::outsideVehicle(me)))return end("vehicle");
         char why[96]{};
         switch(step){
         case Step::Loading:{
@@ -914,9 +1127,11 @@ struct Tackle {
             }
             // An ambient task still ending would take the subject's clip back: stage once it settled.
             if(ambientBy){
-                if(ambientBusy(p,false) && now<ambientBy)return Result::Running;
-                char line[96];
-                sprintf_s(line,"Tackle / subject ambient task %s",ambientBusy(p,false)?"still active at staging":"ended");
+                const bool ambientStillBusy=ambientBusy(p,false),early=ambientStillBusy && now<ambientBy;
+                if(early && !lastAmbientEntry(gap))return Result::Running;
+                char line[112];
+                sprintf_s(line,"Tackle / subject ambient task %s / gap %.2f",
+                          early?"still active / staged before the overrun":ambientStillBusy?"still active at staging":"ended",gap);
                 fleetSample(line);
                 ambientBy=0;
             }
@@ -969,25 +1184,46 @@ struct Tackle {
                     if(!fit(tackles[k],window,true,trial,reject,sizeof(reject),still?stillTurn:maxTurn,officerLimit(gap)))continue;
                     if(trial.turnA+2.f*trial.turnB<score){score=trial.turnA+2.f*trial.turnB;best=static_cast<int>(k);f=trial;}
                 }
+                // R9: a standing subject at .73 m ended on "vehicle on path" of the back start, the only full
+                // span in reach there. Only the keypress and live sectors' rows were tried; rear ones have none.
+                // Before giving up only: the other sectors' rows through approach(), so the same maxTurn,
+                // slide, floor, wall, vehicle and bystander checks; least turning wins, stage() reads it back.
+                float altTurn=1e9f;
+                const char* altName="none in reach";
+                char altWhy[96]{};
+                if(best<0 && still && !later){
+                    const unsigned behind=sectorOf(ls.x,ls.y); // tried above, as was the keypress sector
+                    for(unsigned k=0;k<8;++k){
+                        if(k==sector || k==behind)continue;
+                        Fit trial{};Clip clip=tackles[k];float clipFrom=0.f;int row=-1;char refused[96]{};
+                        const int fits=approach(k,gap,trial,clip,clipFrom,row,refused,sizeof(refused));
+                        if(fits==1 && trial.turnA+2.f*trial.turnB<score){
+                            score=trial.turnA+2.f*trial.turnB;best=static_cast<int>(k);
+                            f=trial;use=clip;from=clipFrom;entry=row;
+                        }else if(fits<0 && trial.turnB<altTurn){
+                            altTurn=trial.turnB;altName=tackles[k].name;std::memcpy(altWhy,refused,sizeof(altWhy));
+                        }
+                    }
+                }
                 if(best<0){
                     // Moving: a shorter layout may fit as the officer closes. Standing: only if
                     // one exists within the turn limit; never run on into the subject.
                     if(still?later:gap>shortest-window)return Result::Running;
                     // Test 10: "last" named only the final rear full start tried; the directed (keypress
                     // sector) refusal is what decided the approach, so it is logged too.
-                    char line[352];
-                    _snprintf_s(line,sizeof(line),_TRUNCATE,"Tackle / close staging unavailable / gap %.2f / officer at %.0f deg / subject still %d / last %s / %llu ms after keypress / directed %s %s",
+                    char line[480];
+                    _snprintf_s(line,sizeof(line),_TRUNCATE,"Tackle / close staging unavailable / gap %.2f / officer at %.0f deg / subject still %d / last %s / %llu ms after keypress / directed %s %s / alternate %s %s",
                               gap,std::atan2(ls.x,ls.y)*57.2957795f,int(still),reject[0]?reject:"none in window",now+streamMs-startBy,
-                              tackles[sector].name,why[0]?why:"no measured entry at this gap");
+                              tackles[sector].name,why[0]?why:"no measured entry at this gap",altName,altWhy);
                     fleetSample(line);
                     return end(still?"no close layout for standing subject":"passed entry distance");
                 }
                 char line[176];
-                sprintf_s(line,"Tackle / close staging / authored %s span %.2f / gap %.2f / using %s / subject still %d",
-                          tackles[sector].name,span,gap,tackles[best].name,int(still));
+                sprintf_s(line,"Tackle / close staging / authored %s span %.2f / gap %.2f / using %s / subject still %d%s",
+                          tackles[sector].name,span,gap,tackles[best].name,int(still),entry>=0?" / measured alternate":"");
                 fleetSample(line);
                 sector=static_cast<unsigned>(best);
-                use=tackles[sector];from=0.f;entry=-1;
+                if(entry<0){use=tackles[sector];from=0.f;} // else the alternate's row, set above
             }
             if(entry>=0){
                 const auto& e=entries[entry];
@@ -1013,12 +1249,16 @@ struct Tackle {
         }
         case Step::Tackling:{
             const Clip& t=tackleClip; // the full clip, or a measured entry frame of it
+            // One playback status per tick for the pair, as observe(now) read it above (idea: group_watch in
+            // skicarver522's VI-Emotes, implemented independently). No wait, write or step change lies between; every
+            // restart below returns, so the next tick reads afresh. Phases and the handoff wait stay live reads.
+            const bool officerPlays=traced[0].playing,subjectPlays=traced[1].playing;
             // A measured entry must really start mid-clip on both roles: a playing role that reads
             // nearer a frame-0 start than the requested one would make contact in the wrong place.
             if(!seen && entryFrom>0.f && now>=checkAt && now<finish){
                 const float pa=phaseOf(actor,first),pb=phaseOf(subject,second);
                 const float split=static_cast<float>(now-startedAt)/static_cast<float>(t.ms)+entryFrom*.5f;
-                if((pa>=0.f && pa<split && active(actor,first)) || (pb>=0.f && pb<split && active(subject,second))){
+                if((pa>=0.f && pa<split && officerPlays) || (pb>=0.f && pb<split && subjectPlays)){
                     char line[176];
                     sprintf_s(line,"Tackle / directional start not honoured / %s from %.4f / officer %.3f subject %.3f / expected above %.3f",
                               t.name,entryFrom,pa,pb,split);
@@ -1030,7 +1270,6 @@ struct Tackle {
             // No phase seek is used.
             if(!seen && !resynced && now>=checkAt && now<finish){
                 const float pa=phaseOf(actor,first),pb=phaseOf(subject,second);
-                const bool officerPlays=active(actor,first),subjectPlays=active(subject,second);
                 if(pa>=0.f && pb>=0.f && std::abs(pa-pb)>skewMax && officerPlays && subjectPlays){
                     resynced=true;
                     if(const char* no=resync(t,pa,pb,now))return end(no);
@@ -1043,7 +1282,7 @@ struct Tackle {
             // seen or not: restartDropped() still refuses unless both are on/near their staged marks,
             // so a late loss is never dragged back. playback()'s near-end and completion guards stand.
             if(!resynced && (now>=startedAt+dropCheckMs || now>=checkAt) && now<finish && finish-now>350 &&
-               active(actor,first) && !active(subject,second)){
+               officerPlays && !subjectPlays){
                 resynced=true;
                 if(const char* no=restartDropped(t,phaseOf(actor,first),now))return end(no);
                 return Result::Running;
@@ -1054,8 +1293,9 @@ struct Tackle {
                 return Result::Running;
             }
             if(state<0)return end("tackle interrupted");
-            // Hand over only once neither role is still mid-clip (bounded wait).
-            {
+            // Hand over only once neither role is still mid-clip (bounded wait). handoff: already decided, this
+            // tick only reads the slide's obstruction answers (see onlySubjectThere).
+            if(!handoff){
                 const float pa=phaseOf(actor,first),pb=phaseOf(subject,second);
                 const bool officerMid=pa>=0.f && pa<settledPhase && active(actor,first);
                 const bool subjectMid=pb>=0.f && pb<settledPhase && active(subject,second);
@@ -1090,7 +1330,9 @@ struct Tackle {
                     fleetSample(line);
                 }
             }
-            logLayout("tackle finished",t);
+            if(!handoff)logLayout("tackle finished",t);
+            handoff=true;probeWait=false;
+            for(auto& o:slideProbes)o.poll();
             const auto& c=cuffs[cuff];
             Fit f{};
             bool slid=false;
@@ -1103,31 +1345,60 @@ struct Tackle {
                 const float turnA=std::abs(signedWrap(std::atan2(lo.x,lo.y)-std::atan2(c.x,c.y))),turnB=subjectTurn(c,ls);
                 const bool mirrored=turnA>1.5708f && turnB>1.5708f;
                 char refused[96]{};
-                slid=mirrored && mirror(c,f,refused,sizeof(refused));
+                // Test 11: two coherent headings, but the roots finished at a
+                // diagonal (59/83 degrees). Realign the pair about their midpoint
+                // instead of rotating either actor 83 degrees. Limit a diagonal
+                // correction to half a metre per role, with the same collision,
+                // ground and relative-heading checks as the mirrored handoff.
+                const bool diagonal=!mirrored && turnA>.70f && turnB>.70f && distance(position(actor),position(subject))<=1.1f;
+                slid=(mirrored || diagonal) && mirror(c,f,refused,sizeof(refused)) && (mirrored || f.move<=.50f);
+                if(probeWait)return Result::Running;
                 char line[400];
-                sprintf_s(line,"Tackle / prone fit refused / %s / %s / subject at %.2f %.2f expected %.2f %.2f / officer at %.2f %.2f expected %.2f %.2f / relative heading %.0f authored %.0f deg%s%s",
-                          slid?"mirrored handoff realigned":mirrored?"mirrored handoff":"outside limits",why,lo.x,lo.y,c.x,c.y,ls.x,ls.y,c.vicX,c.vicY,
+                _snprintf_s(line,sizeof(line),_TRUNCATE,"Tackle / prone fit refused / %s / %s / subject at %.2f %.2f expected %.2f %.2f / officer at %.2f %.2f expected %.2f %.2f / relative heading %.0f authored %.0f deg%s%s",
+                          slid?(mirrored?"mirrored handoff realigned":"diagonal handoff realigned"):mirrored?"mirrored handoff":"outside limits",why,lo.x,lo.y,c.x,c.y,ls.x,ls.y,c.vicX,c.vicY,
                           signedWrap(std::atan2(ls.x,ls.y)-std::atan2(lo.x,lo.y)-3.14159265f)*57.2957795f,turnOf(c)*57.2957795f,
                           mirrored && !slid?" / realign refused / ":"",mirrored && !slid?refused:"");
                 fleetSample(line);
                 if(!slid)return end(mirrored?"prone handoff mirrored":"prone layout unavailable");
             }
             // Up to proneWindow / 2 each: never through a wall, car or person (mirror() checks its own).
+            bool inPlace=false;
             if(!slid && f.move>.06f){
                 const auto a=position(actor),b=position(subject);
-                if(blocked(a,f.a,false,why,sizeof(why)) || blocked(b,f.b,false,why,sizeof(why))){
-                    char line[160];
-                    sprintf_s(line,"Tackle / prone fit refused / slide blocked / %s / correction %.2f m",why,f.move);
-                    fleetSample(line);
-                    return end("prone layout blocked");
+                bool nearA=false,nearB=false;
+                const bool stopA=blocked(a,f.a,false,why,sizeof(why),&nearA);
+                const bool stopB=(!stopA || nearA) && blocked(b,f.b,false,why,sizeof(why),&nearB);
+                if(probeWait)return Result::Running;
+                if(stopA || stopB){
+                    // Small residual gap after a completed pair. Turn on the spot, never
+                    // translate through the third person. Both underlying marks must be safe.
+                    if(f.move<=.12f && (!stopA || nearA) && (!stopB || nearB) && !custodyWall(a,b)){
+                        inPlace=true;f.move=0;
+                        fleetSample("Tackle / prone cuff in place / nearby person / no translation");
+                    }else{
+                        char line[160];
+                        sprintf_s(line,"Tackle / prone fit refused / slide blocked / %s / correction %.2f m",why,f.move);
+                        fleetSample(line);
+                        return end("prone layout blocked");
+                    }
                 }
             }
             // Close enough: hold the poses rather than snap. Otherwise one bounded correction.
-            if(slid || f.move>.06f || f.turnA>.14f || f.turnB>.14f)place(f);
+            if(inPlace || slid || f.move>.06f || f.turnA>.14f || f.turnB>.14f){
+                place(f);
+                const auto lo=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(actor,position(subject));
+                const auto ls=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(subject,position(actor));
+                const float limit=inPlace?.241f:placeTolerance;
+                if(!(std::hypot(lo.x-c.x,lo.y-c.y)<=limit &&
+                     std::hypot(ls.x-c.vicX,ls.y-c.vicY)<=limit))
+                    return end("cuff marks not held");
+            }
             // The single roll for this tackle, only now that the cuff pair starts.
             resists=resistance.roll()!=0;resistance.variant=0;
-            start(proneDict,c,.125f,now);cutAt=now+static_cast<ULONGLONG>(cutMs[cuff]);step=Step::Cuffing;
-            settleBy=0;extended=false;waitPhase=-1.f;rejoinPending=false;
+            start(proneDict,c,.125f,now);if(!resists)finish-=cuffSkipMs;
+            cutAt=now+static_cast<ULONGLONG>(cutMs[cuff]);step=Step::Cuffing;
+            settleBy=0;extended=false;waitPhase=-1.f;rejoinPending=false;handoff=false;
+            for(auto& r:traced)r.moved=r.last=-1.f; // the tackle clip's phases say nothing about the cuff's
             char line[200];
             sprintf_s(line,"Tackle / prone cuff started / %s / resists %d of %u%% / correction %.2f m / turn %.0f %.0f deg",
                       c.name,int(resists),resistance.percent,f.move,f.turnA*57.2957795f,f.turnB*57.2957795f);
@@ -1138,15 +1409,49 @@ struct Tackle {
             const auto& c=cuffs[cuff];
             const float a=phaseOf(actor,first),b=phaseOf(subject,second);
             // Officer released early: only the subject's clip counts now. No root or phase-gap check (the
-            // officer may walk off); losing the subject's clip before its final blend ends with no cuffs.
+            // officer may walk off); losing the subject's clip before its final blend gets the one
+            // resumeSubject(), else ends with no cuffs.
             if(officerFreed){
                 const bool plays=active(subject,second);
+                if(rejoinPending){
+                    // Unconfirmed: they must still lie where the clip was lost.
+                    const auto at=position(subject);
+                    const float drift=std::hypot(at.x-provenSpot.x,at.y-provenSpot.y);
+                    if(drift>resumeDrift || std::abs(at.z-provenSpot.z)>resumeDrift){
+                        char line[112];
+                        sprintf_s(line,"Tackle / prone cuff resume refused / subject moved %.2f m / subject %.4f",drift,b);
+                        fleetSample(line);
+                        return end("prone cuff interrupted");
+                    }
+                }
+                if(plays && b>=0.f && now<finish){
+                    // A resume may read its old phase until checkAt; only a measured advance confirms it.
+                    const bool advanced=b>resumeFrom+resumeAdvance;
+                    if(rejoinPending && advanced){
+                        rejoinPending=false;
+                        char line[96];
+                        sprintf_s(line,"Tackle / prone cuff resume confirmed / subject %.4f",b);
+                        fleetSample(line);
+                    }
+                    if(!rejoinPending){
+                        if(b+stallBand<proven)rewound=true;
+                        else{proven=(std::max)(proven,b);provenSpot=position(subject);}
+                    }
+                }
+                if(rejoinPending && now<checkAt)return Result::Running;
+                if(resumeFrom>=0.f && (rejoinPending || rewound)){
+                    char line[112];
+                    sprintf_s(line,"Tackle / prone cuff resume not held / playing %d subject %.4f from %.4f",int(plays),b,resumeFrom);
+                    fleetSample(line);
+                    return end("prone cuff interrupted");
+                }
                 if(plays && now<finish)lastSeen=now; // as playback(): only confirmations before the end count
                 if(now<finish){
                     if(plays || finish-now<=350)return Result::Running;
                     char line[136];
                     sprintf_s(line,"Tackle / prone cuff subject lost after officer release / subject %.3f / %llu ms before finish",b,finish-now);
                     fleetSample(line);
+                    if(resumeSubject(now))return Result::Running;
                     return end("prone cuff interrupted");
                 }
                 if(lastSeen+700<finish){
@@ -1155,12 +1460,22 @@ struct Tackle {
                     fleetSample(line);
                     return end("prone cuff interrupted");
                 }
+                // R10: a resumed clip gone or unreadable at the end counts only if it was read settled. Still
+                // playing mid-clip, it gets the bounded settle wait below.
+                if(resumeFrom>=0.f && !(plays && b>=0.f && b<cuffSettled(c)) && (std::max)(proven,traced[1].moved)<cuffSettled(c)){
+                    char line[128];
+                    sprintf_s(line,"Tackle / prone cuff resume not settled / playing %d subject %.4f last moved %.4f",int(plays),b,traced[1].moved);
+                    fleetSample(line);
+                    return end("prone cuff interrupted");
+                }
                 // Past finish: the settle wait and award below, unchanged (the officer is not mid-clip).
             }
             // At each confirmation: still together and in step.
             if(!officerFreed && seen && now>=checkAt && now<finish){
                 const float rootGap=distance(position(actor),position(subject));
-                if(rootGap>1.5f){
+                // R20: the officer's own clip steps back near its end: a completed R19 pair finished 2.05 m apart, and
+                // one at .72 and .77 was ended for 1.53 m. Wider only once both roles are past .65.
+                if(rootGap>(a>=.65f && b>=.65f?1.9f:1.5f)){
                     char line[112];
                     sprintf_s(line,"Tackle / prone cuff drift / roots %.2f m apart",rootGap);
                     fleetSample(line);
@@ -1191,10 +1506,11 @@ struct Tackle {
                 }
             }
             if(!officerFreed && !resists && seen && now<finish && finish-now<=cuffTrimMs){
-                const float trim=1.f-static_cast<float>(cuffTrimMs)/static_cast<float>(c.ms); // v2 .8235, v1 .8365
+                const float trim=1.f-cuffShare(cuffTrimMs+cuffSkipMs,c); // v2 .6471 (full length .8235)
                 if(a>=0.f && b>=0.f && std::abs(a-b)<=skewMax && (std::min)(a,b)>=trim-skewMax &&
                    active(actor,first) && active(subject,second) && distance(position(actor),position(subject))<=1.5f){
-                    officerFreed=true;
+                    officerFreed=true;controlReturned=now;
+                    freedPhase=proven=b;provenSpot=position(subject);
                     vh::invoke<void>(CustodyClips::stop,actor,dict,first,.25f);
                     char line[160];
                     sprintf_s(line,"Tackle / prone cuff officer released / %s / officer %.4f subject %.4f / %llu ms before finish",
@@ -1212,21 +1528,42 @@ struct Tackle {
             // 22:52:20: completed on the timer with the NPC still in its ground motion. Hand contact and
             // the ground motion end with the clips: complete once both settled, bounded, else no cuffs.
             {
-                const bool officerMid=!officerFreed && a>=0.f && a<settledPhase && active(actor,first);
-                const bool subjectMid=b>=0.f && b<settledPhase && active(subject,second);
+                const bool officerMid=!officerFreed && a>=0.f && a<cuffSettled(c) && active(actor,first);
+                const bool subjectMid=b>=0.f && b<cuffSettled(c) && active(subject,second);
+                // A clip that is gone also reads "not mid". Lost before its final stretch during this
+                // wait, it was interrupted, not completed. Never-readable phases keep the timed path.
+                const float finalStretch=1.f-cuffShare(700+cuffSkipMs,c)-skewMax; // v2 .712 (full length .888)
+                for(int i=officerFreed?1:0;i<2;++i)
+                    if(!traced[i].playing && traced[i].moved>=0.f && traced[i].moved<finalStretch){
+                        char line[136];
+                        sprintf_s(line,"Tackle / prone cuff %s lost during end wait / last moved %.3f",i?"subject":"officer",traced[i].moved);
+                        fleetSample(line);
+                        return end("prone cuff interrupted");
+                    }
                 if(officerMid || subjectMid){
+                    const float lag=officerMid && subjectMid?(std::min)(a,b):officerMid?a:b;
                     char line[136];
                     if(!settleBy){
-                        settleBy=now+extendMs;
+                        settleBy=now+extendMs;waitPhase=lag;
                         sprintf_s(line,"Tackle / prone cuff end waits / officer %.3f subject %.3f",a,b);
                         fleetSample(line);
                     }
                     if(now<settleBy)return Result::Running;
+                    if(!extended && lag>waitPhase+stallBand){
+                        // Late, not stalled: its remaining authored time, once and bounded, as at the handoff.
+                        extended=true;
+                        const auto rest=static_cast<ULONGLONG>(static_cast<float>(c.ms)*(1.f-lag))+100;
+                        settleBy=now+(std::min)(rest>cuffSkipMs?rest-cuffSkipMs:100ull,extendMs);
+                        sprintf_s(line,"Tackle / prone cuff end wait extended / officer %.3f subject %.3f / %llu ms",a,b,settleBy-now);
+                        fleetSample(line);
+                        return Result::Running;
+                    }
                     sprintf_s(line,"Tackle / prone cuff end not reached / officer %.3f subject %.3f",a,b);
                     fleetSample(line);
                     return end("prone cuff end not reached");
                 }
             }
+            outcome("cuff","animation complete",now);
             logLayout("prone cuff finished",c);
             release(true);
             return Result::Cuffed;
@@ -1293,6 +1630,7 @@ struct Tackle {
                 return Result::Running;
             }
             if(state<0)return end("breakout interrupted");
+            outcome("escape","animation complete",now);
             logLayout("breakout finished",escape);
             reason="breakout completed"; // patrol.cpp tells completion from an interrupted breakout
             release();
@@ -1304,11 +1642,9 @@ struct Tackle {
     // Per frame, from the patrol loop: no player movement and no capsule push
     // while the pair plays. Running freely while closing in.
     void guard(Ped me) const {
+        obstructionProbe.poll(); // evidence only, also for the standing pair and after an attempt ended
         if(step==Step::None || step==Step::Loading || me!=actor)return;
-        constexpr uint64_t disable=0xF863094301664992ull;
-        if(!officerFreed && vh::runtime.exists(disable)) // freed: movement back, capsules still apart
-            for(auto control:{0x4D8FB4C1u,0xFDA83190u,0x8FFC75D6u,0xD9D0E1C0u})
-                vh::invoke<void>(disable,0,control,TRUE);
+        if(!officerFreed)CustodyClips::guardPairInputs();
         if(exists(subject) && vh::runtime.exists(CustodyClips::apart))
             vh::invoke<void>(CustodyClips::apart,actor,subject,TRUE);
     }

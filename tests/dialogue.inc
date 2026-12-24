@@ -146,6 +146,26 @@
             currentFieldHint={Action::Coroner,civilian,{},L"Request coroner for this person",shift};expect(!talkFocus().label);
             currentFieldHint={Action::AskID,passenger,{},L"Ask this person for ID",shift};fieldHintTalkable=false;
             expect(talkFocus().ped==passenger);
+            {
+                // A subject who fled refuses to talk (willingToTalk), so neither H nor the native row offers it.
+                const auto fledStage=stage;const auto fledWas=suspect;const bool fledKey=talkKeyAllowed;
+                const auto fledTarget=highlighted;const auto fledCar=highlightedCar;const auto fledMask=aimOptions;
+                const auto fledShift=idShift;const auto fledId=idSubject;const auto fledIntake=intakeSubject;
+                const auto fledCandidates=intakeCandidates;
+                talkKeyAllowed=true;suspect=civilian;stage=Custody::Fled;
+                currentFieldHint={Action::AskID,civilian,{},L"Ask this person for ID",shift};
+                refreshChoices(player,std::optional<Entity>(Entity{}),shift,true);
+                expect(!talkFocus().label && !talkOffered(currentFieldHint));                   // was: offered
+                currentFieldHint.ped=passenger;
+                expect(talkFocus().ped==passenger && talkOffered(currentFieldHint));            // a bystander still can
+                currentFieldHint.ped=civilian;stage=Custody::Stopped;                           // frozen again
+                refreshChoices(player,std::optional<Entity>(Entity{}),shift,true);
+                expect(talkFocus().ped==civilian && talkOffered(currentFieldHint));
+                stage=fledStage;suspect=fledWas;talkKeyAllowed=fledKey;
+                highlighted=fledTarget;highlightedCar=fledCar;aimOptions=fledMask;
+                idShift=fledShift;idSubject=fledId;intakeSubject=fledIntake;intakeCandidates=fledCandidates;
+                choiceFocus=hintFocus=fledSubject={};
+            }
             currentFieldHint=wasHint;fieldHintTalkable=false;online=wasOnline;busy=wasBusy;fieldInteractionsAllowed=wasAllowed;
             puts("H focus: EMS prompt only when that person can talk, not busy, off-shift or for a coroner prompt; ID prompt unchanged.");
         }

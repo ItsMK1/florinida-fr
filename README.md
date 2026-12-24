@@ -1,10 +1,12 @@
-# Florinida FR 0.7.0
+# Florinida FR 0.8.0
+
+**This guide describes 0.8.0.** Check the version next to the download links. Older versions have different controls. Several 0.8.0 workflows still need in-game confirmation. See [known issues](RELEASE-NOTES.md#known-issues-and-open-checks).
 
 ![Florinida FR white Key Lento Police SUV on a coastal causeway](https://raw.githubusercontent.com/ItsMK1/florinida-fr/cdfb4a3d1e08cb885b78b76312fa372124e2bbd7/assets/branding/florinida-fr-banner.png)
 
 Patrol Key Lento in GTA VI single-player. Take dispatch calls, stop drivers, call backup, transport prisoners and follow your cases through the court docket.
 
-FFR adapts [CopHolster 0.7.5](https://github.com/dutchxarms/GTA6-Copholster) with permission from **DutchxArms** and uses [VIbrant 0.15.5](https://github.com/properrrr/VIbrant) by **Proper** for emergency lighting. [Full credits](CREDITS.md)
+FFR adapts [CopHolster 0.7.8](https://github.com/dutchxarms/GTA6-Copholster) and K9 Patrol 0.8.20 with permission from **DutchxArms** and uses [VIbrant 0.15.5](https://github.com/properrrr/VIbrant) by **Proper** for emergency lighting. [Full credits](CREDITS.md)
 
 **LARP + LARP Frontier + VODKA** · [Release notes and known issues](RELEASE-NOTES.md) · [Public releases](https://github.com/ItsMK1/florinida-fr/releases)
 
@@ -81,14 +83,17 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | Enter, Right, left-click / D-pad Right | Select the highlighted row. Clicking uses the highlighted row regardless of cursor position. |
 | Left / D-pad Left | Back or close |
 | Hold Alt, type a row number, release Alt | Choose a numbered radio row |
-| F3 inside the radio | Bind a supported row. Esc cancels, Delete clears an optional binding. |
+| F3 inside the radio / Y on a controller | Bind the highlighted row or Hotkeys entry. Press a key, or press and release one or more controller buttons. Esc or a tap of controller Y cancels. Delete clears the key; holding controller Y for one second clears the controller binding. Conflicting buttons are refused by name. |
+| Y / N while the dispatch offer is displayed | Accept / decline the offer. The radio also works. |
+| Hold Y / hold LB + left-stick click | Action wheel. Choices change on foot, on patrol, in a pursuit, at a traffic stop and with a prisoner. At jail intake, choose **Book at Jail** to open the charge form. Aim with the mouse or arrow keys (right stick or D-pad) and release to confirm. A tap or no direction does nothing; Esc (B) cancels. Movement still works while it is open. |
 | F2 while driving with radio closed and emergency lights active | Cycle supported VIbrant FR patterns on the issued unit |
 | Game siren button | Cycle lights only, lights with siren and off |
 | E at the motor pool | Choose a patrol vehicle |
 | E at Arrow Gas | Stop in the service area as the driver to repair and refuel |
 | Hold End for 1.2 seconds | Request emergency assistance |
-| H when Talk appears | Ask a question and choose follow-ups |
 | RMB or LT/L2 | Focus a person for context actions |
+| Space / F / R at the focus prompts | Freeze or Cuff / Request ID / Talk. The game draws these prompts, so follow the key shown. |
+| H | Also starts Talk with a person who can answer, unless you have bound H to something else |
 | Numpad 0 | Take the displayed field action |
 | Numpad 1 / 2 / 3 / 4 | Freeze or release, cuff or uncuff, toggle walking escort, seat |
 | Numpad 5 / Tab in MDT | Toggle the mobile data terminal / switch desks |
@@ -97,8 +102,13 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | Numpad + / Numpad 9 | Start or manage a stop / toggle patrol radar while driving |
 | F on foot / RB + right-stick click | Mark an empty vehicle for tow when prompted |
 | Period / LB + right-stick click | Open coordinate and travel tools |
+| T → Police services (or Traffic stop) → K9 Patrol | Command your K9 on duty. Bind any K9 row with F3 or controller Y to use it with the radio closed. In the action wheel, tap K or controller A for the K9 page. |
 
 F7 and F8 are available for other mods. When patrolling as Jason, Florinida FR restores changes to his starting honor score and condition during the shift. You may still see a notification.
+
+## K9 Patrol
+
+On duty, open **K9 Patrol** from Police services or a traffic stop. **Spawn K9** requests the game’s police outfit for a male Belgian Malinois. If the outfit cannot load, the dog keeps its default appearance. **Adopt focused dog** takes over a fully dressed Malinois you are looking at. Each command has its own row: recall (the dog returns to heel), stay, sit, lie down, heal K9 (restores a living dog's health), track, contain, tackle, load into or unload from your vehicle, auto ride, follow distance and dismiss. Aim at a suspect before Track, Contain, Tackle or Attack; you can keep aiming with the radio open. **Attack target (lethal)** is the only lethal command, and repeating Tackle never escalates. The page shows the dog's current state. If a command is refused, the radio shows the reason as a reply. Rows keep their names, so a saved shortcut always does the same thing. VISE isn't needed. Remove or disable the standalone K9 Patrol script, since its F9 and E listeners and double-tap attack would compete with FFR.
 
 ## Dispatch
 
@@ -109,16 +119,18 @@ Open **Police services → Dispatch settings** to replay the previous transmissi
 | Call | What to expect |
 | --- | --- |
 | Stolen car | The briefing names one of 16 equally likely cars. Streaming begins at 225 m and placement starts at 150 m. If the assigned spot stays occupied, dispatch searches nearby lanes. Once the driver is seated, FR checks for an installed alarm and lets the game run it for its normal duration. Approach within 80 m of the car to start the pursuit. |
-| Shots fired | Streaming starts at 300 m. Placement starts at 200 m and the encounter activates at 150 m. Dispatch requests 1–15 suspects. The radio tracks the people actually placed. Limited space can reduce the count. The scene rechecks a fleeing suspect who dropped out of the encounter. Resolve each marked suspect. |
+| Shots fired | Streaming starts at 300 m. Placement starts at 200 m and the encounter activates at 150 m. Dispatch requests 1–5 suspects. The radio tracks the people actually placed. Limited space can reduce the count. The scene rechecks a fleeing suspect who dropped out of the encounter. Resolve each marked suspect. |
 | Stabbing | Placement begins within 100 metres, with arrival at 40 metres. Look for one suspect and up to two civilians. Check the civilians for injuries. Only the suspect counts toward resolution. |
-| Store alarm | One, two and three robbers are equally likely. In 90% of calls, the game starts loading the scene at 325 m, tries to place a car and driver in one of three bays at 250 m and places the crew inside at 175 m. The crew heads for the car at 110 m, even if you’re still driving. Loading or blocked spaces can delay the getaway. The other 10% start as standoffs. A blocked getaway can also turn into a standoff. Pink suspect markers disappear after 10 seconds. The shop can still stay closed. |
+| Store alarm | Offers rotate between the 24/7 interior, the Arrow Gas forecourt and the roadside outside Flip Flop House. The two exterior scenes start during the getaway on foot. One, two and three robbers are equally likely. In 90% of 24/7 calls, the game starts loading the scene at 325 m, tries to place a car and driver in one of three bays at 250 m and places the crew inside at 175 m. The crew heads for the car at 110 m, even if you’re still driving. Loading or blocked spaces can delay the getaway. The other 10% start as standoffs. A blocked getaway can also turn into a standoff. Pink suspect markers disappear after 10 seconds. The shop can still stay closed. |
 | Medical assist | Meet the patient at Arrow Gas and request EMS. |
 
 Stolen car, Shots fired and Stabbing each shuffle 17 locations independently. Most calls begin placement within 100 metres. The radio shows the distance to the scene, outstanding suspects and the outcome. Follow the latest sighting during a pursuit. The pink marker normally lasts five seconds after flight begins. Losing sight for 30 seconds can end the pursuit. A driver may continue on foot or surrender.
 
 ## Traffic stops
 
-Use **Occupants and searches** to order occupants out, search them or inspect the cabin and trunk. Vehicle contents are simulated. Use **Talk to person** for interviews. The conversation changes with the person's role. **End traffic stop** releases a compliant driver.
+Use **Occupants and searches** to order occupants out, search them or inspect the cabin and trunk. Vehicle contents are simulated. Use **Talk to person**, the wheel or the Talk prompt for interviews. Choices appear in a list beside the person and replies appear as subtitles. The conversation changes with the person's role. **End traffic stop** releases a compliant driver.
+
+With emergency lights on, starting a stop gives two short siren bursts and turns off a constant siren. If the parked car is in a bad place, choose **Find a new spot** on the Traffic stop page, or on the wheel from the driver's seat. To choose the place yourself, set a waypoint ahead of the driver and select **Use GPS pin for stop**. Both rows appear only while the stop can be moved.
 
 Each new stop has a 30% flight chance. Retrying the same driver and vehicle within a minute preserves the previous decision. **ALPR and lidar** show patrol speed and front and rear readings. Scanning starts off. Plate checks can be sent over the radio or opened in the MDT.
 
@@ -142,7 +154,7 @@ Use a free rear door on a four-seater or the front passenger door on a two-seate
 
 To recover a car, stand near its hood or side and mark it while stationary and empty. The trunk is reserved for searches. Request **Load onto flatbed** for the most reliable pickup. A previous installation may still bind marking to **Numpad 9** on foot. At an unlocked door, F can enter the car instead.
 
-Station services include the motor pool, locker, armory and vehicle workshop. Supported vehicles have options for paint, livery, equipment and saved wheels. The locker offers seven police models and **Restore story character**. Station positions and vehicle lists are configurable in `mods/Florinida FR-station.ini`. Restart after editing the file.
+Station services include the motor pool, locker, armory and vehicle workshop. Supported vehicles have options for paint, livery, equipment and saved wheels. The locker offers seven police models and **Restore story character**. Station positions and vehicle lists are configurable in `mods/Florinida FR-station.ini`. Restart after editing the file. The map shows one department marker from afar and the individual service icons up close; on duty with a prisoner, the jail marker takes priority.
 
 In a patrol vehicle, press **N** or the controller's siren button to cycle through **Code 2** (lights only), **Code 3** (lights and siren) and **Code 1** (off). On foot, **N** still tackles.
 
@@ -154,12 +166,12 @@ FFR uses **VIbrantFR.asi** beside **ViceHook.dll** in the hook's mods folder. It
 
 Open **Tools** with the period key to show, copy or log XYZ, copy XYZH with heading in radians, teleport to a waypoint or enter coordinates. Use Ctrl+V to paste coordinates or **Type with D-pad**. Tools moves the occupied vehicle if you are seated. It leaves duty status unchanged.
 
-The installer includes dispatcher and civilian voice clips and a street table. Unknown streets use landmarks. To use Windows speech for dispatch, set `PocketDispatch=0` and restart. The `[Audio]` section controls dispatch speech, dialogue, chimes and alarm volume. The public package uses a generated two-tone alarm by default. An optional local `BusinessAlarmWav` can supply your own compatible recording. The private playtest recording is excluded.
+The installer includes dispatcher and civilian voice clips and a street table. Unknown streets use landmarks. To use Windows speech for dispatch, set `PocketDispatch=0` and restart. The `[Audio]` section controls dispatch speech, dialogue, chimes and alarm volume. The public package uses a generated two-tone alarm by default. To use your own compatible recording, set `BusinessAlarmWav` or place the file beside the settings as `Florinida FR-alarm.wav`. No recording is included.
 
 ## Troubleshooting
 
 - **`getPatterns` missing in `ViceMenu.asi`** — Close the game and run Setup again. If Repair is unavailable, check VODKA’s extra mods folder for duplicate loaders. Reinstall a matching ViceHook and ViceMenu pair or temporarily move the original `ViceMenu.asi` out of the active mods folder. The copy under `Temp` is recreated. A custom DLL stays untouched. Keep ZombieMode and its required runtime separate from ViceMenu.
-- **Radio won't open** — Put the game phone away, tap its back binding and try T again in free roam. Check the latest lines in `mods/Florinida FR.log` for **0.7.0** and `Input / VODKA` or `Input / LARP`. Check `mods/ViceHook.log` for runtime errors.
+- **Radio won't open** — Put the game phone away, tap its back binding and try T again in free roam. Check the latest lines in `mods/Florinida FR.log` for **Florinida FR 0.8.0** and `Input / VODKA` or `Input / LARP`. Check `mods/ViceHook.log` for runtime errors.
 - **LARP trainer message on VODKA** — Check that Setup updated the folder containing the `vodka.exe` you actually run. In **Mods**, check the optional extra folder for duplicate plugins. Keep a single copy of the updated DLL and matching renderer. Restart the game.
 - **Stalled call** — If all nearby lanes are occupied, leave room for dispatch to retry. You can also stand down and request another call. The 24/7 can remain locked. See [known issues and next fixes](RELEASE-NOTES.md).
 - **Update or uninstall** — Use the same Setup executable. Uninstall keeps your records, settings, logs and the shared ViceHook runtime. The [developer guide](TESTING.md) covers package checks and building from source.

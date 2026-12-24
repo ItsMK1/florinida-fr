@@ -103,7 +103,8 @@ Palette matchPaints(const std::vector<unsigned>& items) {
 }
 void fleetSample(const char* text) {
     std::lock_guard<std::mutex> lock(gate);
-    if(fleetSamples.size()>=24)fleetSamples.pop_front();
+    constexpr size_t most=24;
+    if(fleetSamples.size()>=most)fleetSamples.pop_front();
     fleetSamples.emplace_back(text);
 }
 // Infer empty stalls only BETWEEN measured ends of a row. The surveyed pad
@@ -257,6 +258,7 @@ bool fitFleetPaint(Vehicle car,uint64_t colour,unsigned* confirmedItem=nullptr) 
 
 // Presets can finish streaming after seating. Recheck at the same two points
 // as the key handoff. This path must never wait or rescan the catalog.
+struct DeliveryPart {unsigned slot=0,part=0;}; // A zero part is left alone.
 struct KeyDelivery {
     Vehicle car;
     ULONGLONG issued;
@@ -267,6 +269,8 @@ struct KeyDelivery {
     ULONGLONG checkAfter=0;
     unsigned original=0;
     bool driverRequired=false;
+    std::array<DeliveryPart,6> kit{}; // Equipment confirmed before handover.
+    ULONGLONG kitCheckAfter=0;
 };
 std::vector<KeyDelivery> keyDeliveries;
 void verifyUnitPaint(KeyDelivery& delivery,ULONGLONG now,bool finalCheck){
@@ -323,6 +327,33 @@ void checkDeliveryPaint(KeyDelivery& delivery,ULONGLONG now,bool finalCheck){
     }
     verifyUnitPaint(delivery,now,finalCheck);
 }
+// The late preset that resets the paint can also replace the decal, bar, light
+// module or extras, as on backup units. Request each lost part once per pass.
+void checkDeliveryKit(KeyDelivery& delivery,ULONGLONG now,bool finalCheck){
+    const auto car=delivery.car;
+    const auto fittedNow=[&](const DeliveryPart& entry){
+        return fittedSlot(car,entry.slot)==entry.part || vh::invoke<unsigned>(getPart,car,entry.slot)==entry.part;
+    };
+    const bool confirming=delivery.kitCheckAfter!=0;
+    delivery.kitCheckAfter=0;
+    unsigned changed=0,lost=0,lostSlot=0;
+    for(const auto& entry:delivery.kit){
+        if(!entry.part || fittedNow(entry))continue;
+        ++changed;
+        if(!confirming){
+            vh::invoke<void>(installPart,car,entry.part,FALSE);
+            if(fittedNow(entry))continue;
+        }
+        ++lost;lostSlot=entry.slot;
+    }
+    if(!changed && !confirming)return;
+    char note[120];
+    sprintf_s(note,"Fleet / delivery / equipment changed after handover / %u parts / unconfirmed %u / slot %08X",changed,lost,lostSlot);
+    fleetSample(note);
+    if(!lost)return;
+    if(!confirming)delivery.kitCheckAfter=now+500;
+    else if(finalCheck)reportUnit(L"Patrol equipment unconfirmed. Check the vehicle.");
+}
 void finishFleetKeys(ULONGLONG now) {
     for(auto it=keyDeliveries.begin();it!=keyDeliveries.end();) {
         if(it->car!=lastFleetCar || !sameShift(it->generation) || !exists(it->car)){
@@ -340,13 +371,20 @@ void finishFleetKeys(ULONGLONG now) {
             applyFleetKeys(it->car);
             it->keyPass=pass;
         }
+        const bool watched=it->kitCheckAfter || std::any_of(it->kit.begin(),it->kit.end(),[](const auto& entry){return entry.part!=0;});
+        if(it->keyPass && watched){
+            // Once the officer steps out this car is no longer ours to refit.
+            const auto me=PLAYER_PED_ID();
+            if(!me.valid() || GET_PED_IN_VEHICLE_SEAT(it->car,-1)!=me){it->kit={};it->kitCheckAfter=0;}
+            else if(it->kitCheckAfter?now>=it->kitCheckAfter:due)checkDeliveryKit(*it,now,finalCheck);
+        }
         if(it->checkAfter){
             if(now<it->checkAfter){++it;continue;}
             checkDeliveryPaint(*it,now,finalCheck);
         }else if(due) {
             checkDeliveryPaint(*it,now,finalCheck);
         }
-        if(finalCheck && !it->checkAfter)it=keyDeliveries.erase(it);
+        if(finalCheck && !it->checkAfter && !it->kitCheckAfter)it=keyDeliveries.erase(it);
         else ++it;
     }
 }

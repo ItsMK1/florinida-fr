@@ -8,6 +8,10 @@
 //   shvi_overlay_warp fp16    R16G16B16A16_FLOAT swap chain (scRGB composite)
 //   shvi_overlay_warp fault   a second present callback faults; it is dropped, drawing goes on
 //   shvi_overlay_warp bar     check actual lightbar pixels, also bar-bgra, bar-r10, bar-fp16
+//   shvi_overlay_warp radial [traffic.bmp [foot.bmp [k9.bmp]]]
+//                             0.8.0 wheel through the real FlorinidaRadial export: geometry, selection,
+//                             muted slots, refusals; optional 1600x900 BMP screenshots for review
+#include "../api.h"
 #include "core/overlay_d3d12.h"
 #include "core/lamp_readback.h"
 #include "engine/draw.h"
@@ -22,9 +26,14 @@
 #include <iterator>
 #include <cstdio>
 #include <cstring>
+#include <cwchar>
 #include <string>
+#include <type_traits>
+#include <vector>
 
 extern "C" void FlorinidaBar(float x1,float y1,float x2,float y2,float radius,unsigned level);
+extern "C" int FlorinidaRadial(const FlorinidaRadialPayload* p);
+static_assert(std::is_same<decltype(&FlorinidaRadial),FlorinidaRadialFn>::value,"GetProcAddress type");
 
 namespace {
 
@@ -238,6 +247,47 @@ int barLevel=0;  // -1 stops publishing the bar while the rest of the HUD keeps 
 bool crossedEdge=false;
 enum class BarPattern { RedBlue, AmberWhite, Yellow, White, Dark, Daylight, HDR, Night, Offset };
 BarPattern barPattern=BarPattern::RedBlue;
+// Radial wheel scene: a grey game frame, the wheel sent each tick through FlorinidaRadial.
+bool radialScene=false, radialFoot=false, radialK9=false, radialRest=false;
+int radialSelected=-1, radialDisabled=-1;
+const char* g_bmp=nullptr;
+const char* g_bmpFoot=nullptr;
+const char* g_bmpK9=nullptr;
+const char* g_bmpRest=nullptr;
+
+// The approved traffic example (clockwise from 12) and an on-foot set with two muted slots.
+FlorinidaRadialPayload RadialExample() {
+    struct Row { uint32_t icon; const wchar_t* label; };
+    static const Row traffic[8]{{FlorinidaIconIdCard,L"Request ID"},{FlorinidaIconPersonOut,L"Driver Out"},
+        {FlorinidaIconSearchVehicle,L"Search Vehicle"},{FlorinidaIconTowHook,L"Tow Truck"},{FlorinidaIconEndStop,L"End Stop"},
+        {FlorinidaIconTablet,L"Open MDT"},{FlorinidaIconPatrolCar,L"Backup"},{FlorinidaIconPlate,L"Run Plate"}};
+    static const Row foot[8]{{FlorinidaIconFreeze,L"Freeze"},{FlorinidaIconCuffs,L"Cuff"},{FlorinidaIconSearchPerson,L"Search"},
+        {FlorinidaIconEscort,L"Escort"},{FlorinidaIconSeat,L"Seat"},{FlorinidaIconMedical,L"Call EMS"},
+        {FlorinidaIconHelicopter,L"Air Support"},{FlorinidaIconRoadblock,L"Roadblock"}};
+    FlorinidaRadialPayload p{};
+    p.version=FlorinidaRadialVersion;
+    p.size=sizeof(p);
+    p.selected=radialSelected;
+    // The K9 page with the dog out: Recall north, targetless Track/Tackle/Contain muted.
+    static const Row k9[8]{{FlorinidaIconDog,L"Recall"},{FlorinidaIconPaw,L"Track"},{FlorinidaIconDogLeap,L"Tackle"},
+        {FlorinidaIconFreeze,L"Contain"},{FlorinidaIconPatrolCar,L"Enter Car"},{FlorinidaIconDogLie,L"Lie Down"},
+        {FlorinidaIconDogStay,L"Stay"},{FlorinidaIconDogSit,L"Sit"}};
+    // Whatever the other three do not show, so every drawing is on one of the screenshots.
+    static const Row rest[8]{{FlorinidaIconPullOver,L"Pull Over"},{FlorinidaIconTalk,L"Talk"},{FlorinidaIconNewSpot,L"Find a new spot"},
+        {FlorinidaIconRoadblock,L"Roadblock"},{FlorinidaIconSeat,L"Seat"},{FlorinidaIconTablet,L"Open MDT"},
+        {FlorinidaIconCuffs,L"Book at Jail"},{FlorinidaIconDogLeap,L"Tackle"}};
+    wcsncpy_s(p.context,radialK9?L"K9":radialFoot?L"On foot":L"Traffic stop",_TRUNCATE);
+    wcsncpy_s(p.target,radialK9?L"Call the dog to heel":radialFoot?L"Pedestrian":L"Driver",_TRUNCATE);
+    if(radialK9) wcsncpy_s(p.footer,L"Release to select   K Back   Esc to cancel",_TRUNCATE);
+    const Row* rows=radialRest?rest:radialK9?k9:radialFoot?foot:traffic;
+    for(int i=0;i<8;++i){
+        p.slots[i].icon=rows[i].icon;
+        const bool off=i==radialDisabled || (radialFoot && (i==4 || i==7)) || (radialK9 && i>=1 && i<=3);
+        p.slots[i].flags=off?0u:uint32_t(FlorinidaRadialEnabled);
+        wcsncpy_s(p.slots[i].label,rows[i].label,_TRUNCATE);
+    }
+    return p;
+}
 
 void DrawWarmBar(D3D12_CPU_DESCRIPTOR_HANDLE rtv) {
     const float dark[]{.06f,.06f,.07f,1},amber[]{.95f,.56f,.03f,1.f/3},yellow[]{.95f,.84f,.12f,1.f/3};
@@ -281,6 +331,13 @@ void DrawWarmBar(D3D12_CPU_DESCRIPTOR_HANDLE rtv) {
 }
 void Tick() {
     if (!g_ticking || !g_list) return;
+    if(radialScene) {
+        FlorinidaRadialPayload p=RadialExample();
+        CHECK(FlorinidaRadial(&p)==1);
+        std::memset(&p,0xCD,sizeof(p));  // the renderer holds its own copy from here on
+        g_list->Publish();
+        return;
+    }
     if(barScene) {
         // A red HUD element crossing the bar must not be boosted with the scene.
         g_list->AddRect(.464f,.48f,.018f,.04f,0xD82018FFu);
@@ -309,8 +366,8 @@ int Frame() {
     REQUIRE_HR(g.list->Reset(g.alloc, nullptr));
     auto b = Transition(bb, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);
     g.list->ResourceBarrier(1, &b);
-    const float blue[4] = {0, 0, 1, 1};
-    g.list->ClearRenderTargetView(rtv, blue, 0, nullptr);
+    const float blue[4] = {0, 0, 1, 1}, grey[4] = {128.f/255, 128.f/255, 128.f/255, 1};
+    g.list->ClearRenderTargetView(rtv, radialScene ? grey : blue, 0, nullptr);
     if(barScene && barPattern!=BarPattern::RedBlue) {
         DrawWarmBar(rtv);
     } else if(barScene) {
@@ -686,8 +743,225 @@ int ExtraMode(const std::string& mode) {
     return 0;
 }
 
+// Test only: the last read-back frame (RGBA8) as a 24-bit bottom-up BMP, for visual review.
+bool SaveBmp(const char* path) {
+    DXGI_SWAP_CHAIN_DESC1 d{};
+    g.swapChain->GetDesc1(&d);
+    if (!g.readback || g.format != DXGI_FORMAT_R8G8B8A8_UNORM || !path) return false;
+    void* mem = nullptr;
+    D3D12_RANGE range{0, static_cast<SIZE_T>(g.readbackSize)};
+    if (FAILED(g.readback->Map(0, &range, &mem))) return false;
+    const UINT w = d.Width, h = d.Height, stride = (w * 3 + 3) & ~3u;
+    BITMAPFILEHEADER fh{};
+    BITMAPINFOHEADER ih{};
+    fh.bfType = 0x4D42;
+    fh.bfOffBits = sizeof(fh) + sizeof(ih);
+    fh.bfSize = fh.bfOffBits + stride * h;
+    ih.biSize = sizeof(ih);
+    ih.biWidth = LONG(w);
+    ih.biHeight = LONG(h);
+    ih.biPlanes = 1;
+    ih.biBitCount = 24;
+    ih.biSizeImage = stride * h;
+    FILE* f = nullptr;
+    bool ok = !fopen_s(&f, path, "wb") && f;
+    if (ok) {
+        ok = fwrite(&fh, sizeof(fh), 1, f) == 1 && fwrite(&ih, sizeof(ih), 1, f) == 1;
+        std::vector<std::uint8_t> row(stride, 0);
+        for (UINT y = h; ok && y-- > 0;) {
+            const auto* src = static_cast<const std::uint8_t*>(mem) + g.footprint.Offset + y * g.footprint.Footprint.RowPitch;
+            for (UINT x = 0; x < w; ++x) { row[x*3] = src[x*4+2]; row[x*3+1] = src[x*4+1]; row[x*3+2] = src[x*4]; }
+            ok = fwrite(row.data(), 1, stride, f) == stride;
+        }
+        ok = fclose(f) == 0 && ok;
+    }
+    D3D12_RANGE none{0, 0};
+    g.readback->Unmap(0, &none);
+    if (ok) std::printf("  saved %s (%ux%u)\n", path, w, h);
+    return ok;
+}
+
+// 0.8.0 wheel: the real export, the shared sector mapping, then pixels at R-relative positions.
+int RadialPixels() {
+    constexpr float kPi = 3.14159265358979f;
+    // api.h mapping: 12 o'clock first, clockwise, centred on each direction; dead zone and NaN select nothing.
+    CHECK(FlorinidaRadialSector(0,-1,.2f)==0 && FlorinidaRadialSector(1,0,.2f)==2 &&
+          FlorinidaRadialSector(0,1,.2f)==4 && FlorinidaRadialSector(-1,0,.2f)==6);
+    CHECK(FlorinidaRadialSector(1,-1,.2f)==1 && FlorinidaRadialSector(-1,-1,.2f)==7 && FlorinidaRadialSector(-.01f,-1,.2f)==0);
+    const float edge=kPi/8;
+    CHECK(FlorinidaRadialSector(std::sin(edge-.01f),-std::cos(edge-.01f),.2f)==0);
+    CHECK(FlorinidaRadialSector(std::sin(edge+.01f),-std::cos(edge+.01f),.2f)==1);
+    CHECK(FlorinidaRadialSector(.1f,.1f,.2f)==-1 && FlorinidaRadialSector(NAN,0,.2f)==-1);
+
+    // Refused payloads queue nothing.
+    const auto pending=g_list->Pending();
+    CHECK(FlorinidaRadial(nullptr)==0);
+    auto bad=RadialExample(); bad.version=2; CHECK(FlorinidaRadial(&bad)==0);
+    bad=RadialExample(); bad.size=sizeof(bad)-1; CHECK(FlorinidaRadial(&bad)==0);
+    CHECK(g_list->Pending()==pending);
+    // Unterminated text stays inside its array; out-of-range selection and icon are dropped.
+    bad=RadialExample();
+    for(auto& ch:bad.context) ch=L'W';
+    for(auto& ch:bad.slots[3].label) ch=L'x';
+    bad.selected=9; bad.slots[1].icon=99;
+    g_list->Clear();
+    CHECK(FlorinidaRadial(&bad)==1);
+    g_list->Publish();
+    {
+        const auto front=g_list->Front();
+        const bool one=front->size()==1 && front->front().kind==shvi::draw::Item::Kind::Radial && front->front().radial;
+        CHECK(one);
+        if(one){
+            const auto& w=*front->front().radial;
+            CHECK(w.context.size()==32 && w.slots[3].label.size()==32 && w.selected==-1 && w.slots[1].icon==0);
+            CHECK(w.slots[0].label=="Request ID" && w.slots[0].enabled && w.target=="Driver" && w.title.empty());
+        }
+    }
+    g_list->Clear();
+
+    radialScene=true;radialFoot=false;radialSelected=2;radialDisabled=6;
+    if(int rc=Frames(3)) return rc;
+    DXGI_SWAP_CHAIN_DESC1 d{};
+    float R=0,m=0;
+    auto measure=[&]{g.swapChain->GetDesc1(&d);m=float((std::min)(d.Width,d.Height));R=m*.32f;};
+    auto spot=[&](float deg,float rho,UINT& x,UINT& y){
+        const float a=deg*kPi/180;
+        x=UINT(std::lround(d.Width*.5f+std::sin(a)*rho*R));y=UINT(std::lround(d.Height*.5f-std::cos(a)*rho*R));
+    };
+    auto polar=[&](float deg,float rho){UINT x,y;spot(deg,rho,x,y);return ReadPixel(x,y);};
+    // Brightest pixel (by its weakest channel) in a box: white glyphs and labels read near 255.
+    auto brightest=[&](float cx,float cy,float hw,float hh){
+        float best=0;
+        for(LONG y=LONG(cy-hh);y<=LONG(cy+hh);++y)for(LONG x=LONG(cx-hw);x<=LONG(cx+hw);++x){
+            if(x<0 || y<0 || x>=LONG(d.Width) || y>=LONG(d.Height))continue;
+            const Pixel p=ReadPixel(UINT(x),UINT(y));
+            best=(std::max)(best,(std::min)({p.r,p.g,p.b}));
+        }
+        return best;
+    };
+    auto slotInk=[&](float deg){UINT x,y;spot(deg,.745f,x,y);return brightest(float(x),float(y),.14f*R,.14f*R);};
+    auto report=[](const char* what,const Pixel& p,bool ok){if(!ok)PrintPixel(what,p);return ok;};
+    auto isBlue=[](const Pixel& p){return p.b>p.r+100 && p.b>150;};
+    auto isSlot=[](const Pixel& p){return p.r<90 && p.g<90 && p.b<90 && p.b>=p.r;};
+    auto isGrey=[](const Pixel& p){return IsColor(p,128,128,128,255);};
+    measure();
+    const float arcRho=1-(std::max)(2.f,R*.028f)*.5f/R;
+
+    // Fill samples sit 19 degrees off a slot's axis at 0.56R: inside the slot, clear of its glyph and label.
+    const Pixel outside=polar(0,1.2f),selected=polar(90+19,.56f),normal=polar(180+19,.56f),muted=polar(270+19,.56f);
+    const Pixel gold=polar(90+12,arcRho),gap=polar(22.5f,.80f),hub=polar(180,.36f),pointer=polar(90,.445f);
+    CHECK(report("outside the wheel",outside,isGrey(outside)) && isGrey(ReadPixel(5,5)));
+    CHECK(report("selected slot",selected,isBlue(selected)));
+    CHECK(report("normal slot",normal,isSlot(normal)));
+    CHECK(report("muted slot",muted,muted.r>normal.r+15 && muted.r<110 && !isBlue(muted)));
+    CHECK(report("gold arc",gold,gold.r>180 && gold.g>140 && gold.r>gold.b+50));
+    CHECK(report("slot gap",gap,gap.r>95));
+    CHECK(report("hub",hub,hub.b>hub.r && hub.r<40 && hub.b<70));
+    CHECK(report("pointer",pointer,(std::min)({pointer.r,pointer.g,pointer.b})>200));
+
+    // Selection moves: slot 0 now blue with the gold arc and pointer, slot 2 back to the normal fill.
+    radialSelected=0;
+    if(int rc=Frames(2)) return rc;
+    const Pixel now0=polar(19,.56f),now2=polar(90+19,.56f),gold0=polar(12,arcRho),pointer0=polar(0,.445f);
+    CHECK(report("slot 0 selected",now0,isBlue(now0)));
+    CHECK(report("slot 2 released",now2,isSlot(now2)));
+    CHECK(report("gold arc on slot 0",gold0,gold0.r>180 && gold0.g>140));
+    CHECK(report("pointer on slot 0",pointer0,(std::min)({pointer0.r,pointer0.g,pointer0.b})>200));
+    // No selection: no blue slot, no pointer (the hub-to-ring gap shows the scene).
+    radialSelected=-1;
+    if(int rc=Frames(2)) return rc;
+    const Pixel none0=polar(19,.56f),nonePointer=polar(0,.445f);
+    CHECK(report("slot 0 unselected",none0,isSlot(none0)) && !isBlue(polar(90+19,.56f)));
+    CHECK(report("no pointer",nonePointer,(std::min)({nonePointer.r,nonePointer.g,nonePointer.b})<200));
+
+    // Another size: the same wheel scaled to the shorter side, large enough for strict ink checks.
+    radialSelected=0;
+    CHECK(SUCCEEDED(g.swapChain->ResizeBuffers(0,1600,900,DXGI_FORMAT_UNKNOWN,0)));
+    if(int rc=Frames(3)) return rc;
+    measure();
+    const Pixel bigHub=polar(180,.36f),bigSelected=polar(19,.56f),bigOutside=polar(0,1.2f),bigNormal=polar(180+19,.56f);
+    CHECK(report("hub 1600x900",bigHub,bigHub.b>bigHub.r && bigHub.r<40));
+    CHECK(report("selected 1600x900",bigSelected,isBlue(bigSelected)));
+    CHECK(report("normal 1600x900",bigNormal,isSlot(bigNormal)));
+    CHECK(report("outside 1600x900",bigOutside,isGrey(bigOutside)));
+    // Glyph and label ink: white on enabled slots (selected included), muted on the disabled one.
+    for(int i=0;i<8;++i){
+        const float ink=slotInk(i*45.f);
+        const bool ok=i==radialDisabled?ink<190:ink>200;
+        if(!ok)std::printf("  slot %d ink %.1f\n",i,ink);
+        CHECK(ok);
+    }
+    // Two-tone icons: a solid worn-white body with uniform blue, gold and navy parts inside each slot's icon box.
+    // The muted slot keeps none of the full-strength colours.
+    {
+        auto count=[&](int slot,int r,int g8,int b){
+            UINT x,y;spot(slot*45.f,.745f,x,y);
+            int n=0;
+            for(LONG py=LONG(y-.17f*R);py<=LONG(y+.09f*R);++py)for(LONG px=LONG(x-.12f*R);px<=LONG(x+.12f*R);++px){
+                const Pixel p=ReadPixel(UINT(px),UINT(py));
+                n+=std::fabs(p.r-r)<5 && std::fabs(p.g-g8)<5 && std::fabs(p.b-b)<5;
+            }
+            return n;
+        };
+        for(int i=0;i<8;++i){
+            const int white=count(i,244,242,236),accent=count(i,224,169,46)+count(i,142,163,196);
+            const bool ok=i==radialDisabled?white+accent<8:white>150 && accent>60;
+            if(!ok)std::printf("  slot %d icon white %d accent %d\n",i,white,accent);
+            CHECK(ok);
+        }
+        const int blue=count(0,142,163,196),navy=count(0,22,40,74);
+        if(blue<=60 || navy<=60)std::printf("  id card blue %d navy %d\n",blue,navy);
+        CHECK(blue>60 && navy>60);
+    }
+    // Gold context text in the upper hub, and the footer below the wheel.
+    {
+        const float cx=d.Width*.5f,cy=d.Height*.5f-R*.43f*.42f;
+        bool found=false;
+        for(LONG y=LONG(cy-R*.05f);y<=LONG(cy+R*.05f) && !found;++y)
+            for(LONG x=LONG(cx-R*.3f);x<=LONG(cx+R*.3f) && !found;++x){
+                const Pixel p=ReadPixel(UINT(x),UINT(y));
+                found=p.r>150 && p.r>p.b+40;
+            }
+        CHECK(found);
+        const float fy=d.Height*.5f+R+m*.045f;
+        const float footer=brightest(d.Width*.5f,fy,m*.15f,m*.02f);
+        if(footer<=180)std::printf("  footer ink %.1f\n",footer);
+        CHECK(footer>180);
+    }
+
+    // Optional screenshots for review: the approved traffic example, then the on-foot set.
+    radialDisabled=-1;
+    if(g_bmp){
+        if(int rc=Frames(2)) return rc;
+        CHECK(SaveBmp(g_bmp));
+    }
+    if(g_bmpFoot){
+        radialFoot=true;
+        if(int rc=Frames(2)) return rc;
+        CHECK(SaveBmp(g_bmpFoot));
+        radialFoot=false;
+    }
+    if(g_bmpK9){
+        const int savedSelected=radialSelected;
+        radialK9=true;radialSelected=0;
+        if(int rc=Frames(2)) return rc;
+        CHECK(SaveBmp(g_bmpK9));
+        radialK9=false;radialSelected=savedSelected;
+    }
+    if(g_bmpRest){
+        radialRest=true;
+        if(int rc=Frames(2)) return rc;
+        CHECK(SaveBmp(g_bmpRest));
+        radialRest=false;
+    }
+    radialScene=false;
+    return 0;
+}
+
 int Run(const std::string& mode) {
-    shvi::draw::DrawList list;
+    // The radial mode goes through the real export, which feeds the process draw list.
+    shvi::draw::DrawList local;
+    shvi::draw::DrawList& list = mode == "radial" ? shvi::draw::List() : local;
     const bool late = mode == "late";
     if (mode == "fp16" || mode=="photo-fp16" || mode=="bar-fp16") g.format = DXGI_FORMAT_R16G16B16A16_FLOAT;
     if(mode=="photo-r10" || mode=="bar-r10") g.format=DXGI_FORMAT_R10G10B10A2_UNORM;
@@ -709,6 +983,7 @@ int Run(const std::string& mode) {
     if (mode == "fault") CHECK(ov::RegisterPresent(&FaultingCallback, nullptr) == SHVI_OK);
     CHECK(ov::RegisterPresent(&ReadbackCallback, nullptr) == SHVI_OK);
     if(mode.rfind("bar",0)==0)return BarPixels();
+    if(mode=="radial")return RadialPixels();
     if(mode.rfind("photo",0)==0) {
         bool fp=g.format==DXGI_FORMAT_R16G16B16A16_FLOAT;
         float middle=fp?.5f:128.f, red=fp?2.5f:255.f, epsilon=fp?.02f:2.f;
@@ -827,13 +1102,17 @@ int main(int argc, char** argv) {
     std::string mode = argc > 1 ? argv[1] : "early";
     static const char* modes[] = {"early", "late", "fp16", "fault", "drawfault", "closefault", "disable", "stale",
                                   "recreate","photo","photo-bgra","photo-fp16","photo-r10",
-                                  "bar","bar-bgra","bar-r10","bar-fp16"};
+                                  "bar","bar-bgra","bar-r10","bar-fp16","radial"};
     if (std::find(std::begin(modes), std::end(modes), mode) == std::end(modes)) {
         std::printf("usage: shvi_overlay_warp");
         for(auto choice:modes)std::printf(" %s",choice);
         std::printf("\n");
         return 2;
     }
+    if (mode == "radial" && argc > 2) g_bmp = argv[2];      // test only: optional screenshots
+    if (mode == "radial" && argc > 3) g_bmpFoot = argv[3];
+    if (mode == "radial" && argc > 4) g_bmpK9 = argv[4];
+    if (mode == "radial" && argc > 5) g_bmpRest = argv[5];
     int rc = Run(mode);
     std::printf("%s: %s (%d failed checks)\n", mode.c_str(), rc || g_failed ? "FAIL" : "PASS", g_failed);
     return rc || g_failed ? 1 : 0;

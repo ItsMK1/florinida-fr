@@ -7,7 +7,12 @@
     static unsigned enters=0,brakeReleases=0,haltReleases=0,roadOrders=0,jailOrders=0;
     static float vanSpeed=0;
     static uint64_t vanModel=0;
+    static unsigned passengerWrites=0,passengerReleases=0;
     vh::runtime.call=[]()->uint64_t*{
+        // Clear tasks, uncuff, event block and cuff flag. The release takes a pointer to the handle.
+        if((current==0xE9500D321E10C3EDull || current==0x707803B098BF90D3ull || current==blockAmbientEvents ||
+            current==0x2A9ABD0520E5074Aull) && args[0]==civilian.a)++passengerWrites;
+        if(current==0xE9D4698BB68E2D07ull && *reinterpret_cast<const Ped*>(args[0])==civilian)++passengerReleases;
         if(current==0xB92F63573DF1AF55ull && args[0]==unitDriver.a){
             ++enters;return ret; // Seat readback lags the entry task.
         }
@@ -70,6 +75,43 @@
         tickPickup();
         expect(!transportUnit.car.valid() && !pickupPassenger.valid() && alive && !booked && !takeBooking());
         expect(roadOrders==2 && jailOrders==4);
+    }
+    // 0.8.0 R9: the prisoner dies aboard and the body keeps the seat. The van drove on to intake and blocked
+    // any other transport until then; the cleanup afterwards gave the corpse tasks.
+    {
+        const auto pdCases=bookingDb.query("SELECT id FROM cases").size();
+        const Ped pdOther{61,1}; // another prisoner, in the officer's own custody
+        suspect=pdOther;officer=player;stage=Custody::Cuffed;
+        for(const int pdWhere:{0,1,2}){ // guard still outside, on the road, stopped at intake
+            transportUnit=pdWhere?blocked:aboard;
+            transportUnit.passengerFlag=true;
+            if(pdWhere==2)transportUnit.jailRoad=padPosition;
+            pickupOfficerOutside=pdWhere==0;pickupPassenger=seated=civilian;
+            passengerWrites=passengerReleases=0;
+            const auto pdEnters=enters;
+            deadSubject=true;
+            tickPickup();
+            expect(!transportUnit.car.valid() && !transportUnit.driver.valid() && !pickupPassenger.valid());
+            expect(fleetSamples.back().find("prisoner dead")!=std::string::npos);
+            expect(passengerReleases==1 && !passengerWrites);
+            expect(!booked && !takeBooking() && bookingDb.query("SELECT id FROM cases").size()==pdCases);
+            expect(enters==pdEnters && roadOrders==2 && jailOrders==4);
+            tickPickup(); // nothing left to track or release twice
+            expect(passengerReleases==1 && !passengerWrites);
+            deadSubject=false;
+        }
+        // Badly hurt is not dead: the transport carries on.
+        transportUnit=blocked;transportUnit.passengerFlag=true;
+        pickupOfficerOutside=false;pickupPassenger=seated=civilian;
+        passengerWrites=passengerReleases=0;
+        wounded=true;tickPickup();wounded=false;
+        expect(transportUnit.car.valid() && pickupPassenger==civilian && !passengerWrites && !passengerReleases);
+        // A living passenger still gets the full cleanup.
+        pickupOfficerOutside=true;tickPickup();
+        expect(!transportUnit.car.valid() && !pickupPassenger.valid() && passengerWrites==4 && passengerReleases==1);
+        expect(suspect==pdOther && stage==Custody::Cuffed);
+        suspect={};officer={};stage=Custody::None;
+        puts("Corrections pickup: a prisoner who died aboard ended tracking without booking, corpse tasks or a stale pickup.");
     }
     vh::runtime.call=previousNative;
     transportUnit=aboard;pickupOfficerOutside=true;pickupPassenger=seated=civilian;

@@ -13,6 +13,7 @@ using Look=std::vector<Piece>;
 struct Engine {
     const BYTE* image=nullptr;
     bool failed=false;
+    bool modelFailed=false; // the K9's model outfit only: its fault never blocks restoring a story outfit
     static constexpr unsigned request=0x27993d0;
     static bool compatible(const BYTE* base){
         if(!base)return false;
@@ -35,6 +36,45 @@ struct Engine {
     }
     template<class T> static T read(const BYTE* addr){
         T v{};memcpy(&v,addr,sizeof(v));return v;
+    }
+    // Model outfits use a 12-byte request, distinct from a saved collection.
+    // VISE v0.6.0 profiles/1.0.2.1.json model_outfits and core/src/model_outfits.cpp.
+    // tests/patrol_runtime.cpp checks these three entries on the same cached image as compatible().
+    static constexpr unsigned modelList=0xfb4c70,modelMake=0x27946f0,modelAsk=0x7a0e80;
+    // Signatures only, calls nothing. Check compatible() first. A read fault is left to the caller (modelLook records it).
+    static bool modelCompatible(const BYTE* base){
+        if(!base)return false;
+        constexpr BYTE listSig[]={0x56,0x57,0x53,0x48,0x83,0xec,0x20,0x48,0x8b,0x3d,0xc2,0x49,0x8f,0x06};
+        constexpr BYTE idSig[]={0x56,0x48,0x83,0xec,0x20,0x48,0x89,0xce,0x48,0xb8,0,0,0,0,0,0,3,0xff};
+        constexpr BYTE askSig[]={0x56,0x57,0x48,0x83,0xec,0x78,0x4c,0x89,0xc8,0x4c,0x8b,0x8c,0x24,0xb8,0,0,0};
+        return !memcmp(base+modelList,listSig,sizeof listSig) && !memcmp(base+modelMake,idSig,sizeof idSig) &&
+               !memcmp(base+modelAsk,askSig,sizeof askSig);
+    }
+    Entity modelLook(uint64_t model,unsigned outfit){
+        if(modelFailed || !ready())return {};
+        __try {
+            if(!modelCompatible(image))return {};
+            const BYTE* list=image+modelList;
+            const BYTE* make=image+modelMake;
+            const BYTE* ask=image+modelAsk;
+            using Lookup=const BYTE*(*)(uint64_t);
+            const BYTE* set=reinterpret_cast<Lookup>(list)(model);
+            if(!set)return {};
+            const auto count=read<unsigned>(set+4);
+            const auto entries=read<const BYTE*>(set+8);
+            if(!entries || !count || count>4096)return {};
+            for(unsigned i=0;i<count;++i)if(read<unsigned>(entries+i*32)==outfit){
+                alignas(32) BYTE id[32]{},out[32]{},context[32]{},loaded[32]{},declined[32]{};
+                using Make=void*(*)(void*,uint64_t,unsigned);
+                using Ask=void(*)(void*,const void*,BYTE,const void*,const void*,const void*);
+                reinterpret_cast<Make>(make)(id,model,outfit);
+                if(read<unsigned>(id)!=outfit)return {};
+                reinterpret_cast<Ask>(ask)(out,id,6,context,loaded,declined);
+                if(memcmp(id,out,12))return {};
+                return {read<uint64_t>(out),read<unsigned>(out+8)};
+            }
+        } __except(EXCEPTION_EXECUTE_HANDLER){modelFailed=true;}
+        return {};
     }
     static unsigned unpack(const BYTE* pool,unsigned id,Piece* result){
         const auto index=id&65535u,count=read<unsigned>(pool+4);

@@ -28,7 +28,7 @@ struct ArrowGas {
             if(generation!=shift)return;
             eligible=candidate;
         }
-        pin.update(duty?"Arrow Gas - Repair and refuel":"",forecourt,"blip_style_mission",false,"blip_car");
+        pin.update(duty?"Arrow Gas - Repair and refuel":"",forecourt,"blip_style_safehouse",false,"blip_store_gas_station",false,colorTeal);
     }
     struct Gauge {
         float capacity,level;

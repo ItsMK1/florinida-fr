@@ -1,6 +1,8 @@
 #include <windows.h>
 #include <cstdio>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 #include "../patrol.hpp"
 
 // Capture the script-fiber boundary for radio-routing checks. All other input
@@ -14,6 +16,16 @@ static FieldHint focusForTest;
 static FieldHint mockTalkFocus(){return focusForTest;}
 static FieldHint nativeTalkForTest; // one native Talk row completion, taken like the script's hand-off
 static FieldHint mockTakeNativeTalk(){return std::exchange(nativeTalkForTest,FieldHint{});}
+// K9 seam: with k9Capture the radio sees k9ForTest and every sendK9 is recorded instead of queued.
+static bool k9Capture=false,k9Accept=true;
+static K9Status k9ForTest;
+static std::vector<std::pair<Action,K9Status>> k9Sent;
+static K9Status mockK9Status(){return k9Capture?k9ForTest:k9Status();}
+static bool mockSendK9(Action action,const K9Status& shown){
+    if(!k9Capture) return sendK9(action,shown);
+    k9Sent.emplace_back(action,shown);
+    return k9Accept;
+}
 static bool radarSeat=false;
 static bool testRadarSeat(){return radarSeat;}
 static bool simulatedDriver=false;
@@ -29,6 +41,10 @@ static void sendFromRadio(Action action,uint64_t key=0,Ped target={}) {
 static Conversation readRadioConversation() {
     return simulatedReply?*simulatedReply:conversation();
 }
+static std::optional<bool> bookingForTest; // one confirmed intake, taken like the script's hand-off
+static std::optional<bool> mockTakeBooking(){
+    return bookingForTest?std::exchange(bookingForTest,std::nullopt):takeBooking();
+}
 static unsigned lastHandheld=99;
 static void captureHandheld(unsigned wanted){lastHandheld=wanted;setHandheld(wanted);}
 }
@@ -37,7 +53,8 @@ static void captureHandheld(unsigned wanted){lastHandheld=wanted;setHandheld(wan
 // No desktop input, game session or controller is needed for this regression check.
 static HWND testForeground() { return reinterpret_cast<HWND>(1); }
 static DWORD testWindowPid(HWND,DWORD* pid) { *pid=GetCurrentProcessId(); return 1; }
-static BOOL testIconic(HWND) { return FALSE; }
+static bool testMinimized=false; // the game loses focus while set
+static BOOL testIconic(HWND) { return testMinimized?TRUE:FALSE; }
 static int heldPhysical=0; // a key physically held for polling tests
 static SHORT testPhysicalKey(int key) { return key && key==heldPhysical?SHORT(-32768):SHORT(0); }
 static RECT testClient{0,0,2560,1440};
@@ -64,8 +81,14 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #define talkFocus mockTalkFocus
 #define takeNativeTalk mockTakeNativeTalk
 #define setHandheld captureHandheld
+#define k9Status mockK9Status
+#define sendK9 mockSendK9
+#define takeBooking mockTakeBooking
 #include "../radio.cpp"
+#undef takeBooking
 #undef setHandheld
+#undef sendK9
+#undef k9Status
 #undef takeNativeTalk
 #undef talkFocus
 #undef canToggleRadar
@@ -122,6 +145,12 @@ static void expectRow(const wchar_t* label) {
 #include "lighting-menu.inc"
 #include "dispatch-settings.inc"
 #include "radio-hotkeys.inc"
+#include "controller-bindings.inc"
+#include "radial-direction.inc"
+#include "radio-radial.inc"
+#include "k9-wheel.inc"
+#include "radial-input.inc"
+#include "k9-radio.inc"
 #include "field-cards.inc"
 #include "mdt-catalog.inc"
 static void exerciseHandheld() {
@@ -351,13 +380,22 @@ static void exerciseCalls() {
     for(int n=0;n<64;++n){
         require(shops.choose(size_t(townStopById("KL-ALARM")-keyLentoCalls)));
         const auto size=shops.active().actorCount;
+        const auto* outside=dispatchSites::exteriorShop(shops.active().destination);
+        require(outside==(n%3?&dispatchSites::shopExits[size_t(n%3)-1]:nullptr));
+        if(outside){
+            require(std::wstring_view(shops.active().report).find(L"24/7")==std::wstring_view::npos);
+            // The offer appends the surveyed road and its voice clip. The call text must not name another.
+            require(dispatchSites::offerStreet(shops.active()));
+            for(const wchar_t* line:{shops.active().location,shops.active().report})
+                require(std::wstring_view(line).find(L"Route 1")==std::wstring_view::npos);
+        }
         require(size>=1 && size<=3);
         seenSizes|=1u<<size;
     }
     require(seenSizes==14);
     TownDispatch rotation(37);
     std::array<unsigned,16> cars{};
-    std::array<unsigned,15> counts{};
+    std::array<unsigned,5> counts{};
     for(size_t index:{1u,0u,13u}){
         const dispatchSites::Site* previous=nullptr;
         std::array<bool,17> visited{};
@@ -381,7 +419,7 @@ static void exerciseCalls() {
     }
     // Seeded smoke check for weighting mistakes. Every model expects 10,000 draws.
     for(auto n:cars)require(n>=9400 && n<=10600);
-    for(auto n:counts)require(n>=10000 && n<=11400);
+    for(auto n:counts)require(n>=30500 && n<=33500);
     printf("Dispatch simulation, 160000 draws per call. Car counts %u to %u, group counts %u to %u. All 17 locations rotated.\n",
         *std::min_element(cars.begin(),cars.end()),*std::max_element(cars.begin(),cars.end()),
         *std::min_element(counts.begin(),counts.end()),*std::max_element(counts.begin(),counts.end()));
@@ -717,6 +755,7 @@ int main(int argc,char** argv) {
             puts("Live log reader received both events.");
         }
         terminal::db.open(L":memory:");
+        padSample=[](ULONGLONG){return menuInput::PadSample{};}; // no live controller: keeps every run deterministic
         keys[Select]=VK_RIGHT;
         selectAlt=VK_RETURN;
         selectMouse=VK_LBUTTON;
@@ -765,6 +804,7 @@ int main(int argc,char** argv) {
         coordText.clear();
         require(editKey(VK_OEM_MINUS,true) && editKey('2',true) && coordText==L"-2");
         require(editKey('2',false) && editKey(VK_BACK,true) && coordText==L"-");
+        require(editKey(VK_BACK,false) && editKey(VK_OEM_MINUS,false) && coordText==L"-");
         activate();
         require(!positionNote.empty() && !moving);
         tap(VK_LEFT); require(menu==Page::Tools);
@@ -841,7 +881,7 @@ int main(int argc,char** argv) {
             puts("Welfare EMS closing page: dispatch result and End conversation, no ID or second request.");
         }
         {
-            // 0.7.0 Test #6 screenshot 4: FR's own "H Talk" box sat apart from the native stack. FR now
+            // FR's own "H Talk" box sat apart from the native stack. FR now
             // never draws Talk, an H key or a merged ~n~ caption, whatever the rows, while physical H
             // still talks. Test #7: the native Talk row's completion opens that same dialogue, once.
             const auto noTalkCue=[]{
@@ -1166,6 +1206,12 @@ int main(int argc,char** argv) {
         exerciseLicenseDatabase();
         exerciseLicenseWorkflow();
         exerciseRadioHotkeys();
+        exerciseControllerBindings();
+        exerciseRadialDirection();
+        exerciseRadioRadial();
+        exerciseK9Wheel();
+        exerciseK9Radio();
+        exerciseRadialInput();
         exerciseFieldCards();
         puts("Passed Tools navigation, coordinate entry, confirmation, F7/F8 pass-through and acceptance with no GPS manager.");
     } catch (const std::exception& e) {puts(e.what());return 1;}

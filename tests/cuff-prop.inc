@@ -103,6 +103,11 @@ void run(){
     bone=9;cuffProp.issue(civilian,30);cuffProp.issue(civilian,40);
     expect(created==1 && firstPin.attached && !cuffProp.verified);
     cuffProp.update(civilian,180);expect(cuffProp.verified);
+    const auto initialLeft=left;left.x+=.5f;
+    cuffProp.update(civilian,680,true);expect(!shownFlag && nativeCuffs && firstPin.attached);
+    left=initialLeft;
+    cuffProp.update(civilian,1180,false);expect(shownFlag && nativeCuffs && firstPin.attached);
+    cuffProp.checkAt=0;
     setAside();expect(!cuffProp.item.valid() && firstPin.attached && !removed);
     officer=player;suspect=other;stage=Custody::Cuffed;secondIssue=true;
     // A single right-ring success must not count as a two-wrist fit.
@@ -270,6 +275,22 @@ void run(){
     // Same cleanup as the earlier cases: custody reset, ring removed, no officer/suspect/Cuffed left for later tests.
     reset();
     expect(!firstPin.attached && !cuffProp.item.valid() && stage==Custody::None && !officer.valid() && !suspect.valid());
+    // Hidden in the seat after a centred fit, then on foot at another plausible width. The prop still
+    // holds the two-ring attachment, so it must refit from there, not wait as an unmeasured right pin.
+    officer=player;suspect=civilian;stage=Custody::Cuffed;
+    const auto seatBefore=firstPin.count;
+    widthAt(.215f);
+    cuffProp.issue(civilian,70000);
+    for(ULONGLONG t:{70150,70650,70800})cuffProp.update(civilian,t);
+    expect(cuffProp.fit==CuffProp::Fit::Settled && cuffProp.verified && firstPin.count==seatBefore+2);
+    widthAt(.398f);
+    cuffProp.update(civilian,71300,true);expect(!shownFlag && !cuffProp.verified);
+    widthAt(.170f);
+    for(ULONGLONG t=71800;t<=75800;t+=500)cuffProp.update(civilian,t);
+    expect(shownFlag && cuffProp.refits==1 && firstPin.count==seatBefore+3);
+    for(ULONGLONG t:{75950,76450,76600})cuffProp.update(civilian,t);
+    expect(cuffProp.fit==CuffProp::Fit::Settled && cuffProp.verified && firstPin.count==seatBefore+4 && centred(firstPin,.170f));
+    reset();expect(!firstPin.attached && stage==Custody::None);
     vh::runtime=saved;
     puts("PASS. Both cuff rings, 169 mm replay, spacing limits, stable pose, rotation readback, right-hand fallback, two prisoners and cleanup.");
     puts("PASS. Test 13 refit after a stable pose change, cooldown, transient and walking poses, refit budget, restore on failed refit and two independent holders.");

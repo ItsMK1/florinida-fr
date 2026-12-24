@@ -1,5 +1,6 @@
 #include <windows.h>
 #include "patrol/menu-input.hpp"
+#include "radial-direction.hpp"
 #include <array>
 #include <deque>
 #include <cstdio>
@@ -46,8 +47,8 @@ static constexpr const wchar_t* reachLabels[]{L"Light reach: Short",L"Light reac
 static_assert(std::size(reflectionLabels)==ffrlight::brightnessCount && std::size(reachLabels)==ffrlight::rangeCount);
 
 enum class State { Off, Available, Busy, Offer, EnRoute, Scene, Reported };
-enum class Page { Radio, Tools, Coordinates, Dial, Patrol, Fleet, Armory, Locker, Workshop, Notebook, Board, MDT, Traffic, Requests, Dialogue, Transmissions, Custody, StationServices, Occupants, Lighting, Hotkeys, Dispatch };
-enum class Tool { None, Show, ShowH, Copy, CopyH, Waypoint, Station, Coordinates, Paste, Submit, Log, Dial, Character, Navigate, PatrolAction, FollowLead, FileLocally, Interview, InspectVehicle, DriverReport, FileOffline, ReadEntry, PreviewCall, Disposition, StandDown, Empty, Terminal, DialogueChoice, ReadTransmission, EditBinding, Department, Soon, BeginShift, SelectUnit, DispatchSetting, LightSetting };
+enum class Page { Radio, Tools, Coordinates, Dial, Patrol, Fleet, Armory, Locker, Workshop, Notebook, Board, MDT, Traffic, Requests, Dialogue, Transmissions, Custody, StationServices, Occupants, Lighting, Hotkeys, Dispatch, K9 };
+enum class Tool { None, Show, ShowH, Copy, CopyH, Waypoint, Station, Coordinates, Paste, Submit, Log, Dial, Character, Navigate, PatrolAction, FollowLead, FileLocally, Interview, InspectVehicle, DriverReport, FileOffline, ReadEntry, PreviewCall, Disposition, StandDown, Empty, Terminal, DialogueChoice, ReadTransmission, EditBinding, Department, Soon, BeginShift, SelectUnit, DispatchSetting, LightSetting, K9Command };
 // Until the unit is assigned, patrol and automatic calls remain off.
 enum class SignIn { Departments, Station, Callsigns };
 static SignIn signIn=SignIn::Departments;
@@ -142,9 +143,30 @@ static const std::vector<Choice>& hotkeyRows();
 static const std::vector<Choice>& dispatchSettingsRows();
 static const wchar_t* dispatchSettingsDetail(size_t row);
 static constexpr wchar_t plateCheckLabel[]=L"Radio plate check";
+// 0.8.0 R13. The Traffic stop page's last two rows, listed only while the running stop can be moved. newSpotShown is
+// the stop that row was listed for: refreshNewSpot() keeps it, and selecting the row sends exactly that stop.
+static constexpr wchar_t newSpotLabel[]=L"Find a new spot";
+static constexpr wchar_t pinSpotLabel[]=L"Use GPS pin for stop";
+static patrol::WheelContext newSpotShown{};
+static bool newSpotListed() { return newSpotShown.slot(patrol::Action::FindNewSpot)>=0; }
+// 0.8.0 K9 Patrol (DutchxArms' K9 Patrol 0.8.20, native port). Fixed labels and order, every command always
+// listed: a saved shortcut keeps its meaning (Recall never spawns) and the backend explains a refusal.
+// Lethal attack exists only as its own named row; nothing escalates from Tackle.
+static const std::vector<Choice>& k9Choices() {
+    using A=patrol::Action;
+    auto row=[](const wchar_t* name,A cmd){return Choice{name,{},"",Tool::K9Command,int(cmd)};};
+    static const std::vector<Choice> rows{row(L"Spawn K9",A::K9Spawn),row(L"Adopt focused dog",A::K9Adopt),
+        row(L"Recall K9",A::K9Recall),row(L"Stay",A::K9Stay),row(L"Sit",A::K9Sit),row(L"Lie down",A::K9Lie),
+        row(L"Heal K9",A::K9Heal),row(L"Track target",A::K9Track),row(L"Contain target",A::K9Contain),
+        row(L"Tackle target",A::K9Tackle),row(L"Attack target (lethal)",A::K9Attack),row(L"Load K9 into vehicle",A::K9Enter),
+        row(L"Unload K9",A::K9Exit),row(L"Toggle auto ride",A::K9Auto),row(L"Toggle follow distance",A::K9Distance),
+        row(L"Dismiss K9",A::K9Dismiss)};
+    return rows;
+}
 static const std::vector<Choice>& choices(State state,IncidentReader readIncident=patrol::incidentStatus) {
     if(menu==Page::Hotkeys) return hotkeyRows();
     if(menu==Page::Dispatch) return dispatchSettingsRows();
+    if(menu==Page::K9) return k9Choices();
     if(menu==Page::MDT) return terminal::rows;
     if(menu==Page::Dialogue) return conversationMenu::choices();
     if(menu==Page::Transmissions) return transmissionRows;
@@ -170,14 +192,20 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
     static const Choice hotkeys=link(L"Hotkeys",Page::Hotkeys);
     static const std::vector<Choice> stopOptions{action(L"Pull over vehicle ahead",A::TrafficStop),askID,talk,
         link(L"Occupants and searches",Page::Occupants),units,mdtLink,action(L"End traffic stop",A::EndTrafficStop),
-        action(plateCheckLabel,A::RadioPlate)};
+        action(plateCheckLabel,A::RadioPlate),link(L"K9 Patrol",Page::K9)}; // appended: row numbers unchanged
     static const std::vector<Choice> occupants{action(L"Order driver out",A::DriverOut),action(L"Order passengers out",A::PassengersOut),
         action(L"Search nearby vehicle",A::SearchVehicle),action(L"Search stopped occupants",A::SearchOccupants),action(L"Mark vehicle for tow",A::MarkTowVehicle)};
     if(menu==Page::Occupants) return occupants;
-    if(menu==Page::Traffic) return stopOptions;
+    static const auto movableStop=[]{ // the same rows, then the contextual one: row numbers unchanged
+        auto rows=stopOptions;
+        rows.push_back(action(newSpotLabel,A::FindNewSpot));
+        rows.push_back(action(pinSpotLabel,A::FindNewSpot));
+        return rows;
+    }();
+    if(menu==Page::Traffic) return newSpotListed()?movableStop:stopOptions;
     static const std::vector<Choice> police{askID,talk,action(L"Order to freeze",A::Freeze),custodyLink,stationServices,mdtLink,hotkeys,
         action(L"Search nearby vehicle",A::SearchVehicle),action(L"Mark vehicle for tow",A::MarkTowVehicle),
-        link(L"Emergency lighting",Page::Lighting),link(L"Dispatch settings",Page::Dispatch)};
+        link(L"Emergency lighting",Page::Lighting),link(L"Dispatch settings",Page::Dispatch),link(L"K9 Patrol",Page::K9)};
     // 0.7.0 Test #5: the VIbrant FR presets by their real names; the companion decides availability.
     // Two settings rows follow the presets, so preset order and preset shortcuts are unchanged.
     if(menu==Page::Lighting){
@@ -320,6 +348,7 @@ static const wchar_t* title() {
     if(menu==Page::Dialogue) return conversationMenu::heading();
     if(menu==Page::Transmissions) return L"RADIO TRAFFIC";
     if(menu==Page::Traffic) return L"TRAFFIC STOP";
+    if(menu==Page::K9) return L"K9 PATROL";
     if(menu==Page::MDT) return terminal::heading.c_str();
     if(menu==Page::Notebook) return L"SHIFT NOTEBOOK";
     if(menu==Page::Board) return L"DISPATCH BOARD";
@@ -342,9 +371,14 @@ static const wchar_t* title() {
 }
 static std::wstring positionNote;
 static const wchar_t* detail() {
-    if(menu==Page::Hotkeys && positionNote.empty()) return L"Choose a control to rebind. F2 cycles patterns in Emergency lighting.";
+    if(menu==Page::Hotkeys && positionNote.empty()) return L"Choose a control to rebind by key or controller. F3 or Y binds any radio row. F2 cycles patterns in Emergency lighting.";
     if(menu==Page::Dialogue && (patrol::conversation().subject.valid() || positionNote.empty())) return conversationMenu::detail();
     if(!positionNote.empty()) return positionNote.c_str();
+    if(menu==Page::K9) {
+        static std::wstring k9Text; // the backend's live status line
+        k9Text=patrol::k9Status().text;
+        return k9Text.empty()?L"No K9 with you. Spawn one or adopt a dressed Malinois in focus.":k9Text.c_str();
+    }
     if(menu==Page::Dispatch) return dispatchSettingsDetail(selected);
     if(menu==Page::Lighting){
         if(selected<patrol::lightPresetCount)return L"F2 cycles presets.\nN cycles siren stages.";
@@ -364,7 +398,12 @@ static const wchar_t* detail() {
     if(menu==Page::Requests) return L"Select a service for your scene.";
     if(menu==Page::Transmissions) return L"Select a transmission to read it in full.";
     if(menu==Page::MDT) return terminal::detail();
-    if(menu==Page::Traffic) return L"Follow the vehicle to a stop, then approach the window.";
+    if(menu==Page::Traffic) {
+        const auto& rows=choices(state);
+        if(selected<rows.size() && rows[selected].label==newSpotLabel) return L"Send the stopped driver on to another roadside spot.";
+        if(selected<rows.size() && rows[selected].label==pinSpotLabel) return L"Mark a clear spot ahead on the right on your map, then select this row.";
+        return L"Follow the vehicle to a stop, then approach the window.";
+    }
     if(menu==Page::Board) return L"Choose a call to hear the briefing. Accept or decline on the radio.";
     if(menu==Page::Notebook) return L"Select a cleared call to read its disposition.";
     if(menu==Page::Patrol) return L"Face a civilian on foot for a stop. Cuff from arm's reach.";
@@ -403,16 +442,20 @@ static const wchar_t* detail() {
 }
 
 enum Control { Toggle, Up, Down, Select, Back, Phone, PhoneBack, Freeze, Cuff, ToolsToggle, FleetPickup,
-    QuickFreeze, QuickCuff, QuickDrag, QuickSeat, QuickMDT, QuickStop, FieldAction, MarkTowKey, QuickRadar, QuickTackle, QuickReady, Count };
+    QuickFreeze, QuickCuff, QuickDrag, QuickSeat, QuickMDT, QuickStop, FieldAction, MarkTowKey, QuickRadar, QuickTackle, QuickReady, Radial, Count };
 static constexpr const wchar_t* controlNames[]{L"Toggle",L"Up",L"Down",L"Select",L"Back",L"PhoneOpen",L"PhoneBack",L"Freeze",L"Cuff",L"ToolsToggle",L"FleetPickup",
-    L"QuickFreeze",L"QuickCuff",L"QuickDrag",L"QuickSeat",L"QuickMDT",L"QuickStop",L"FieldAction",L"MarkTow",L"QuickRadar",L"QuickTackle",L"QuickReady"};
+    L"QuickFreeze",L"QuickCuff",L"QuickDrag",L"QuickSeat",L"QuickMDT",L"QuickStop",L"FieldAction",L"MarkTow",L"QuickRadar",L"QuickTackle",L"QuickReady",L"Radial"};
 static constexpr const wchar_t* controlLabels[]{L"Open radio",L"Browse up",L"Browse down",L"Select",L"Back",L"Phone open",L"Phone back",L"Context left",L"Context right",L"Coordinate tools",L"Motor pool pickup",
     L"Freeze",L"Cuff",L"Escort",L"Seat",L"Mobile data terminal",L"Pull over",L"Suggested action",L"Mark empty car for tow",L"ALPR and lidar (driver)",L"Tackle",
-    L"Ready stance (hand by holster)"};
+    L"Ready stance (hand by holster)",L"Action wheel"};
 static_assert(std::size(controlNames)==Count && std::size(controlLabels)==Count);
 static std::array<UINT,Count> keys,chords;
 static std::array<bool,Count> held;
 static std::array<bool,256> captured;
+static std::array<bool,256> responseHeld{};
+static UINT dispatchReply;
+static ULONGLONG replyExpiry;
+static constexpr wchar_t dispatchPrompt[]=L"Dispatch | Y Accept / N Decline | ";
 static UINT selectAlt,selectMouse;
 static std::deque<Control> keyEvents;
 static constexpr UINT inputReady=WM_APP+7;
@@ -551,11 +594,16 @@ static bool pasteRequested;
 static std::array<bool,256> typingHeld;
 static void activateShortcut();
 static UINT binding(const wchar_t* section,const wchar_t* key,UINT fallback,UINT max);
+#include "radio-radial.inc"
 #include "radio-hotkeys.inc"
+static int wheelCapture(UINT vk,bool down); // radial-input.inc: 1 swallow, 0 pass untouched, -1 not the wheel's
 static bool editKey(UINT vk,bool down) {
     if(releasedKey(vk) || vk>=typingHeld.size()) return false;
     if(!down && typingHeld[vk]) { typingHeld[vk]=false; return true; }
     if(down && typingHeld[vk]) return true;
+    // capture() owns a press it already took: the Select press that opens a binding editor keeps its
+    // repeats and release there, so it is never offered as the new key or left stuck as captured.
+    if(captured[vk]) return false;
     if(gameFocused() && handleBindingInput(vk,down)) {
         if(down && vk!=VK_MENU && vk!=VK_LMENU && vk!=VK_RMENU) typingHeld[vk]=true;
         return true;
@@ -606,6 +654,8 @@ static constexpr UINT tackleDefault='N'; // 0.7.0 Test #4: N (0x4E), was Num 6
 static bool tackleAllowed(){return state!=State::Off && !opened && !ownsHold && keys[QuickTackle] && patrol::playerOnFoot();}
 // Ready stance: Z by default. Taken only on foot on FFR's duty outfit with the menu closed; otherwise it is the game's.
 static constexpr UINT readyDefault='Z';
+// 0.8.0 action wheel: Y by default. X is LARP's shoot_key and VODKA's SwitchShoulder.
+static constexpr UINT radialDefault='Y';
 static bool readyAllowed(){return state!=State::Off && !opened && !ownsHold && keys[QuickReady] && patrol::readyStanceAvailable();}
 // In a vehicle N is the game's horn/siren (Code 2 -> 3 -> 1). A fresh press there is never
 // taken, menu open or not, unless the key also has another radio meaning.
@@ -616,7 +666,45 @@ static bool vehicleKeyPasses(UINT vk){
 }
 // Only consume configured buttons while the game is foreground and the menu is open.
 // Keep the matching key-up paired with a swallowed key-down when the menu closes.
+static bool offerLive(){
+    return state==State::Offer && GetTickCount64()<noticeUntil && notice.rfind(dispatchPrompt,0)==0;
+}
+static bool offerVisible(){
+    // The banner is drawn whatever the phone latch says (it can be stale), so the latch is not checked.
+    // It is also drawn beside an open wheel (paintMenu), so a held wheel does not disable the answer.
+    return offerLive() && !opened && !ownsHold &&
+        !editingRow && !editingControl && !enteringNumber;
+}
+// Feedback that arrives during a live offer. It shares the card but never the offer's text or expiry,
+// which are what make Y and N an answer.
+static std::wstring offerSideNotice;
+static ULONGLONG offerSideUntil;
+// What the closed-menu card shows now; empty when there is nothing to show.
+static std::wstring closedNotice(){
+    const auto now=GetTickCount64();
+    const bool side=now<offerSideUntil;
+    if(now>=noticeUntil) return side?offerSideNotice:std::wstring{};
+    if(!side || !offerLive()) return notice;
+    const std::wstring prompt=dispatchPrompt;
+    return prompt+offerSideNotice+L" | "+notice.substr(prompt.size());
+}
+// Y or N on the visible banner. Shift is sprint, not a chord. keyInput() asks this before the row
+// shortcuts; a press another handler already owns is never an answer.
+static bool offerReply(UINT vk,bool down) {
+    if(vk!='Y' && vk!='N') return false;
+    // Own repeats and key-up even if the response has closed the offer.
+    if(responseHeld[vk]){responseHeld[vk]=down;return true;}
+    if(!down || captured[vk] || typingHeld[vk] || !offerVisible() || !gameFocused() ||
+       (GetAsyncKeyState(int(vk))&0x8000) || (GetAsyncKeyState(VK_MENU)&0x8000) ||
+       (GetAsyncKeyState(VK_CONTROL)&0x8000)) return false;
+    responseHeld[vk]=true;
+    if(!dispatchReply){dispatchReply=vk;replyExpiry=noticeUntil;}
+    if(panel)PostMessageW(panel,inputReady,0,0);
+    return true;
+}
 static bool capture(UINT vk,bool down) {
+    if(offerReply(vk,down)) return true;
+    if (vk<captured.size()) {const int wheelKey=wheelCapture(vk,down); if(wheelKey>=0) return wheelKey!=0;}
     if (vk>=captured.size() || !isRadioKey(vk)) return false;
     // Uncaptured down, repeat and up all pass; a press captured on foot keeps its paired release.
     if (vehicleKeyPasses(vk)) return false;
@@ -701,12 +789,14 @@ static LRESULT CALLBACK keyInput(int code,WPARAM msg,LPARAM data) {
     if (code==HC_ACTION) {
         auto k=reinterpret_cast<const KBDLLHOOKSTRUCT*>(data);
         bool down=msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN;
-        if (editKey(k->vkCode,down) || capture(physicalKey(k->vkCode,k->scanCode,k->flags,down),down)) return 1;
+        if (offerReply(k->vkCode,down) || editKey(k->vkCode,down) || capture(physicalKey(k->vkCode,k->scanCode,k->flags,down),down)) return 1;
     }
     return CallNextHookEx(nullptr,code,msg,data);
 }
 static LRESULT CALLBACK mouseInput(int code,WPARAM msg,LPARAM data) {
     if (code==HC_ACTION) {
+        // The wheel reads pointer intent only; the move itself always passes to the game.
+        if (msg==WM_MOUSEMOVE) radialDirection::move(reinterpret_cast<const MSLLHOOKSTRUCT*>(data)->pt);
         UINT vk=0;
         switch(msg) {
             case WM_LBUTTONDOWN: case WM_LBUTTONUP: vk=VK_LBUTTON; break;
@@ -722,13 +812,17 @@ static LRESULT CALLBACK mouseInput(int code,WPARAM msg,LPARAM data) {
     return CallNextHookEx(nullptr,code,msg,data);
 }
 static void inform(const wchar_t* message) {
+    const auto until=GetTickCount64()+2200;
+    // A wheel refusal or service reply must not take a visible call offer, and Y/N, off the screen.
+    if(offerLive()) {offerSideNotice=message;offerSideUntil=until;return;}
     notice=message;
-
-    noticeUntil=GetTickCount64()+2200;
-    
+    noticeUntil=until;
+    offerSideUntil=0;
 }
+static bool conversationWorld=false; // opened at the person (H, native row, wheel), not from a radio page
 static void closeRadio() {
     clearBindingInput();
+    conversationWorld=false;
     if(menu==Page::Dialogue) {conversationMenu::leave();radioAudio.silence();}
     terminal::cancelLicenseRequest();
     positionNote.clear();
@@ -737,7 +831,36 @@ static void closeRadio() {
     menu=Page::Radio;
     pasteRequested=false;
     noticeUntil=0;
+    offerSideUntil=0;
 
+}
+// Opening the Traffic page (fresh) lists the row for the stop running now. After that the row stays with that
+// stop: one that ended, was replaced or cannot be moved withdraws it. True when the highlighted row was
+// withdrawn; the caller then drops this tick's Select, so it cannot land on another row.
+static bool refreshNewSpot(bool fresh=false) {
+    if(fresh) newSpotShown={};
+    const bool listed=newSpotListed();
+    const auto live=patrol::wheelContext();
+    const bool same=live.generation==newSpotShown.generation && live.car==newSpotShown.car && live.driver==newSpotShown.driver;
+    const size_t row=listed?choices(state).size()-2:0;
+    newSpotShown=live.slot(patrol::Action::FindNewSpot)>=0 && (!listed || same)?live:patrol::WheelContext{};
+    if(!listed || newSpotListed() || menu!=Page::Traffic || selected<row) return false;
+    selected=row-1;
+    if(positionNote.empty()) positionNote=L"The stopped vehicle cannot be moved now.";
+    return true;
+}
+// One request for the shown stop. Why it was not sent, or null: later refusals arrive in patrol::result().
+static const wchar_t* sendNewSpot(const patrol::WheelContext& stopShown,bool usePin=false) {
+    if(stopShown.slot(patrol::Action::FindNewSpot)<0) return L"No stopped vehicle can be moved right now.";
+    if(!stopShown.can(patrol::Action::FindNewSpot)) return L"Finish the current patrol action first.";
+    if(usePin){
+        const auto pin=gps::activePin();
+        if(!pin)return L"Set a GPS pin on a clear roadside spot first.";
+        if(assignedWaypoint && std::hypot(pin->x-assignedWaypoint->x,pin->y-assignedWaypoint->y)<1.f)
+            return L"That pin is your dispatch route. Mark a roadside spot first.";
+        if(patrol::sendStopPin(stopShown,*pin))record("Traffic stop / explicit GPS pin requested");
+    } else if(patrol::sendWheel(patrol::Action::FindNewSpot,stopShown)) record("Traffic stop / new spot / requested from radio");
+    return nullptr;
 }
 static void toggle(Page target) {
     bool inTools=menu==Page::Tools || menu==Page::Dial || menu==Page::Coordinates;
@@ -752,16 +875,46 @@ static void toggle(Page target) {
     InterlockedIncrement(&page->heartbeat);
     if(menu!=target) selected=0;
     menu=target;
+    if(menu==Page::Traffic) refreshNewSpot(true);
     positionNote.clear();
     pasteRequested=false;
 
     opened=true;
     noticeUntil=0;
-    
+    offerSideUntil=0;
+
+}
+static void changePage(Page next);
+static void leaveConversation() {
+    if(conversationWorld) closeRadio(); // it was opened in the world: back to the world, not to a radio page
+    else changePage(dialogueOrigin);
+}
+// H, the native Talk row and the wheel: one way into the conversation with this person.
+static void openConversation(Ped who,const char* source) {
+    dialogueOrigin=patrol::trafficStopActive()?Page::Traffic:Page::Patrol;
+    toggle(Page::Dialogue);
+    if(!opened || menu!=Page::Dialogue) return;
+    selected=0;
+    conversationWorld=true;
+    conversationMenu::open(false,who);
+    record(source);
+}
+static Page k9Origin=Page::Patrol; // Police services or a traffic stop
+// Every K9 row and shortcut: one send with the status shown now; the backend rechecks shift, dog, serial
+// and target. On duty only. k9Status().text is the dog's state, never a refusal reason: the backend's reason
+// goes to patrol::result(), which tick() shows. Here only a generic note, which that reply replaces.
+static bool sendK9Command(patrol::Action command) {
+    if(state==State::Off) {positionNote=L"Go on duty to work with a K9.";return false;}
+    const bool sent=patrol::sendK9(command,patrol::k9Status());
+    if(sent) positionNote.clear();
+    else positionNote=L"K9 command refused.";
+    return sent;
 }
 static void changePage(Page next) {
     clearBindingInput();
+    conversationWorld=false;
     if(next==Page::Hotkeys) hotkeysOrigin=menu;
+    if(next==Page::K9 && menu!=Page::K9) k9Origin=menu;
     if(menu==Page::Dialogue && next!=menu) {conversationMenu::leave();radioAudio.silence();}
     if(next==Page::Requests && menu!=Page::Transmissions) requestsOrigin=menu;
     if(next==Page::Transmissions) refreshTransmissions();
@@ -772,6 +925,7 @@ static void changePage(Page next) {
     if(next==Page::MDT) terminal::open();
     menu=next;
     selected=0;
+    if(menu==Page::Traffic) refreshNewSpot(true);
     positionNote.clear();
 
 }
@@ -825,7 +979,7 @@ static void offerCall(bool automatic,std::optional<size_t> requested={}) {
     assignedWaypoint.reset();
     record((std::string(call.id)+(automatic?" / Key Lento / incoming dispatch":" / Key Lento / offered")).c_str());
     if(automatic) {
-        notice=std::wstring(L"Dispatch | ")+call.report;
+        notice=std::wstring(dispatchPrompt)+call.report;
         noticeUntil=GetTickCount64()+9000;
     }
 }
@@ -881,7 +1035,8 @@ static void closeReport(bool gpsCleared) {
     record((std::string(call.id)+" / "+stop().id+(gpsCleared?" / cleared / GPS cleared":" / filed / GPS cleanup unconfirmed")).c_str());
     state=State::Available;
     transmitUnit(patrolAudio::clearCall);
-    selected=0;
+    // This can finish in the background: keep the row highlighted on pages it does not change.
+    if(menu==Page::Radio || menu==Page::Notebook) selected=0;
     positionNote=gpsCleared?L"Scene cleared. Report added to the shift notebook.":L"Report filed. Check the remaining waypoint on the map.";
     followUpStop=nullptr;
     assignedWaypoint.reset();
@@ -938,7 +1093,7 @@ static void fileReport(const wchar_t* outcome) {
     clearFailed=false;
     filedOutcome=outcome;
     state=State::Reported;
-    selected=0;
+    if(menu==Page::Radio) selected=0;
     char event[320];
     sprintf_s(event,"%s / %ls",stop().id,outcome);
     record(event);
@@ -1027,7 +1182,7 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
         case Tool::ReadTransmission: if(item.arg>=0) positionNote=trafficSnapshot.at(item.arg);return;
         case Tool::DialogueChoice:
             selected=0;
-            if(!conversationMenu::select(item.key)) changePage(dialogueOrigin);
+            if(!conversationMenu::select(item.key)) leaveConversation();
             return;
         case Tool::Terminal: terminal::choose(); return;
         case Tool::EditBinding: startControlEdit(item.arg); return;
@@ -1094,6 +1249,10 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
             if(patrol::Action(item.arg)==patrol::Action::Book || patrol::Action(item.arg)==patrol::Action::Pickup) {
                 terminal::beginBooking(patrol::Action(item.arg)); return;
             }
+            if(patrol::Action(item.arg)==patrol::Action::FindNewSpot) {
+                if(const auto* refused=sendNewSpot(newSpotShown,item.label==pinSpotLabel)) positionNote=refused;
+                return;
+            }
             if(patrol::Action(item.arg)==patrol::Action::Spawn) {
                 char event[160];
                 sprintf_s(event,"Motor pool / requested %ls (%016llX)",item.label,item.key);
@@ -1101,6 +1260,7 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
                 positionNote=L"Requesting vehicle...";
             }
             patrol::send(patrol::Action(item.arg),item.key); return;
+        case Tool::K9Command: sendK9Command(patrol::Action(item.arg)); return;
         case Tool::Empty: positionNote=L"No compatible item has been identified for this category."; return;
 
         case Tool::Coordinates: coordText.clear(); changePage(Page::Coordinates); return;
@@ -1205,6 +1365,7 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
     if(endingShift) route(gps::Action::ClearIfAt);
 }
 #include "hud-menu.inc"
+#include "radial-input.inc"
 
 static void activateShortcut() {
     auto press=std::exchange(pendingShortcut,{});
@@ -1213,6 +1374,18 @@ static void activateShortcut() {
         if(phoneRequested || ownsHold || !isFieldPage(press->page) || (state==State::Off && press->page!=Page::Radio))return;
         if(press->page==Page::Traffic && press->label==plateCheckLabel) {
             patrol::send(patrol::Action::RadioPlate);
+            return;
+        }
+        // Likewise direct, for the stop running at the press. The reply shows with the radio closed.
+        if(press->page==Page::Traffic && (press->label==newSpotLabel || press->label==pinSpotLabel)) {
+            if(const auto* refused=sendNewSpot(patrol::wheelContext(),press->label==pinSpotLabel)) inform(refused);
+            return;
+        }
+        // K9 shortcuts command the dog directly with the radio closed; tick() shows the backend's reply.
+        if(press->page==Page::K9) {
+            const auto& rows=k9Choices();
+            const auto row=std::find_if(rows.begin(),rows.end(),[&](const Choice& c){return c.label==press->label;});
+            if(row!=rows.end()) {sendK9Command(patrol::Action(row->arg));positionNote.clear();}
             return;
         }
         if(press->page==Page::Radio) {
@@ -1282,7 +1455,7 @@ static void tick() {
         if(auto booked=patrol::takeBooking()) {
             ++shiftIntakes;
             if(state==State::Busy || state==State::Available) {
-                state=State::Available; selected=0; scheduleOffer(GetTickCount64());
+                state=State::Available; if(menu==Page::Radio) selected=0; scheduleOffer(GetTickCount64());
                 record("AVAILABLE / jail intake confirmed");
             } else if(*booked && (state==State::Scene || state==State::EnRoute || state==State::Reported)) {
                 const auto reading=patrol::incidentStatus(stop().id);
@@ -1345,8 +1518,9 @@ static void tick() {
         emergency={};
         patrol::allowFieldInteractions(false);
         patrol::setHandheld(0);
-        keyEvents.clear();
+        keyEvents.clear();dispatchReply=0; // responseHeld stays: the held answer keeps its repeats and release
         clearBindingInput(); displayedField={};pendingTalk={};
+        wheelAbort();
         if (wasFocused) { closeRadio(); releaseHold();radioAudio.silence(); }
         wasFocused=false;
         clearHud();
@@ -1395,7 +1569,7 @@ static void tick() {
             if(checkArrival(p,status) && !opened && !phoneRequested) inform(
                 stop().incident==Incident::Pursuit?L"On scene. Keep the stolen car in sight.":
                 stop().incident==Incident::Stabbing?L"On scene. Check for injured civilians.":
-                stop().incident==Incident::StoreAlarm?L"On scene. Approach the 24/7 on foot.":L"On scene. Check the radio for your assignment.");
+                stop().incident==Incident::StoreAlarm?(dispatchSites::exteriorShop(stop().destination)?L"On scene. Intercept the suspects outside.":L"On scene. Approach the 24/7 on foot."):L"On scene. Check the radio for your assignment.");
         } else routeDistance.clear();
         if(nearPickup!=nearby) { nearPickup=nearby;  }
         nearGas=inWorld && state!=State::Off && patrol::gasServiceAvailable();
@@ -1419,25 +1593,36 @@ static void tick() {
     LONG raw=page ? InterlockedCompareExchange(&page->buttons,0,0) : 0;
     UINT pad=0;
     for (size_t i=0;i<std::size(masks);++i) if (raw & (1L<<i)) pad|=masks[i];
+    // One connected-pad reading per tick for binding capture, pad shortcuts and the wheel. Taken after
+    // the published buttons, so a reconnect is never seen later than the buttons it brings back.
+    const ULONGLONG inputNow=GetTickCount64();
+    const auto padNow=padSample(inputNow);
+    static bool padWasConnected=false;
+    if(!pad) padDrain=false;
+    // Buttons already down when the pad returns are not a fresh press, as for the wheel.
+    if(!std::exchange(padWasConnected,padNow.connected) && padNow.connected && (padNow.pad.wButtons&padValid)) padDrain=true;
+    if(padDrain) pad=0; // also after a controller capture: its late-published press must not act
     for(size_t i=0;i<Count;++i) {
         UINT k=keys[i];
         bool latched=i==Select || i==Toggle || i==ToolsToggle || i==Freeze || i==Cuff || i>=FleetPickup ||
             (opened && (i==Up || i==Down || i==Back));
-        pressed[i]=(!latched && k && (captured[k] || (GetAsyncKeyState((int)k)&0x8000))) ||
+        pressed[i]=(!latched && k && !responseHeld[k] && (captured[k] || (GetAsyncKeyState((int)k)&0x8000))) ||
             (chords[i] && (pad & chords[i])==chords[i]);
     }
     std::optional<Control> tap;
     if(!keyEvents.empty()) {tap=keyEvents.front();keyEvents.pop_front();}
     auto edge=[&](Control c){return tap==c || (wasFocused && pressed[c] && !held[c]);};
     bool tackleSent=false;
-    if (!opened && !ownsHold) {
+    // While the wheel is open, or on the tick it opens or closes, no other radio action runs.
+    const bool wheelBusy=wheelTick(game,padNow,inputNow);
+    if (!opened && !ownsHold && !wheelBusy) {
         if (edge(Phone)) phoneRequested=true;
         else if (edge(PhoneBack)) phoneRequested=false;
     }
     static patrol::TargetPrompt displayed;
     const auto lastShown=displayed;
     const auto lastField=displayedField;
-    updateEmergency(GetTickCount64(),emergencyInWorld && !opened && !ownsHold && !phoneRequested &&
+    updateEmergency(GetTickCount64(),emergencyInWorld && !opened && !ownsHold && !phoneRequested && !actionWheel::active() &&
         !rowBindings[emergencyKey] && std::find(std::begin(keys),std::end(keys),emergencyKey)==std::end(keys) &&
         !(GetAsyncKeyState(VK_MENU)&0x8000) && !(GetAsyncKeyState(VK_CONTROL)&0x8000),
         emergencyKey && (GetAsyncKeyState(int(emergencyKey))&0x8000));
@@ -1471,19 +1656,23 @@ static void tick() {
     const auto primary=contextButton(targetMask,true),secondary=contextButton(targetMask,false);
     bool targetFreeze=primary.label && ((padEdge & XINPUT_GAMEPAD_DPAD_LEFT) || edge(Freeze));
     bool targetCuff=secondary.label && ((padEdge & XINPUT_GAMEPAD_DPAD_RIGHT) || edge(Cuff));
-    bool confirm=edge(Select);
-    if(editingRow || editingControl || enteringNumber) {
+    const bool rowWithdrawn=opened && menu==Page::Traffic && refreshNewSpot();
+    bool confirm=edge(Select) && !rowWithdrawn;
+    // Y on the withdrawn row is dropped like Select, or it would start binding the row that took its place.
+    const bool padBusy=padInput(padNow,inputNow,wasFocused && !wheelBusy && !rowWithdrawn);
+    const UINT replyKey=std::exchange(dispatchReply,0u);
+    // The one action allowed beside the wheel: the hook already took this key as the banner's answer.
+    if(replyKey && replyExpiry==noticeUntil && offerVisible() && !padBusy && gpsStatus!=gps::Result::Waiting){
+        menu=Page::Radio;selected=replyKey=='Y'?0u:1u;
+        noticeUntil=0;
+        activate();
+        record(replyKey=='Y'?"Dispatch / Y accepted":"Dispatch / N declined");
+    }else if(wheelBusy || padBusy || editingRow || editingControl || enteringNumber) {
         // Keep publishing the handset and consuming the controller hold during input.
     } else if(pendingShortcut) activateShortcut();
     else if(talkPress.ped.valid() && talkPrompt(talkNow) && talkPress.ped==talkNow.ped &&
             talkPress.generation==talkNow.generation) {
-        dialogueOrigin=patrol::trafficStopActive()?Page::Traffic:Page::Patrol;
-        toggle(Page::Dialogue);
-        if(opened && menu==Page::Dialogue){
-            selected=0;
-            conversationMenu::open(false,talkPress.ped);
-            record(talkSource);
-        }
+        openConversation(talkPress.ped,talkSource);
     }
     else if(edge(Toggle) || edge(ToolsToggle)) toggle(edge(Toggle)?(patrol::trafficStopActive()?Page::Traffic:Page::Radio):Page::Tools);
     else if(!opened && patrolShortcutsEnabled() && patrol::canToggleRadar() && edge(QuickRadar))patrol::send(patrol::Action::ToggleRadar);
@@ -1537,10 +1726,11 @@ static void tick() {
                 signIn=signIn==SignIn::Callsigns?SignIn::Station:SignIn::Departments;
                 changePage(Page::Radio);
             }
-            else if(menu==Page::Dialogue) {if(!conversationMenu::back()) changePage(dialogueOrigin);else selected=0;}
+            else if(menu==Page::Dialogue) {if(!conversationMenu::back()) leaveConversation();else selected=0;}
             else if(menu==Page::Requests) changePage(requestsOrigin);
             else if(menu==Page::Transmissions) changePage(Page::Requests);
             else if(menu==Page::Hotkeys) changePage(hotkeysOrigin);
+            else if(menu==Page::K9) changePage(k9Origin);
             else if(menu==Page::Occupants) changePage(Page::Traffic);
             else if(menu==Page::Custody || menu==Page::StationServices || menu==Page::Lighting || menu==Page::Dispatch) changePage(Page::Patrol);
             else if(menu==Page::MDT) {if(!terminal::back()) changePage(Page::Radio);}
@@ -1577,12 +1767,13 @@ static void tick() {
     static ULONGLONG nextStatusPaint=0;
     // The script tick decides on-foot eligibility. Here: only the real open state.
     // Our own toggle() holds page->open=1; only another menu owning it blocks the prop.
-    patrol::setHandheld(opened && !phoneRequested && state!=State::Off &&
+    patrol::setHandheld(opened && menu!=Page::Dialogue && !phoneRequested && state!=State::Off && // talking: no radio in the hand
         (!page || ownsHold || InterlockedCompareExchange(&page->open,0,0)==0)?(menu==Page::MDT?2u:1u):0u);
     patrol::allowFieldInteractions(!opened && !ownsHold && !phoneRequested && state!=State::Off &&
         (!page || InterlockedCompareExchange(&page->open,0,0)==0),keys[MarkTowKey]=='F',
         !rowBindings['H'] && std::find(std::begin(keys),std::end(keys),UINT('H'))==std::end(keys));
-    const bool interactive=opened || targetMask || displayedField.label || shown!=Tool::None || pickupAvailable() || GetTickCount64()<noticeUntil;
+    const bool interactive=opened || actionWheel::active() || targetMask || displayedField.label || shown!=Tool::None || pickupAvailable() || GetTickCount64()<noticeUntil ||
+        GetTickCount64()<offerSideUntil;
     if (interactive) {
         nextStatusPaint=0;
         paintMenu(game);
@@ -1612,6 +1803,13 @@ static bool resolveKeyConflict(Control c,const char* name){
 static bool resolveTackleConflict(){return resolveKeyConflict(QuickTackle,"Tackle");}
 // The ready stance's default Z gives way the same way to anything an older config already put on it.
 static bool resolveReadyConflict(){return resolveKeyConflict(QuickReady,"Ready stance");}
+// 0.8.0: a new controller default gives way the same way to a chord an older config already uses.
+static bool resolvePadConflict(Control c,const char* name){
+    if(!chords[c] || padConflict(chords[c],c,nullptr).empty())return false;
+    record(("Hotkeys / "+std::string(name)+" controller unbound / mask "+std::to_string(chords[c])+" already in use").c_str());
+    chords[c]=0;
+    return true;
+}
 static DWORD WINAPI run(void* module) {
     wchar_t path[32768];
     DWORD n=GetModuleFileNameW((HMODULE)module,path,32768);
@@ -1633,20 +1831,26 @@ static DWORD WINAPI run(void* module) {
     terminal::hearingMinutes=(std::max)(1u,binding(L"MDT",L"HearingDelayMinutes",5,10080));
     patrol::init((HMODULE)module,directory);
     const UINT defaults[]{'T',VK_UP,VK_DOWN,VK_RIGHT,VK_LEFT,VK_UP,VK_BACK,0,0,VK_OEM_PERIOD,'E',
-        VK_NUMPAD1,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD5,VK_ADD,VK_NUMPAD0,'F',VK_NUMPAD9,tackleDefault,readyDefault};
+        VK_NUMPAD1,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD5,VK_ADD,VK_NUMPAD0,'F',VK_NUMPAD9,tackleDefault,readyDefault,radialDefault};
     const UINT pads[Count]{0xc0,1,2,8,4,1,0x2000,0,0,0x0180,0,
-        0,0,0,0,0,0,0,XINPUT_GAMEPAD_RIGHT_SHOULDER|XINPUT_GAMEPAD_RIGHT_THUMB,0,0,0};
+        0,0,0,0,0,0,0,XINPUT_GAMEPAD_RIGHT_SHOULDER|XINPUT_GAMEPAD_RIGHT_THUMB,0,0,0,
+        XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_LEFT_THUMB};
     static_assert(std::size(defaults)==Count);
     for (size_t i=0;i<Count;++i) {
         keys[i]=keyboardBinding(controlNames[i],defaults[i]);
         chords[i]=binding(L"Controller",controlNames[i],pads[i],65535);
     }
+    // Saved radio pad shortcuts load first so the new Action wheel chord gives way to them.
+    const UINT radialPad=std::exchange(chords[Radial],0u);
     loadRowBindings();
+    chords[Radial]=radialPad;
     refreshControlLabels();
     selectAlt=keyboardBinding(L"SelectAlt",VK_RETURN);
     selectMouse=keyboardBinding(L"SelectMouse",VK_LBUTTON);
     resolveTackleConflict();
     resolveReadyConflict();
+    resolveKeyConflict(Radial,"Action wheel");
+    resolvePadConflict(Radial,"Action wheel");
     {
         // Effective Tackle binding on load: a legacy profile has no QuickTackle line.
         const bool saved=GetPrivateProfileIntW(L"Keyboard",L"QuickTackle",-1,settingsPath.c_str())!=UINT(-1);
@@ -1672,6 +1876,9 @@ static DWORD WINAPI run(void* module) {
     memcpy(&capture,&photoExport,sizeof(capture));patrol::configurePortrait(capture);
     auto tabletExport=GetProcAddress(renderer,"FlorinidaTablet");
     memcpy(&tabletFrame,&tabletExport,sizeof(tabletFrame));
+    // Optional 0.8.0 export: an older renderer has none, and the wheel then never takes its key or chord.
+    auto radialExport=GetProcAddress(renderer,"FlorinidaRadial");
+    memcpy(&actionWheel::draw,&radialExport,sizeof(actionWheel::draw));
     const auto volume=binding(L"Audio",L"Volume",70,100);
     cuffAudio.volume=volume;
     cuffAudio.module=(HMODULE)module;
@@ -1680,14 +1887,15 @@ static DWORD WINAPI run(void* module) {
                          binding(L"Audio",L"DialogueVoice",1,1)!=0,binding(L"Audio",L"DispatchVolume",volume,100))) record("Windows speech fallback unavailable");
     if(binding(L"Audio",L"PocketDispatch",1,1) && radioAudio.loadVoice((HMODULE)module))
         record("Dispatch / Pocket TTS voice bank loaded");
-    record("Florinida FR 0.7.0 / OFF DUTY / D3D12 menu");
+    record("Florinida FR 0.8.0 / OFF DUTY / D3D12 menu");
     record(menuInput::isVodka() ? "Input / VODKA / local menu and ViceHook controller"
                                 : "Input / LARP / checking optional controller input");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }
     keyboardHook=SetWindowsHookExW(WH_KEYBOARD_LL,keyInput,(HMODULE)module,0);
     bool needsMouse=(selectAlt && selectAlt<=VK_XBUTTON2) || (selectMouse && selectMouse<=VK_XBUTTON2);
     for (UINT vk:keys) if (vk && vk<=VK_XBUTTON2) needsMouse=true;
-    if (needsMouse) mouseHook=SetWindowsHookExW(WH_MOUSE_LL,mouseInput,(HMODULE)module,0);
+    // The keyboard wheel reads LL mouse moves too; losing that hook only drops a fallback, not the radio.
+    if (needsMouse || (keys[Radial] && actionWheel::draw)) mouseHook=SetWindowsHookExW(WH_MOUSE_LL,mouseInput,(HMODULE)module,0);
     if (!keyboardHook || (needsMouse && !mouseHook)) {
         record("Radio disabled / could not reserve configured menu inputs");
         if(keyboardHook) UnhookWindowsHookEx(keyboardHook);

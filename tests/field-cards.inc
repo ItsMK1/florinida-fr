@@ -136,6 +136,18 @@ static void exerciseFieldCards(){
             require(cardTexts(cmds,L"KLPD  /  ARROW GAS  /  17D2")==1 && cardTexts(cmds,L"Vehicle repaired and refueled.")==1);
             require(!cardTextContains(cmds,L"Arrow Gas |"));
         }
+        // Feedback during a call offer: the card still shows how to answer, and the feedback.
+        state=State::Offer;notice=L"Dispatch | Y Accept / N Decline | Test";
+        inform(L"Wheel target changed. Open the wheel again.");
+        {
+            const auto& cmds=paintCards("offer-reply");
+            std::wstring joined;
+            for(const auto& c:cmds) if(!strcmp(c.kind,"text")) joined+=c.value+L" ";
+            require(joined.find(L"Y Accept / N Decline")!=std::wstring::npos);
+            require(joined.find(L"Wheel target changed. Open the wheel again.")!=std::wstring::npos);
+            requireCardBounds(cmds);
+        }
+        state=State::Available;offerSideUntil=0;
         unit=&patrolAudio::callsigns[0];noticeUntil=0;notice.clear();
     }
     testClient=oldClient;opened=oldOpened;ownsHold=oldHold;phoneRequested=oldPhone;state=oldState;unit=oldUnit;

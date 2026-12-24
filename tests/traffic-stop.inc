@@ -106,13 +106,19 @@
         expect(!fallback.hasShoulder && !fallback.haltIssued && stopLogged("passed the stop point"));
         padPosition={0,padPosition.y+20.f,0,0};trafficSpeed=5.f;
         fallback.update(player,true,4,clock5+6500);
-        expect(fallback.hasShoulder);
+        // R13 ends this command after two different failed spots. A third
+        // destination requires an explicit signal. Exercise a fresh arrival below.
+        expect(!fallback.driver.valid() && !parkingBrake && !takeUnitEvent());
+        padPosition={0,15.f,0,0};trafficSpeed=0.f;
+        fallback.start(player,4,[]{return false;});
+        expect(fallback.hasShoulder && fallback.driver==civilian && !fallback.pursuit);
+        const auto fallbackArrival=fallback.requestedAt+250;
         // A true close arrival with nothing drivable to the right: brake, then announce once.
         padPosition=fallback.curb;padPosition.y-=1.f;trafficSpeed=.3f;
-        fallback.update(player,true,4,clock5+6750);
+        fallback.update(player,true,4,fallbackArrival);
         expect(fallback.haltIssued && parkingBrake && !fallback.parked);
         trafficSpeed=0.f;
-        for(ULONGLONG i=1;i<=5;++i)fallback.update(player,true,4,clock5+6750+i*250);
+        for(ULONGLONG i=1;i<=5;++i)fallback.update(player,true,4,fallbackArrival+i*250);
         expect(fallback.parked && takeUnitEvent()==UnitEvent::TrafficStop && !takeUnitEvent());
         fallback.end();
         // Close to the same point but still 1.2 m into the lane: road continues right.
@@ -131,6 +137,12 @@
         // Test5 video: a paved margin wider than a shoulder (lane plus bike lane, edge 6.1 m
         // right). The old 3.5 and 2.7 m samples both found road 2 m further right and gave up.
         worldRoadEdge=6.1f;padPosition={0,15.f,0,0};trafficSpeed=0.f;
+        // A mapped point near the lane line should yield to the wider surveyed margin.
+        hasCurb=true;roadSideLine=2.5f;
+        TrafficStop wideMargin;
+        wideMargin.start(player,4,[]{return false;});
+        expect(wideMargin.hasShoulder && std::abs(wideMargin.curb.x-4.7f)<.01f);
+        wideMargin.end();roadSideLine=0.f;hasCurb=false;
         TrafficStop margin;
         margin.start(player,4,[]{return false;});
         expect(margin.hasShoulder && std::abs(margin.curb.x-4.7f)<.01f && std::abs(margin.curb.y-31.f)<.01f);
@@ -146,13 +158,13 @@
         for(ULONGLONG i=1;i<=5;++i)margin.update(player,true,4,clockM+i*250);
         expect(margin.parked && takeUnitEvent()==UnitEvent::TrafficStop && !takeUnitEvent());
         margin.end();
-        // Blocked space: a car parked in that margin. The next car length on, never back into the lane.
+        // Blocked space: a car parked in that margin. Leave the full diagonal entry clear, never back into the lane.
         const auto marginNearby=nearbyList;const auto marginQueued=queuedAt;
         padPosition={0,15.f,0,0};trafficSpeed=0.f;
         queuedAt={4.7f,30.f,0,0};nearbyList={0,0,2,0,0,car.a,car.b,queuedCar.a,queuedCar.b};
         TrafficStop marginBlocked;
         marginBlocked.start(player,4,[]{return false;});
-        expect(marginBlocked.hasShoulder && std::abs(marginBlocked.curb.x-4.7f)<.01f && std::abs(marginBlocked.curb.y-37.f)<.01f);
+        expect(marginBlocked.hasShoulder && std::abs(marginBlocked.curb.x-4.7f)<.01f && std::abs(marginBlocked.curb.y-43.f)<.01f);
         marginBlocked.end();
         nearbyList=marginNearby;queuedAt=marginQueued;
         {
@@ -259,11 +271,11 @@
         tsBroad.start(player,4,[]{return false;});
         expect(tsBroad.hasShoulder && std::abs(tsBroad.curb.x-9.5f)<.01f && std::abs(tsBroad.curb.y-tsLead)<.01f);
         tsBroad.end();
-        // A car parked on that curb does: the next vehicle-sized space 6 m on.
+        // A parked car on the curb also blocks the first 6 m merge.
         queuedAt={9.5f,tsLead,0,0};
         TrafficStop tsBlocked;
         tsBlocked.start(player,4,[]{return false;});
-        expect(tsBlocked.hasShoulder && std::abs(tsBlocked.curb.y-(tsLead+6.f))<.01f);
+        expect(tsBlocked.hasShoulder && std::abs(tsBlocked.curb.y-(tsLead+12.f))<.01f);
         tsBlocked.end();
         // Strict junctions stay: a cross street over the near curbs moves the stop beyond it.
         nearbyList=nearbyBefore;queuedAt=queuedBefore;
@@ -387,16 +399,16 @@
         expect(tsSign.hasShoulder && std::abs(tsSign.curb.y-(postY+6.f))<.01f);
         expect(stopLogged("Pull-over / roadside rejected / obstruction beside the stop point"));
         tsSign.end();tsPost={1e9f,1e9f,0,0};
-        // Chavos 21:23:00: refusals add time only within 200 m of the request.
+        // Chavos 21:23:00: refusals carried a car 250 m. R10: they add no time at any distance.
         TrafficStop tsFar;
         tsFar.start(player,4,[]{return false;});
         const auto clockF=tsFar.lastProgress;
         padPosition={0,100.f,0,0};
-        tsFar.rejectStop("Test5 replay",padPosition,clockF+20000);
-        expect(tsFar.deadline==clockF+50000);
+        tsFar.rejectStop("Test5 replay",padPosition,clockF+8000);
+        expect(tsFar.deadline==clockF+12000);
         padPosition={0,230.f,0,0};
-        tsFar.rejectStop("Test5 replay",padPosition,clockF+40000);
-        expect(tsFar.deadline==clockF+50000);
+        tsFar.rejectStop("Test5 replay",padPosition,clockF+11000);
+        expect(tsFar.deadline==clockF+12000);
         tsFar.end();
         puts("Pull-over Test5: angled kerb arrival, stable road heading, steep merge, shop forecourt, sign post and 200 m restart bound passed.");
         // ---- 0.7 Test6 replays (Florinida FR.log, UTC 22:46-22:49) ----
@@ -475,6 +487,109 @@
         t6Skew.update(player,true,4,clockS+7500);
         expect(!t6Skew.haltIssued && !t6Skew.hasShoulder && skewRefusals()==skewBefore+1 && !takeUnitEvent());
         t6Skew.end();testHeading=0;
+        {
+            // R9: an officer walks up to that same 34 degree car. The halt was issued, but the angle
+            // limit kept it from settling: after 15 s the stop ended and the driver left beside them.
+            padPosition={0,15.f,0,0};trafficSpeed=12.f;
+            TrafficStop r9Window;
+            r9Window.start(player,4,[]{return false;});
+            padPosition={r9Window.curb.x-.4f,r9Window.curb.y-.7f,0,0};testHeading=.6f;trafficSpeed=.3f;
+            r9Window.approachCurb(civilian,car);
+            const auto r9At=r9Window.lastProgress+1000;
+            r9Window.update(player,true,4,r9At);
+            expect(r9Window.parking && !r9Window.haltIssued);
+            officerPosition=padPosition;officerPosition.x-=2.f;trafficSpeed=0.f;
+            r9Window.update(player,true,4,r9At+250);
+            expect(r9Window.haltIssued && !r9Window.curbHalt && parkingBrake && !r9Window.parked);
+            for(ULONGLONG i=2;i<=6;++i)r9Window.update(player,true,4,r9At+i*250);
+            expect(r9Window.parked && takeUnitEvent()==UnitEvent::TrafficStop && !takeUnitEvent());
+            r9Window.update(player,true,4,r9At+16000);
+            expect(r9Window.driver==civilian && r9Window.parked && parkingBrake && !takeUnitEvent());
+            r9Window.end();officerPosition={};testHeading=0;
+        }
+        {
+            // Kept: a roadside halt that ends up angled is never announced on its own. Only an
+            // officer at the window settles it.
+            padPosition={0,15.f,0,0};trafficSpeed=12.f;
+            TrafficStop r9Turned;
+            r9Turned.start(player,4,[]{return false;});
+            padPosition={r9Turned.curb.x-.4f,r9Turned.curb.y-.7f,0,0};testHeading=.05f;trafficSpeed=.3f;
+            r9Turned.approachCurb(civilian,car);
+            const auto r9At=r9Turned.lastProgress+1000;
+            r9Turned.update(player,true,4,r9At);
+            expect(r9Turned.haltIssued && r9Turned.curbHalt);
+            testHeading=.4f;trafficSpeed=0.f;
+            for(ULONGLONG i=1;i<=6;++i)r9Turned.update(player,true,4,r9At+i*250);
+            expect(r9Turned.haltIssued && !r9Turned.parked && !takeUnitEvent());
+            officerPosition=padPosition;officerPosition.x-=2.f;
+            for(ULONGLONG i=7;i<=12;++i)r9Turned.update(player,true,4,r9At+i*250);
+            expect(r9Turned.parked && takeUnitEvent()==UnitEvent::TrafficStop && !takeUnitEvent());
+            r9Turned.end();officerPosition={};testHeading=0;
+        }
+        {
+            // R9: parking, then stalled 2 m left and 4 m short, with no other point in reach for the
+            // one correction. The point was dropped, but its park order and parking state stayed.
+            auto r9Stall=[&](TrafficStop& s9){
+                hasCurb=true;worldRoadEdge=4.5f;officerPosition={};
+                padPosition={0,15.f,0,0};trafficSpeed=12.f;
+                s9.start(player,4,[]{return false;});
+                expect(s9.hasShoulder);
+                padPosition={s9.curb.x-3.f,s9.curb.y-12.f,0,0};trafficSpeed=5.f;
+                s9.approachCurb(civilian,car);
+                const auto s9At=s9.lastProgress+1000;
+                s9.update(player,true,4,s9At);
+                expect(s9.finalApproach && s9.parking);
+                padPosition={s9.curb.x-2.f,s9.curb.y-4.f,0,0};trafficSpeed=.3f;
+                s9.update(player,true,4,s9At+250);
+                expect(s9.hasShoulder && s9.parking && !s9.correctedCurb);
+                hasCurb=false;worldRoadEdge=1.f; // No road-side answer, no road at the car: no point.
+                fleetSamples.clear();
+                return s9At+3750;
+            };
+            {
+                TrafficStop r9Lost;
+                const auto r9At=r9Stall(r9Lost);
+                const auto r9Drives=driveOrders,r9Aligns=alignOrders;
+                r9Lost.update(player,true,4,r9At);
+                expect(!r9Lost.hasShoulder && !r9Lost.parking && !r9Lost.finalApproach && r9Lost.correctedCurb &&
+                       r9Lost.stopRejects==1 && driveOrders==r9Drives+1 && alignOrders==r9Aligns &&
+                       stopLogged("Pull-over / stop rejected / no clear point after the curb correction"));
+                // The next point gets its own final park.
+                hasCurb=true;worldRoadEdge=4.5f;
+                padPosition={0,padPosition.y+4.f,0,0};trafficSpeed=5.f;
+                r9Lost.update(player,true,4,r9At+500);
+                expect(r9Lost.hasShoulder && r9Lost.curb.y>padPosition.y+12.f);
+                padPosition={r9Lost.curb.x-3.f,r9Lost.curb.y-12.f,0,0};
+                r9Lost.update(player,true,4,r9At+750);
+                expect(r9Lost.parking && alignOrders==r9Aligns+1 && r9Lost.stopRejects==1);
+                r9Lost.end();
+            }
+            {
+                // Past the restart limit it adds no time.
+                TrafficStop r9Spent;
+                const auto r9At=r9Stall(r9Spent);
+                r9Spent.stopRejects=3;r9Spent.deadline=r9At+1000;
+                r9Spent.update(player,true,4,r9At);
+                expect(!r9Spent.hasShoulder && !r9Spent.parking && r9Spent.stopRejects==4 && r9Spent.deadline==r9At+1000);
+                r9Spent.end();
+            }
+            {
+                // An officer on foot 8 m away: no correction and no new order. At the window it stops.
+                TrafficStop r9Near;
+                const auto r9At=r9Stall(r9Near);
+                const auto r9Drives=driveOrders,r9Aligns=alignOrders;
+                officerPosition=padPosition;officerPosition.x-=8.f;
+                r9Near.update(player,true,4,r9At);
+                expect(r9Near.hasShoulder && !r9Near.correctedCurb && r9Near.stopRejects==0 && !r9Near.haltIssued &&
+                       driveOrders==r9Drives && alignOrders==r9Aligns);
+                officerPosition.x+=6.f;trafficSpeed=0.f;
+                for(ULONGLONG i=1;i<=6;++i)r9Near.update(player,true,4,r9At+i*250);
+                expect(r9Near.parked && driveOrders==r9Drives && takeUnitEvent()==UnitEvent::TrafficStop && !takeUnitEvent());
+                r9Near.end();
+            }
+            hasCurb=true;worldRoadEdge=4.5f;officerPosition={};
+            puts("Pull-over R9: angled car held for an officer at the window, failed curb correction released and re-parked passed.");
+        }
         // Red Raiden 22:47:29-22:48:12: answers past an open bike lane, 4.4-7.6 m right, were
         // refused "stop point off the road" for 44 s. Drivable road ends at 4.2 m; the answer
         // at 5.6 m slides 0.5 m left to where the lane reaches, then parks there.
@@ -522,6 +637,7 @@
         const auto secondDeadline=t6Late.deadline;
         t6Late.grantApproach(padPosition,5.f,clockL+9000);
         expect(t6Late.approachGrants==2 && t6Late.deadline==secondDeadline && secondDeadline>clockL+9000);
+        expect(secondDeadline==t6Late.requestedAt+22000); // R13 cap from the request
         t6Late.end();
         tsNodes=false;roadSideLine=0.f;worldRoadEdge=0.f;padPosition={0,15.f,0,0};trafficSpeed=0.f;testHeading=0;
         vh::runtime.call=callBefore;
@@ -575,7 +691,7 @@
         TrafficStop t7Turn;
         t7Turn.start(player,4,[]{return false;});
         expect(stopLogged("Pull-over / roadside rejected / junction ahead / cross street 24 m ahead / node "));
-        expect(t7Turn.hasShoulder && std::abs(t7Turn.curb.x-4.f)<.01f && t7Turn.curb.y-8.f>junctionTo);
+        expect(t7Turn.hasShoulder && std::abs(t7Turn.curb.x-4.f)<.01f && t7Turn.curb.y-10.f>junctionTo);
         t7Turn.end();
         // The same junction met on arrival: refused before braking, then a point beyond it.
         junctionFrom=junctionTo=0.f;
@@ -589,7 +705,7 @@
         expect(!t7Arrive.haltIssued && !t7Arrive.hasShoulder && !parkingBrake && !takeUnitEvent() &&
                stopLogged("Pull-over / stop rejected / junction ahead / cross street 24 m ahead"));
         padPosition={0,30.f,0,0};trafficSpeed=8.f;t7Arrive.update(player,true,4,clock8+600);
-        expect(t7Arrive.hasShoulder && t7Arrive.curb.y-8.f>junctionTo && !t7Arrive.haltIssued);
+        expect(t7Arrive.hasShoulder && t7Arrive.curb.y-10.f>junctionTo && !t7Arrive.haltIssued);
         t7Arrive.end();
         junctionFrom=junctionTo=0.f;roadSideLine=0.f;worldRoadEdge=0.f;padPosition={0,15.f,0,0};trafficSpeed=0.f;
         vh::runtime.call=callBefore7;
@@ -709,7 +825,10 @@
         roadSideLine=4.f;worldRoadEdge=5.8f;padPosition={0,15.f,0,0};trafficSpeed=0.f;
         TrafficStop flatLane;
         flatLane.start(player,4,[]{return false;});
-        expect(flatLane.hasShoulder && std::abs(flatLane.curb.x-4.f)<.01f && std::abs(flatLane.curb.y-31.f)<.01f);
+        // The wider survey sees the kerb at 7 m. Keep the original short-stop
+        // regression below by restoring the old target after checking the improvement.
+        expect(flatLane.hasShoulder && std::abs(flatLane.curb.x-5.70f)<.01f && std::abs(flatLane.curb.y-37.f)<.01f);
+        flatLane.curb={4.f,31.f,0,0};
         padPosition={2.8f,30.f,0,0};trafficSpeed=.3f;
         fleetSamples.clear();
         const auto clockF=flatLane.lastProgress+1000;
@@ -720,17 +839,19 @@
         expect(!flatLane.haltIssued && !flatLane.hasShoulder && !flatLane.parked && !takeUnitEvent() &&
                stopLogged("Pull-over / stop rejected / traffic lane to the right / level ground"));
         flatLane.end();
-        // Same ground, car at the point: the road 2.6 m right is gone, so it parks.
+        // Same ground, car at the point: the road 2.6 m right is gone, but the whole body is on the
+        // road (to 5.8 m) with level ground beside it. R11: that was announced in the lane. Refused at
+        // once, as another park onto the same point cannot help.
         padPosition={0,15.f,0,0};trafficSpeed=0.f;
         TrafficStop flatCurb;
         flatCurb.start(player,4,[]{return false;});
+        flatCurb.curb={4.f,31.f,0,0};
         padPosition={4.f,30.f,0,0};trafficSpeed=.3f;
         const auto clockC=flatCurb.lastProgress+1000;
+        fleetSamples.clear();
         flatCurb.update(player,true,4,clockC);
-        expect(flatCurb.haltIssued && parkingBrake);
-        trafficSpeed=0.f;
-        for(ULONGLONG i=1;i<=5;++i)flatCurb.update(player,true,4,clockC+i*250);
-        expect(flatCurb.parked && takeUnitEvent()==UnitEvent::TrafficStop && !takeUnitEvent());
+        expect(!flatCurb.haltIssued && !flatCurb.crept && !flatCurb.hasShoulder && !flatCurb.parked && !parkingBrake && !takeUnitEvent() &&
+               stopLogged("Pull-over / stop rejected / body in the lane / level ground to the right, no measured kerb"));
         flatCurb.end();
         vh::runtime.call=callBefore8;
         roadSideLine=0.f;worldRoadEdge=0.f;padPosition={0,15.f,0,0};trafficSpeed=0.f;
@@ -747,10 +868,53 @@
         // at t12Pole that stops level rays within 0.3 m, and a 2.4 x 6.6 m body for every model.
         static bool t12PedOn=false,t12Wide=false;
         static Vector3 t12PedAt{},t12Pole{1e9f,1e9f,0,0};
+        // 0.8 Test 1 addition: a cross-street node found only from t1NodeX and further right.
+        static float t1NodeX=1e9f;
+        // 0.8 Test 2 addition: north of t2Bend the graph edge and kerb curve left at 60 m radius.
+        static float t2Bend=1e9f;
+        // 0.8 Test 2 addition: speed of the second vehicle (queuedCar), heading north.
+        static float t3Pace=0.f;
+        // R10 addition: the ground right of x 4.5 falls by this much per metre. And the park's angle.
+        static float t4Fall=0.f,t4ParkAngle=0.f;
+        // R11 addition: a thin wall along x r11Wall between two y values. Level rays across it stop
+        // there; the ground on both sides stays level.
+        static float r11Wall=1e9f,r11WallFrom=-1e9f,r11WallTo=1e9f;
+        // R12 additions: the ground falls by r12Fall per metre right (crossfall) and by r12Grade per
+        // metre north of y 15; a bay on the road graph at x 8.0-8.6 between two y values; road nodes
+        // under every point, heading r12Turn from y r12TurnFrom north and 0 before it.
+        static float r12Fall=0.f,r12Grade=0.f,r12BayFrom=1e9f,r12BayTo=-1e9f,r12Turn=0.f,r12TurnFrom=30.f;
+        static bool r12Nodes=false;
         const auto callBefore9=vh::runtime.call;
         vh::runtime.call=[]()->uint64_t*{
             static Vector3 ray[2]{};
             auto arg=[](size_t i){Vector3 v{};memcpy(&v,&args.at(i),sizeof(v));return v;};
+            auto drift=[](float y){return y>t2Bend?(y-t2Bend)*(y-t2Bend)/120.f:0.f;};
+            if(current==0x03AC94F6EDA40B54ull && r12BayFrom<=r12BayTo){
+                const auto spot=arg(0);
+                if(spot.x>=8.f && spot.x<=8.6f && spot.y>=r12BayFrom && spot.y<=r12BayTo){
+                    std::fill(std::begin(ret),std::end(ret),0);ret[0]=1;return ret;
+                }
+            }
+            if(current==0x03AC94F6EDA40B54ull && t2Bend<1e8f){
+                const auto spot=arg(0);
+                std::fill(std::begin(ret),std::end(ret),0);ret[0]=spot.x<worldRoadEdge-drift(spot.y);return ret;
+            }
+            if(current==TrafficStop::park)memcpy(&t4ParkAngle,&args.at(8),sizeof(t4ParkAngle)); // counted by the mock below
+            if(current==0x5ACC207E04945AEFull && args.at(0)==queuedCar.a){
+                std::fill(std::begin(ret),std::end(ret),0);memcpy(ret,&t3Pace,sizeof(t3Pace));return ret;
+            }
+            if(current==0x34DBCCABDC3002B3ull && arg(0).x>=t1NodeX){
+                const auto node=arg(0);const float crossing=1.5707963f;
+                memcpy(reinterpret_cast<void*>(args.at(2)),&node,sizeof(node));
+                memcpy(reinterpret_cast<void*>(args.at(3)),&crossing,sizeof(crossing));
+                std::fill(std::begin(ret),std::end(ret),0);ret[0]=1;return ret;
+            }
+            if(current==0x34DBCCABDC3002B3ull && r12Nodes){
+                const auto node=arg(0);const float course=node.y>=r12TurnFrom?r12Turn:0.f;
+                memcpy(reinterpret_cast<void*>(args.at(2)),&node,sizeof(node));
+                memcpy(reinterpret_cast<void*>(args.at(3)),&course,sizeof(course));
+                std::fill(std::begin(ret),std::end(ret),0);ret[0]=1;return ret;
+            }
             if(current==0x8173B594DC070A03ull && t12PedOn){
                 static std::array<uint64_t,7> roster{0,0,1,0,0,93,1};
                 *reinterpret_cast<uintptr_t*>(args.at(2))=reinterpret_cast<uintptr_t>(roster.data());
@@ -780,12 +944,19 @@
             if(current==0xAEF704E212175383ull && args.at(0)==76){
                 const bool downward=ray[1].z<ray[0].z;
                 bool hit=downward;
-                Vector3 at{ray[0].x,ray[0].y,ray[0].x>=t9Kerb?.15f:0.f,0},up{0,0,1,0};
+                Vector3 at{ray[0].x,ray[0].y,ray[0].x>=t9Kerb-drift(ray[0].y)?.15f:0.f,0},up{0,0,1,0};
+                at.z-=t4Fall*(std::max)(0.f,ray[0].x-4.5f)+r12Fall*ray[0].x+r12Grade*(ray[0].y-15.f);
                 if(!downward && t12Pole.x<1e8f){
                     const float dx=ray[1].x-ray[0].x,dy=ray[1].y-ray[0].y,len=dx*dx+dy*dy;
                     const float t=len>0?std::clamp(((t12Pole.x-ray[0].x)*dx+(t12Pole.y-ray[0].y)*dy)/len,0.f,1.f):0.f;
                     at={ray[0].x+t*dx,ray[0].y+t*dy,ray[0].z+t*(ray[1].z-ray[0].z),0};up={-1,0,0,0};
                     hit=std::hypot(at.x-t12Pole.x,at.y-t12Pole.y)<.3f;
+                }
+                if(!downward && !hit && ray[0].x<r11Wall && ray[1].x>r11Wall){
+                    const float t=(r11Wall-ray[0].x)/(ray[1].x-ray[0].x),y=ray[0].y+t*(ray[1].y-ray[0].y);
+                    if(y>=r11WallFrom && y<=r11WallTo){
+                        at={r11Wall,y,ray[0].z+t*(ray[1].z-ray[0].z),0};up={-1,0,0,0};hit=true;
+                    }
                 }
                 *reinterpret_cast<uint64_t*>(args.at(1))=hit;
                 memcpy(reinterpret_cast<void*>(args.at(2)),&at,sizeof(at));
@@ -822,7 +993,7 @@
         for(const float angle:{.28f,.23f}){
             TrafficStop t9Angled;
             t9Start(t9Angled);
-            expect(t9Angled.hasShoulder && std::abs(t9Angled.curb.x-5.65f)<.01f);
+            expect(t9Angled.hasShoulder && std::abs(t9Angled.curb.x-6.15f)<.01f);
             padPosition={6.2f,36.f,0,0};testHeading=angle;trafficSpeed=.3f;
             fleetSamples.clear();
             char reason[96];
@@ -920,14 +1091,14 @@
             t11Bike.end();
         }
         {
-            // Controls, the answer kept (never a false downgrade): a cyclist on the strip, an
-            // open level lot with no kerb, and a narrow edge whose kerb is within reach.
+            // Pass the occupied strip before merging. Keep the mapped answer for a narrow edge
+            // whose kerb is within reach, never beside an open level lot with no kerb (R12).
             nearbyList={0,0,2,0,0,car.a,car.b,queuedCar.a,queuedCar.b};queuedAt={7.f,t11Y,0,0};
             fleetSamples.clear();
             TrafficStop t11Taken;
             T9Trace trace{"t11Taken",&t11Taken};
             t11Start(t11Taken);
-            expect(t11Taken.hasShoulder && !t11Taken.onStrip && std::abs(t11Taken.curb.x-4.2f)<.01f &&
+            expect(t11Taken.hasShoulder && t11Taken.onStrip && t11Taken.curb.y>=t11Y+6.f && std::abs(t11Taken.curb.x-5.85f)<.01f &&
                    stopLogged("Pull-over / road side kept / strip 0.25 m right: roadside strip occupied"));
             t11Taken.end();
             nearbyList=nearby9;queuedAt=queued9;
@@ -938,8 +1109,12 @@
             TrafficStop t11Lot;
             T9Trace trace{"t11Lot",&t11Lot};
             t11Start(t11Lot);
-            expect(t11Lot.hasShoulder && !t11Lot.onStrip && std::abs(t11Lot.curb.x-4.2f)<.01f &&
+            // R12: this expected the answer 4.2 m right, where the body straddles the lane line and the
+            // arrival refuses it. No drive there; the open margin is taken once it may be.
+            expect(!t11Lot.hasShoulder && !t11Lot.haltIssued &&
                    stopLogged("Pull-over / road side kept / strip 0.25 m right: roadside strip not kerbed / no measured kerb or parked row beyond"));
+            t11Lot.update(player,true,4,t11Lot.requestedAt+3000);
+            expect(t11Lot.hasShoulder && t11Lot.onStrip && std::abs(t11Lot.curb.x-9.85f)<.01f && t11Lot.stopRejects==0);
             t11Lot.end();
         }
         {
@@ -990,7 +1165,7 @@
             TrafficStop t11Settle;
             T9Trace trace{"t11Settle",&t11Settle};
             t9Start(t11Settle);
-            expect(t11Settle.onStrip && std::abs(t11Settle.curb.x-5.65f)<.01f && std::abs(t11Settle.curb.y-37.f)<.01f);
+            expect(t11Settle.onStrip && std::abs(t11Settle.curb.x-6.15f)<.01f && std::abs(t11Settle.curb.y-37.f)<.01f);
             padPosition={5.47f,36.f,0,0};trafficSpeed=.3f;
             fleetSamples.clear();
             const auto clockM=t11Settle.lastProgress+1000;
@@ -1018,6 +1193,8 @@
             padPosition={5.45f,36.2f,0,0};trafficSpeed=.2f;
             fleetSamples.clear();
             t11Over.update(player,true,4,clockO+2000);
+            expect(!t11Over.haltIssued && !t11Over.parked && !takeUnitEvent());
+            if(t11Over.hasShoulder)t11Over.update(player,true,4,clockO+5250);
             expect(!t11Over.haltIssued && !t11Over.hasShoulder && !takeUnitEvent() && stopLogged("Pull-over / stop rejected / body in the lane"));
             t11Over.end();
         }
@@ -1033,7 +1210,7 @@
             TrafficStop t12Strip;
             T9Trace trace{"t12Strip",&t12Strip};
             t11Start(t12Strip);
-            expect(t12Strip.hasShoulder && t12Strip.onStrip && std::abs(t12Strip.curb.x-5.85f)<.01f &&
+            expect(t12Strip.hasShoulder && t12Strip.onStrip && std::abs(t12Strip.curb.x-6.10f)<.01f &&
                    stopLogged("Pull-over / stop point / strip beyond the graph edge 0.25 m right of the answer, parked row "));
             padPosition={5.85f,t11Y-1.f,0,0};trafficSpeed=.3f;
             const auto clockR=t12Strip.lastProgress+1000;
@@ -1044,15 +1221,16 @@
             expect(t12Strip.parked && takeUnitEvent()==UnitEvent::TrafficStop && !takeUnitEvent());
             t12Strip.end();
         }
-        // Negatives, the answer kept: the row too close (near side 3.15 m, under 3.4 m), the row
-        // deep in a lot (centre 10 m out), a pedestrian on the way in, a pole beside the body.
+        // Negatives: the row too close (near side 3.15 m, under 3.4 m), the row deep in a lot (centre
+        // 10 m out): no point, and not the lane-line answer (R12). Then a pedestrian on the way in
+        // and a pole beside the body: the next strip.
         for(const float rowX:{8.6f,14.5f}){
             t12Row(rowX);
             fleetSamples.clear();
             TrafficStop t12NoRow;
             T9Trace trace{"t12NoRow",&t12NoRow};
             t11Start(t12NoRow);
-            expect(t12NoRow.hasShoulder && !t12NoRow.onStrip && std::abs(t12NoRow.curb.x-4.2f)<.01f &&
+            expect(!t12NoRow.hasShoulder && !t12NoRow.haltIssued &&
                    stopLogged("Pull-over / road side kept / strip 0.25 m right: roadside strip not kerbed / no measured kerb or parked row beyond"));
             t12NoRow.end();
         }
@@ -1062,7 +1240,7 @@
             TrafficStop t12Ped;
             T9Trace trace{"t12Ped",&t12Ped};
             t11Start(t12Ped);
-            expect(t12Ped.hasShoulder && !t12Ped.onStrip && std::abs(t12Ped.curb.x-4.2f)<.01f &&
+            expect(t12Ped.hasShoulder && t12Ped.onStrip && t12Ped.curb.y>=t11Y+6.f && std::abs(t12Ped.curb.x-6.10f)<.01f &&
                    stopLogged("Pull-over / road side kept / strip 0.25 m right: roadside strip entry occupied / pedestrian "));
             t12Ped.end();t12PedOn=false;
         }
@@ -1072,7 +1250,7 @@
             TrafficStop t12Pole9;
             T9Trace trace{"t12Pole",&t12Pole9};
             t11Start(t12Pole9);
-            expect(t12Pole9.hasShoulder && !t12Pole9.onStrip && std::abs(t12Pole9.curb.x-4.2f)<.01f &&
+            expect(t12Pole9.hasShoulder && t12Pole9.onStrip && t12Pole9.curb.y>=t11Y+6.f && std::abs(t12Pole9.curb.x-6.10f)<.01f &&
                    stopLogged("Pull-over / road side kept / strip 0.25 m right: roadside strip obstructed"));
             t12Pole9.end();t12Pole={1e9f,1e9f,0,0};
         }
@@ -1082,7 +1260,7 @@
             TrafficStop t12Late;
             T9Trace trace{"t12Late",&t12Late};
             t11Start(t12Late);
-            expect(t12Late.onStrip && std::abs(t12Late.curb.x-5.85f)<.01f);
+            expect(t12Late.onStrip && std::abs(t12Late.curb.x-6.10f)<.01f);
             padPosition={0,t11Y-20.f,0,0};trafficSpeed=8.f;
             const auto clockV=t12Late.lastProgress+1000;
             t12Late.update(player,true,4,clockV);
@@ -1123,6 +1301,1006 @@
             t12Fits.end();t12Wide=false;t9Kerb=7.f;
         }
         nearbyList=nearby9;queuedAt=queued9;
+        // ---- 0.8 Test 1 replays ----
+        {
+            // A 6.5 m walk put a car 5.2 m right with its left corners on the graph; it was announced.
+            // No road-side answer; graph to 3.75 m, level paving to a 15 cm kerb at 6.5 m: 2.75 m
+            // beyond the graph edge takes the 2.0 x 5.2 m body. It stands at 4.9 m as a strip (so the
+            // arrival check holds its corners off the graph), and parks there.
+            hasCurb=false;worldRoadEdge=3.75f;t9Kerb=6.5f;
+            fleetSamples.clear();
+            TrafficStop t1Walk;
+            T9Trace trace{"t1Walk",&t1Walk};
+            t9Start(t1Walk);
+            expect(t1Walk.hasShoulder && t1Walk.onStrip && std::abs(t1Walk.curb.x-4.9f)<.01f && std::abs(t1Walk.curb.y-31.f)<.01f &&
+                   stopLogged("Pull-over / stop point / margin strip beyond the graph edge 3.50 m, paved to 6.25 m / right 4.9 m"));
+            padPosition={4.9f,30.f,0,0};trafficSpeed=.3f;
+            const auto clockT1=t1Walk.lastProgress+1000;
+            t1Walk.update(player,true,4,clockT1);
+            expect(t1Walk.haltIssued && parkingBrake);
+            trafficSpeed=0.f;
+            for(ULONGLONG i=1;i<=5;++i)t1Walk.update(player,true,4,clockT1+i*250);
+            expect(t1Walk.parked && takeUnitEvent()==UnitEvent::TrafficStop && !takeUnitEvent());
+            t1Walk.end();
+        }
+        {
+            // Mostly graph (parking or bike lane on the graph, 0.5 m paving beyond): the margin edge
+            // placement stays eligible, not a strip, and parks as before.
+            hasCurb=false;worldRoadEdge=6.f;t9Kerb=6.5f;
+            fleetSamples.clear();
+            TrafficStop t1Lane;
+            T9Trace trace{"t1Lane",&t1Lane};
+            t9Start(t1Lane);
+            expect(t1Lane.hasShoulder && !t1Lane.onStrip && std::abs(t1Lane.curb.x-4.95f)<.01f &&
+                   stopLogged("Pull-over / stop point / margin edge 6.25 m / right ") && !stopLogged("margin strip"));
+            padPosition={4.95f,30.f,0,0};trafficSpeed=.3f;
+            const auto clockL1=t1Lane.lastProgress+1000;
+            t1Lane.update(player,true,4,clockL1);
+            expect(t1Lane.haltIssued);
+            trafficSpeed=0.f;
+            for(ULONGLONG i=1;i<=5;++i)t1Lane.update(player,true,4,clockL1+i*250);
+            expect(t1Lane.parked && takeUnitEvent()==UnitEvent::TrafficStop && !takeUnitEvent());
+            t1Lane.end();
+        }
+        {
+            // The same 6.5 m walk with the graph to 4.3 m: 2.25 m of measured paving is under the
+            // strip's 2.6 m reach but takes the 2.0 m body. The edge placement (5.2 m) left its left
+            // side at 4.2 m, on the graph; it stands at 5.5 m, left side 0.2 m clear, and parks.
+            hasCurb=false;worldRoadEdge=4.3f;t9Kerb=6.7f;
+            fleetSamples.clear();
+            TrafficStop t1Snug;
+            T9Trace trace{"t1Snug",&t1Snug};
+            t9Start(t1Snug);
+            expect(t1Snug.hasShoulder && !t1Snug.onStrip && std::abs(t1Snug.curb.x-5.5f)<.01f && std::abs(t1Snug.curb.y-37.f)<.01f &&
+                   stopLogged("Pull-over / stop point / margin edge 6.50 m / right 5.5 m"));
+            padPosition={5.5f,36.f,0,0};trafficSpeed=.3f;
+            const auto clockN1=t1Snug.lastProgress+1000;
+            t1Snug.update(player,true,4,clockN1);
+            expect(t1Snug.haltIssued && parkingBrake);
+            trafficSpeed=0.f;
+            for(ULONGLONG i=1;i<=5;++i)t1Snug.update(player,true,4,clockN1+i*250);
+            expect(t1Snug.parked && takeUnitEvent()==UnitEvent::TrafficStop && !takeUnitEvent());
+            t1Snug.end();
+            // A pole where the right side would stand, clear of the edge placement: that one is kept.
+            t12Pole={6.5f,35.f,0,0};
+            TrafficStop t1Pole;
+            T9Trace poleTrace{"t1Pole",&t1Pole};
+            t9Start(t1Pole);
+            expect(t1Pole.hasShoulder && !t1Pole.onStrip && std::abs(t1Pole.curb.x-5.2f)<.01f && std::abs(t1Pole.curb.y-37.f)<.01f);
+            t1Pole.end();t12Pole={1e9f,1e9f,0,0};
+            // Posts met only from the shifted point: on its way in (0.12 m off that line, 0.40 m off
+            // the edge placement's), and 0.65 m right of its centre at mirror height, between the
+            // edge placement's ray and the shifted body's right side. The edge placement is kept.
+            for(const Vector3 post:{Vector3{4.5f,34.f,0,0},Vector3{6.15f,35.f,0,0}}){
+                t12Pole=post;
+                TrafficStop t1Post;
+                T9Trace postTrace{"t1Post",&t1Post};
+                t9Start(t1Post);
+                expect(t1Post.hasShoulder && !t1Post.onStrip && std::abs(t1Post.curb.x-5.2f)<.01f && std::abs(t1Post.curb.y-37.f)<.01f);
+                t1Post.end();t12Pole={1e9f,1e9f,0,0};
+            }
+            // A cross-street node in reach of the shifted point only: the arrival check samples it
+            // about the stop point and would refuse the car there. The edge placement halts.
+            t1NodeX=5.4f;
+            TrafficStop t1Node;
+            T9Trace nodeTrace{"t1Node",&t1Node};
+            t9Start(t1Node);
+            expect(t1Node.hasShoulder && !t1Node.onStrip && std::abs(t1Node.curb.x-5.2f)<.01f && std::abs(t1Node.curb.y-37.f)<.01f);
+            padPosition={5.2f,36.f,0,0};trafficSpeed=.3f;
+            t1Node.update(player,true,4,t1Node.lastProgress+1000);
+            expect(t1Node.haltIssued);
+            t1Node.end();t1NodeX=1e9f;
+            // Already in line 10 m short, nothing new to sample: the shifted point is kept although
+            // the graph (to 4.28 m) does not reach 1.2 m left of it. The walk measured the paving.
+            worldRoadEdge=4.28f;
+            TrafficStop t1Line;
+            T9Trace lineTrace{"t1Line",&t1Line};
+            t11Start(t1Line);
+            expect(t1Line.hasShoulder && !t1Line.finalApproach && std::abs(t1Line.curb.x-5.5f)<.01f && std::abs(t1Line.curb.y-t11Y)<.01f);
+            padPosition={5.3f,t11Y-10.f,0,0};trafficSpeed=4.f;
+            t1Line.update(player,true,4,t1Line.lastProgress+1000);
+            expect(t1Line.hasShoulder && t1Line.finalApproach && t1Line.stopRejects==0 && std::abs(t1Line.curb.x-5.5f)<.01f);
+            t1Line.end();
+        }
+        {
+            // The same for a strip: graph to 3.6 m, the point at 4.9 m, so 1.2 m left of it (3.7 m)
+            // is off the graph. In line 10 m short with nothing new to sample, it was dropped as
+            // off the road although nothing had changed. It is kept, and the car halts there.
+            hasCurb=false;worldRoadEdge=3.6f;t9Kerb=6.5f;
+            TrafficStop t1Held;
+            T9Trace heldTrace{"t1Held",&t1Held};
+            t11Start(t1Held);
+            expect(t1Held.hasShoulder && t1Held.onStrip && !t1Held.finalApproach && std::abs(t1Held.curb.x-5.15f)<.01f &&
+                   std::abs(t1Held.curb.y-t11Y)<.01f);
+            padPosition={4.7f,t11Y-10.f,0,0};trafficSpeed=4.f;
+            fleetSamples.clear();
+            const auto clockH1=t1Held.lastProgress+1000;
+            t1Held.update(player,true,4,clockH1);
+            expect(t1Held.hasShoulder && t1Held.onStrip && t1Held.finalApproach && t1Held.stopRejects==0 &&
+                   std::abs(t1Held.curb.x-5.15f)<.01f && !stopLogged("target lost"));
+            padPosition={4.9f,t11Y-1.f,0,0};trafficSpeed=.3f;
+            t1Held.update(player,true,4,clockH1+1000);
+            expect(t1Held.haltIssued && parkingBrake);
+            t1Held.end();
+            // Controls: the strip changed after the choice, so the held point is dropped, with the reason.
+            auto t1Dropped=[&](const char* t1Name,const char* t1Why,auto t1Change){
+                worldRoadEdge=3.6f;t9Kerb=6.5f;
+                TrafficStop t1Gone;
+                T9Trace goneTrace{t1Name,&t1Gone};
+                t11Start(t1Gone);
+                expect(t1Gone.onStrip && !t1Gone.finalApproach && std::abs(t1Gone.curb.x-5.15f)<.01f);
+                t1Change();
+                padPosition={4.7f,t11Y-10.f,0,0};trafficSpeed=4.f;
+                fleetSamples.clear();
+                t1Gone.update(player,true,4,t1Gone.lastProgress+1000);
+                expect(!t1Gone.hasShoulder && !t1Gone.haltIssued && t1Gone.stopRejects==1 && stopLogged(t1Why) &&
+                       stopLogged("Pull-over / target lost / merge 0.5 m right in 10.0 m, no new point"));
+                t1Gone.end();
+                t12Pole={1e9f,1e9f,0,0};t12PedOn=false;junctionFrom=junctionTo=0.f;
+            };
+            t1Dropped("t1Held paving","Pull-over / roadside rejected / roadside strip not level / step 2.6 m past the graph edge",
+                      [&]{t9Kerb=6.f;});
+            t1Dropped("t1Held road","Pull-over / roadside rejected / road beyond the roadside strip / road 1.4 m past the graph edge",
+                      [&]{worldRoadEdge=6.2f;});
+            t1Dropped("t1Held pole","Pull-over / roadside rejected / roadside strip obstructed",
+                      [&]{t12Pole={5.9f,t11Y-1.f,0,0};});
+            t1Dropped("t1Held pedestrian","Pull-over / roadside rejected / roadside strip entry occupied / pedestrian ",
+                      [&]{t12PedOn=true;t12PedAt={4.8f,t11Y-6.f,0,0};});
+            t1Dropped("t1Held junction","Pull-over / roadside rejected / cross-street node",
+                      [&]{junctionFrom=t11Y-2.f;junctionTo=t11Y+2.f;});
+        }
+        {
+            // A re-pick past 200 m was granted 16 s for 35 m. Grants keep rejectStop's bounds (200 m
+            // from the request, three restarts), and a lost target counts as a restart.
+            hasCurb=true;roadSideLine=6.f;worldRoadEdge=4.5f;t9Kerb=7.f;
+            TrafficStop t1Grant;
+            T9Trace trace{"t1Grant",&t1Grant};
+            t9Start(t1Grant);
+            const auto deadlineG=t1Grant.deadline,clockG=deadlineG-1000;
+            const auto grantsAtPick=t1Grant.approachGrants;
+            fleetSamples.clear();
+            t1Grant.grantApproach({0,230.f,0,0},5.f,clockG);
+            expect(t1Grant.approachGrants==grantsAtPick && t1Grant.deadline==deadlineG && stopLogged("Pull-over / approach time / withheld / 0 restarts, 215 m"));
+            t1Grant.stopRejects=3;
+            t1Grant.grantApproach({0,100.f,0,0},5.f,clockG);
+            expect(t1Grant.approachGrants==grantsAtPick && t1Grant.deadline==deadlineG);
+            t1Grant.stopRejects=0;
+            t1Grant.grantApproach({0,100.f,0,0},5.f,clockG);
+            expect(t1Grant.approachGrants==grantsAtPick+1 && t1Grant.deadline>deadlineG);
+            t1Grant.end();
+            TrafficStop t1Lost;
+            T9Trace lostTrace{"t1Lost",&t1Lost};
+            t9Start(t1Lost);
+            expect(t1Lost.hasShoulder && t1Lost.stopRejects==0);
+            padPosition={0,t1Lost.curb.y+8.f,0,0};trafficSpeed=5.f;
+            fleetSamples.clear();
+            t1Lost.update(player,true,4,t1Lost.lastProgress+1000);
+            expect(!t1Lost.hasShoulder && t1Lost.stopRejects==1 && stopLogged("Pull-over / target lost / passed the stop point"));
+            t1Lost.end();
+        }
+        // ---- 0.8 Test 2: stopped in the lane beside a wide pullout or bike lane ----
+        auto t2World=[&](bool t2Answers,float t2Line,float t2Edge,float t2Kerb){
+            hasCurb=t2Answers;roadSideLine=t2Line;worldRoadEdge=t2Edge;t9Kerb=t2Kerb;testHeading=0;fleetSamples.clear();
+        };
+        auto t2Park=[&](TrafficStop& s2,float x,float y){
+            padPosition={x,y-1.f,0,0};trafficSpeed=.3f;
+            const auto t2Clock=s2.lastProgress+1000;
+            s2.update(player,true,4,t2Clock);
+            expect(s2.haltIssued && parkingBrake);
+            trafficSpeed=0.f;
+            for(ULONGLONG i=1;i<=5;++i)s2.update(player,true,4,t2Clock+i*250);
+            expect(s2.parked && takeUnitEvent()==UnitEvent::TrafficStop && !takeUnitEvent());
+        };
+        {
+            // Site choice, map answer on the lane edge (4.2 m, graph to 4.5 m). An empty pullout 6 m
+            // deep was refused as an open lot and the car stopped on the answer, in the lane.
+            t2World(true,4.2f,4.5f,10.5f);
+            TrafficStop t2Deep;
+            T9Trace trace{"t2Deep",&t2Deep};
+            t11Start(t2Deep);
+            // The 0.25 m allowance puts the body about 0.4 m from the kerb.
+            expect(t2Deep.hasShoulder && t2Deep.onStrip && std::abs(t2Deep.curb.x-9.10f)<.01f && std::abs(t2Deep.curb.y-t11Y)<.01f);
+            t2Park(t2Deep,8.85f,t11Y);
+            t2Deep.end();
+            // Control: a kerb more than 9 m past the lane edge is a lot, as before. R12: and the
+            // lane-line answer beside it is no stop point.
+            t2World(true,4.2f,4.5f,14.f);
+            TrafficStop t2Lot;
+            T9Trace lotTrace{"t2Lot",&t2Lot};
+            t11Start(t2Lot);
+            expect(!t2Lot.hasShoulder && !t2Lot.haltIssued && stopLogged("roadside strip not kerbed"));
+            t2Lot.end();
+        }
+        {
+            // The same pullout with no map answer: no stop point at all before.
+            t2World(false,0.f,4.5f,10.5f);
+            TrafficStop t2Bare;
+            T9Trace trace{"t2Bare",&t2Bare};
+            t9Start(t2Bare);
+            // R11: 3.5 m further in than 5.65 m, at the first distance where 1 in 3.2 reaches it.
+            expect(t2Bare.hasShoulder && t2Bare.onStrip && std::abs(t2Bare.curb.x-9.15f)<.01f && std::abs(t2Bare.curb.y-49.f)<.01f);
+            t2Park(t2Bare,9.15f,49.f);
+            t2Bare.end();
+        }
+        {
+            // A bike lane mostly on the graph (to 6.0 m), kerb at 7.3 m: 3.1 m past the answer, out of
+            // the 2.5 m kerb reach and of the 7 m walk, and too narrow for a strip. It stopped on the
+            // answer; now 1.3 m inside the kerb.
+            t2World(true,4.2f,6.f,7.3f);
+            TrafficStop t2Bike;
+            T9Trace trace{"t2Bike",&t2Bike};
+            t11Start(t2Bike);
+            expect(t2Bike.hasShoulder && !t2Bike.onStrip && std::abs(t2Bike.curb.x-5.9f)<.01f && std::abs(t2Bike.curb.y-t11Y)<.01f &&
+                   stopLogged("Pull-over / stop point / road side, kerb 3.00 m beyond / right 5.9 m"));
+            t2Park(t2Bike,5.9f,t11Y);
+            t2Bike.end();
+            // Without a map answer the walk refused it as wider than 6.75 m.
+            t2World(false,0.f,6.f,7.3f);
+            TrafficStop t2Walk;
+            T9Trace walkTrace{"t2Walk",&t2Walk};
+            t9Start(t2Walk);
+            expect(t2Walk.hasShoulder && !t2Walk.onStrip && std::abs(t2Walk.curb.x-5.95f)<.01f && std::abs(t2Walk.curb.y-37.f)<.01f &&
+                   stopLogged("Pull-over / stop point / margin edge 7.25 m, kerbed / right "));
+            t2Park(t2Walk,5.95f,37.f);
+            t2Walk.end();
+        }
+        {
+            // The road bends left from the stop point: at +9 m the lane is 0.68 m left of the
+            // tangent, so the strip was refused for want of a lane and the answer was used.
+            t2World(true,4.2f,4.5f,8.2f);t2Bend=t11Y;
+            TrafficStop t2Curve;
+            T9Trace trace{"t2Curve",&t2Curve};
+            t11Start(t2Curve);
+            expect(t2Curve.hasShoulder && t2Curve.onStrip && std::abs(t2Curve.curb.x-6.8f)<.01f && std::abs(t2Curve.curb.y-t11Y)<.01f);
+            t2Curve.end();t2Bend=1e9f;
+        }
+        // R12: a held point with no measured kerb. It was the lane-line answer 4.2 m right; now nothing
+        // is taken at first, then the open margin. Returns the time of the request.
+        auto r12Deep=[&](TrafficStop& s12){
+            t11Start(s12);
+            const auto r12Clock=s12.requestedAt;
+            expect(!s12.hasShoulder);
+            s12.update(player,true,4,r12Clock+3000);
+            expect(s12.hasShoulder && s12.onStrip && std::abs(s12.curb.x-9.85f)<.01f && std::abs(s12.curb.y-t11Y)<.01f);
+            return r12Clock;
+        };
+        {
+            // Driver outcome: 1.4 m left of a good point with nothing measured beside it. It was
+            // announced there; now one final park, then refused.
+            t2World(true,4.2f,4.5f,20.f);
+            TrafficStop t2Left;
+            T9Trace trace{"t2Left",&t2Left};
+            const auto clock2L=r12Deep(t2Left)+4000;
+            padPosition={8.45f,t11Y-1.f,0,0};trafficSpeed=.3f;
+            t2Left.update(player,true,4,clock2L);
+            expect(!t2Left.haltIssued && t2Left.crept &&
+                   stopLogged("Pull-over / final park / left of the stop point / 1.4 m left of it, no measured kerb"));
+            t2Left.update(player,true,4,clock2L+5250);
+            expect(!t2Left.haltIssued && !t2Left.hasShoulder && !takeUnitEvent() && stopLogged("Pull-over / stop rejected / left of the stop point"));
+            t2Left.end();
+        }
+        for(const bool kerbside:{false,true}){
+            // The park task was cut short while the car was still moving in at 3 m/s: 1.2 m left of
+            // the point, or beside a kerb but at 16 degrees. It now finishes, then halts at the kerb.
+            // R11: without one the finished car straddles the lane line on level ground: refused.
+            // R12: such a point is no longer chosen, so the kerb goes after the choice.
+            t2World(true,4.2f,4.5f,5.5f);
+            TrafficStop t2Moving;
+            T9Trace trace{kerbside?"t2Moving kerb":"t2Moving",&t2Moving};
+            t11Start(t2Moving);
+            expect(t2Moving.hasShoulder && !t2Moving.onStrip && std::abs(t2Moving.curb.x-4.2f)<.01f);
+            if(!kerbside)t9Kerb=20.f;
+            const auto clock2M=t2Moving.lastProgress+1000;
+            padPosition={0,t11Y-20.f,0,0};trafficSpeed=8.f;
+            t2Moving.update(player,true,4,clock2M);
+            padPosition={2.5f,t11Y-12.f,0,0};trafficSpeed=5.f;
+            t2Moving.update(player,true,4,clock2M+500);
+            expect(t2Moving.finalApproach && t2Moving.parking && !t2Moving.haltIssued);
+            const auto t2Aligns=alignOrders;
+            padPosition={kerbside?4.f:3.f,t11Y-3.f,0,0};testHeading=kerbside?-.28f:0.f;trafficSpeed=3.f;
+            t2Moving.update(player,true,4,clock2M+1000);
+            expect(!t2Moving.haltIssued && t2Moving.parking && !t2Moving.crept && alignOrders==t2Aligns);
+            padPosition={4.1f,t11Y-.5f,0,0};testHeading=0;trafficSpeed=.2f;
+            t2Moving.update(player,true,4,clock2M+1500);
+            expect(t2Moving.haltIssued==kerbside && t2Moving.hasShoulder==kerbside &&
+                   stopLogged("Pull-over / stop rejected / body in the lane / level ground to the right")==!kerbside);
+            t2Moving.end();
+        }
+        {
+            // At rest beside the kerb but 16 degrees off: braked at once before. One straightening
+            // park first; still angled after it, a kerbside stop is kept as before.
+            t2World(true,4.2f,4.5f,5.5f);
+            TrafficStop t2Angle;
+            T9Trace trace{"t2Angle",&t2Angle};
+            t11Start(t2Angle);
+            const auto t2Aligns=alignOrders;
+            padPosition={4.1f,t11Y-1.f,0,0};testHeading=.28f;trafficSpeed=.3f;
+            const auto clock2A=t2Angle.lastProgress+1000;
+            t2Angle.update(player,true,4,clock2A);
+            expect(!t2Angle.haltIssued && t2Angle.crept && alignOrders==t2Aligns+1 &&
+                   stopLogged("Pull-over / final park / angled at the stop point / angle 16 deg, beside the kerb"));
+            t2Angle.update(player,true,4,clock2A+1250);
+            expect(t2Angle.haltIssued && !stopLogged("stop rejected"));
+            t2Angle.end();testHeading=0;
+        }
+        {
+            // A correction from rest was refused at the next 250 ms check, before the car could move.
+            t2World(true,6.f,4.5f,7.f);
+            TrafficStop t2Rest;
+            T9Trace trace{"t2Rest",&t2Rest};
+            t9Start(t2Rest);
+            padPosition={5.47f,36.f,0,0};trafficSpeed=0.f;
+            const auto clock2R=t2Rest.lastProgress+1000;
+            t2Rest.update(player,true,4,clock2R);
+            expect(t2Rest.crept);
+            t2Rest.update(player,true,4,clock2R+250);
+            expect(t2Rest.hasShoulder && !t2Rest.haltIssued && !stopLogged("stop rejected"));
+            padPosition={5.65f,36.4f,0,0};trafficSpeed=.2f;
+            t2Rest.update(player,true,4,clock2R+1250);
+            expect(t2Rest.haltIssued);
+            t2Rest.end();
+        }
+        {
+            // Lights on: an ambient yield 3 m right, 0.6 m from a map answer on the lane line (graph to
+            // 3.8 m), was accepted and announced with 4 m of level bike lane and shoulder beside it.
+            auto t2Yield=[&](TrafficStop& s2){
+                signalLights=fieldDriving=true;padPosition={0,15.f,0,0};trafficSpeed=13.f;
+                s2.start(player,4,[]{return false;});
+                expect(s2.observeUntil);
+                const auto t2Clock=s2.lastProgress;
+                padPosition={1.f,25.f,0,0};trafficSpeed=8.f;
+                s2.update(player,true,4,t2Clock+1500);
+                return t2Clock+3000;
+            };
+            t2World(true,3.6f,3.8f,7.f);
+            TrafficStop t2Lights;
+            T9Trace trace{"t2Lights",&t2Lights};
+            auto t2At=t2Yield(t2Lights);
+            padPosition={3.f,31.f,0,0};trafficSpeed=0.f;
+            t2Lights.update(player,true,4,t2At);
+            expect(!t2Lights.haltIssued && !t2Lights.observeUntil && t2Lights.hasShoulder && t2Lights.onStrip &&
+                   std::abs(t2Lights.curb.x-5.6f)<.01f && std::abs(t2Lights.curb.y-47.f)<.01f && reactionBlocked);
+            expect(stopLogged("Pull-over / roadside rejected / ambient yield, traffic lane to the right"));
+            t2Park(t2Lights,5.6f,47.f);
+            t2Lights.end();
+            // Keep a kerb within reach or an officer already on foot. With no valid point ahead
+            // (cross street), never accept a lane overlap as a successful yield.
+            for(int t2Case=0;t2Case<4;++t2Case){
+                t2World(true,3.6f,t2Case==3?8.f:3.8f,t2Case==0?4.5f:t2Case==3?20.f:7.f);
+                TrafficStop t2Kept;
+                T9Trace keptTrace{"t2Kept",&t2Kept};
+                t2At=t2Yield(t2Kept);
+                if(t2Case==1)fieldDriving=false;
+                if(t2Case>=2){junctionFrom=44.f;junctionTo=200.f;}
+                padPosition={3.f,31.f,0,0};trafficSpeed=0.f;
+                t2Kept.update(player,true,4,t2At);
+                expect(t2Kept.haltIssued==(t2Case<2) && !t2Kept.hasShoulder);
+                t2Kept.end();junctionFrom=junctionTo=0.f;
+            }
+            signalLights=fieldDriving=false;
+        }
+        {
+            // A moving rider in the bike lane was skipped by the last check before the park, which was
+            // issued across it. World as t11Bike: graph to 4.5 m, point 5.85 m, kerb 7.6 m.
+            auto t3Place=[&](float t3X,float t3Ahead,float t3Speed){queuedAt={t3X,t11Y+t3Ahead,0,0};t3Pace=t3Speed;};
+            int t3Drives=0; // drive orders just before that check
+            // Up to the check before the park: 3.35 m left of the point, 12 m short, 5 m/s.
+            auto t3Commit=[&](TrafficStop& s3,float t3X,float t3Ahead,float t3Speed,float t3CarX=2.5f){
+                t2World(true,4.2f,4.5f,7.6f);
+                nearbyList={0,0,2,0,0,car.a,car.b,queuedCar.a,queuedCar.b};t3Place(5.85f,-100.f,5.f);
+                t11Start(s3);
+                expect(s3.onStrip && std::abs(s3.curb.x-5.85f)<.01f && std::abs(s3.curb.y-t11Y)<.01f);
+                const auto t3Clock=s3.lastProgress+1000;
+                padPosition={0,t11Y-20.f,0,0};trafficSpeed=8.f;
+                s3.update(player,true,4,t3Clock);
+                expect(s3.finalApproach && !s3.parking);
+                t3Place(t3X,t3Ahead,t3Speed);padPosition={t3CarX,t11Y-12.f,0,0};trafficSpeed=5.f;
+                t3Drives=driveOrders;
+                s3.update(player,true,4,t3Clock+500);
+                return t3Clock+500;
+            };
+            {
+                // Closing from 8 m behind the car: it holds its lane with one order and keeps the
+                // point. Once the rider is past, it parks there.
+                const auto t3Aligns=alignOrders;
+                TrafficStop t3Rider;
+                T9Trace trace{"t3Rider",&t3Rider};
+                const auto t3At=t3Commit(t3Rider,5.85f,-20.f,5.f);
+                const auto t3Held=driveOrders;
+                expect(!t3Rider.parking && t3Rider.hasShoulder && t3Rider.stopRejects==0 && alignOrders==t3Aligns &&
+                       t3Held==t3Drives+1 && stopLogged("Pull-over / yielding before the merge / moving vehicle "));
+                t3Place(5.85f,-10.f,5.f);padPosition={2.5f,t11Y-11.5f,0,0};trafficSpeed=2.5f;
+                t3Rider.update(player,true,4,t3At+500);
+                expect(!t3Rider.parking && t3Rider.hasShoulder && driveOrders==t3Held);
+                t3Place(5.85f,8.f,5.f);padPosition={2.5f,t11Y-11.f,0,0};
+                t3Rider.update(player,true,4,t3At+1000);
+                expect(t3Rider.parking && alignOrders==t3Aligns+1 && t3Rider.stopRejects==0 && std::abs(t3Rider.curb.y-t11Y)<.01f);
+                t2Park(t3Rider,5.85f,t11Y);
+                t3Rider.end();
+            }
+            {
+                // The rider clears with the point only 6 m ahead: the next point, not a steep park.
+                TrafficStop t3Steep;
+                T9Trace trace{"t3Steep",&t3Steep};
+                const auto t3At=t3Commit(t3Steep,5.85f,-14.f,5.f,0.f);
+                expect(!t3Steep.parking && t3Steep.hasShoulder);
+                t3Place(5.85f,8.f,5.f);padPosition={0,t11Y-6.f,0,0};trafficSpeed=2.5f;
+                t3Steep.update(player,true,4,t3At+2500);
+                expect(!t3Steep.parking && t3Steep.hasShoulder && t3Steep.onStrip && t3Steep.stopRejects==0 && t3Steep.curb.y>t11Y+12.f);
+                t3Steep.end();
+            }
+            // Not in the way: passing in the lane to the left, following in the car's own lane, a rider
+            // too far back to arrive, a rider already past. The park is issued at once.
+            for(const Vector3 t3Mover:{Vector3{-1.f,-20.f,12.f,0},Vector3{2.5f,-20.f,5.f,0},Vector3{5.85f,-45.f,5.f,0},Vector3{5.85f,8.f,5.f,0}}){
+                TrafficStop t3Passing;
+                T9Trace trace{"t3Passing",&t3Passing};
+                t3Commit(t3Passing,t3Mover.x,t3Mover.y,t3Mover.z);
+                expect(t3Passing.parking && t3Passing.stopRejects==0 && !stopLogged("yielding before the merge"));
+                t3Passing.end();
+            }
+            {
+                // Standing on the point: refused as before, and the stop goes on to a point beyond it.
+                TrafficStop t3Blocked;
+                T9Trace trace{"t3Blocked",&t3Blocked};
+                const auto t3At=t3Commit(t3Blocked,5.85f,0.f,0.f);
+                expect(!t3Blocked.parking && !t3Blocked.hasShoulder && t3Blocked.stopRejects==1 &&
+                       stopLogged("Pull-over / stop rejected / roadside strip entry occupied / standing vehicle "));
+                t3Blocked.update(player,true,4,t3At+500);
+                expect(t3Blocked.driver.valid() && t3Blocked.hasShoulder && t3Blocked.curb.y>t11Y+6.f);
+                t3Blocked.end();
+            }
+            {
+                // A strip that never clears: one restart after 8 s, and the stop stays active.
+                TrafficStop t3Busy;
+                T9Trace trace{"t3Busy",&t3Busy};
+                const auto t3At=t3Commit(t3Busy,5.85f,-14.f,5.f);
+                trafficSpeed=2.5f;
+                for(ULONGLONG i=1;i<16;++i)t3Busy.update(player,true,4,t3At+i*500);
+                expect(t3Busy.hasShoulder && !t3Busy.parking && t3Busy.stopRejects==0);
+                t3Busy.update(player,true,4,t3At+8000);
+                expect(t3Busy.driver.valid() && !t3Busy.hasShoulder && t3Busy.stopRejects==1 &&
+                       stopLogged("Pull-over / stop rejected / strip not clear of moving traffic / moving vehicle "));
+                t3Busy.end();
+            }
+            {
+                // R10: 2.7 m right of the car, held at 2.5 m/s until 4.6 m ahead, where 7.36 m was
+                // needed. It slows with the merge room left, then parks on the same point.
+                const auto t4Aligns=alignOrders;
+                TrafficStop t4Room;
+                T9Trace trace{"t4Room",&t4Room};
+                const auto t4At=t3Commit(t4Room,5.85f,-20.f,5.f,3.15f);
+                const auto t4Held=driveOrders;
+                expect(!t4Room.parking && t4Room.hasShoulder && std::abs(t4Room.cruise-2.5f)<.01f);
+                t3Place(5.85f,-14.f,5.f);trafficSpeed=1.f;
+                for(ULONGLONG i=1;i<=6;++i){
+                    padPosition={3.15f,t11Y-12.f+.25f*static_cast<float>(i),0,0};
+                    const float t4Cruise=t4Room.cruise;
+                    t4Room.update(player,true,4,t4At+i*250);
+                    expect(t4Room.cruise>=t4Cruise-.51f); // eased off, never a halt
+                }
+                expect(t4Room.cruise<1.f && t4Room.cruise>=.5f && !t4Room.parking && !t4Room.haltIssued && driveOrders==t4Held);
+                t3Place(5.85f,8.f,5.f);padPosition={3.55f,t11Y-10.f,0,0};
+                t4Room.update(player,true,4,t4At+1750);
+                expect(t4Room.parking && alignOrders==t4Aligns+1 && t4Room.stopRejects==0 && std::abs(t4Room.curb.y-t11Y)<.01f &&
+                       std::abs(t4ParkAngle-.174533f)<.0001f);
+                t4Room.end();
+            }
+            {
+                // R10: a rider closing while the car is still 27 m out: eased off early, same drive order.
+                t2World(true,4.2f,4.5f,7.6f);t3Place(5.85f,-100.f,5.f);
+                TrafficStop t4Early;
+                T9Trace trace{"t4Early",&t4Early};
+                t11Start(t4Early);
+                const auto t4Clock=t4Early.lastProgress+1000;
+                padPosition={0,t11Y-27.f,0,0};trafficSpeed=8.f;
+                t4Early.update(player,true,4,t4Clock);
+                expect(t4Early.finalApproach && !t4Early.parking);
+                const float t4Cruise=t4Early.cruise;const auto t4Orders=driveOrders;
+                t3Place(5.85f,-34.f,8.f);
+                t4Early.update(player,true,4,t4Clock+250);
+                expect(t4Early.cruise<t4Cruise-.7f && t4Early.cruise>=4.f && !t4Early.parking && driveOrders==t4Orders);
+                t4Early.end();
+            }
+            {
+                // R10: no rider, but 3 m left of a point only 5 m ahead: the next point, never that park.
+                const auto t4Aligns=alignOrders;
+                TrafficStop t4Sharp;
+                T9Trace trace{"t4Sharp",&t4Sharp};
+                t2World(true,4.2f,4.5f,7.6f);t3Place(5.85f,-100.f,5.f);
+                t11Start(t4Sharp);
+                const auto t4Clock=t4Sharp.lastProgress+1000;
+                padPosition={0,t11Y-20.f,0,0};trafficSpeed=8.f;
+                t4Sharp.update(player,true,4,t4Clock);
+                padPosition={2.85f,t11Y-5.f,0,0};trafficSpeed=5.f;
+                t4Sharp.update(player,true,4,t4Clock+250);
+                expect(!t4Sharp.parking && alignOrders==t4Aligns && t4Sharp.stopRejects==1 && t4Sharp.hasShoulder &&
+                       t4Sharp.curb.y>t11Y+6.f && stopLogged("Pull-over / too close to merge, next point"));
+                t4Sharp.end();
+            }
+            for(const bool t4Standing:{false,true}){
+                // R10: the correction after a short arrival, 1.4 m left of the point, went out unchecked.
+                // A rider beside it is let past first; a standing vehicle in the way refuses the point.
+                t2World(true,4.2f,4.5f,20.f);t3Place(10.85f,-100.f,5.f);
+                TrafficStop t4Creep;
+                T9Trace trace{t4Standing?"t4Creep standing":"t4Creep",&t4Creep};
+                const auto t4Clock=r12Deep(t4Creep)+4000;const auto t4Aligns=alignOrders;
+                padPosition={8.45f,t11Y-1.f,0,0};trafficSpeed=.3f;
+                if(t4Standing)t3Place(10.85f,0.f,0.f);else t3Place(10.85f,-6.f,5.f);
+                t4Creep.update(player,true,4,t4Clock);
+                expect(!t4Creep.crept && !t4Creep.haltIssued && alignOrders==t4Aligns && t4Creep.hasShoulder==!t4Standing);
+                if(t4Standing)expect(stopLogged("Pull-over / stop rejected / roadside strip entry occupied / standing vehicle "));
+                else{
+                    expect(stopLogged("Pull-over / yielding before the correction / moving vehicle "));
+                    t3Place(10.85f,30.f,5.f);
+                    t4Creep.update(player,true,4,t4Clock+500);
+                    expect(t4Creep.crept && alignOrders==t4Aligns+1 && std::abs(t4ParkAngle-.174533f)<.0001f);
+                }
+                t4Creep.end();
+            }
+            {
+                // R10: the same for the straightening park at the point, and it never waits past 8 s.
+                for(const bool t4Clears:{true,false}){
+                    t2World(true,4.2f,4.5f,5.5f);t3Place(6.1f,-100.f,5.f);
+                    TrafficStop t4Turn;
+                    T9Trace trace{"t4Turn",&t4Turn};
+                    t11Start(t4Turn);
+                    padPosition={t4Turn.curb.x-.4f,t4Turn.curb.y-.7f,0,0};trafficSpeed=.3f;
+                    t4Turn.approachCurb(civilian,car);
+                    testHeading=.4f;
+                    const auto t4Aligns=alignOrders;const auto t4Clock=t4Turn.lastProgress+1000;
+                    t4Turn.update(player,true,4,t4Clock);
+                    expect(t4Turn.parking && !t4Turn.haltIssued && alignOrders==t4Aligns+1);
+                    t3Place(6.1f,-6.f,5.f);
+                    t4Turn.update(player,true,4,t4Clock+3750);
+                    expect(t4Turn.hasShoulder && !t4Turn.realigned && alignOrders==t4Aligns+1);
+                    if(t4Clears){
+                        t3Place(6.1f,30.f,5.f);
+                        t4Turn.update(player,true,4,t4Clock+4250);
+                        expect(t4Turn.realigned && alignOrders==t4Aligns+2 && t4Turn.stopRejects==0);
+                    }else{
+                        for(ULONGLONG i=1;i<=16;++i)t4Turn.update(player,true,4,t4Clock+3750+i*500);
+                        expect(!t4Turn.hasShoulder && !t4Turn.realigned && alignOrders==t4Aligns+1 && t4Turn.stopRejects==1 &&
+                               stopLogged("Pull-over / stop rejected / strip not clear of moving traffic / moving vehicle "));
+                    }
+                    t4Turn.end();testHeading=0;
+                }
+            }
+            for(const bool t5Standing:{false,true}){
+                // R10: the drive to the point was issued 34 m out across a rider beside the car, or toward a
+                // vehicle standing on the point. The lane is kept with one order, and asked again.
+                t2World(true,4.2f,4.5f,7.6f);t3Place(5.85f,-100.f,5.f);
+                TrafficStop t5Hold;
+                T9Trace trace{t5Standing?"t5Hold standing":"t5Hold",&t5Hold};
+                t11Start(t5Hold);
+                expect(t5Hold.hasShoulder && !t5Hold.finalApproach);
+                const auto t5Clock=t5Hold.lastProgress+1000;
+                const auto t5Drives=driveOrders,t5Steers=parkingOrders,t5Aligns=alignOrders;
+                if(t5Standing)t3Place(5.85f,0.f,0.f);else t3Place(5.85f,-36.f,8.f);
+                padPosition={0,t11Y-34.f,0,0};trafficSpeed=10.f;
+                t5Hold.update(player,true,4,t5Clock);
+                expect(t5Hold.finalApproach && t5Hold.laneHold && t5Hold.hasShoulder && driveOrders==t5Drives+1 && parkingOrders==t5Steers &&
+                       stopLogged(t5Standing?"Pull-over / holding the lane before the approach / roadside strip entry occupied / standing vehicle ":
+                                             "Pull-over / holding the lane before the approach / strip not clear of moving traffic / moving vehicle "));
+                if(!t5Standing)t3Place(5.85f,-33.f,8.f);
+                padPosition={0,t11Y-32.f,0,0};
+                t5Hold.update(player,true,4,t5Clock+250);
+                expect(t5Hold.laneHold && t5Hold.hasShoulder && driveOrders==t5Drives+1 && parkingOrders==t5Steers);
+                if(!t5Standing){
+                    // Past: the same point, now with the drive to it.
+                    t3Place(5.85f,20.f,8.f);padPosition={0,t11Y-28.f,0,0};
+                    t5Hold.update(player,true,4,t5Clock+750);
+                    expect(!t5Hold.laneHold && t5Hold.finalApproach && parkingOrders==t5Steers+1 && driveOrders==t5Drives+1 &&
+                           t5Hold.stopRejects==0 && std::abs(t5Hold.curb.y-t11Y)<.01f);
+                }else{
+                    // Still there when the park is due: refused without any steering toward it, then a point beyond.
+                    padPosition={0,t11Y-20.f,0,0};trafficSpeed=8.f;
+                    t5Hold.update(player,true,4,t5Clock+1500);
+                    expect(!t5Hold.hasShoulder && t5Hold.stopRejects==1 && parkingOrders==t5Steers && alignOrders==t5Aligns &&
+                           stopLogged("Pull-over / stop rejected / roadside strip entry occupied / standing vehicle "));
+                    t5Hold.update(player,true,4,t5Clock+2000);
+                    expect(t5Hold.hasShoulder && t5Hold.curb.y>t11Y+6.f);
+                }
+                t5Hold.end();
+            }
+            nearbyList=nearby9;queuedAt=queued9;t3Pace=0.f;
+            for(int t5Case=0;t5Case<3;++t5Case){
+                // R10: lights on, 2 s to react, then the first scripted search. A low kerb 1.5 m past the lane
+                // (not the lane-line answer) and a level verge are taken at once, 2 s after the request
+                // and not 6 s. A verge falling 13 cm a metre is still refused.
+                if(t5Case==0)t2World(true,4.2f,4.5f,6.f);else t2World(false,0.f,4.5f,20.f);
+                t4Fall=t5Case==2?.13f:0.f;signalLights=fieldDriving=true;
+                TrafficStop t5First;
+                T9Trace trace{"t5First",&t5First};
+                t11Start(t5First);
+                const auto t5Clock=t5First.lastProgress;
+                const auto t5Drives=driveOrders,t5Steers=parkingOrders;
+                padPosition={0,27.f,0,0};
+                t5First.update(player,true,4,t5Clock+1000);
+                expect(t5First.observeUntil==t5Clock+2000 && !t5First.hasShoulder && driveOrders==t5Drives && parkingOrders==t5Steers);
+                padPosition={0,39.f,0,0};
+                t5First.update(player,true,4,t5Clock+2000);
+                expect(!t5First.observeUntil && t5First.hasShoulder==(t5Case!=2) && driveOrders==t5Drives+1);
+                if(t5First.hasShoulder){
+                    // R11: on the open verge 4 m further in than the least placement (5.65 m).
+                    expect(t5First.onStrip && std::abs(t5First.curb.x-(t5Case==0?6.10f:9.65f))<.01f && t5First.curb.y<padPosition.y+50.f);
+                    t2Park(t5First,t5Case==0?5.85f:9.65f,t5First.curb.y);
+                    expect(stopLogged("Pull-over / stopped at roadside / ") && stopLogged(" m since request, +4000 ms"));
+                }
+                t5First.end();t4Fall=0.f;signalLights=fieldDriving=false;
+            }
+            {
+                // R10: no usable point, and a refusal every 2 s. Each one used to add 30 s. The stop ends 12 s
+                // after the request: never braked, never announced.
+                t2World(false,0.f,1.f,1.2f);
+                TrafficStop t5None;
+                T9Trace trace{"t5None",&t5None};
+                t11Start(t5None);
+                const auto t5Clock=t5None.lastProgress;
+                trafficSpeed=8.f;
+                for(ULONGLONG i=2;i<48;++i){
+                    padPosition.y+=2.f;
+                    t5None.update(player,true,4,t5Clock+i*250);
+                    expect(t5None.driver==civilian && !t5None.hasShoulder && !t5None.haltIssued && t5None.deadline==t5Clock+12000);
+                    if(i%8==0)t5None.rejectStop("R10 replay",padPosition,t5Clock+i*250);
+                }
+                expect(t5None.stopRejects==5);
+                t5None.update(player,true,4,t5Clock+12000);
+                expect(!t5None.driver.valid() && !t5None.parked && !parkingBrake && !takeUnitEvent() && t5None.timedOut.car==car &&
+                       stopLogged("Pull-over / timed out / +12000 ms / 5 restarts / "));
+            }
+            for(int t5Case=0;t5Case<3;++t5Case){
+                // R10: an approach under way at 12 s may settle until 22 s from the request, once. 0: never
+                // arrives, ends there. 1: refused at 16 s, no time left to search. 2: braked at 20.5 s, the
+                // stop is not cut off while it comes to rest.
+                t2World(true,4.2f,4.5f,7.6f);
+                TrafficStop t5Settle;
+                T9Trace trace{"t5Settle",&t5Settle};
+                t11Start(t5Settle);
+                const auto t5Clock=t5Settle.lastProgress;
+                padPosition={0,t11Y-27.f,0,0};trafficSpeed=8.f;
+                t5Settle.update(player,true,4,t5Clock+11000);
+                expect(t5Settle.finalApproach && t5Settle.deadline==t5Clock+12000);
+                padPosition={0,t11Y-26.f,0,0};
+                t5Settle.update(player,true,4,t5Clock+12000);
+                expect(t5Settle.driver==civilian && t5Settle.hasShoulder && t5Settle.deadline==t5Clock+22000);
+                if(t5Case==2){
+                    padPosition={5.85f,t11Y-1.f,0,0};trafficSpeed=.3f;
+                    t5Settle.update(player,true,4,t5Clock+20500);
+                    expect(t5Settle.haltIssued && parkingBrake && t5Settle.deadline==t5Clock+22000);
+                    trafficSpeed=0.f;
+                    for(ULONGLONG i=1;i<=5;++i)t5Settle.update(player,true,4,t5Clock+20500+i*250);
+                    expect(t5Settle.parked && takeUnitEvent()==UnitEvent::TrafficStop && !takeUnitEvent());
+                    t5Settle.end();
+                    continue;
+                }
+                if(t5Case==1)t5Settle.rejectStop("R10 replay",padPosition,t5Clock+16000);
+                t5Settle.update(player,true,4,t5Clock+(t5Case==1?16250:22000));
+                expect(!t5Settle.driver.valid() && !parkingBrake && !takeUnitEvent() &&
+                       stopLogged(t5Case==1?"Pull-over / timed out / +16250 ms / 1 restarts / ":"Pull-over / timed out / +22000 ms / 0 restarts / "));
+            }
+            puts("Pull-over R10 follow-up: lane held while the way in is blocked, low kerb and level verge on the first scripted search, 12 s search and 22 s settle bounds passed.");
+            for(const bool t4Rear:{false,true}){
+                // R10 long stop: a 2.4 m wide body, 4.3 degrees off, its centre 1.75 m from the kerb and all
+                // of it off the lane, was refused and sent on. Graph to 4.0 m, kerb at 7.5 m. Control:
+                // the same place with the actual rear left corner on the lane is still refused.
+                t2World(true,6.f,4.f,7.5f);t12Wide=true;
+                TrafficStop t4Wide;
+                T9Trace trace{t4Rear?"t4Wide rear":"t4Wide",&t4Wide};
+                t9Start(t4Wide);
+                expect(t4Wide.hasShoulder && t4Wide.onStrip && std::abs(t4Wide.curb.x-6.05f)<.01f && std::abs(t4Wide.curb.y-37.f)<.01f);
+                if(!t4Rear){
+                    testHeading=.075f;
+                    t2Park(t4Wide,5.7f,37.f);
+                }else{
+                    worldRoadEdge=4.2f;testHeading=-.16f;
+                    padPosition={5.7f,36.f,0,0};trafficSpeed=.3f;
+                    const auto t4Clock=t4Wide.lastProgress+1000;
+                    t4Wide.update(player,true,4,t4Clock);
+                    expect(!t4Wide.haltIssued && t4Wide.crept &&
+                           stopLogged("Pull-over / final park / body in the lane / left rear corner on the road, body 2.4 x 6.6 m"));
+                    t4Wide.update(player,true,4,t4Clock+5250);
+                    expect(!t4Wide.haltIssued && !t4Wide.hasShoulder && !takeUnitEvent() && stopLogged("Pull-over / stop rejected / body in the lane"));
+                }
+                t4Wide.end();t12Wide=false;testHeading=0;
+            }
+            for(const float t4Slope:{0.f,.13f}){
+                // R10: a level verge with nothing beyond it was never used and the car drove on. From 2.5 s
+                // after the request it is, measured over the body and way in. Not with 13 cm of fall a metre.
+                t2World(false,0.f,4.5f,20.f);t4Fall=t4Slope;
+                TrafficStop t4Verge;
+                T9Trace trace{"t4Verge",&t4Verge};
+                t9Start(t4Verge);
+                expect(!t4Verge.hasShoulder && stopLogged("roadside strip not kerbed"));
+                const auto t4Clock=t4Verge.lastProgress;
+                trafficSpeed=5.f;
+                t4Verge.update(player,true,4,t4Clock+2000);
+                expect(!t4Verge.hasShoulder);
+                t4Verge.update(player,true,4,t4Clock+6500);
+                expect(t4Verge.hasShoulder==(t4Slope==0.f) && !t4Verge.haltIssued);
+                if(t4Verge.hasShoulder){
+                    // R11: 4 m further in than 5.65 m, so 35 m ahead for the 1 in 3.2 merge.
+                    expect(t4Verge.onStrip && std::abs(t4Verge.curb.x-9.65f)<.01f && t4Verge.curb.y<padPosition.y+40.f &&
+                           stopLogged("Pull-over / stop point / open level margin beyond the graph edge / right "));
+                    t2Park(t4Verge,9.65f,t4Verge.curb.y);
+                }
+                t4Verge.end();t4Fall=0.f;
+            }
+            for(const float t4Kerb:{6.f,4.9f}){
+                // R10: after a refused stop, astride a 15 cm kerb 1.5 m past the lane, wholly off the lane.
+                // A kerb at the lane edge would put the whole car on the pavement: not used.
+                t2World(true,4.2f,4.5f,t4Kerb);
+                TrafficStop t4Astride;
+                T9Trace trace{"t4Astride",&t4Astride};
+                t9Start(t4Astride);
+                expect(t4Astride.hasShoulder && !t4Astride.onStrip);
+                trafficSpeed=5.f;
+                const auto t4Clock=t4Astride.lastProgress+1000;
+                t4Astride.rejectStop("R10 replay",padPosition,t4Clock);
+                t4Astride.update(player,true,4,t4Clock+250);
+                expect(t4Astride.hasShoulder && t4Astride.onStrip==(t4Kerb==6.f));
+                if(t4Astride.onStrip){
+                    expect(std::abs(t4Astride.curb.x-6.10f)<.01f);
+                    t2Park(t4Astride,5.85f,t4Astride.curb.y);
+                }
+                t4Astride.end();
+            }
+            // ---- R11: false roadside successes seen in R10 ----
+            // The graph ends 1.25 m right of the car, inside its lane; the paving runs on level. The least
+            // placement past the graph edge (read at 1.0 m) is 2.4 m right, in the next lane.
+            auto r11Search=[&](TrafficStop& s11){
+                t9Start(s11);
+                expect(!s11.hasShoulder && !s11.haltIssued);
+                trafficSpeed=5.f;fleetSamples.clear();
+                s11.update(player,true,4,s11.lastProgress+3000);
+                expect(!s11.haltIssued && !s11.parked);
+            };
+            {
+                // Gray Coquette: it stopped at that least placement, both left corners off the graph, and
+                // was announced in a marked turn lane. Now 4 m further in, and it parks there.
+                t2World(false,0.f,1.25f,20.f);
+                TrafficStop r11Apron;
+                T9Trace trace{"r11Apron",&r11Apron};
+                r11Search(r11Apron);
+                expect(r11Apron.hasShoulder && r11Apron.onStrip && std::abs(r11Apron.curb.x-6.4f)<.01f &&
+                       r11Apron.curb.y>padPosition.y+3.2f*6.4f && r11Apron.curb.y<padPosition.y+30.f &&
+                       stopLogged("Pull-over / stop point / open level margin beyond the graph edge / right 6.4 m"));
+                // Measured again where it stands: kept, then dropped once its own ground has a step.
+                expect(!r11Apron.stripProblem(car,r11Apron.curb,Vehicle{}));
+                t9Kerb=7.f;
+                expect(r11Apron.stripProblem(car,r11Apron.curb,Vehicle{})==TrafficStop::stripStep);
+                t9Kerb=20.f;
+                // A car moving in the lane to be crossed counts; one passing on the left does not.
+                nearbyList={0,0,2,0,0,car.a,car.b,queuedCar.a,queuedCar.b};t3Pace=5.f;
+                queuedAt={3.4f,padPosition.y,0,0};
+                expect(r11Apron.crossingTraffic(car,r11Apron.curb,0.f,5.f,Vehicle{}));
+                queuedAt={-3.f,padPosition.y,0,0};
+                expect(!r11Apron.crossingTraffic(car,r11Apron.curb,0.f,5.f,Vehicle{}));
+                nearbyList=nearby9;queuedAt=queued9;t3Pace=0.f;
+                t2Park(r11Apron,6.4f,r11Apron.curb.y);
+                r11Apron.end();
+            }
+            for(const Vector3 r11Person:{Vector3{7.f,38.46f,0,0},Vector3{1.4f,23.46f,0,0}}){
+                // Blocked apron: someone on the deeper place, or on the way across to it. The next station,
+                // at the same depth. Never the least placement beside them.
+                t2World(false,0.f,1.25f,20.f);t12PedOn=true;t12PedAt=r11Person;
+                TrafficStop r11Ped;
+                T9Trace trace{"r11Ped",&r11Ped};
+                r11Search(r11Ped);
+                expect(r11Ped.hasShoulder && r11Ped.onStrip && std::abs(r11Ped.curb.x-6.4f)<.01f && r11Ped.curb.y>44.f &&
+                       stopLogged("Pull-over / roadside rejected / roadside strip entry occupied / pedestrian "));
+                r11Ped.end();t12PedOn=false;
+            }
+            {
+                // A wall beside part of the car's length is no road edge: on to where the apron is open.
+                t2World(false,0.f,1.25f,20.f);r11Wall=4.4f;r11WallFrom=30.f;r11WallTo=40.f;
+                TrafficStop r11Part;
+                T9Trace trace{"r11Part",&r11Part};
+                r11Search(r11Part);
+                expect(r11Part.hasShoulder && r11Part.onStrip && std::abs(r11Part.curb.x-6.4f)<.01f && r11Part.curb.y>45.f &&
+                       stopLogged("Pull-over / roadside rejected / open ground of uneven depth / "));
+                r11Part.end();
+                // Kept: the same wall along the whole road bounds a narrow shoulder. The car stands
+                // between the graph edge and the wall, 0.5 m clear of it, and parks.
+                t2World(false,0.f,1.25f,20.f);r11WallFrom=-1e9f;r11WallTo=1e9f;
+                TrafficStop r11Walled;
+                T9Trace walledTrace{"r11Walled",&r11Walled};
+                r11Search(r11Walled);
+                expect(r11Walled.hasShoulder && r11Walled.onStrip && std::abs(r11Walled.curb.x-2.9f)<.01f);
+                t2Park(r11Walled,2.9f,r11Walled.curb.y);
+                r11Walled.end();r11Wall=1e9f;
+            }
+            {
+                // Kept: a kerbed shoulder in the later search too, at the same place as in t1Walk.
+                t2World(false,0.f,3.75f,6.5f);
+                TrafficStop r11Kerbed;
+                T9Trace trace{"r11Kerbed",&r11Kerbed};
+                t9Start(r11Kerbed);
+                trafficSpeed=5.f;
+                const auto r11Clock=r11Kerbed.lastProgress+1000;
+                r11Kerbed.rejectStop("R11 replay",padPosition,r11Clock);
+                r11Kerbed.update(player,true,4,r11Clock+250);
+                expect(r11Kerbed.hasShoulder && r11Kerbed.onStrip && std::abs(r11Kerbed.curb.x-4.9f)<.01f);
+                t2Park(r11Kerbed,4.9f,r11Kerbed.curb.y);
+                r11Kerbed.end();
+            }
+            for(const bool r11Open:{true,false}){
+                // Black Raiden: an answer at the lane line, not a strip, announced with the left corners
+                // on the road. R12: not chosen in the first place, for the arrival's own reason. Were it
+                // held, refused at the arrival, never braked. The next search goes into the open
+                // margin; where the ground falls away (13 cm a metre) it takes no place, and not the
+                // lane line again.
+                t2World(true,4.2f,4.5f,20.f);t4Fall=r11Open?0.f:.13f;
+                TrafficStop r11Lane;
+                T9Trace trace{r11Open?"r11Lane open":"r11Lane falling",&r11Lane};
+                t11Start(r11Lane);
+                expect(!r11Lane.hasShoulder && !r11Lane.haltIssued);
+                const char* r12Why=TrafficStop::standProblem(car,{4.2f,t11Y,0,0},false,0.f);
+                expect(r12Why && std::string(r12Why)=="body in the lane");
+                r11Lane.curb={4.2f,t11Y,0,0};r11Lane.hasShoulder=true;r11Lane.approachCurb(civilian,car);
+                padPosition={4.2f,t11Y-1.f,0,0};trafficSpeed=.3f;fleetSamples.clear();
+                const auto r11Clock=r11Lane.lastProgress+1000;
+                r11Lane.update(player,true,4,r11Clock);
+                expect(!r11Lane.haltIssued && !r11Lane.crept && !r11Lane.hasShoulder && !parkingBrake && r11Lane.stopRejects==1 &&
+                       stopLogged("Pull-over / stop rejected / body in the lane / level ground to the right, no measured kerb"));
+                padPosition={0,t11Y,0,0};trafficSpeed=5.f;
+                r11Lane.update(player,true,4,r11Clock+500);
+                expect(r11Lane.hasShoulder==r11Open && !r11Lane.haltIssued && !r11Lane.parked && !takeUnitEvent());
+                if(r11Open)expect(r11Lane.onStrip && std::abs(r11Lane.curb.x-9.85f)<.01f);
+                else{
+                    // R13: with no valid place the stop ends 12 s after the request, never braked.
+                    r11Lane.update(player,true,4,r11Lane.requestedAt+12000);
+                    expect(!r11Lane.driver.valid() && r11Lane.timedOut.car==car && !parkingBrake && !takeUnitEvent());
+                }
+                r11Lane.end();t4Fall=0.f;
+            }
+            // ---- R12: points and approaches seen failing in R11 ----
+            struct R12Slope{float fall,grade,edge,kerb,x;};
+            for(const R12Slope slope:{R12Slope{.015f,0.f,6.f,6.5f,4.95f},R12Slope{.015f,0.f,6.f,6.f,4.70f},R12Slope{0.f,.04f,6.f,6.5f,4.95f}}){
+                // The margin walk held the height of the lane centre. With 1.5% of crossfall it ended at the
+                // graph edge, 0.5 m short of the kerb; with the kerb at that edge it went on over it, up
+                // on the pavement. With 4% of grade along the road the margin was refused as a step.
+                t2World(false,0.f,slope.edge,slope.kerb);r12Fall=slope.fall;r12Grade=slope.grade;
+                TrafficStop r12Margin;
+                T9Trace trace{"r12Margin",&r12Margin};
+                t9Start(r12Margin);
+                expect(r12Margin.hasShoulder && !r12Margin.onStrip && std::abs(r12Margin.curb.x-slope.x)<.01f && std::abs(r12Margin.curb.y-31.f)<.01f);
+                t2Park(r12Margin,slope.x,31.f);
+                r12Margin.end();r12Fall=r12Grade=0.f;
+            }
+            {
+                // Lowline: 2% of crossfall ended the walk at the graph edge (4.25 m) and 2.95 m right was
+                // chosen, in the lane, with level ground beyond. No point there; then the open margin.
+                t2World(false,0.f,4.5f,20.f);r12Fall=.02f;
+                TrafficStop r12Open;
+                T9Trace trace{"r12Open",&r12Open};
+                t9Start(r12Open);
+                expect(!r12Open.hasShoulder && !r12Open.haltIssued);
+                trafficSpeed=5.f;
+                r12Open.update(player,true,4,r12Open.requestedAt+3000);
+                expect(r12Open.hasShoulder && r12Open.onStrip && std::abs(r12Open.curb.x-9.65f)<.01f);
+                t2Park(r12Open,9.65f,r12Open.curb.y);
+                r12Open.end();r12Fall=0.f;
+            }
+            {
+                // GV3: a strip beside a parked row, with road 2.6 m right of its rear end that only the
+                // arrival looked for. The next place along the row, and it parks there.
+                t2World(false,0.f,4.5f,20.f);r12BayFrom=31.5f;r12BayTo=33.5f;
+                nearbyList={0,0,2,0,0,car.a,car.b,queuedCar.a,queuedCar.b};queuedAt={10.f,40.f,0,0};
+                TrafficStop r12Row;
+                T9Trace trace{"r12Row",&r12Row};
+                t9Start(r12Row);
+                expect(r12Row.hasShoulder && r12Row.onStrip && std::abs(r12Row.curb.x-6.15f)<.01f && std::abs(r12Row.curb.y-43.f)<.01f &&
+                       stopLogged("Pull-over / roadside rejected / traffic lane to the right / no edge, road 2.6 m right at -4.5 m"));
+                // The choice does not replace the arrival check: a road opening there later still refuses.
+                expect(!r12Row.arrivalProblem({5.65f,42.f,0,0}));
+                r12BayFrom=37.f;r12BayTo=38.f;
+                expect(r12Row.arrivalProblem({5.65f,42.f,0,0})!=nullptr);
+                r12BayFrom=1e9f;r12BayTo=-1e9f;
+                t2Park(r12Row,5.65f,43.f);
+                r12Row.end();nearbyList=nearby9;queuedAt=queued9;
+            }
+            struct R12World{bool answers;float line,edge,kerb;};
+            for(const R12World world:{R12World{true,6.f,4.5f,7.f},R12World{true,4.2f,4.5f,7.6f},R12World{true,4.2f,4.5f,5.5f},
+                                      R12World{true,4.2f,6.f,7.3f},R12World{true,4.2f,4.5f,10.5f},R12World{true,4.2f,4.5f,20.f},
+                                      R12World{false,0.f,4.5f,20.f},R12World{false,0.f,3.75f,6.5f},R12World{false,0.f,6.f,6.5f},
+                                      R12World{false,0.f,1.25f,20.f}}){
+                // Every way a point is chosen: a car standing on it, or 1 m short, passes the arrival check.
+                t2World(world.answers,world.line,world.edge,world.kerb);
+                TrafficStop r12Every;
+                T9Trace trace{"r12Every",&r12Every};
+                t9Start(r12Every);
+                if(!r12Every.hasShoulder){
+                    trafficSpeed=5.f;
+                    r12Every.update(player,true,4,r12Every.requestedAt+3000);
+                }
+                expect(r12Every.hasShoulder);
+                const auto goal=r12Every.curb;
+                expect(!r12Every.arrivalProblem(goal) && !r12Every.arrivalProblem({goal.x,goal.y-1.f,goal.z,0}));
+                r12Every.end();
+            }
+            {
+                // GV3 on a bend: 8.9 m right in the car's own frame, 14.4 m a second later. Measured across
+                // the chord of the lane instead: further right on a left bend, nearer on a right one.
+                t2World(false,0.f,1.f,1.2f);padPosition={0,15.f,0,0};
+                const Vector3 point{8.95f,57.3f,0,0};
+                expect(TrafficStop::mergeOk(TrafficStop::mergeLocal(car,point))); // no bend
+                r12Nodes=true;r12Turn=.117f;
+                const auto left=TrafficStop::mergeLocal(car,point);
+                expect(std::abs(left.x-11.41f)<.02f && !TrafficStop::mergeOk(left));
+                r12Turn=-.117f;
+                expect(std::abs(TrafficStop::mergeLocal(car,point).x-6.46f)<.02f);
+                // A car yawed in a straight lane: the road's frame, not its nose.
+                r12Turn=0.f;testHeading=-.15f;
+                const auto yawed=TrafficStop::mergeLocal(car,{3.f,35.f,0,0});
+                expect(std::abs(yawed.x-3.f)<.01f && std::abs(yawed.y-20.f)<.01f);
+                testHeading=0.f;r12Turn=.2f;
+                const auto lane=TrafficStop::laneAhead(car,40.f);
+                expect(std::abs(lane.x+3.99f)<.05f && std::abs(lane.y-54.73f)<.1f);
+                r12Nodes=false;r12Turn=0.f;
+            }
+            for(const bool r12Left:{true,false}){
+                // The same at the second look 36 m out. On a left bend a point 9.5 m right of the nose was
+                // steered at, 11.4 m from the lane; on a right bend one 10 m from the lane was dropped.
+                t2World(false,0.f,1.f,1.2f);
+                TrafficStop r12Bend;
+                T9Trace trace{r12Left?"r12Bend left":"r12Bend right",&r12Bend};
+                t11Start(r12Bend);
+                expect(!r12Bend.hasShoulder);
+                r12Nodes=true;r12Turn=r12Left?.117f:-.117f;
+                r12Bend.curb={r12Left?9.5f:12.f,48.f,0,0};r12Bend.hasShoulder=true;
+                r12Bend.update(player,true,4,r12Bend.requestedAt+1000);
+                expect(r12Bend.hasShoulder!=r12Left && r12Bend.finalApproach!=r12Left && r12Bend.stopRejects==(r12Left?1u:0u) &&
+                       stopLogged("Pull-over / target lost / merge 11.4 m right in 32.4 m, no new point")==r12Left);
+                r12Bend.end();r12Nodes=false;r12Turn=0.f;
+            }
+            {
+                // Schafter: 9.85 m to merge, so the park is due 37.5 m out. It was still too fast there and the
+                // point was lost. Braking at 2.8 m/s2 behind the plan it parks with 3 m ahead per metre right.
+                t2World(true,4.2f,4.5f,20.f);padPosition={0,15.f,0,0};trafficSpeed=17.f;
+                TrafficStop r12Pace;
+                T9Trace trace{"r12Pace",&r12Pace};
+                r12Pace.start(player,4,[]{return false;});
+                auto r12Clock=r12Pace.requestedAt+3000;
+                r12Pace.update(player,true,4,r12Clock);
+                expect(r12Pace.hasShoulder && r12Pace.onStrip && std::abs(r12Pace.curb.x-9.85f)<.01f && !r12Pace.finalApproach);
+                for(int i=0;i<60 && !r12Pace.parking;++i){
+                    padPosition.y+=trafficSpeed*.25f;
+                    trafficSpeed=(std::max)(r12Pace.cruise,trafficSpeed-.7f);
+                    r12Clock+=250;
+                    r12Pace.update(player,true,4,r12Clock);
+                }
+                expect(r12Pace.parking && r12Pace.stopRejects==0 && trafficSpeed<10.f && !r12Pace.haltIssued &&
+                       r12Pace.curb.y-padPosition.y>=29.55f && stopLogged("Pull-over / park issued / ") && !stopLogged("park due / too fast"));
+                r12Pace.end();
+            }
+            {
+                // Each order in the log: the drive, a park due but held at 12 m/s, the park at 9 m/s. Then
+                // the officer goes off duty: no brake, no announcement, nothing left held.
+                t2World(true,4.2f,4.5f,5.5f);
+                TrafficStop r12Orders;
+                T9Trace trace{"r12Orders",&r12Orders};
+                t11Start(r12Orders);
+                const auto r12Clock=r12Orders.requestedAt+1000;const auto r12Aligns=alignOrders;
+                padPosition={0,t11Y-20.f,0,0};fleetSamples.clear();
+                r12Orders.update(player,true,4,r12Clock);
+                expect(r12Orders.finalApproach && !r12Orders.parking && stopLogged("Pull-over / drive issued / ") && stopLogged(" / task drive"));
+                padPosition={0,t11Y-14.f,0,0};
+                r12Orders.update(player,true,4,r12Clock+500);
+                expect(!r12Orders.parking && alignOrders==r12Aligns && stopLogged("Pull-over / park due / too fast at 12.0 m/s, due at 19.4 m"));
+                padPosition={0,t11Y-12.f,0,0};trafficSpeed=9.f;
+                r12Orders.update(player,true,4,r12Clock+750);
+                expect(r12Orders.parking && alignOrders==r12Aligns+1 && stopLogged("Pull-over / park issued / 9.0 m/s, due at 19.4 m") &&
+                       stopLogged(" / task park"));
+                r12Orders.update(player,false,4,r12Clock+1000);
+                expect(!r12Orders.driver.valid() && !r12Orders.hasShoulder && !r12Orders.parking && !parkingBrake && !takeUnitEvent());
+            }
+            puts("Pull-over R12: every choice passes the arrival check, lane-line and parked-row points refused before the drive, crossfall and grade walked, merges measured along bends, wide merge parked in time, orders logged passed.");
+            puts("Pull-over R11: graph ending inside a lane, open, blocked and part-walled aprons, walled and kerbed shoulders kept, lane-line stop refused at arrival and not chosen again passed.");
+            puts("Pull-over R10: merge room kept while yielding, early slow-down, steep and unchecked corrective parks held, wide body at the kerb, open verge and low kerb passed.");
+            puts("Pull-over 0.8 Test 2: moving bike-lane rider yielded to before the merge, passing and following traffic ignored, blocked point replaced, busy strip bounded.");
+        }
+        puts("Pull-over 0.8 Test 2: empty pullout, wide kerbed bike lane and left bend chosen over the lane line, early halt, short and angled stops corrected, ambient yield beside open room moved on passed.");
+        hasCurb=true;
         vh::runtime.call=callBefore9;
         roadSideLine=0.f;worldRoadEdge=0.f;padPosition={0,15.f,0,0};trafficSpeed=0.f;testHeading=0;
         puts("Pull-over Test9: parallel stop on the strip beside the lane, 13 and 16 degrees refused without a kerb, body on the lane refused, kerb-interrupted strip refused without a slide, occupied answer skipped.");

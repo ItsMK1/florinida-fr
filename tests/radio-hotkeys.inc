@@ -6,6 +6,7 @@ static void exerciseRadioHotkeys(){
     const auto originalKeys=keys;
     const auto originalBindings=rowBindings;
     const auto press=[](UINT vk){
+        require(!typingHeld[vk]); // a key left down by an earlier case would be taken as a repeat
         require(editKey(vk,true));
         require(editKey(vk,false));
     };
@@ -48,6 +49,48 @@ static void exerciseRadioHotkeys(){
     startControlEdit(FieldAction);press(VK_F9);require(keys[FieldAction]==VK_F9);
     require(GetPrivateProfileIntW(L"Keyboard",L"FieldAction",0,file)==VK_F9);
     startControlEdit(FieldAction);press(VK_ESCAPE);require(keys[FieldAction]==VK_F9 && !editingControl);
+    {
+        // Through the real hook: Enter opens the editor on the tick after its key-down, so its repeat and
+        // release arrive while editing. Neither is the new key, and the next Enter still works.
+        const auto hook=[](UINT vk,bool down){
+            KBDLLHOOKSTRUCT k{};k.vkCode=vk;
+            return keyInput(HC_ACTION,down?WM_KEYDOWN:WM_KEYUP,reinterpret_cast<LPARAM>(&k))==1;
+        };
+        keyEvents.clear();selected=size_t(FieldAction);
+        for(int visit=0;visit<2;++visit){
+            require(hook(VK_RETURN,true));tick();require(editingControl==FieldAction);
+            const auto prompt=positionNote;
+            require(hook(VK_RETURN,true) && editingControl==FieldAction && positionNote==prompt);
+            require(!hook('W',false)); // held since before the editor: the game gets its release
+            require(hook(VK_RETURN,false) && !captured[VK_RETURN] && editingControl==FieldAction);
+            require(hook(VK_ESCAPE,true) && hook(VK_ESCAPE,false));tick();require(opened && !editingControl);
+        }
+        require(keys[FieldAction]==VK_F9);
+    }
+    {
+        // R9: Browse up and Phone open share Up by default, so either can be moved and put back.
+        keys[Up]=keys[Phone]=VK_UP;keys[Down]=VK_DOWN;keys[Back]=VK_LEFT;keys[PhoneBack]=VK_BACK;
+        for(Control moved:{Up,Phone}){
+            const Control other=moved==Up?Phone:Up;
+            startControlEdit(moved);press(VK_F18);require(!editingControl && keys[moved]==VK_F18 && keys[other]==VK_UP);
+            startControlEdit(moved);press(VK_UP);require(!editingControl && keys[moved]==VK_UP && keys[other]==VK_UP);
+            require(GetPrivateProfileIntW(L"Keyboard",controlNames[moved],0,file)==VK_UP);
+        }
+        // Only that pair may share. Every other conflict is still refused, including a third user of Up.
+        const auto refused=[&](Control control,UINT vk){
+            const UINT kept=keys[control];
+            startControlEdit(control);press(vk);
+            require(editingControl==control && keys[control]==kept && positionNote.find(L"already bound")!=positionNote.npos);
+            press(VK_ESCAPE);require(!editingControl);
+        };
+        refused(Down,VK_UP);refused(Up,VK_DOWN);refused(Up,VK_BACK);refused(Phone,VK_BACK);refused(Phone,VK_LEFT);
+        refused(Phone,selectAlt);refused(QuickSeat,VK_UP);
+        const auto savedRow=rowBindings[VK_F20];
+        rowBindings[VK_F20]=RowBinding{Page::Requests,L"EMS"};
+        refused(Up,VK_F20);refused(Phone,VK_F20);
+        rowBindings[VK_F20]=savedRow;
+        keys[Up]=VK_F18;keys[QuickSeat]=VK_UP;refused(Up,VK_UP);
+    }
     clearBindingInput();settingsPath=originalPath;keys=originalKeys;rowBindings=originalBindings;refreshControlLabels();
     patrol::captureActions=false;patrol::capturedAction.reset();closeRadio();releaseHold();
     require(DeleteFileW(file)!=0);

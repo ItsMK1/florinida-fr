@@ -54,6 +54,9 @@ unsigned trafficWaits=0;
 constexpr float streetHeading=.39269908f; // halfway between 45-degree radial probes
 Vector3 markerPosition{};
 unsigned markerMoves=0;
+std::string markerLog; // A create, S sprite, C colour, Z scale, R remove
+unsigned markerColour=0;
+float markerScale=0;
 float rigHeading=.15f,parkHeading=0,carHeading=6.15f,parkAngle=0;
 uint64_t routeModel=0;
 int routeStyle=0,navOrders=0;
@@ -269,12 +272,17 @@ uint64_t* run() {
                 ((oppositeCurb || (splitFront && get<Vector3>(0).y>origin.y)) &&
                  distance(origin,get<Vector3>(0))<=10.f))?3.14159f:0.f;
             cells[0]=nodeOk && (!lotNodes || distance(origin,get<Vector3>(0))>10.f);break;
-        case 0x09692FFDAAB262AC:truckMarker=true;markerPosition=get<Vector3>(1);cells[0]=99;break;
+        case 0x09692FFDAAB262AC:truckMarker=true;markerPosition=get<Vector3>(1);markerLog+='A';cells[0]=99;break;
         case 0xBF7F4C4E327D05E8:cells[0]=truckMarker && args[0]==99;break;
+        case 0xF812ADA38B08B2CD:verify(truckMarker && args.size()==3 && args[0]==99 && args[1]==0x682549AAu);markerLog+='S';break;
+        case 0xB8122E322D15FD34:
+            verify(truckMarker && args.size()==3 && args[0]==99 && args[1]==1);markerColour=unsigned(args[2]);markerLog+='C';cells[0]=1;break;
+        case 0x84D05DA82C78BBE9:
+            verify(truckMarker && args.size()==2 && args[0]==99);markerScale=get<float>(1);markerLog+='Z';cells[0]=1;break;
         case 0x1DC2B631B0098B0A:
             verify(truckMarker && args.size()==3 && args[0]==99);
             ++markerMoves;markerPosition=get<Vector3>(1);cells[0]=1;break;
-        case 0xB8555AB50D3C3625:verify(truckMarker);truckMarker=false;break;
+        case 0xB8555AB50D3C3625:verify(truckMarker);truckMarker=false;markerLog+='R';break;
         case TrafficStop::roadSide:
             *reinterpret_cast<Vector3*>(args[3])=angledLane ?
                 Responders::roadOffset(origin,{-std::sin(streetHeading),std::cos(streetHeading),0},6.f):get<Vector3>(0);
@@ -401,7 +409,7 @@ void setup(Entity selected) {
     sparseRoad=frontageRoad=false;
     queuedLane=opposingQueue=false;
     frontChecks=rearChecks=emptyDepartures=keepDriving=maskSamples=0;
-    brokenLane=truckMarker=false;markerPosition={};markerMoves=0;targetSpeed=0;
+    brokenLane=truckMarker=false;markerPosition={};markerMoves=0;targetSpeed=0;markerLog.clear();markerColour=0;markerScale=0;
     rigHeading=.15f;parkOrders=0;parkBay={};parkHeading=0;officerAt=origin;
     handbrakeOn=false;corrections=trafficWaits=0;
     twoCasualties=false;firstLoaded=false;groundCorrections=0;spawnInView=false;onFootReady=workerVisible=workerRendered=true;
@@ -942,6 +950,8 @@ void approachRecovery(){
         setup(car);RecoveryUnit diverted;surfaceOk=true;
         diverted.request(action,me,5);
         verify(routes==1 && truckMarker && distance(markerPosition,rigAt)<.01f);
+        // 0.8.0 map: white after the car sprite (a sprite resets the colour), then the compact scale.
+        verify(markerLog=="ASCZ" && markerColour==0x41DD2EAFu && markerScale==.8f);
         verify(distance(origin,rigAt)>=35.f && distance(origin,rigAt)<=75.f && rigAt.y<origin.y);
         truckSpeed=10.f;rigAt.y-=19.f;const auto moving=rigAt;diverted.routeIssued-=4000;
         tick(diverted);verify(routes==2 && markerMoves==1 && distance(markerPosition,moving)<.01f && distance(rigAt,moving)<.01f);
@@ -953,6 +963,14 @@ void approachRecovery(){
         diverted.cancel();verify(!truckMarker && !carrier.valid());
         setup(car);diverted={};diverted.request(action,me,5);targetSpeed=2.f;tick(diverted);
         diverted.movingSince-=2000;tick(diverted);verify(!truckMarker && released==2 && !carrier.valid());
+        // Without the in-place move native the followed marker is recreated, tinted and scaled again.
+        setup(car);RecoveryUnit recreated;surfaceOk=true;unavailableNative=0x1DC2B631B0098B0Aull;
+        recreated.request(action,me,5);verify(truckMarker && markerLog=="ASCZ");
+        truckSpeed=10.f;rigAt.y-=19.f;recreated.routeIssued-=4000;markerLog.clear();markerColour=0;markerScale=0;
+        tick(recreated);
+        verify(truckMarker && markerLog=="RASCZ" && !markerMoves && markerColour==0x41DD2EAFu && markerScale==.8f &&
+               distance(markerPosition,rigAt)<.01f);
+        recreated.cancel();verify(!truckMarker);
         // A road node on the lip of a parking lot is a staging point.
         // On arrival, take the local parking task without sitting at the entrance.
         setup(car);diverted={};lotNodes=true;diverted.request(action,me,5);lotNodes=false;

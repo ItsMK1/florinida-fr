@@ -2,6 +2,11 @@
 #include "api.h"
 #include "core/log.h"
 #include "core/overlay_d3d12.h"
+#include <cwchar>
+#include <iterator>
+#include <string>
+#include <type_traits>
+#include <utility>
 using namespace shvi;
 extern "C" __declspec(dllexport) uint64_t FlorinidaPortrait(uint64_t token){
     return overlay::RequestPortrait(token);
@@ -23,6 +28,37 @@ static void text(const wchar_t* value,float x,float y,float scale,uint32_t color
     WideCharToMultiByte(CP_UTF8,0,value,-1,utf8.data(),count,nullptr,nullptr);
     draw::List().AddText({utf8.data(),utf8.size()-1},x,y,scale,color,align,font);
 }
+// Bounded: never reads past the fixed array, even without a terminator.
+static std::string utf8(const wchar_t* value,size_t capacity) {
+    const size_t n=wcsnlen(value,capacity);
+    if(!n) return {};
+    const int count=WideCharToMultiByte(CP_UTF8,0,value,int(n),nullptr,0,nullptr,nullptr);
+    if(count<=0) return {};
+    std::string out(size_t(count),'\0');
+    WideCharToMultiByte(CP_UTF8,0,value,int(n),out.data(),count,nullptr,nullptr);
+    return out;
+}
+// 0.8.0 radial wheel (api.h). Copies the payload into an immutable snapshot on the draw list.
+extern "C" __declspec(dllexport) int FlorinidaRadial(const FlorinidaRadialPayload* p) {
+    if(!p || p->version!=FlorinidaRadialVersion || p->size<sizeof(FlorinidaRadialPayload)) return 0;
+    draw::Radial wheel;
+    wheel.selected=p->selected>=0 && p->selected<draw::Radial::kSlots?p->selected:-1;
+    wheel.controller=(p->flags&FlorinidaRadialController)!=0;
+    wheel.context=utf8(p->context,std::size(p->context));
+    wheel.title=utf8(p->title,std::size(p->title));
+    wheel.target=utf8(p->target,std::size(p->target));
+    wheel.footer=utf8(p->footer,std::size(p->footer));
+    for(int i=0;i<draw::Radial::kSlots;++i) {
+        const auto& in=p->slots[i];
+        auto& out=wheel.slots[i];
+        out.icon=in.icon<FlorinidaIconCount?in.icon:FlorinidaIconNone;
+        out.enabled=(in.flags&FlorinidaRadialEnabled)!=0;
+        out.label=utf8(in.label,std::size(in.label));
+    }
+    draw::List().AddRadial(std::move(wheel));
+    return 1;
+}
+static_assert(std::is_same<decltype(&FlorinidaRadial),FlorinidaRadialFn>::value,"GetProcAddress type");
 extern "C" __declspec(dllexport) const HudApi* StartFlorinidaHudV3(const wchar_t* path) {
     log::Init(path);
     if(!overlay::Install(&draw::List())) return nullptr;

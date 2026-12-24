@@ -298,6 +298,84 @@
         expect(!missions && !blocked.driveIssued && !blocked.driverWaiting && blocked.storePlan==2);
         incidentPeds={};
     }
+    // The getaway ends down the road, with a robber still in the passenger seat.
+    {
+        static Vector3 bailSpot{};
+        static unsigned shopAreas=0;
+        static decltype(vh::runtime.call) crewCall;
+        crewCall=vh::runtime.call;
+        vh::runtime.call=[]()->uint64_t*{
+            if(!args.empty() && (args[0]==21 || args[0]==22)){
+                if(current==0x6C660BB25792A0F9ull){memcpy(ret,&bailSpot,sizeof(bailSpot));return ret;}
+                if(current==0x4C80A64DFE011982ull){
+                    ret[0]=1;
+                    for(const auto& seat:seats)if(seat.a==args[0])ret[0]=0;
+                    return ret;
+                }
+                if(current==0x8C68B7FB62CEAE5Cull){++shopAreas;return ret;}
+            }
+            return crewCall();
+        };
+        const auto savedDown=down;
+        const auto savedSpeed=trafficSpeed;
+        const auto assignCrew=[](PriorityScene& scene){
+            scene.marketCrew=true;scene.insideCrew=1;scene.actorCount=2;
+            scene.storePlan=1;scene.vehicle=car;scene.driveIssued=true;
+            incidentPeds={};incidentPeds[0]={21,1};incidentPeds[1]={22,1};
+            std::fill(std::begin(seats),std::end(seats),Ped{});
+            seats[1]=incidentPeds[0];
+        };
+        // The driver runs from the car, or is shot at the wheel.
+        for(bool driverShot:{false,true}){
+            PriorityScene bailScene;
+            assignCrew(bailScene);
+            if(driverShot)seats[0]=down=incidentPeds[1];
+            bailSpot=PriorityScene::marketCenter;bailSpot.x+=300.f;shopAreas=0;
+            const int priorExits=passengerExits,priorFlights=flightOrders,priorFights=combatOrders;
+            const auto crewTick=[&]{
+                bailScene.updateMarketCar(player,GetTickCount64());
+                for(size_t i=0;i<2;++i)bailScene.reactAtMarket(i,player,incidentPeds[i]);
+            };
+            trafficSpeed=8.f;crewTick();
+            expect(bailScene.storePlan==2 && !bailScene.driveIssued && passengerExits==priorExits);
+            expect(flightOrders==priorFlights+int(!driverShot));
+            trafficSpeed=0;crewTick();crewTick();
+            expect(passengerExits==priorExits+1 && flightOrders==priorFlights+int(!driverShot));
+            for(int attempt=0;attempt<4;++attempt){bailScene.crewCheck[0]=0;crewTick();}
+            expect(passengerExits==priorExits+3 && combatOrders==priorFights);
+            seats[1]={};crewTick();
+            expect(combatOrders==priorFights+1 && !shopAreas);
+            expect(std::wstring_view(bailScene.instruction).find(L"24/7")==std::wstring_view::npos);
+            down=savedDown;
+        }
+        // The forecourt standoff still holds the shop.
+        {
+            PriorityScene holdScene;
+            assignCrew(holdScene);
+            holdScene.storePlan=2;holdScene.driveIssued=false;holdScene.actorCount=1;
+            seats[1]={};bailSpot=PriorityScene::marketCenter;shopAreas=0;
+            holdScene.reactAtMarket(0,player,incidentPeds[0]);
+            expect(shopAreas==1 && std::wstring_view(holdScene.instruction)==L"Armed standoff at the 24/7.");
+        }
+        // Escaping, one after the other, is not an interrupted getaway.
+        {
+            PriorityScene lostScene;
+            assignCrew(lostScene);
+            seats[0]=incidentPeds[1];
+            while(!patrol::result().empty()){}
+            lostScene.results[1]=PriorityScene::Result::Escaped;
+            lostScene.updateMarketCar(player,GetTickCount64());
+            expect(lostScene.storePlan==1 && lostScene.driveIssued && patrol::result().empty());
+            lostScene.results[0]=PriorityScene::Result::Escaped;
+            std::fill(std::begin(seats),std::end(seats),Ped{});
+            lostScene.updateMarketCar(player,GetTickCount64());
+            expect(lostScene.storePlan==1 && patrol::result().empty());
+        }
+        incidentPeds={};down=savedDown;trafficSpeed=savedSpeed;
+        while(!patrol::result().empty()){}
+        vh::runtime.call=crewCall;
+        puts("24/7 simulated bail-out: driver flees or is down, passenger ordered out of the stopped car, no shop area down the road, quiet escape.");
+    }
     vh::runtime.call=savedNative;
     puts("24/7 simulated 325 m streaming, 250 m exterior staging, 175 m crew placement, 110 m run, one to three robbers, standoff, 90/10 roll and confirmed boarding before pursuit.");
 }

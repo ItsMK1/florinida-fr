@@ -1,6 +1,7 @@
 // GENERIC. D3D12 overlay. See overlay_d3d12.h for the contract.
 #include "overlay_d3d12.h"
 #include "lamp_readback.h"
+#include "../../api.h"  // FlorinidaRadialIcon for radial.inc
 
 #include "log.h"
 #include "shvi/shvi.h"
@@ -632,10 +633,15 @@ void DrawBadge(ImDrawList* dl, float x, float y, float w, float h) {
 #include "lightbar.inc"
 #include "license-paper.inc"
 #include "tablet.inc"
+#include "radial.inc"
 
 void DrawItems(Chain& c, ImDrawList* dl, const draw::Frame& frame, float W, float H) {
     ImFont* fallback = c.fonts[draw::kFontRegular] ? c.fonts[draw::kFontRegular] : ImGui::GetFont();
     for (const draw::Item& it : frame) {
+        if(it.kind==draw::Item::Kind::Radial) {
+            if(it.radial) DrawRadial(c,dl,*it.radial,W,H);
+            continue;
+        }
         if(it.kind==draw::Item::Kind::Tablet) {
             DrawTablet(dl,it.x*W,it.y*H,it.w*W,it.h*H);
             continue;

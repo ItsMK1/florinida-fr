@@ -6,6 +6,11 @@ static void clearHud() {
     if(hudVisible && hud) hud->clear();
     hudVisible=false;
 }
+// 0.8.0: an open wheel queues its snapshot between the HUD draw and publish (a refusing renderer closes it).
+static void publishHud() {
+    if(actionWheel::active()) actionWheel::paint();
+    hud->publish();
+}
 
 static std::wstring menuRowLabel(const Choice& row,size_t i) {
     if(menu==Page::Radio && state==State::Scene && row.tool==Tool::None && i==0) return stop().radioAction;
@@ -113,6 +118,77 @@ static std::wstring unitStatus() {
     if(state==State::Busy) return L"Busy";
     if(state<State::EnRoute) return L"Available";
     return L"In call  /  "+subjectOf(stop());
+}
+// the choices stand beside the person as the game's own action list does. A thin line with a
+// node per row, the key on the highlighted row, white capitals with a dark edge, rows further up or down faded. What the
+// person says is a subtitle. Nothing is boxed and no radio is drawn.
+static void paintConversation(float sx) {
+    constexpr float sy=1.f/1080.f,row=42.f,size=25.f;
+    constexpr size_t most=6;
+    const float middle=.5f/sx;
+    auto rect=[&](float x,float y,float w,float h,uint32_t color){hud->rect(x*sx,y*sy,w*sx,h*sy,color);};
+    auto text=[&](const std::wstring& value,float x,float y,float px,uint32_t color,int align){
+        const uint32_t edge=0x0a0a0c00u|((color&0xffu)*7u/8u);
+        for(const auto& o:{std::pair<float,float>{-1.6f,0.f},{1.6f,0.f},{0.f,-1.6f},{0.f,1.6f},{1.3f,1.3f}})
+            hud->text(value.c_str(),(x+o.first)*sx,(y+o.second)*sy,px*sy/.06f,edge,align,1);
+        hud->text(value.c_str(),x*sx,y*sy,px*sy/.06f,color,align,1);
+    };
+    auto disc=[&](float x,float y,float r,uint32_t color){ // an octagon from three bars
+        rect(x-r,y-r*.45f,2*r,r*.9f,color);rect(x-r*.45f,y-r,r*.9f,2*r,color);rect(x-r*.75f,y-r*.75f,r*1.5f,r*1.5f,color);
+    };
+    const auto& rows=choices(state);
+    const size_t shownRows=(std::min)(rows.size(),most);
+    const size_t first=rows.size()<=most || !selected?0:(std::min)(selected-1,rows.size()-most);
+    const float x=(std::min)(middle+190.f,1.f/sx-430.f),top=392.f;
+    // Allow dialogue to use the available width. hudAdvance() allows .74 of the
+    // height per capital. The same shot measures about .50. Lines may use the room up to the screen edge, 620 at most,
+    // and a longer one takes a second line instead of losing its end.
+    constexpr float estimate=1.3f; // hudAdvance() width over drawn width, kept below the measured 1.4
+    const float room=(std::min)(620.f,1.f/sx-x-34.f-24.f)*estimate;
+    std::vector<std::vector<std::wstring>> labels;
+    std::vector<float> at;
+    float end=top;
+    for(size_t k=0;k<shownRows;++k){
+        std::wstring label=rows[first+k].label;
+        for(auto& c:label)c=towupper(c);
+        labels.push_back(wrapHud(label,room,size+4.f,2)); // measured as the larger, selected row: nothing jumps
+        if(labels.back().empty())labels.back().push_back(L"");
+        at.push_back(end);
+        end+=row+(labels.back().size()>1?size+3.f:0.f);
+    }
+    if(shownRows>1){
+        rect(x-2.2f,top,4.4f,at.back()-top,0x0a0a0c78);
+        rect(x-1.f,top,2.f,at.back()-top,0xffffffb4);
+    }
+    for(size_t k=0;k<shownRows;++k){
+        const size_t i=first+k;
+        const float y=at[k];
+        const bool active=i==selected,faded=!active && ((k==0 && first>0) || (k+1==shownRows && i+1<rows.size()));
+        if(active){
+            const auto key=keyLabel(keys[Select]);
+            float units=0;for(const auto c:key)units+=hudAdvance(c,14.f);
+            const float w=(std::max)(34.f,units+16.f);
+            const float left=(std::min)(x-w*.5f,x+20.f-w); // a long key name grows away from the words
+            rect(left-1.5f,y-15.f,w+3.f,30.f,0x0a0a0c8c);
+            rect(left+2.f,y-17.f,w-4.f,34.f,0xffffffff);rect(left,y-15.f,w,30.f,0xffffffff);
+            hud->text(key.c_str(),(left+w*.5f)*sx,(y-9.f)*sy,14.f*sy/.06f,0x15161aff,1,1);
+        }else{
+            disc(x,y,8.f,faded?0x0a0a0c50:0x0a0a0cb4);disc(x,y,6.2f,faded?0xffffff5a:0xffffffff);
+        }
+        const float px=active?size+4.f:size;
+        for(size_t l=0;l<labels[k].size();++l)
+            text(labels[k][l],x+34.f,y-px*.62f+(size+3.f)*float(l),px,active?0xffffffff:faded?0xffffff66:0xffffffe6,0);
+    }
+    const std::wstring said=detail();
+    if(!said.empty() && said!=L"Choose a question."){
+        const float wide=(std::min)(900.f,.8f/sx)*estimate;
+        const auto lines=wrapHud(said,wide,24,3);
+        float y=905.f-30.f*float(lines.size());
+        std::wstring who=title();
+        for(auto& c:who)c=towupper(c);
+        text(who,middle,y-24.f,15,0xf2cf86ff,1);
+        for(const auto& line:lines){text(line,middle,y,24,0xffffffff,1);y+=30.f;}
+    }
 }
 #include "field-cards.inc"
 static void paintMenu(HWND game) {
@@ -285,10 +361,12 @@ static void paintMenu(HWND game) {
         text(std::to_wstring(rows.empty()?0:selected+1)+L" / "+std::to_wstring(rows.size()),right,bottom-27,14,white,1,2);
         // Enclose the existing display after drawing it, rounding only its corners.
         if(tabletFrame)tabletFrame(left*sx,top*sy,w*sx,(bottom-top)*sy);
+    } else if(opened && menu==Page::Dialogue) {
+        paintConversation(sx);
     } else if(opened && menu!=Page::Tools && menu!=Page::Coordinates && menu!=Page::Dial) {
         paintRadioFace(sx);
     } else if(!opened) {
-        // 0.7.0 Test #6 screenshot 4: FR's own "H Talk" box sat apart from the native stack. FR never
+        // FR's own "H Talk" box sat apart from the native stack. FR never
         // draws Talk: the game draws its own Talk row (focus-actions.inc B45525E9 trial) and physical
         // H stays the shortcut (radio.cpp capture/talkPrompt).
         std::wstring hint;
@@ -298,10 +376,11 @@ static void paintMenu(HWND game) {
         const auto menuActions=targetMask&(patrol::BookPrompt|patrol::StopEscortPrompt|
             patrol::RearLeftPrompt|patrol::RearRightPrompt|patrol::FrontPrompt);
         const bool vehicleHint=displayedField.label && !tow && displayedField.car.valid();
-        const bool replying=GetTickCount64()<noticeUntil;
+        auto reply=closedNotice(); // a live call offer keeps its prompt when feedback joins it
+        const bool replying=!reply.empty();
         if(menuActions || vehicleHint) {
-            paintActionCards(sx,menuActions,vehicleHint?&displayedField:nullptr,replying?&notice:nullptr);
-            hud->publish();
+            paintActionCards(sx,menuActions,vehicleHint?&displayedField:nullptr,replying?&reply:nullptr);
+            publishHud();
             hudVisible=true;
             return;
         }
@@ -309,7 +388,7 @@ static void paintMenu(HWND game) {
         const fieldCards::Painter cards{*hud,sx};
         constexpr float cardLeft=fieldCards::cardMargin, cardY=36;
         if(replying){
-            const auto [section,body]=splitNotice(notice);
+            const auto [section,body]=splitNotice(reply);
             cards.notice(cardLeft,cardY,fieldCards::accentDispatch,cardHeader(section),body);
         }
         else if(shown!=Tool::None) hint=liveXYZ; // Developer coordinates keep their plain readout.
@@ -364,6 +443,6 @@ static void paintMenu(HWND game) {
         for(size_t i=0;i<lines.size();++i)
             hud->text(lines[i].c_str(),(x+11)*sx,.06f+(7.f+21.f*i)/1080.f,16.f/1080.f/.06f,0xf5f9fbff,0,1);
     }
-    hud->publish();
+    publishHud();
     hudVisible=true;
 }

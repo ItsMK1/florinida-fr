@@ -26,7 +26,7 @@ struct FootFlight {
     void begin(Ped p,Ped me,ULONGLONG now){
         *this={};last=position(p);next=now+3500;
         noteScenario(p,"driver on foot");
-        if(!active(p))run(p,me);
+        if(!active(p) && !k9Holding(p))run(p,me); // held by the K9: update() sends it after the hold
         fleetSample("Pursuit / driver on foot");
     }
     void update(Ped p,Ped me,ULONGLONG now){
@@ -35,6 +35,7 @@ struct FootFlight {
         const auto at=position(p);
         const bool moving=distance(at,last)>1.5f;
         last=at;
+        if(k9Holding(p))return; // stationary on purpose; no retry is spent
         const bool running=active(p);
         if(running && !observed)fleetSample("Pursuit / game reports fleeing on foot");
         observed=running;
@@ -78,6 +79,7 @@ struct FlightDrive {
     }
     unsigned pendingObservation=0;
     Ped officer{};
+    Ped keptDriver{}; // Told to keep the escape task. The owner clears it on release.
     static void keep(Ped ped,bool value) {
         constexpr uint64_t keepTask=0xF043FD1068E2C789ull;
         if(vh::runtime.exists(keepTask))vh::invoke<void>(keepTask,ped,value?TRUE:FALSE);
@@ -126,7 +128,7 @@ struct FlightDrive {
         *this={};
         officer=pursuer;pendingObservation=evidenceMask;
         progressPoint=position(car);progressAt=now;nextSample=now+2000;
-        keep(ped,true);
+        keep(ped,true);keptDriver=ped;
         orderFlight(ped,car,now);
         queueUnitEvent(UnitEvent::Pursuit);
     }

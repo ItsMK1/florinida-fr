@@ -86,10 +86,12 @@ struct PickupUnit {
         handoff=Handoff::Arriving;nextWalk=0;
         if(brakeHeld && exists(car))releaseBrakes();
         if(exists(pickupPassenger)) {
-            passengerEvents(pickupPassenger,false);
-            CLEAR_PED_TASKS(pickupPassenger,TRUE,FALSE);
-            if(IS_PED_CUFFED(pickupPassenger)) UNCUFF_PED(pickupPassenger);
-            if(passengerFlag) vh::invoke<void>(0x2A9ABD0520E5074Aull,pickupPassenger,FALSE,FALSE);
+            if(!IS_ENTITY_DEAD(pickupPassenger)){ // a body is only released
+                passengerEvents(pickupPassenger,false);
+                CLEAR_PED_TASKS(pickupPassenger,TRUE,FALSE);
+                if(IS_PED_CUFFED(pickupPassenger)) UNCUFF_PED(pickupPassenger);
+                if(passengerFlag) vh::invoke<void>(0x2A9ABD0520E5074Aull,pickupPassenger,FALSE,FALSE);
+            }
             vh::invoke<void>(0xE9D4698BB68E2D07ull,&pickupPassenger);
         }
         if(exists(driver)){
@@ -163,6 +165,7 @@ struct PickupUnit {
         else if(!carrying && suspect!=pickupSubject)reason="custody subject changed";
         else if(!carrying && stage==Custody::Seated)reason="subject already seated";
         else if(!carrying && !hasCustodyRestraint(suspect))reason="restraint unconfirmed";
+        else if(carrying && exists(pickupPassenger) && IS_ENTITY_DEAD(pickupPassenger))reason="prisoner dead"; // a body keeps its seat
         if(reason){
             char detail[128];
             sprintf_s(detail,"Pickup / cancelled / handoff %u / %s",static_cast<unsigned>(handoff),reason);
@@ -251,9 +254,7 @@ struct PickupUnit {
                 return;
             }
             if(custodyCarry.owns(suspect) || Escort::busy(suspect) || Escort::downed(suspect))return;
-            if(stage==Custody::Dragging){
-                playerEscort.stop();stage=Custody::Cuffed;
-            }
+            if(stage==Custody::Dragging)endEscortOnFoot(); // held until the guard's own escort starts
             if(!escort.begin(driver,suspect))return;
             // Follow replaces the stand task, even if the guard never moves.
             // On interruption the same prisoner's next eligible monitor tick

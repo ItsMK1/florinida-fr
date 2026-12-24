@@ -28,8 +28,18 @@ namespace shvi::draw {
 // UI_DRAW_TEXT's font argument. Anything else draws with the regular face.
 inline constexpr int kFontRegular = 0, kFontBold = 1, kFontDisplay = 2, kFontCount = 3;
 
+// 0.8.0 radial wheel, an immutable value snapshot (UTF-8). Slot 0 at 12 o'clock, then clockwise.
+struct Radial {
+    static constexpr int kSlots = 8;
+    struct Slot { std::uint32_t icon = 0; bool enabled = false; std::string label; };
+    int selected = -1;  // -1 or 0..kSlots-1
+    bool controller = false;
+    std::string context, title, target, footer;
+    Slot slots[kSlots];
+};
+
 struct Item {
-    enum class Kind : std::uint8_t { Rect, Text, Handset, Badge, Portrait, LicensePaper, Tablet } kind = Kind::Rect;
+    enum class Kind : std::uint8_t { Rect, Text, Handset, Badge, Portrait, LicensePaper, Tablet, Radial } kind = Kind::Rect;
     float x = 0, y = 0, w = 0, h = 0;  // normalised 0..1, top-left (text: anchor per align, top of line)
     std::uint32_t rgba = 0;            // 0xRRGGBBAA
     float scale = 0.35f;
@@ -38,6 +48,7 @@ struct Item {
     std::string text;
     std::uint64_t token = 0;
     float cropX = 0, cropY = 0, cropW = 0, cropH = 0;
+    std::shared_ptr<const Radial> radial;  // Kind::Radial only; shared read-only with the consumer
 };
 using Frame = std::vector<Item>;
 
@@ -48,6 +59,7 @@ public:
     void AddRect(float x, float y, float w, float h, std::uint32_t rgba);
     void AddArt(Item::Kind kind, float x, float y, float w, float h);
     void AddPortrait(std::uint64_t token,float x,float y,float w,float h,float cx,float cy,float cw,float ch);
+    void AddRadial(Radial wheel);  // the snapshot is frozen here; later producer changes never reach it
     // align is clamped to 0..2; a font outside 0..kFontCount-1 becomes kFontRegular; the text is copied.
     void AddText(std::string_view text, float x, float y, float scale, std::uint32_t rgba, int align,
                  int font = kFontRegular);
