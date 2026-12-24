@@ -4,6 +4,8 @@
 {
     using TR=Tackle::Result;
     using TS=Tackle::Step;
+    // R25: the blocks written for the full-length cuff keep it; the last block tests the shipped 2 s shorter one.
+    const auto tkSkipShipped=std::exchange(Tackle::cuffSkipMs,0);expect(tkSkipShipped==2000);
     // from/hold: script payload +8 and +0xc, read at object +0x10 and +0x14.
     struct TkStart { uint64_t ped; unsigned dict,clip; int ms; float fade,from,hold; };
     static const auto tkBase=vh::runtime.call;
@@ -24,8 +26,102 @@
     static int tkClears=0,tkClearPlaced=-1;
     static float tkSubjectSpeed=-1.f; // < 0: custody.cpp answers
     static bool tkSubjectArresting=false;
+    static unsigned tkPlayReads[2]{}; // R9: native playback reads of our clips, officer and subject
+    // R11: a person answering the vehicle-only occupied query. tkLeak: reach around the subject while the officer
+    // is ignored; tkLeakOther: also hit with the subject ignored; tkLeakAll: every query.
+    static float tkLeak=0.f;
+    static bool tkLeakOther=false,tkLeakAll=false,tkCapsuleCar=false,tkNoHandle=false;
+    // R12: a capsule answers only when its own handle is read, after tkRayWait pending reads; tkCapsuleState 1
+    // never answers, 0 is invalid. tkAnswer, the people capsule's hit: 0 the role not ignored, when within reach,
+    // 1 a third person, 2 a hit without an entity, 3 nothing.
+    struct TkRay { bool hit; Entity who; int wait; };
+    static std::vector<TkRay> tkRays;
+    static int tkCapsules=0,tkRayWait=0,tkAnswer=0;
+    static unsigned tkCapsuleState=2;
+    static bool tkCarListed=false,tkListBroken=false; // a listed car the occupied query misses; no readable list
+    static bool tkItem=false,tkOfficerDown=false;
+    static int tkFloor=0; // under any mark: 1 the ground native misses, 2 too steep, 3 miss with the ray pending
     vh::runtime.call=[]()->uint64_t*{
+        // A parked car is listed too, 1 m square about carAt, so the box and the occupied query agree.
+        if((carParked || tkCarListed || tkListBroken) && current==0x05DEF27D30079634ull){
+            static std::array<uint64_t,7> tkCars{0,0,1,0,0,car.a,car.b};
+            std::fill(std::begin(ret),std::end(ret),0);
+            *reinterpret_cast<uintptr_t*>(args.at(2))=tkListBroken?0:reinterpret_cast<uintptr_t>(tkCars.data());return ret;
+        }
+        if((carParked || tkCarListed) && !args.empty() && args[0]==car.a){
+            if(current==0x6C660BB25792A0F9ull){
+                std::fill(std::begin(ret),std::end(ret),0);std::memcpy(ret,&carAt,sizeof(carAt));return ret;
+            }
+            if(current==0xD3651963B68394E5ull){
+                Vector3 tkSpot{};std::memcpy(&tkSpot,&args.at(2),sizeof(tkSpot));
+                tkSpot.x-=carAt.x;tkSpot.y-=carAt.y;tkSpot.z-=carAt.z;
+                std::fill(std::begin(ret),std::end(ret),0);std::memcpy(ret,&tkSpot,sizeof(tkSpot));return ret;
+            }
+        }
+        if((carParked || tkCarListed) && current==0x2FAB58182347222Aull){
+            float* lo=reinterpret_cast<float*>(args.at(1));float* hi=reinterpret_cast<float*>(args.at(2));
+            std::fill(std::begin(ret),std::end(ret),0);
+            for(int i=0;i<3;++i){lo[i]=-.5f;hi[i]=.5f;}
+            return ret;
+        }
+        if(tkFloor && current==CustodyClips::groundZ){
+            std::fill(std::begin(ret),std::end(ret),0);
+            if(tkFloor==2){
+                Vector3 above{};std::memcpy(&above,args.data(),sizeof(above));
+                *reinterpret_cast<float*>(args.at(2))=above.z-2.5f-.9f;
+                reinterpret_cast<float*>(args.at(3))[2]=.5f;ret[0]=1;
+            }
+            return ret;
+        }
+        if(tkFloor==3 && current==0x5CE1AA79C886F927ull){std::fill(std::begin(ret),std::end(ret),0);ret[0]=96;return ret;}
+        if(tkFloor==3 && current==casualty_query::result && args.at(0)==96){
+            std::fill(std::begin(ret),std::end(ret),0);ret[0]=1;return ret;
+        }
+        if(tkOfficerDown && current==Escort::ragdoll && args.at(0)==player.a){
+            std::fill(std::begin(ret),std::end(ret),0);ret[0]=1;return ret;
+        }
+        if(current==CustodyClips::occupied && (tkLeakAll || tkLeak>0.f)){
+            expect(args.size()==11);
+            Vector3 tkSpot{};std::memcpy(&tkSpot,args.data(),sizeof(tkSpot));
+            const bool tkNear=std::hypot(tkSpot.x-followerPosition.x,tkSpot.y-followerPosition.y)<tkLeak;
+            if(tkLeakAll || (tkNear && (args[8]==player.a || tkLeakOther))){
+                std::fill(std::begin(ret),std::end(ret),0);ret[0]=1;return ret;
+            }
+        }
+        if(current==casualty_query::capsule){
+            // Upright: vehicles (mask 2, nobody ignored) or people and ragdolls (mask 12, the refused role ignored).
+            const bool tkPeople=args.at(5)==12;
+            expect(args.size()==9 && args[8]==7);
+            expect(tkPeople?(args[6]==player.a || args[6]==civilian.a):(args[5]==2 && !args[6] && !args[7]));
+            Vector3 tkLow{},tkHigh{};float tkWide=0.f;
+            std::memcpy(&tkLow,args.data(),sizeof(tkLow));std::memcpy(&tkHigh,args.data()+2,sizeof(tkHigh));
+            std::memcpy(&tkWide,&args[4],sizeof(tkWide));
+            expect(tkLow.x==tkHigh.x && tkLow.y==tkHigh.y && tkHigh.z>tkLow.z && tkWide>0.f);
+            TkRay tkRay{tkCapsuleCar || (carParked && std::hypot(tkLow.x-carAt.x,tkLow.y-carAt.y)<tkWide+.5f),car,tkRayWait};
+            if(tkPeople){
+                const bool tkSubject=args[6]==player.a;
+                const Vector3& tkBody=tkSubject?followerPosition:officerPosition;
+                tkRay.hit=tkAnswer?tkAnswer!=3:std::hypot(tkLow.x-tkBody.x,tkLow.y-tkBody.y)<tkWide+.35f;
+                tkRay.who=tkAnswer==1?unitDriver:tkAnswer==2?Entity{}:tkSubject?civilian:player;
+            }
+            ++tkCapsules;
+            std::fill(std::begin(ret),std::end(ret),0);
+            if(!tkNoHandle){tkRays.push_back(tkRay);ret[0]=1000+tkRays.size()-1;}
+            return ret;
+        }
+        if(current==casualty_query::result && args.at(0)>=1000 && args.at(0)-1000<tkRays.size()){
+            expect(args.size()==6);
+            for(size_t i=1;i<5;++i)expect(args[i] && !(args[i]&15));
+            std::fill(std::begin(ret),std::end(ret),0);
+            auto& tkRay=tkRays[size_t(args[0]-1000)];
+            if(tkRay.wait>0){--tkRay.wait;ret[0]=1;return ret;}
+            if(tkCapsuleState==2 && tkRay.hit){
+                *reinterpret_cast<uint64_t*>(args[1])=1;*reinterpret_cast<Entity*>(args[4])=tkRay.who;
+            }
+            ret[0]=tkCapsuleState;return ret;
+        }
         const bool ours=args.size()>2 && (args[2]==Tackle::runDict || args[2]==Tackle::proneDict);
+        if(current==CustodyClips::playing && ours)++tkPlayReads[args[0]==player.a?0:1];
         if(current==Escort::clearNow){
             std::fill(std::begin(ret),std::end(ret),0);
             expect(args.size()==4 && args[0]==civilian.a && !args[2] && !args[3]);
@@ -76,7 +172,7 @@
         }
         if(current==Surrender::scenarioActive || current==Surrender::scenarioExiting || current==CustodyClips::itemInteraction){
             std::fill(std::begin(ret),std::end(ret),0);
-            ret[0]=current==Surrender::scenarioActive?tkScene:current==Surrender::scenarioExiting?tkLeaving:false;
+            ret[0]=current==Surrender::scenarioActive?tkScene:current==Surrender::scenarioExiting?tkLeaving:tkItem;
             return ret;
         }
         if(current==Surrender::exitScenario){
@@ -223,7 +319,7 @@
         const auto controls=tkControls;
         const auto frames=noCollisionFrames;
         tackle.guard(player);
-        expect(tkControls==controls+4 && noCollisionFrames==frames+1);
+        expect(tkControls==controls+12 && noCollisionFrames==frames+1);
         expect(tackle.advance(player,civilian,100650)==TR::Running && tackle.seen && tkRecent("Tackle / both roles observed / back"));
         expect(tackle.advance(player,civilian,103900)==TR::Running && tackle.lastSeen==103900);
         tkProne();resistance.forced=60;
@@ -244,6 +340,35 @@
         tkStarts.clear();tkPhase[0]=tkPhase[1]=-1.f;
     }
     puts("Back tackle: waits for the entry distance, one shared layout, prone pose held, single roll at cuff start, full cuff.");
+
+    // R9: one playback read per role and tick while the tackle clip runs. Before: 2 between checks, 4 at the first
+    // check, 3 at later ones. A loss is still acted on in its own tick, and nothing read before a restart is reused.
+    {
+        auto tkPairTick=[&](ULONGLONG when,TR expected){
+            tkPlayReads[0]=tkPlayReads[1]=0;
+            const bool asExpected=tackle.advance(player,civilian,when)==expected;
+            return asExpected && tkPlayReads[0]==1 && tkPlayReads[1]==1;
+        };
+        expect(tkArm({0,2.f,0,0},0,150000) && tackle.advance(player,civilian,150100)==TR::Running && tackle.step==TS::Tackling);
+        expect(tkPairTick(150400,TR::Running) && !tackle.seen);
+        expect(tkPairTick(150450,TR::Running) && tackle.seen && tackle.lastSeen==150450);
+        expect(tkPairTick(150500,TR::Running) && tackle.lastSeen==150450);
+        expect(tkPairTick(150800,TR::Running) && tackle.lastSeen==150800 && tkStarts.size()==2);
+        // The subject's clip lost between two checks: both restarted in that tick.
+        secondRole=false;
+        expect(tkPairTick(150850,TR::Running) && tackle.resynced && !tackle.seen && tkStarts.size()==4);
+        expect(tkPairTick(150900,TR::Running) && !tackle.seen);
+        // Playing again at the next check: confirmed from that tick's read, not the loss before the restart.
+        secondRole=true;
+        expect(tkPairTick(151200,TR::Running) && tackle.seen && tackle.lastSeen==151200);
+        // The officer's clip lost after a confirmed tick: ended at the check, no second restart.
+        tkOfficerStopped=true;
+        expect(tkPairTick(151550,TR::Failed) && !strcmp(tackle.reason,"tackle interrupted") && tkStarts.size()==4);
+        tkOfficerStopped=false;
+        expect(tackle.step==TS::None && clipLoads==clipDrops && !subjectClaimed);
+        tkStarts.clear();
+    }
+    puts("Tackle pair status: one playback read per role and tick; losses, restart and re-confirmation unchanged.");
 
     // Escapes: v2 at frame 57, v1 at frame 40, and the timed fallback with no phase.
     {
@@ -645,7 +770,6 @@
     // 0.7.0 Test 6 replays (log 22:38-22:55Z; simulated geometry and phases, not in-game proof).
     {
         const float deg=1.f/57.2957795f;
-        const auto rolls=resistance.rolls;
         const auto writes=restraintWrites;
         // Officer at the origin facing +y after the tackle; subject at `at` with heading `yaw`.
         auto tkEnd=[&](ULONGLONG t,Vector3 at,float yaw){
@@ -653,6 +777,13 @@
             expect(tackle.advance(player,civilian,t+450)==TR::Running && tackle.advance(player,civilian,t+3700)==TR::Running);
             officerPosition={};clipYaw[0]=0;followerPosition=at;clipYaw[1]=yaw*deg;
         };
+        // Test 11 handoff rejected at 59/83 degrees despite only 24 degrees of relative yaw error.
+        tkEnd(780000,{-.39f,-.07f,0,0},-66.f);
+        resistance.forced=60;
+        expect(tackle.advance(player,civilian,784000)==TR::Running && tackle.step==TS::Cuffing &&
+               tkAuthored(Tackle::cuffs[1],.01f) && tkRecent("diagonal handoff realigned"));
+        tackle.release();tkStarts.clear();
+        const auto rolls=resistance.rolls;
         // 22:49:48: officer's clip over (.000), subject held at .633 on both reads. A stalled role past
         // takeoverPhase hands over; the prone fit still decides (here the layout fits).
         expect(tkArm({0,2.f,0,0},0,800000) && tackle.advance(player,civilian,800100)==TR::Running);
@@ -700,6 +831,75 @@
                placements==blockedAt && tkStarts.size()==2 && resistance.rolls==rolls+3 &&
                tkRecent("prone fit refused / slide blocked / bystander on path / correction 0.32 m"));
         custodyRoster={};bystanderAt={};tkStarts.clear();
+        // Test 1: small residual gap at handoff. No slide through a third party.
+        tkEnd(845000,{.45f,.56f,0,0},-42.2f);
+        custodyRoster={0,0,1,0,0,unitDriver.a,unitDriver.b,0,0};bystanderAt={.1f,.13f,0,0};
+        const auto inPlaceAt=placements;
+        resistance.forced=60;
+        expect(tackle.advance(player,civilian,849000)==TR::Running && tackle.step==TS::Cuffing &&
+               inPlaceAt==placements && tkRecent("prone cuff in place"));
+        tackle.release();custodyRoster={};bystanderAt={};tkStarts.clear();
+        // 0.8.0 R8: a person standing behind the role that slides. The .324 m correction takes that role
+        // from .45 m to .77 m away and the other never comes near, yet R8 refuses the cuff.
+        // By construction from blocked(); no live trace recorded where a bystander stood.
+        {
+            auto tkCrowd=[&](ULONGLONG when,Vector3 at){
+                tkEnd(when,{.72f,.90f,0,0},-42.2f);
+                custodyRoster={0,0,1,0,0,unitDriver.a,unitDriver.b,0,0};bystanderAt=at;
+            };
+            auto tkCrowdClear=[]{custodyRoster={};bystanderAt={};carParked=tkTree=tkOfficerProneStopped=false;tkStarts.clear();};
+            auto tkKeptOut=[&](ULONGLONG when,const char* reason){
+                const auto placed=placements;
+                const auto rolled=resistance.rolls;
+                const bool ok=tackle.advance(player,civilian,when+4000)==TR::Failed && !strcmp(tackle.reason,"prone layout blocked") &&
+                    placements==placed && tkStarts.size()==2 && resistance.rolls==rolled && restraintWrites==writes && tkRecent(reason);
+                tkCrowdClear();
+                return ok;
+            };
+            // Controls, refused before and after any fix. Between the two roles: the slide closes on them.
+            tkCrowd(1900000,{.36f,.45f,0,0});
+            expect(tkKeptOut(1900000,"slide blocked / bystander on path / correction 0.32 m"));
+            // Behind the officer, but still only .52 m away once the slide ends.
+            tkCrowd(1910000,{-.125f,-.156f,0,0});
+            expect(tkKeptOut(1910000,"slide blocked / bystander on path / correction 0.32 m"));
+            // The person is clear of the slide; a car beside its start or a trunk across it is not.
+            tkCrowd(1920000,{-.28f,-.35f,0,0});carParked=true;carAt={-.5f,-.6f,0,0};
+            expect(tkKeptOut(1920000,"slide blocked / vehicle on path"));
+            tkCrowd(1930000,{-.28f,-.35f,0,0});tkTree=true;tkTreeAt={.1f,.125f,0,0};
+            expect(tkKeptOut(1930000,"slide blocked / wall on path"));
+            // Entry stays strict: a person behind the officer still refuses the tackle itself.
+            custodyRoster={0,0,1,0,0,unitDriver.a,unitDriver.b,0,0};bystanderAt={0,-.08f,0,0};
+            const auto entryPlaced=placements;
+            expect(tkArm({0,2.f,0,0},0,1940000) && tackle.advance(player,civilian,1940100)==TR::Failed &&
+                   tkRecent("layout rejected / back / bystander on path") && tkStarts.empty() && placements==entryPlaced);
+            tkCrowdClear();
+            // RED on R8: behind the officer, then behind the subject. One slide, one roll, cuffed at the end.
+            for(bool behindSubject:{false,true}){
+                const ULONGLONG when=behindSubject?1970000:1950000;
+                tkCrowd(when,behindSubject?Vector3{1.f,1.25f,0,0}:Vector3{-.28f,-.35f,0,0});
+                auto tkOff=[](Vector3 at){return std::hypot(at.x-bystanderAt.x,at.y-bystanderAt.y);};
+                const float startOff=tkOff(behindSubject?followerPosition:officerPosition);
+                const auto placed=placements;
+                const auto rolled=resistance.rolls;
+                expect(startOff<.6f);
+                resistance.forced=60;
+                expect(tackle.advance(player,civilian,when+4000)==TR::Running && tackle.step==TS::Cuffing);
+                expect(tkOff(behindSubject?followerPosition:officerPosition)>startOff &&
+                       tkOff(officerPosition)>=.6f && tkOff(followerPosition)>=.6f);
+                expect(placements==placed+2 && resistance.rolls==rolled+1 && !tackle.resists && tkAuthored(Tackle::cuffs[1],.01f) &&
+                       tkPair(2,Tackle::proneDict,Tackle::cuffs[1],.125f) && tkRecent("correction 0.32 m"));
+                expect(tackle.advance(player,civilian,when+4350)==TR::Running && tackle.seen);
+                const auto cuffEnd=tackle.finish;
+                tkPhase[0]=tkPhase[1]=.8235f;
+                expect(tackle.advance(player,civilian,cuffEnd-2000)==TR::Running && tackle.officerFreed);
+                tkOfficerProneStopped=true;tkPhase[1]=.99f;
+                expect(tackle.advance(player,civilian,cuffEnd-300)==TR::Running);
+                expect(tackle.advance(player,civilian,cuffEnd)==TR::Cuffed && tackle.step==TS::None &&
+                       placements==placed+2 && resistance.rolls==rolled+1 && clipLoads==clipDrops);
+                tkCrowdClear();tkPhase[0]=tkPhase[1]=-1.f;
+            }
+            puts("Prone slide away from a person behind either role cuffs once; approaching, still too close, car, wall and entry refused.");
+        }
         // 22:52:39: 2.69 m apart after the tackle (subject -.48 2.64): still refused, no far warp.
         tkEnd(850000,{-.48f,2.64f,0,0},-37.f);
         const auto farAt=placements;
@@ -791,8 +991,10 @@
         // Read back as a frame-0 start (350 ms into 3.3 s): wrong contact point, ended, no restart.
         expect(tkFront(901000));
         tkPhase[0]=tkPhase[1]=350.f/3300.f;
+        tkPlayReads[0]=tkPlayReads[1]=0;
         expect(tackle.advance(player,civilian,901450)==TR::Failed && !strcmp(tackle.reason,"directional start not honoured") &&
                tkStarts.size()==2 && tkRecent("directional start not honoured / front from 0.1818"));
+        expect(tkPlayReads[0]==1 && tkPlayReads[1]==1);
         tkStarts.clear();tkPhase[0]=tkPhase[1]=-1.f;
         // A dropped subject clip restarts both once from the same measured frame.
         expect(tkFront(902000));
@@ -924,7 +1126,7 @@
         // Normal: held on the first read-back, one placement, one frame under the guard, then played.
         auto controls=tkControls;
         expect(tkStanding(920000) && tackle.advance(player,civilian,920100)==TR::Running && tackle.step==TS::Tackling &&
-               tkStarts.size()==2 && tkControls==controls+4 &&
+               tkStarts.size()==2 && tkControls==controls+12 &&
                tkRecent("staged miss 0.00 m, 1 placements, 1 frames") && !tkRecent("Tackle / staging"));
         tackle.release();tkStarts.clear();
         // Ignored placement: the game never applies the officer's turn. Old: played on the spot.
@@ -947,7 +1149,7 @@
         vh::runtime.wait=[](DWORD){if(++tkFrames==1)officerPosition.x+=.3f;else tkOfficerSpeed=0.f;};
         controls=tkControls;
         expect(tkStanding(923000) && tackle.advance(player,civilian,923100)==TR::Running && tackle.step==TS::Tackling &&
-               tkStarts.size()==2 && tkFrames==3 && tkControls==controls+12 &&
+               tkStarts.size()==2 && tkFrames==3 && tkControls==controls+36 &&
                tkRecent("staging corrected / front / placements 2 frames 3") && tkAuthored(tackle.tackleClip,.01f));
         tackle.release();tkStarts.clear();
         // Displaced beyond a safe correction (1.0 m): refused, never dragged back.
@@ -1176,10 +1378,12 @@
         // "Vehicle on path at 0.0 m": still refused; the line says whether a car is on the mark or beside it.
         carParked=true;carAt={0,0,0,0};
         expect(tkStanding(951000) && tackle.advance(player,civilian,951100)==TR::Failed && tkStarts.empty() &&
-               tkRecent("directed front vehicle on path at 0.0 m / within .25 m 1"));
+               tkRecent("directed front obstruction on path at 0.0 m / within .25 m 1")); // second row: check already spent
+        tackle.guard(player); // The attempt is over; the patrol loop's next guard reads its answer.
+        expect(tkRecent("obstruction check / start mark / ignoring officer hit / ignoring subject clears 0 / vehicle capsule vehicle"));
         carAt={.8f,0,0,0};
         expect(tkStanding(952000) && tackle.advance(player,civilian,952100)==TR::Failed && tkStarts.empty() &&
-               tkRecent("directed front vehicle on path at 0.0 m / within .25 m 0"));
+               tkRecent("directed front obstruction on path at 0.0 m / within .25 m 0"));
         carParked=false;
         // 13:15:53-style drop on a measured clip: the subject's clip gone 667 ms into a full front start,
         // both off their marks (no mark restart) but on the measured frame-20 layout. The subject's clip
@@ -1280,7 +1484,16 @@
         tkOfficerProneStopped=true;tkPhase[1]=.16f;officerPosition={0,-2.f,0,0};
         expect(tackle.advance(player,civilian,985222)==TR::Escaped && !strcmp(tackle.reason,"roots apart") && tkStarts.size()==6 &&
                tkRecent("not reacquired / roots apart") && resistance.rolls==r0+1 && restraintWrites==writes);
+        expect(tkRecent("breakout evidence / ms after the cut, -1 never / officer ragdoll -1 / officer clip lost 822 / ended 822"));
         tkOfficerProneStopped=false;tkStarts.clear();tkPhase[0]=tkPhase[1]=-1.f;
+        // R11 18:02:31: the officer down before their clip went. The log now gives the order; the result is unchanged.
+        tkToEscape(980000);
+        tkOfficerDown=true;
+        expect(tackle.advance(player,civilian,984850)==TR::Running);
+        tkOfficerProneStopped=true;tkPhase[1]=.16f;officerPosition={0,-2.f,0,0};
+        expect(tackle.advance(player,civilian,984882)==TR::Escaped && restraintWrites==writes &&
+               tkRecent("officer ragdoll 450 / officer clip lost 482 / ended 482"));
+        tkOfficerDown=tkOfficerProneStopped=false;tkStarts.clear();tkPhase[0]=tkPhase[1]=-1.f;
         // Follow-up, 13:16:08 exactly: the first Bridging-end tick (+422 ms since the cut, no read between)
         // already has the officer's V4 stopped and the subject's playing at .160. Old: "bridge roles not
         // playing". Now the same one-shot reacquire, then Escaping, verified in step, completion named.
@@ -1368,6 +1581,268 @@
     puts("Tackle Test 11: officer turned onto a close layout after an overrun; car-at-mark refusals say on or beside; measured continuation in place (refused off layout, down, or out of step); officer loss past .6 handed over, earlier interrupted; V4 officer reacquired once in step, or refused apart; completion named.");
 
     puts("Tackle Test 6 replays: stalled handoff taken over, advancing role waited, 1.16 m prone fit corrected and blocked slide refused, 2.69 m refused, cuff completes only when settled, V4 bridge not restarted, live sector, ambient stop before staging.");
+
+    // R9: standing subject at .73 m, officer 125 deg left of their front (backleft: no measured rows). Only the
+    // back full start is in the close window (1.70 m, .48 m each). Simulated geometry, not in-game proof.
+    {
+        const float deg=1.f/57.2957795f;
+        auto tkRear=[&](ULONGLONG t,Vector3 tkCarAt){
+            carParked=true;carAt=tkCarAt;
+            expect(tkArm({0,.73f,0,0},3.14159265f-125.f*deg,t) && tackle.sector==5);
+            tkSubjectRuns=false;
+            return tackle.advance(player,civilian,t+100);
+        };
+        // No car near: the back start is still preferred, no alternate.
+        expect(tkRear(1380000,{9.f,9.f,0,0})==TR::Running && tackle.step==TS::Tackling && tackle.sector==4 &&
+               tackle.entryFrom==0.f && !tkRecent("measured alternate"));
+        tackle.release();tkStarts.clear();
+        // Car 1.39 m past the back start's landing (needs 1.5 here), 1.63 m past that of left frame 22 (1.21 m,
+        // .24 m each, subject turns 60 deg): the shorter layout is clear and starts on both roles from its row.
+        auto placed=placements;
+        expect(tkRear(1382000,{0,2.6f,0,0})==TR::Running && tackle.step==TS::Tackling && tackle.sector==6 &&
+               tackle.entryFrom==22.f/121.f && placements==placed+2);
+        expect(tkRecent("using left / subject still 1 / measured alternate") &&
+               tkRecent("directional entry / left frame 22 of 121 / measured gap 1.21 / gap 0.73"));
+        expect(tkPair(0,Tackle::runDict,Tackle::tackles[6],.125f) && tkStarts[0].from==22.f/121.f &&
+               tkStarts[1].from==22.f/121.f && tkAuthored(tackle.tackleClip,.01f));
+        tackle.release();tkStarts.clear();
+        // The logged R9 refusal: 1.1 m along the back start is .08 m short of the subject, so that car is beside
+        // them and on the alternate's path too. Refused with both reasons, nothing placed.
+        placed=placements;
+        expect(tkRear(1384000,{0,1.1f,0,0})==TR::Failed && !strcmp(tackle.reason,"no close layout for standing subject") &&
+               tkStarts.empty() && placements==placed);
+        expect(tkRecent("last vehicle on path at 1.1 m") && tkRecent("alternate left obstruction on path at 0.4 m"));
+        carParked=false;
+        expect(clipLoads==clipDrops && !subjectClaimed);
+    }
+    puts("Tackle R9 close staging: rear start preferred; a clear measured alternate starts for a standing subject; a car beside them refuses both.");
+
+    // R11: the vehicle-only occupied query answered by a person. Simulated leak, not proof of what the game does.
+    {
+        const float deg=1.f/57.2957795f;
+        const auto writes=restraintWrites;
+        // Tackle done, then the 1.16 m prone handoff: .324 m per role, subject from (.72,.90) to about (.52,.65).
+        auto tkHandoff=[&](ULONGLONG t){
+            expect(tkArm({0,2.f,0,0},0,t) && tackle.advance(player,civilian,t+100)==TR::Running);
+            expect(tackle.advance(player,civilian,t+450)==TR::Running && tackle.advance(player,civilian,t+3700)==TR::Running);
+            officerPosition={};clipYaw[0]=0;followerPosition={.72f,.90f,0,0};clipYaw[1]=-42.2f*deg;
+            tkCapsules=0;resistance.forced=60;
+        };
+        auto tkClear=[&]{
+            tkLeak=0.f;tkLeakOther=tkLeakAll=tkCapsuleCar=tkTree=carParked=tkCarListed=tkListBroken=tkNoHandle=false;
+            tkCapsuleState=2;tkRayWait=tkAnswer=tkFloor=0;tkRays.clear();obstructionProbe=ObstructionProbe{};
+            custodyRoster={};bystanderAt={};resistance.forced.reset();tackle.release();tkStarts.clear();
+        };
+        // The handoff's ticks, 16 ms apart, until it ends or cuffs: how many it took.
+        auto tkTicks=[&](ULONGLONG t,TR& result){
+            for(int n=1;n<=20;++n){
+                result=tackle.advance(player,civilian,t+4000+16*ULONGLONG(n-1));
+                if(result!=TR::Running || tackle.step==TS::Cuffing)return n;
+            }
+            return 0;
+        };
+        TR ended=TR::Running;
+        // Nothing answers: no extra query at all.
+        tkHandoff(2000000);
+        expect(tackle.advance(player,civilian,2004000)==TR::Running && tackle.step==TS::Cuffing && !tkCapsules);
+        tkClear();
+        // RED on R10 ("slide blocked / vehicle on path at 0.0 m"): only the subject, on their own spot, answers.
+        // RED on R11: the handle was read in its launching tick only, always pending in game (19 of 19), then dropped.
+        // The same handle is read on the next tick; nothing is placed or rolled before its answer.
+        tkHandoff(2010000);tkLeak=.2f;
+        const auto slid=placements;
+        const auto slidRolls=resistance.rolls;
+        expect(tackle.advance(player,civilian,2014000)==TR::Running && tackle.step==TS::Tackling && tkCapsules==2 &&
+               placements==slid && resistance.rolls==slidRolls && tkStarts.size()==2);
+        expect(tackle.advance(player,civilian,2014016)==TR::Running && tackle.step==TS::Cuffing && tkCapsules==2 &&
+               placements==slid+2 && resistance.rolls==slidRolls+1 && tkAuthored(Tackle::cuffs[1],.01f));
+        expect(tkRecent("obstruction check / subject's own start / ignoring officer hit / ignoring subject clears 1 / vehicle capsule clear / people capsule subject") &&
+               tkRecent("slide hit only the subject"));
+        tkClear();
+        // Two pending reads, and the slide's end sample hit as well: both asked at once, still one placement, one roll.
+        tkHandoff(2015000);tkLeak=.5f;tkRayWait=2;
+        const auto bothAt=placements;
+        const auto bothRolls=resistance.rolls;
+        expect(tkTicks(2015000,ended)==4 && ended==TR::Running && tackle.step==TS::Cuffing && tkCapsules==4 &&
+               placements==bothAt+2 && resistance.rolls==bothRolls+1 && tkStarts.size()==4);
+        tkClear();
+        // Anything short of that proof, or anything else on the way, still refuses. Nothing placed, no roll.
+        // ticks: a measured car, a wall and a missing handle need no wait; an unanswered one ends after 6 reads.
+        struct TkKept { const char* why; const char* evidence; int ticks; void (*arm)(); };
+        const TkKept kept[]{
+            {"obstruction on path at 0.0 m","vehicle capsule expired / people capsule expired",7,[]{tkCapsuleState=1;}},
+            {"obstruction on path at 0.0 m","vehicle capsule unread / people capsule unread",2,[]{tkCapsuleState=0;}},
+            {"obstruction on path at 0.0 m","vehicle capsule unread / people capsule unread",1,[]{tkNoHandle=true;}},
+            // Still hit with the subject ignored, the officer 1.15 m away: something else is there.
+            {"obstruction on path at 0.0 m","clears 0 / vehicle capsule clear / people capsule subject",2,[]{tkLeakOther=true;}},
+            {"obstruction on path at 0.0 m","vehicle capsule vehicle",2,[]{tkCapsuleCar=true;}},
+            {"obstruction on path at 0.0 m","people capsule other entity",2,[]{tkAnswer=1;}},
+            {"obstruction on path at 0.0 m","people capsule hit without entity",2,[]{tkAnswer=2;}},
+            {"obstruction on path at 0.0 m","people capsule clear",2,[]{tkAnswer=3;}},
+            {"obstruction on path at 0.0 m","nearest vehicle box -1.00 m",2,[]{tkListBroken=true;}},
+            {"vehicle on path at 0.0 m","slide blocked",1,[]{carParked=true;carAt={1.3f,1.6f,0,0};}},
+            {"vehicle on path at 0.0 m","slide blocked",1,[]{tkCarListed=true;carAt={1.3f,1.6f,0,0};}},
+            {"bystander on path","slide hit only the subject",2,[]{
+                custodyRoster={0,0,1,0,0,unitDriver.a,unitDriver.b,0,0};bystanderAt={.832f,.402f,0,0};}},
+            {"wall on path","slide blocked",1,[]{tkTree=true;tkTreeAt={.62f,.77f,0,0};}}};
+        ULONGLONG at=2020000;
+        for(const auto& k:kept){
+            tkHandoff(at);tkLeak=.2f;k.arm();
+            const auto placed=placements;
+            const auto rolled=resistance.rolls;
+            expect(tkTicks(at,ended)==k.ticks && ended==TR::Failed && !strcmp(tackle.reason,"prone layout blocked"));
+            expect(placements==placed && tkStarts.size()==2 && resistance.rolls==rolled);
+            expect(tkRecent((std::string("slide blocked / ")+k.why).c_str()) && tkRecent(k.evidence));
+            tkClear();at+=10000;
+        }
+        // The officer moved while it was pending: that answer is about another layout, refused.
+        tkHandoff(at);tkLeak=.2f;
+        auto held=placements;
+        expect(tackle.advance(player,civilian,at+4000)==TR::Running && tkCapsules==2);
+        officerPosition={0,-.1f,0,0};
+        expect(tackle.advance(player,civilian,at+4016)==TR::Failed && !strcmp(tackle.reason,"prone layout blocked") && placements==held);
+        tkClear();at+=10000;
+        // The subject moved: their new spot gets its own question, the old answer is not used for it.
+        tkHandoff(at);tkLeak=.2f;
+        expect(tackle.advance(player,civilian,at+4000)==TR::Running && tkCapsules==2);
+        followerPosition={.72f,1.f,0,0};
+        expect(tackle.advance(player,civilian,at+4016)==TR::Running && tackle.step==TS::Tackling && tkCapsules==4);
+        expect(tackle.advance(player,civilian,at+4032)==TR::Running && tackle.step==TS::Cuffing && tkCapsules==4);
+        tkClear();at+=10000;
+        // Released, or the subject grappled, while an answer is due: nothing placed, and the next attempt inherits none.
+        for(bool grabbed:{false,true}){
+            tkHandoff(at);tkLeak=.2f;tkRayWait=3;
+            held=placements;
+            const auto rolled=resistance.rolls;
+            expect(tackle.advance(player,civilian,at+4000)==TR::Running && tackle.step==TS::Tackling && tkCapsules==2);
+            if(grabbed){
+                subjectHeld=true;
+                expect(tackle.advance(player,civilian,at+4016)==TR::Failed && !strcmp(tackle.reason,"native interaction"));
+                subjectHeld=false;
+            }else tackle.release();
+            expect(tackle.step==TS::None && !tackle.handoff && !tackle.probeWait && !tackle.slideProbes[0].since);
+            expect(placements==held && resistance.rolls==rolled && clipLoads==clipDrops && !subjectClaimed);
+            tkClear();at+=10000;
+            tkHandoff(at);
+            expect(tkTicks(at,ended)==1 && ended==TR::Running && tackle.step==TS::Cuffing && !tkCapsules);
+            tkClear();at+=10000;
+        }
+        // R11 18:05:14: mirrored handoff, subject at .12 -.59, authored relative heading. The officer's own spot and
+        // both new marks lie within reach of the subject; ignoring the subject still hits (the officer is there).
+        // RED on R11: "realign refused / vehicle on path at 0.0 m". Both roles asked in turn, then one cuff pair.
+        auto tkMirrored=[&](ULONGLONG t){
+            tkHandoff(t);
+            followerPosition={.12f,-.59f,0,0};clipYaw[1]=-42.f*deg;tkLeak=.7f;tkLeakOther=true;
+        };
+        tkMirrored(at);
+        held=placements;
+        const auto mirroredRolls=resistance.rolls;
+        expect(tackle.advance(player,civilian,at+4000)==TR::Running && tackle.step==TS::Tackling && tkCapsules==4);
+        expect(tackle.advance(player,civilian,at+4016)==TR::Running && tackle.step==TS::Tackling && tkCapsules==8 && placements==held);
+        expect(tkRecent("officer's own start / ignoring officer hit / ignoring subject clears 0 / vehicle capsule clear / people capsule subject"));
+        expect(tackle.advance(player,civilian,at+4032)==TR::Running && tackle.step==TS::Cuffing && tkCapsules==8 &&
+               placements==held+2 && resistance.rolls==mirroredRolls+1 && tkAuthored(Tackle::cuffs[1],.01f));
+        expect(tkRecent("prone fit refused / mirrored handoff realigned"));
+        tkClear();at+=10000;
+        // The same pair with a car's box .4 m from the officer's spot: refused in that tick.
+        tkMirrored(at);tkCarListed=true;carAt={0,.9f,0,0};
+        held=placements;
+        expect(tkTicks(at,ended)==1 && ended==TR::Failed && !strcmp(tackle.reason,"prone handoff mirrored") && placements==held &&
+               tkRecent("realign refused / vehicle on path at 0.0 m"));
+        tkClear();at+=10000;
+
+        // Entry: a car across several layouts is identified once, not once per layout. Refused in that tick; the
+        // answer is read and logged by the patrol loop's guard afterwards.
+        carParked=true;carAt={0,1.1f,0,0};tkCapsules=0;
+        expect(tkArm({0,.73f,0,0},3.14159265f-125.f*deg,at));
+        tkSubjectRuns=false;
+        expect(tackle.advance(player,civilian,at+100)==TR::Failed && tkCapsules==2 && obstructionProbe.pending());
+        tackle.guard(player);
+        expect(!obstructionProbe.pending() && tkRecent("vehicle capsule vehicle"));
+        tkClear();at+=10000;
+        // R19: RED on R12 ("no close layout for standing subject", 42 of 60 failures). The query answers everywhere
+        // with no car near: the entry goes on in the same tick, without a capsule. Said once.
+        tkLeakAll=true;tkCapsules=0;
+        held=placements;
+        expect(tkArm({0,2.f,0,0},0,at) && tackle.advance(player,civilian,at+100)==TR::Running && tackle.step==TS::Tackling &&
+               placements==held+2 && !tkCapsules && tkRecent("entry sample answered with no car within 0.45 m"));
+        tkClear();at+=10000;
+        // The same answer with a listed car on the officer's mark, at the landing, a wall or a bystander: refused.
+        struct TkReal { const char* why; void (*arm)(); };
+        const TkReal real[]{
+            {"vehicle on path at 0.0 m",[]{tkCarListed=true;carAt={0,-.6f,0,0};}},
+            {"vehicle at landing",[]{tkCarListed=true;carAt={0,3.2f,0,0};}},
+            {"wall on path",[]{tkTree=true;tkTreeAt={0,1.f,0,0};}},
+            {"bystander on path",[]{custodyRoster={0,0,1,0,0,unitDriver.a,unitDriver.b,0,0};bystanderAt={.2f,1.f,0,0};}}};
+        for(const auto& r:real){
+            expect(tkArm({0,2.f,0,0},0,at));
+            tkLeakAll=true;r.arm();held=placements;
+            expect(tackle.advance(player,civilian,at+100)==TR::Failed && placements==held && tkStarts.empty() && tkRecent(r.why));
+            tkClear();at+=10000;
+        }
+        // Unreadable cars prove nothing: refused as before; an unanswered handle is given up after 6 reads.
+        tkLeakAll=true;tkListBroken=true;tkCapsuleState=1;tkCapsules=0;
+        held=placements;
+        expect(tkArm({0,2.f,0,0},0,at) && tackle.advance(player,civilian,at+100)==TR::Failed && placements==held &&
+               !strcmp(tackle.reason,"unsafe tackle layout") && tkRecent("layout rejected / back / obstruction on path") && tkCapsules==2);
+        for(int n=0;n<5;++n)tackle.guard(player);
+        expect(obstructionProbe.pending());
+        tackle.guard(player);
+        expect(!obstructionProbe.pending() && tkRecent("Tackle / obstruction check / start mark") &&
+               tkRecent("vehicle capsule expired / people capsule expired"));
+        tkClear();at+=10000;
+
+        // R11 ambient waits: a scenario alone stops the wait once the keypress sector is about to run out (back
+        // 1.70 m span: 1.45 m; front: shortest row 1.09 m, so 1.59 m) and only on an approach that passes now.
+        auto tkAmbient=[&](float gap,float yaw,bool item){
+            tkScene=true;tkLeaving=false;
+            expect(tkArm({0,5.f,0,0},yaw,at));
+            tkItem=item;followerPosition={0,gap,0,0};
+            const bool running=tackle.advance(player,civilian,at+100)==TR::Running;
+            return running && tackle.step==TS::Tackling;
+        };
+        auto tkAmbientDone=[&]{tkItem=tkScene=tkLeaving=false;tkClear();at+=10000;};
+        expect(tkAmbient(1.4f,0,false) && tkRecent("still active / staged before the overrun / gap 1.40") && tkAuthored(Tackle::tackles[4],.01f));
+        tkAmbientDone();
+        expect(tkAmbient(1.55f,3.14159265f,false) && tackle.sector==0 && tackle.entryFrom==20.f/99.f);
+        tkAmbientDone();
+        expect(!tkAmbient(1.5f,0,false) && tackle.step==TS::Loading); // farther: waits as before
+        tkAmbientDone();
+        expect(!tkAmbient(1.4f,0,true) && tackle.step==TS::Loading);  // an item interaction: waits as before
+        tkAmbientDone();
+        custodyRoster={0,0,1,0,0,unitDriver.a,unitDriver.b,0,0};bystanderAt={.2f,.7f,0,0};
+        expect(!tkAmbient(1.4f,0,false) && tackle.step==TS::Loading && tkStarts.empty()); // blocked: waits as before
+        tkAmbientDone();
+
+        // "no floor" still refuses; one line now says which source refused it.
+        const char* const floors[]{"ground miss / ray not launched","ground -0.90 m normal 0.50 / ray not launched","ground miss / ray pending"};
+        for(int n=1;n<=3;++n){
+            tkFloor=n;held=placements;
+            expect(tkArm({0,2.f,0,0},0,at) && tackle.advance(player,civilian,at+100)==TR::Failed && placements==held &&
+                   tkRecent("layout rejected / back / no floor") && tkRecent("no floor / current mark") && tkRecent(floors[n-1]));
+            tkClear();at+=10000;
+        }
+        expect(restraintWrites==writes && clipLoads==clipDrops && !subjectClaimed);
+
+        // Standing pair, R10: every path refused as "vehicle". Still refused; one check says whether that is proven.
+        const auto oldDeadline=deadline,oldCuffAfter=cuffAfter;
+        for(bool realCar:{false,true}){
+            officerPosition={};followerPosition={0,.76f,0,0};clipYaw[0]=clipYaw[1]=0;
+            deadline=64000;cuffAfter=57000;tkCapsules=0;
+            tkLeakAll=!realCar;carParked=realCar;carAt={.1f,.38f,0,0};
+            const auto placed=placements;
+            expect(custodyClips.queue(player,civilian,CustodyClips::pair,50000));
+            expect(!custodyClips.advanceArrest(player,civilian,50100) && !custodyClips.dict && cuffAfter==50100);
+            expect(placements==placed && tkStarts.empty() && tkCapsules==2);
+            expect(tkRecent(realCar?"/ vehicle identity box contact":"/ layouts 13 / vehicle identity unconfirmed"));
+            tackle.guard(player);
+            expect(tkRecent(realCar?"clears 0 / vehicle capsule vehicle":"clears 0 / vehicle capsule clear"));
+            tkClear();
+        }
+        deadline=oldDeadline;cuffAfter=oldCuffAfter;
+        expect(clipLoads==clipDrops && !subjectClaimed);
+    }
+    puts("R12 obstruction identity: handoff slide samples passed only on their own completed proof, read on later ticks (18:05:14 replay); expired, invalid, unread, shared, vehicle, other or unknown hit, moved officer, person and wall refused; cancelled waits leave nothing; entry and standing pair diagnostic only; ambient overrun staged in time; floor refusal explained.");
 
     // Test 11: the officer stood frozen through the prone cuff's tail. In step and not resisting, the
     // officer's clip stops once 2 s before finish and controls return; the subject finishes and the cuff
@@ -1487,7 +1962,248 @@
                    !tackle.officerFreed && tkStarts.size()==6 && resistance.rolls==rolls+1);
             tkClean();
         }
+        // 0.8.0: both clips in step but behind the wall clock at the end. The wait was 1500 ms flat, so a
+        // cuff still playing out was cancelled. It now gets its remaining authored time, once, bounded.
+        for(bool finishes:{true,false}){
+            const auto f=tkTail(finishes?1260000:1280000,1);
+            tkPhase[0]=tkPhase[1]=.70f;
+            expect(tackle.advance(player,civilian,f-300)==TR::Running && !tackle.officerFreed);
+            expect(tackle.advance(player,civilian,f)==TR::Running && tkRecent("prone cuff end waits / officer 0.700 subject 0.700"));
+            tkPhase[0]=tkPhase[1]=.835f;
+            expect(tackle.advance(player,civilian,f+1500)==TR::Running && tackle.extended &&
+                   tkRecent("prone cuff end wait extended / officer 0.835 subject 0.835 / 1500 ms"));
+            if(finishes){
+                tkPhase[0]=tkPhase[1]=.98f;
+                expect(tackle.advance(player,civilian,f+2800)==TR::Cuffed);
+            }else{
+                tkPhase[0]=tkPhase[1]=.90f; // advancing again, but only one extension
+                expect(tackle.advance(player,civilian,f+3000)==TR::Failed && !strcmp(tackle.reason,"prone cuff end not reached"));
+            }
+            tkClean();
+        }
+        // A clip lost mid-motion during that wait read as "settled" and earned the cuffs. Subject alone
+        // after the officer's release, then both roles.
+        for(bool freed:{true,false}){
+            const auto f=tkTail(freed?1300000:1320000,1);
+            tkPhase[0]=tkPhase[1]=freed?.80f:.75f;
+            expect(tackle.advance(player,civilian,f-2000)==TR::Running && tackle.officerFreed==freed);
+            tkOfficerProneStopped=freed;if(freed)tkPhase[1]=.86f;
+            expect(tackle.advance(player,civilian,f-300)==TR::Running);
+            expect(tackle.advance(player,civilian,f)==TR::Running && tkRecent("prone cuff end waits"));
+            tkOfficerProneStopped=true;secondRole=false;
+            expect(tackle.advance(player,civilian,f+200)==TR::Failed && !strcmp(tackle.reason,"prone cuff interrupted") &&
+                   tkRecent(freed?"prone cuff subject lost during end wait / last moved 0.860":
+                                  "prone cuff officer lost during end wait / last moved 0.750"));
+            tkClean();
+        }
+        // The released officer steps into a car: the subject's clip still decides. Before the release, or
+        // with the subject in one, a vehicle ends it as before.
+        for(bool freed:{true,false}){
+            const auto f=tkTail(freed?1340000:1360000,1);
+            tkPhase[0]=tkPhase[1]=freed?.8235f:.70f;
+            expect(tackle.advance(player,civilian,f-2000)==TR::Running && tackle.officerFreed==freed);
+            shopOfficerInCar=runnerInCar=true;
+            expect(!Escort::outsideVehicle(player) && Escort::outsideVehicle(civilian));
+            tkOfficerProneStopped=freed;
+            if(freed){
+                tkPhase[1]=.99f;
+                expect(tackle.advance(player,civilian,f-300)==TR::Running && tackle.advance(player,civilian,f)==TR::Cuffed);
+            }else expect(tackle.advance(player,civilian,f-1900)==TR::Failed && !strcmp(tackle.reason,"vehicle"));
+            shopOfficerInCar=runnerInCar=false;
+            tkClean();
+        }
+        // R9: released at .8252 with 1989 ms left; 735 ms later the subject's clip is gone, last read at .888.
+        auto tkLost=[&](ULONGLONG t){
+            const auto f=tkTail(t,1);
+            tkPhase[0]=tkPhase[1]=.8252f;
+            expect(tackle.advance(player,civilian,f-1989)==TR::Running && tackle.officerFreed);
+            tkOfficerProneStopped=true;officerPosition={0,-2.f,0,0};tkPhase[1]=.888f;
+            expect(tackle.advance(player,civilian,f-1270)==TR::Running && tackle.step==TS::Cuffing);
+            return f;
+        };
+        auto tkResumed=[&](ULONGLONG f){
+            secondRole=false;tkPhase[1]=0.f;
+            expect(tackle.advance(player,civilian,f-1254)==TR::Running && tkStarts.size()==5 && tkStarts[4].ped==civilian.a &&
+                   tkStarts[4].dict==Tackle::proneDict && tkStarts[4].clip==Tackle::cuffs[1].vic && tkStarts[4].from==.888f &&
+                   tkStarts[4].hold==1.f && tkRecent("prone cuff subject resumed once / last phase 0.8880"));
+        };
+        // Resumed alone, in the lying pose: officer free, nobody placed, no clear, no roll. Cuffs only at its end.
+        {
+            const auto f=tkLost(1400000);
+            const auto placed=placements;
+            const auto rolls=resistance.rolls;
+            const auto stops=tkStops,tkClearsBefore=tkClears,controls=tkControls;
+            proneFixture=true;
+            tkResumed(f);
+            tackle.guard(player);
+            expect(tkControls==controls && tackle.officerFreed && !tackle.resists);
+            expect(tackle.advance(player,civilian,f-1200)==TR::Running && tackle.rejoinPending); // start-up
+            secondRole=true;tkPhase[1]=.893f;
+            expect(tackle.advance(player,civilian,f-1190)==TR::Running && !tackle.rejoinPending &&
+                   tkRecent("prone cuff resume confirmed / subject 0.8930"));
+            const auto end=tackle.finish;
+            expect(end==f-1254+ULONGLONG(11333.f*(1.f-.888f)));
+            tkPhase[1]=.97f;
+            expect(tackle.advance(player,civilian,end-300)==TR::Running && tackle.advance(player,civilian,end-1)==TR::Running);
+            tkPhase[1]=.99f;
+            expect(tackle.advance(player,civilian,end)==TR::Cuffed && tkStarts.size()==5 && placements==placed &&
+                   resistance.rolls==rolls && tkStops==stops && tkClears==tkClearsBefore);
+            proneFixture=false;
+            tkClean();
+        }
+        // Refused, each named: nothing replayed, no cuffs.
+        {
+            struct TkRefusal { const char* why; ULONGLONG left; void (*arm)(); };
+            const TkRefusal refusals[]{
+                {"ragdoll",1254,[]{collapsedOnFoot=true;}},
+                {"getting up",1254,[]{risingFixture=true;}},
+                {"ambient task",1254,[]{tkScene=true;}},
+                {"native arrest",1254,[]{tkSubjectArresting=true;}},
+                {"subject moved",1254,[]{followerPosition.x+=.5f;}},
+                {"officer too far",1254,[]{officerPosition={0,-8.f,0,0};}},
+                {"last phase stale",880,[]{}}};
+            ULONGLONG at=1420000;
+            for(const auto& r:refusals){
+                const auto f=tkLost(at);at+=20000;
+                secondRole=false;tkPhase[1]=0.f;r.arm();
+                expect(tackle.advance(player,civilian,f-r.left)==TR::Failed && !strcmp(tackle.reason,"prone cuff interrupted") &&
+                       tkStarts.size()==4 && tkRecent((std::string("prone cuff subject not resumed / ")+r.why).c_str()));
+                collapsedOnFoot=risingFixture=tkScene=tkSubjectArresting=false;
+                tkClean();
+            }
+            // The phase went back while still playing, then the clip was lost.
+            auto f=tkLost(at);
+            tkPhase[1]=.5f;
+            expect(tackle.advance(player,civilian,f-1262)==TR::Running);
+            secondRole=false;
+            expect(tackle.advance(player,civilian,f-1254)==TR::Failed && tkStarts.size()==4 && tkRecent("not resumed / phase went back"));
+            tkClean();
+            // Dead or dying, or another person: the existing guards end it first.
+            f=tkLost(at+20000);
+            secondRole=false;wounded=true;
+            expect(tackle.advance(player,civilian,f-1254)==TR::Failed && !strcmp(tackle.reason,"actor dead or dying") && tkStarts.size()==4);
+            wounded=false;tkClean();
+            f=tkLost(at+40000);
+            secondRole=false;
+            expect(tackle.advance(player,unitDriver,f-1254)==TR::Failed && !strcmp(tackle.reason,"actors changed") && tkStarts.size()==4);
+            tkClean();
+        }
+        // Resumed but never played, or played from frame 0: ended at the 350 ms check.
+        for(bool plays:{false,true}){
+            const auto f=tkLost(plays?1660000:1640000);
+            tkResumed(f);
+            secondRole=plays;tkPhase[1]=.03f;
+            expect(tackle.advance(player,civilian,f-1254+349)==TR::Running);
+            expect(tackle.advance(player,civilian,f-1254+350)==TR::Failed && !strcmp(tackle.reason,"prone cuff interrupted") &&
+                   tkStarts.size()==5 && tkRecent("prone cuff resume not held"));
+            tkClean();
+        }
+        // Confirmed, then lost again or gone back: never a second resume.
+        for(bool plays:{false,true}){
+            const auto f=tkLost(plays?1700000:1680000);
+            tkResumed(f);
+            secondRole=true;tkPhase[1]=.893f;
+            expect(tackle.advance(player,civilian,f-1190)==TR::Running && !tackle.rejoinPending);
+            secondRole=plays;tkPhase[1]=.4f;
+            expect(tackle.advance(player,civilian,f-1050)==TR::Failed && !strcmp(tackle.reason,"prone cuff interrupted") &&
+                   tkStarts.size()==5 && tkRecent(plays?"prone cuff resume not held":"not resumed / already resumed once"));
+            tkClean();
+        }
+        // R10: reading only the resumed phase is no progress. Held there or dropped from it: ended at the check.
+        for(bool tkGone:{false,true}){
+            const auto f=tkLost(tkGone?1740000:1720000);
+            tkResumed(f);
+            secondRole=true;tkPhase[1]=.888f;
+            expect(tackle.advance(player,civilian,f-1200)==TR::Running && tackle.rejoinPending);
+            secondRole=!tkGone;
+            expect(tackle.advance(player,civilian,f-1254+349)==TR::Running && tackle.rejoinPending);
+            expect(tackle.advance(player,civilian,f-1254+350)==TR::Failed && !strcmp(tackle.reason,"prone cuff interrupted") &&
+                   tkStarts.size()==5 && tkRecent("prone cuff resume not held"));
+            tkClean();
+        }
+        // R10: moved away before the confirmation: an advancing phase does not confirm it.
+        {
+            const auto f=tkLost(1760000);
+            tkResumed(f);
+            secondRole=true;tkPhase[1]=.893f;followerPosition.x+=.5f;
+            expect(tackle.advance(player,civilian,f-1190)==TR::Failed && !strcmp(tackle.reason,"prone cuff interrupted") &&
+                   tkStarts.size()==5 && tkRecent("prone cuff resume refused / subject moved"));
+            tkClean();
+        }
+        // R10: confirmed at .893, then frozen; in the last 350 ms the clip drops or its phase is unreadable.
+        // The timer alone gives no cuffs.
+        for(bool tkGone:{false,true}){
+            const auto f=tkLost(tkGone?1800000:1780000);
+            tkResumed(f);
+            secondRole=true;tkPhase[1]=.893f;
+            expect(tackle.advance(player,civilian,f-1190)==TR::Running && !tackle.rejoinPending);
+            const auto tkEnd=tackle.finish;
+            expect(tackle.advance(player,civilian,tkEnd-400)==TR::Running);
+            secondRole=!tkGone;if(!tkGone)tkPhase[1]=-1.f;
+            expect(tackle.advance(player,civilian,tkEnd-200)==TR::Running);
+            expect(tackle.advance(player,civilian,tkEnd)==TR::Failed && !strcmp(tackle.reason,"prone cuff interrupted") &&
+                   tkStarts.size()==5 && tkRecent("prone cuff resume not settled"));
+            tkClean();
+        }
+        // R10: measured settled (.975), then its natural end inside the last 350 ms: still completes.
+        {
+            const auto f=tkLost(1820000);
+            tkResumed(f);
+            secondRole=true;tkPhase[1]=.893f;
+            expect(tackle.advance(player,civilian,f-1190)==TR::Running && !tackle.rejoinPending);
+            const auto tkEnd=tackle.finish;
+            tkPhase[1]=.975f;
+            expect(tackle.advance(player,civilian,tkEnd-300)==TR::Running);
+            secondRole=false;
+            expect(tackle.advance(player,civilian,tkEnd-200)==TR::Running);
+            expect(tackle.advance(player,civilian,tkEnd)==TR::Cuffed && tkStarts.size()==5);
+            tkClean();
+        }
+        puts("Tackle R10 resumed subject: confirmed only by a measured advance in place; frozen, moved, dropped or unreadable tails refused; settled end kept.");
+        puts("Tackle R9 late subject loss: resumed once from .888 for the subject only, cuffs at its end; unsafe, stale, rewound, unconfirmed and repeated losses refused.");
         expect(restraintWrites==writes && clipLoads==clipDrops && !subjectClaimed);
+    }
+    // R25: 2 s off the whole cuff. Officer free 4 s before the clip's end (7.33 s, standing since 6 s in all.glb), cuffs
+    // 2 s before it (9.33 s) with the subject's clip still playing. A resist and its escape cut are unchanged.
+    {
+        Tackle::cuffSkipMs=tkSkipShipped;
+        auto arm=[&](ULONGLONG t,int forced){
+            tackle.cuff=1;
+            expect(tkArm({0,2.f,0,0},0,t) && tackle.advance(player,civilian,t+100)==TR::Running);
+            expect(tackle.advance(player,civilian,t+450)==TR::Running && tackle.advance(player,civilian,t+3700)==TR::Running);
+            tkProne();resistance.forced=forced;
+            expect(tackle.advance(player,civilian,t+4000)==TR::Running && tackle.step==TS::Cuffing);
+        };
+        auto clean=[&]{tkOfficerProneStopped=false;secondRole=true;tackle.release();tkStarts.clear();tkPhase[0]=tkPhase[1]=-1.f;};
+        const ULONGLONG c=1300000+4000;
+        arm(1300000,60);expect(tackle.finish==c+9333);
+        tkPhase[0]=tkPhase[1]=.10f;expect(tackle.advance(player,civilian,c+350)==TR::Running && tackle.seen);
+        // Still on the wrists at 5.5 s: never free.
+        tkPhase[0]=tkPhase[1]=.485f;expect(tackle.advance(player,civilian,c+5500)==TR::Running && !tackle.officerFreed);
+        tkPhase[0]=tkPhase[1]=.64f;expect(tackle.advance(player,civilian,c+7300)==TR::Running && !tackle.officerFreed);
+        tkPhase[0]=tkPhase[1]=.647f;expect(tackle.advance(player,civilian,c+7333)==TR::Running && tackle.officerFreed);
+        tkOfficerProneStopped=true;officerPosition={0,-3.f,0,0};tkPhase[1]=.75f;
+        const auto stops=tkStops;
+        expect(tackle.advance(player,civilian,c+8500)==TR::Running);
+        tkPhase[1]=.8235f;expect(tackle.advance(player,civilian,c+9332)==TR::Running);
+        expect(tackle.advance(player,civilian,c+9333)==TR::Cuffed && tkStops==stops); // the subject's clip is not stopped
+        clean();
+        // The clips run 1.2 s late: not free until the officer is up, and no cuffs before the subject reaches the mark.
+        const ULONGLONG d=1340000+4000;
+        arm(1340000,60);tkPhase[0]=tkPhase[1]=.10f;expect(tackle.advance(player,civilian,d+350)==TR::Running);
+        tkPhase[0]=tkPhase[1]=.54f;expect(tackle.advance(player,civilian,d+7333)==TR::Running && !tackle.officerFreed);
+        expect(tackle.advance(player,civilian,d+7700)==TR::Running && !tackle.officerFreed);
+        tkPhase[0]=tkPhase[1]=.62f;expect(tackle.advance(player,civilian,d+8000)==TR::Running && tackle.officerFreed);
+        tkOfficerProneStopped=true;tkPhase[1]=.70f;
+        expect(tackle.advance(player,civilian,d+9000)==TR::Running);
+        expect(tackle.advance(player,civilian,d+9333)==TR::Running && tkRecent("prone cuff end waits"));
+        tkPhase[1]=.80f;expect(tackle.advance(player,civilian,d+10400)==TR::Cuffed);
+        clean();
+        // Resisting: full-length finish and the same cut.
+        arm(1380000,10);expect(!tackle.resists || tackle.finish==1384000+11333);
+        clean();tackle.cuff=1;
+        Tackle::cuffSkipMs=0;
+        puts("R25 shorter cuff: officer free at 7.33 s, never while on the wrists; cuffs at 9.33 s with the subject's clip playing; late clips wait; resist unchanged.");
     }
     puts("Tackle Test 11 cuff tail: v1/v2 officer released once 2 s early when in step, controls back, capsules apart, walk-away kept; cuffs only at finish; unreadable, late, lost, stale or resisting pairs unchanged.");
 
@@ -1523,6 +2239,122 @@
             monitor(player);
             expect(restraintWrites==writes+1 && arrests==natives && resistance.rolls==rolls+1);
             release();tkStarts.clear();cuffs=false; // The mock keeps the applied restraint.
+        }
+        // 0.8.0: cancelled while the clips stream. The event block from the keypress was never undone.
+        {
+            tkReady({0,2.f,0,0});reactionBlocked=false;
+            expect(tackleCommand(player,civilian,true)==L"Running tackle. Stay on the subject.");
+            expect(tackle.step==TS::Loading && reactionBlocked);
+            release();
+            expect(stage==Custody::None && tackle.step==TS::None && !reactionBlocked && clipLoads==clipDrops);
+            tkStarts.clear();
+        }
+        // A full, non-resisting tackle up to the single cuff request.
+        auto tkCuffed=[&]{
+            tkReady({0,2.f,0,0});
+            expect(tackleCommand(player,civilian,true)==L"Running tackle. Stay on the subject.");
+            monitor(player);tkStep();
+            tkProne();resistance.forced=60;tackle.finish=GetTickCount64();monitor(player);
+            expect(tackle.step==TS::Cuffing && !tackle.resists);
+            tkStep();tackle.finish=GetTickCount64();monitor(player);
+            expect(tackle.step==TS::None && cuffApplied && stage==Custody::Arresting);
+        };
+        // 0.8.0: the prisoner is still on the ground when the cuffs are confirmed. The standing hold was
+        // dropped at once and never armed again, so they could walk off after getting up.
+        {
+            const auto tkCar=officerCar;
+            officerCar={};
+            tkCuffed();
+            expect(reactionBlocked);
+            collapsedOnFoot=true;
+            monitor(player);
+            expect(stage==Custody::Cuffed && cuffedHold.check && !cuffedHold.refresh);
+            const auto clearsDown=subjectClears;
+            cuffedHold.check=1;monitor(player);
+            expect(cuffedHold.check>1 && !cuffedHold.refresh && reactionBlocked);
+            collapsedOnFoot=false;risingFixture=true;cuffedHold.check=1;monitor(player);
+            expect(cuffedHold.check>1 && !cuffedHold.refresh);
+            risingFixture=false;cuffedHold.check=1;monitor(player);
+            expect(cuffedHold.refresh && reactionBlocked && keepingCivilian && subjectClears==clearsDown &&
+                   tkRecent("cuffed subject standing by"));
+            release();
+            expect(!reactionBlocked && !cuffedHold.check);
+            tkStarts.clear();cuffs=false;officerCar=tkCar;
+        }
+        // 0.8.0 R9: a prisoner already held standing is knocked down. One check during the fall or the get-up
+        // dropped the hold for good, so nothing held them once they stood again.
+        {
+            static const auto khCall=vh::runtime.call;
+            static int khStands=0;
+            vh::runtime.call=[]()->uint64_t*{
+                if(current==0x126CE6A66E641EC1ull && args.at(0)==civilian.a)++khStands;
+                return khCall();
+            };
+            const auto khCar=officerCar;
+            auto khStanding=[&]{
+                reset();
+                officerCar={};officerPosition={};followerPosition={0,1.f,0,0};cuffs=true;
+                suspect=civilian;officer=player;stage=Custody::Cuffed;
+                khStands=0;holdCuffedSubject(GetTickCount64());
+                expect(khStands==1 && cuffedHold.check && cuffedHold.refresh && !cuffedHold.fromFloor);
+            };
+            auto khTick=[]{cuffedHold.check=1;monitor(player);};
+            khStanding();
+            const auto khClears=subjectClears;
+            collapsedOnFoot=true;khTick();
+            expect(cuffedHold.check>1 && !cuffedHold.refresh && khStands==1);
+            // The native cuff readback can drop out during a ragdoll. Custody has not ended.
+            cuffs=false;khTick();cuffs=true;
+            expect(cuffedHold.check>1 && khStands==1);
+            collapsedOnFoot=false;risingFixture=true;khTick();
+            expect(cuffedHold.check>1 && !cuffedHold.refresh && khStands==1 && subjectClears==khClears);
+            // Up again on the same spot: one new stand order, not one per check.
+            risingFixture=false;khTick();
+            expect(stage==Custody::Cuffed && cuffedHold.refresh && khStands==2 && subjectClears==khClears &&
+                   reactionBlocked && keepingCivilian);
+            khTick();expect(khStands==2);
+            // Somebody else's grip, or the game's own pickup, takes over while they are down.
+            khStanding();
+            collapsedOnFoot=subjectHeld=true;khTick();
+            expect(!cuffedHold.check && khStands==1);
+            subjectHeld=false;collapsedOnFoot=false;
+            khStanding();
+            collapsedOnFoot=true;carrierTarget=civilian;khTick();
+            expect(!cuffedHold.check && custodyCarry.owns(civilian) && khStands==1);
+            carrierTarget={};custodyCarry={};
+            // Never armed: a fall does not arm it.
+            cuffedHold={};monitor(player);
+            expect(!cuffedHold.check && khStands==1);
+            collapsedOnFoot=false;
+            // A retained prisoner keeps their own hold through a fall. The active one is untouched.
+            khStanding();
+            setAside();
+            suspect=unitDriver;officer=player;stage=Custody::Cuffed;
+            expect(waitingPrisoners.size()==1 && waitingPrisoners.front().person==civilian);
+            collapsedOnFoot=true;waitingPrisoners.front().hold.check=1;monitorWaiting(player,GetTickCount64());
+            expect(waitingPrisoners.front().hold.check>1 && !waitingPrisoners.front().hold.refresh && khStands==1);
+            collapsedOnFoot=false;waitingPrisoners.front().hold.check=1;monitorWaiting(player,GetTickCount64());
+            expect(waitingPrisoners.front().hold.refresh && khStands==2 && suspect==unitDriver && !cuffedHold.check);
+            waitingPrisoners.clear();suspect={};officer={};stage=Custody::None;
+            reactionBlocked=keepingCivilian=cuffs=false;officerCar=khCar;
+            vh::runtime.call=khCall;
+            puts("Cuffed hold: kept through a knockdown, renewed once when up; grip, pickup, unarmed and retained prisoner cases passed.");
+        }
+        // 0.8.0: the first cuff request is not confirmed and the released officer has walked 3 m off. The
+        // one retry waited for them to come back, and the 3 s deadline then freed the prisoner.
+        {
+            acceptCuffs=false;
+            const auto writes=restraintWrites;
+            const auto flags=flagWrites;
+            tkCuffed();
+            officerPosition={0,-3.f,0,0};
+            monitor(player);
+            expect(!closeTo(player,civilian,2.5f) && flagWrites==flags && stage==Custody::Arresting);
+            cuffAfter-=600;monitor(player);
+            expect(cuffFlagSet && flagWrites==flags+1 && restraintWrites==writes+1);
+            cuffs=true;monitor(player);
+            expect(stage==Custody::Cuffed && flagWrites==flags+1);
+            release();tkStarts.clear();cuffs=false;acceptCuffs=true;
         }
         // Test 9 02:11:36: a prone cuff ended by the shared arrest guard. A foreign grip on the subject:
         // the line names it, the step and the grappler before reset(); no cuffs, switches restored.
@@ -1811,4 +2643,5 @@
     aimed=tkOldAim;resistance.percent=tkOldPercent;resistance.forced.reset();
     vh::runtime.call=tkBase;
     Tackle::clock=nullptr;
+    Tackle::cuffSkipMs=tkSkipShipped;
 }

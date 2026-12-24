@@ -5,8 +5,9 @@
     static const auto normalCall=vh::runtime.call;
     static bool sampleArms=false,officerGettingUp=false,officerProne=false,officerStopped=false;
     static bool fatalInjury=false,female=false;
-    static int controlFrames=0;
+    static int controlFrames=0,standHolds=0;
     vh::runtime.call=[]()->uint64_t*{
+        if(current==0x126CE6A66E641EC1ull && args[0]==civilian.a && args.at(2)==1200)++standHolds;
         if(current==0x8B7745B99260A055ull && args[0]==civilian.a){ret[0]=!female;return ret;}
         if(current==0xF863094301664992ull){
             expect(args.size()==3 && !args[0] && args[2]==1);++controlFrames;return ret;
@@ -256,23 +257,60 @@
         const auto frames=noCollisionFrames;
         controlFrames=0;
         custodyClips.guardMovement(player,50050);
-        expect(controlFrames==4 && noCollisionFrames==frames);
+        expect(controlFrames==12 && noCollisionFrames==frames);
         // Placement itself exempts the pair before the first position write.
         expect(custodyClips.advanceArrest(player,civilian,50100) && noCollisionFrames==frames+1);
         custodyClips.guardMovement(player,50100);
-        expect(controlFrames==8 && noCollisionFrames==frames+2);
+        expect(controlFrames==24 && noCollisionFrames==frames+2);
         custodyClips.guardMovement(civilian,50100);
-        expect(controlFrames==8 && noCollisionFrames==frames+2);
+        expect(controlFrames==24 && noCollisionFrames==frames+2);
         expect(custodyClips.advanceArrest(player,civilian,50101) && custodyClips.first);
         custodyClips.guardMovement(player,53000);
-        expect(controlFrames==12 && noCollisionFrames==frames+3);
+        expect(controlFrames==36 && noCollisionFrames==frames+3);
         custodyClips.guardMovement(player,custodyClips.finish);
-        expect(controlFrames==12 && noCollisionFrames==frames+3);
+        expect(controlFrames==36 && noCollisionFrames==frames+3);
         custodyClips.release();
         custodyClips.guardMovement(player,53001);
-        expect(controlFrames==12 && noCollisionFrames==frames+3);
+        expect(controlFrames==36 && noCollisionFrames==frames+3);
     }
     puts("Input guard covers placement and playback. Only the two actors skip collision, only while placed or playing.");
+
+    // 0.8.0: the clips stream for 3 s. The 1.2 s entry guard lapsed, so the officer could walk off and the
+    // subject's finite stand-still ended before the pair was placed. Both now last until it starts.
+    {
+        officerPosition={};followerPosition={0,1.f,0,0};clipYaw[0]=clipYaw[1]=0;
+        deadline=66000;cuffAfter=56500;standHolds=0;
+        const auto starts=clipStarts;
+        expect(preparePairedEntry(player,civilian,50000) && custodyClips.inputThrough==51200 && standHolds==1);
+        clipReady=false;
+        for(ULONGLONG t=50100;t<=53100;t+=100){
+            controlFrames=0;
+            expect(custodyClips.advanceArrest(player,civilian,t));
+            custodyClips.guardMovement(player,t);
+            expect(controlFrames==12);
+        }
+        expect(standHolds==4 && clipStarts==starts && !custodyClips.placementCount); // renewed, not repeated per tick
+        clipReady=true;
+        expect(custodyClips.advanceArrest(player,civilian,53300) && custodyClips.placementCount==1);
+        expect(custodyClips.advanceArrest(player,civilian,53301) && clipStarts==starts+2 &&
+               custodyClips.inputThrough==custodyClips.finish && standHolds==4);
+        custodyClips.release();
+        controlFrames=0;
+        custodyClips.guardMovement(player,53302);
+        expect(!controlFrames);
+        // Never streamed: controls return exactly when the window closes, with no hold issued after it.
+        deadline=66000;cuffAfter=56500;
+        expect(preparePairedEntry(player,civilian,50000));
+        clipReady=false;
+        expect(custodyClips.advanceArrest(player,civilian,56400) && custodyClips.inputThrough==56500);
+        const int holds=standHolds;
+        expect(!custodyClips.advanceArrest(player,civilian,56500) && !custodyClips.dict && has("playback window expired",0));
+        custodyClips.guardMovement(player,56500);
+        expect(!controlFrames && standHolds==holds);
+        clipReady=true;
+    }
+    expect(clipLoads==clipDrops);
+    puts("A slow stream keeps the officer's input guard and the subject's finite hold until the pair starts or its window closes.");
 
     // Full playback confirms both roles, samples the motion and hands over at the end.
     {
@@ -451,6 +489,118 @@
     }
     puts("Replayed Test 29C surrender with low, raised, unknown and externally controlled hand states.");
     expect(clipLoads==clipDrops);
+
+    // 0.8.0 R8: in the last 350 ms one role's clip can end a tick before the other's. R8 then stops the clip
+    // still playing and ends the pair: movement returns early, a finished arrest logs as interrupted and a
+    // breakout escapes early. By construction from advanceArrest(); not seen in a live trace.
+    {
+        auto fbLose=[](bool officerFirst){officerStopped=officerFirst;secondRole=officerFirst;};
+        auto fbBothGone=[]{officerStopped=true;secondRole=false;};
+        auto fbRestore=[]{officerStopped=false;secondRole=true;};
+        // Placed, started and both roles seen; variant 0 is the normal arrest. Returns the authored end.
+        auto fbStart=[&](unsigned variant){
+            beginEntry({0,1.f,0,0},0,0);
+            custodyClips.breakout=variant;resistance.variant=variant;resistance.escaped=false;
+            expect(custodyClips.advanceArrest(player,civilian,50100) && custodyClips.advanceArrest(player,civilian,50101) && custodyClips.first);
+            expect(custodyClips.advanceArrest(player,civilian,50601) && custodyClips.seen);
+            return custodyClips.finish;
+        };
+        // Controls, the same before and after any fix.
+        for(bool officerFirst:{true,false}){
+            // Both confirmed 350 ms earlier, but 351 ms left: outside the final blend, an interruption.
+            auto fbEnd=fbStart(0);
+            auto fbStops=clipStops;
+            expect(custodyClips.advanceArrest(player,civilian,fbEnd-701));
+            fbLose(officerFirst);
+            expect(!custodyClips.advanceArrest(player,civilian,fbEnd-351) && !custodyClips.dict && clipStops==fbStops+2);
+            expect(cuffAfter==57000 && has("pair interrupted or incomplete",1));
+            fbRestore();
+            // Inside the final blend, but the last joint confirmation is seconds old: also an interruption.
+            fbEnd=fbStart(0);fbStops=clipStops;
+            fbLose(officerFirst);
+            expect(!custodyClips.advanceArrest(player,civilian,fbEnd-200) && !custodyClips.dict && clipStops==fbStops+2);
+            expect(cuffAfter==57000 && has("pair interrupted or incomplete",1));
+            fbRestore();
+        }
+        // RED on R8: both confirmed 600 ms before the end, one gone at 250 ms. The other plays on, movement
+        // stays held, no result yet. Done when it ends too, or at the original end; never later.
+        for(bool officerFirst:{true,false})for(int ending=0;ending<3;++ending){
+            const auto fbEnd=fbStart(0);
+            const auto fbStops=clipStops;
+            expect(custodyClips.advanceArrest(player,civilian,fbEnd-600));
+            fbLose(officerFirst);
+            expect(custodyClips.advanceArrest(player,civilian,fbEnd-250));
+            expect(custodyClips.dict==CustodyClips::pair && clipStops==fbStops && cuffAfter==57000 && custodyClips.finish==fbEnd);
+            const auto fbFrames=noCollisionFrames;
+            controlFrames=0;
+            custodyClips.guardMovement(player,fbEnd-249);
+            expect(controlFrames==12 && noCollisionFrames==fbFrames+1);
+            if(ending==0){
+                expect(custodyClips.advanceArrest(player,civilian,fbEnd-1) && clipStops==fbStops && cuffAfter==57000);
+                expect(!custodyClips.advanceArrest(player,civilian,fbEnd) && cuffAfter==fbEnd);
+            }else if(ending==1){
+                fbBothGone();
+                expect(!custodyClips.advanceArrest(player,civilian,fbEnd-100) && cuffAfter==fbEnd-100);
+            }else{
+                // A collapse while waiting is still a loss, not a completion.
+                collapsedOnFoot=true;
+                expect(!custodyClips.advanceArrest(player,civilian,fbEnd-200) && cuffAfter==57000);
+                collapsedOnFoot=false;
+            }
+            expect(!custodyClips.dict && !subjectClaimed);
+            controlFrames=0;
+            custodyClips.guardMovement(player,fbEnd+1);
+            expect(!controlFrames);
+            fbRestore();
+        }
+        // RED on R8 for each breakout: the escape is kept today, but declared early. No cuff timer either way.
+        for(unsigned variant:{2u,3u,4u})for(bool officerFirst:{true,false}){
+            const auto fbEnd=fbStart(variant);
+            const auto fbStops=clipStops;
+            expect(custodyClips.advanceArrest(player,civilian,fbEnd-600));
+            fbLose(officerFirst);
+            expect(custodyClips.advanceArrest(player,civilian,fbEnd-250));
+            expect(custodyClips.dict==CustodyClips::pair && clipStops==fbStops && !resistance.escaped);
+            if(variant==3){
+                fbBothGone();
+                expect(!custodyClips.advanceArrest(player,civilian,fbEnd-100));
+            }else{
+                expect(custodyClips.advanceArrest(player,civilian,fbEnd-1) && !resistance.escaped);
+                expect(!custodyClips.advanceArrest(player,civilian,fbEnd) && has("resistance breakout finished",1));
+            }
+            expect(resistance.escaped && cuffAfter==57000 && !custodyClips.dict);
+            resistance.clear();fbRestore();
+        }
+        // RED on R8 through Cuff and monitor(): no cuffs, flight or stage change while the other role plays.
+        const auto fbPercent=resistance.percent;
+        resistance.percent=20;
+        for(bool resists:{false,true}){
+            officerPosition={};followerPosition={0,1.f,0,0};clipYaw[0]=clipYaw[1]=0;
+            stage=Custody::Stopped;suspect=civilian;officer=player;freezeOwnsTasks=false;compliance={};
+            resistance.forced=resists?0u:60u;
+            const auto fbWrites=restraintWrites;
+            const auto fbFlights=flightOrders;
+            auto fbTick=[]{custodyClips.checkAt=0;monitor(player);};
+            expect(custody(Action::Cuff,player)==L"Arrest task started. Waiting for cuffs.");
+            fbTick();fbTick();fbTick();
+            expect(custodyClips.seen && (resistance.variant!=0)==resists);
+            custodyClips.finish=GetTickCount64()+300;
+            fbTick();
+            expect(custodyClips.dict==CustodyClips::pair);
+            const auto fbStops=clipStops;
+            fbLose(true);fbTick();
+            expect(stage==Custody::Arresting && custodyClips.dict==CustodyClips::pair && clipStops==fbStops &&
+                   restraintWrites==fbWrites && flightOrders==fbFlights && !resistance.escaped);
+            if(resists){
+                custodyClips.finish=GetTickCount64();monitor(player);
+                expect(stage==Custody::None && flightOrders==fbFlights+1 && restraintWrites==fbWrites);
+            }else release();
+            fbRestore();cuffs=false;
+        }
+        resistance.percent=fbPercent;
+    }
+    expect(clipLoads==clipDrops);
+    puts("Final blend: one role ending first leaves the other playing and movement held until it ends or the authored end; early, stale and collapsed losses still interrupt.");
 #include "resistance.inc"
     simulatedTaskStatus=oldTaskStatus;followerPosition=oldSubject;officerPosition=oldOfficer;
     clipYaw[0]=clipYaw[1]=0;

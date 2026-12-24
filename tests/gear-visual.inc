@@ -27,14 +27,23 @@
     // The ped our clips, bones, speed and attachment must target (the player, or the swapped-in police ped).
     static Ped gearOwner{};
     static uint64_t gearAttachedTo=0;
+    // What changes while the prop spawn yields: 1 the player enters a car, 2 the menu closes, 3 another player ped.
+    static int gearSpawnYield=0;
+    static Ped gearActive{}; // PLAYER_PED_ID; empty = gearOwner
     gearOwner=player;
     vh::runtime.spawnObject=[](uint64_t key,Vector3,Object* out)->BOOL{
         expect(key==GearVisual::walkieModel);
+        if(gearSpawnYield==1)gearInCar=true;
+        if(gearSpawnYield==2)setHandheld(0);
+        if(gearSpawnYield==3)gearActive=gearSwapPed;
         gearModel=key;gearPropAlive=true;++gearSpawns;*out=gearProp;return TRUE;
     };
     vh::runtime.call=[]()->uint64_t*{
         std::fill(std::begin(ret),std::end(ret),0);
         switch(current){
+            case 0x6471F11FF69D8A77ull:{ // PLAYER_PED_ID
+                const Ped gearNow=gearActive.valid()?gearActive:gearOwner;memcpy(ret,&gearNow,sizeof(gearNow));return ret;
+            }
             case CustodyClips::valid:ret[0]=1;return ret;
             case CustodyClips::load:gearDict=unsigned(args[0]);++gearLoads;return ret;
             case CustodyClips::ready:ret[0]=gearReady;return ret;
@@ -229,6 +238,10 @@
     expect(gearLoads==3 && blockedLines("Gear / radio / blocked / weapon in hand")==armedLines+1); // once per open
     gearArmed=false;stage=Custody::Arresting;officer=player;g+=10;gearVisual.update(player,true,g);
     expect(gearLoads==3);
+    // R9: nor during a tackle, whatever the arrest stage says.
+    stage=Custody::None;tackle.step=Tackle::Step::Tackling;g+=10;gearVisual.update(player,true,g);
+    expect(gearLoads==3 && !gearVisual.item);
+    tackle.step=Tackle::Step::None;
     stage=Custody::None;lockerVisual.owner=player;lockerVisual.requested=true;g+=10;gearVisual.update(player,true,g);
     expect(gearLoads==3);
     lockerVisual={};
@@ -287,7 +300,7 @@
     setHandheld(0);g+=10;gearVisual.update(player,true,g);
     expect(gearClears==4 && !gearScenario && !gearVisual.item);
     {
-        // 0.7.0 Test #4 screenshot: after close the scenario's tablet stayed in hand (DROP prompt) and
+        // after close the scenario's tablet stayed in hand (DROP prompt) and
         // reopening littered more. The new carried tablet is recorded, released and removed on close.
         auto openTablet=[&](bool appears){
             setHandheld(2);g+=10;gearVisual.update(player,true,g);
@@ -464,6 +477,7 @@
         expect(gearVisual.item==GearVisual::Radio && clipIs(movePlays,"intro",0) && gearPropShown);
         gearMove=1.f;gearSpeed=1.4f;g+=10;gearVisual.update(player,true,g);
         expect(gearStops==moveStops && !gearVisual.lowered && gearPropShown && lastIs("Gear / radio / walking / clip playing / 1.4 m/s"));
+        expect(gearPlays.size()==movePlays+2 && clipIs(movePlays+1,"base",1) && gearVisual.step==GearVisual::Step::Loop);
         // Still walking when the intro ends: the looping base (primary 1) follows, still unstopped.
         for(int i=0;i<6;++i){g+=500;gearVisual.update(player,true,g);}
         expect(gearPlays.size()==movePlays+2 && clipIs(movePlays+1,"base",1) && gearStops==moveStops && gearPropShown &&
@@ -550,6 +564,43 @@
         gearMoveLR=0.f;gearPlaying=true;
         setHandheld(0);g+=10;gearVisual.update(player,true,g);
         expect(!gearVisual.item && gearErased==moveErased+7);
+        // Test 2: the first stride (0.3 m/s, under walkSpeed) cancels the intro just as the poll falls due:
+        // the raised hold takes over instead of an abandon.
+        walkPlays=gearPlays.size();
+        walkOpen();
+        walkStops=gearStops;
+        expect(clipIs(walkPlays,"intro",0) && gearVisual.step==GearVisual::Step::Intro);
+        gearPlaying=false;gearMove=1.f;gearSpeed=.3f;
+        g+=GearVisual::checkMs;
+        expect(g>=gearVisual.checkAt);
+        gearVisual.update(player,true,g);
+        expect(gearVisual.item==GearVisual::Radio && gearVisual.step==GearVisual::Step::Loop && !gearVisual.lowered &&
+               gearPlays.size()==walkPlays+2 && clipIs(walkPlays+1,"base",1) && gearDuration==-1 &&
+               gearStops==walkStops && gearPropShown && lastIs("Gear / radio / walking / intro to raised hold"));
+        // The hold plays: the next poll keeps it. The switch does not restart or disarm the stall watchdog.
+        gearPlaying=true;
+        g+=GearVisual::checkMs;gearVisual.update(player,true,g);
+        expect(gearVisual.item==GearVisual::Radio && !gearVisual.lowered && gearPlays.size()==walkPlays+2 && gearStops==walkStops);
+        g+=GearVisual::stallMs-GearVisual::checkMs;gearVisual.update(player,true,g);
+        expect(gearVisual.lowered && gearStops==walkStops+1 && !gearPropShown &&
+               lastIs("Gear / radio / stalled 0.3 m/s for 500 ms / clip stopped, walkie hidden"));
+        gearMove=0.f;gearSpeed=0.f;
+        setHandheld(0);g+=10;gearVisual.update(player,true,g);
+        expect(!gearVisual.item && gearErased==moveErased+8);
+        // A gently held stick really walking under walkSpeed is not a stall; the same stick with no motion is.
+        walkOpen();
+        walkStops=gearStops;
+        gearMove=.4f;gearSpeed=.3f;g+=10;gearVisual.update(player,true,g);
+        expect(lastIs("Gear / radio / walking / clip playing / 0.3 m/s"));
+        for(int i=0;i<4;++i){g+=500;gearVisual.update(player,true,g);}
+        expect(gearVisual.item==GearVisual::Radio && !gearVisual.lowered && gearStops==walkStops && gearPropShown);
+        gearSpeed=0.f;g+=10;gearVisual.update(player,true,g);
+        g+=GearVisual::stallMs;gearVisual.update(player,true,g);
+        expect(gearVisual.lowered && gearStops==walkStops+1 && !gearPropShown &&
+               lastIs("Gear / radio / stalled 0.0 m/s for 500 ms / clip stopped, walkie hidden"));
+        gearMove=0.f;
+        setHandheld(0);g+=10;gearVisual.update(player,true,g);
+        expect(!gearVisual.item && gearErased==moveErased+9);
     }
     {
         // Other player models (any ped as the player, not only Jason / Lucia): hand bones are looked up per ped.
@@ -611,6 +662,107 @@
         gearOwner=player;uniformPed=savedUniform;gearMove=0.f;gearSpeed=0.f;
         g+=10;gearVisual.update(player,true,g);
         expect(!gearVisual.item && gearLoads==gearDrops && gearSpawns==gearErased);
+    }
+    {
+        // Continuity and ownership: slow walking, unconfirmed clips, a quick reopen, a player change and a yielding spawn.
+        gearMove=0.f;gearMoveLR=0.f;gearSpeed=0.f;gearPlaying=true;
+        auto contTick=[&](Ped contPed,ULONGLONG contMs){g+=contMs;gearVisual.update(contPed,true,g);};
+        auto contOpen=[&]{setHandheld(1);contTick(player,10);contTick(player,10);};
+        // A gentle diagonal stick: under .25 on each axis, yet the player walks and the stride cancels the intro.
+        auto contPlays=gearPlays.size();auto contStops=gearStops;auto contErased=gearErased;
+        contOpen();
+        expect(clipIs(contPlays,"intro",0));
+        gearMove=.24f;gearMoveLR=.24f;gearSpeed=.3f;gearPlaying=false;
+        contTick(player,GearVisual::checkMs);
+        expect(gearVisual.item==GearVisual::Radio && gearVisual.step==GearVisual::Step::Loop && gearPlays.size()==contPlays+2 &&
+               clipIs(contPlays+1,"base",1) && gearErased==contErased && gearPropShown);
+        gearPlaying=true;
+        for(int i=0;i<4;++i)contTick(player,500);
+        expect(gearVisual.item==GearVisual::Radio && !gearVisual.lowered && gearPlays.size()==contPlays+2 && gearStops==contStops);
+        gearMove=1.f;gearMoveLR=0.f;gearSpeed=1.4f;setHandheld(0);contTick(player,10);
+        expect(!gearVisual.item && gearErased==contErased+1);
+        // Opened at that same slow walk: straight to the hold, never the intro.
+        gearMove=.24f;gearMoveLR=.24f;gearSpeed=.3f;contPlays=gearPlays.size();
+        contOpen();
+        expect(gearPlays.size()==contPlays+1 && clipIs(contPlays,"base",1));
+        gearMove=1.f;gearMoveLR=0.f;gearSpeed=1.4f;setHandheld(0);contTick(player,10);
+        expect(!gearVisual.item);
+        // Closed before the endless hold reads as playing: it is stopped anyway, or it would start with no walkie.
+        contOpen();
+        contStops=gearStops;gearPlaying=false;setHandheld(0);contTick(player,10);
+        expect(!gearVisual.item && gearStops==contStops+1);
+        gearPlaying=true;gearMove=0.f;gearSpeed=0.f;
+        // Reopened during the put-away: the same walkie goes back up, and an interrupted outro can't keep it down.
+        contOpen();
+        setHandheld(0);contTick(player,10);
+        expect(gearVisual.step==GearVisual::Step::Outro);
+        contPlays=gearPlays.size();contErased=gearErased;
+        const auto contSpawns=gearSpawns;
+        setHandheld(1);gearPlaying=false;contTick(player,GearVisual::checkMs);gearPlaying=true;
+        expect(gearVisual.item==GearVisual::Radio && gearVisual.step==GearVisual::Step::Loop && gearPlays.size()==contPlays+1 &&
+               clipIs(contPlays,"base",1) && gearSpawns==contSpawns && gearErased==contErased);
+        contTick(player,GearVisual::outroMs);
+        expect(gearVisual.item==GearVisual::Radio && gearPropAlive && gearErased==contErased);
+        // Lost on this ped: down for the rest of the open, but only for this ped. A locker swap raises it on the new one.
+        gearPlaying=false;contTick(player,600);gearPlaying=true;
+        expect(!gearVisual.item && lastIs("Gear / radio / clip interrupted"));
+        auto contLoads=gearLoads;
+        for(int i=0;i<4;++i)contTick(player,500);
+        contTick(Ped{},10);contTick(player,10); // a moment without a player is not a new one
+        expect(!gearVisual.item && gearLoads==contLoads);
+        gearOwner=gearSwapPed;contTick(gearSwapPed,10);
+        expect(gearVisual.item==GearVisual::Radio && gearVisual.owner==gearSwapPed && gearLoads==contLoads+1);
+        setHandheld(0);contTick(gearSwapPed,10);
+        gearOwner=player;contTick(player,10);
+        expect(!gearVisual.item);
+        // The spawn yields and something changes meanwhile: our prop is deleted, nothing attached or played.
+        for(int contCase:{1,2,3}){
+            contPlays=gearPlays.size();contErased=gearErased;contLoads=gearLoads;
+            const auto contAttaches=gearAttaches;
+            gearSpawnYield=contCase;contOpen();gearSpawnYield=0;
+            expect(!gearVisual.item && !gearPropAlive && gearErased==contErased+1 && gearAttaches==contAttaches &&
+                   gearPlays.size()==contPlays && gearLoads==contLoads+1 &&
+                   lastIs(contCase==1?"Gear / radio / interrupted during spawn":contCase==2?"Gear / radio / closed during spawn":
+                                      "Gear / radio / player changed during spawn"));
+            if(contCase==3){
+                // The menu is still open: the next tick starts on the new player.
+                gearOwner=gearSwapPed;contTick(gearSwapPed,10);
+                expect(gearVisual.item==GearVisual::Radio && gearVisual.owner==gearSwapPed);
+                setHandheld(0);contTick(gearSwapPed,10);
+                gearOwner=player;gearActive={};
+            }
+            gearInCar=false;setHandheld(0);contTick(player,10);
+            expect(!gearVisual.item && gearLoads==gearDrops && gearSpawns==gearErased);
+        }
+    }
+    {
+        // R9: a tackle starting with the radio or MDT up takes the player: ended once, not raised again during it, nor after
+        // it while the same menu stays open. The next open works.
+        gearMove=0.f;gearMoveLR=0.f;gearSpeed=0.f;gearPlaying=true;
+        gearScenario=false;gearScenarioStarts=true;gearOtherScenario=false;gearHeld={};
+        auto tackleTick=[&](ULONGLONG tackleMs){g+=tackleMs;gearVisual.update(player,true,g);};
+        setHandheld(1);tackleTick(10);tackleTick(10);
+        expect(gearVisual.item==GearVisual::Radio && gearPropAlive);
+        const auto tackleStops=gearStops,tackleErased=gearErased,tackleLoads=gearLoads,tackleClears=gearClears;
+        tackle.step=Tackle::Step::Loading;tackleTick(10);
+        expect(!gearVisual.item && !gearPropAlive && gearStops==tackleStops+1 && gearErased==tackleErased+1 &&
+               lastIs("Gear / radio / interrupted"));
+        for(int i=0;i<4;++i)tackleTick(500);
+        tackle.step=Tackle::Step::None;tackleTick(500);
+        expect(!gearVisual.item && gearLoads==tackleLoads && gearStops==tackleStops+1 && gearClears==tackleClears);
+        setHandheld(0);tackleTick(10);
+        setHandheld(2);tackleTick(10);tackleTick(10);
+        expect(gearVisual.item==GearVisual::Tablet && gearScenario);
+        tackle.step=Tackle::Step::Loading;tackleTick(10);
+        expect(!gearVisual.item && !gearScenario && gearClears==tackleClears+1);
+        tackleTick(500);
+        expect(gearClears==tackleClears+1);
+        tackle.step=Tackle::Step::None;
+        setHandheld(0);tackleTick(10);
+        setHandheld(1);tackleTick(10);
+        expect(gearVisual.item==GearVisual::Radio && gearLoads==tackleLoads+1);
+        setHandheld(0);tackleTick(10);
+        expect(!gearVisual.item);
     }
     // Every stream released and every prop removed.
     expect(gearLoads==gearDrops && gearSpawns==gearErased);

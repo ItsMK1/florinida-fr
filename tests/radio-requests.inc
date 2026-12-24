@@ -48,5 +48,38 @@ static void exerciseRadioRequests() {
     require(!capture('H',true) && talkMiss && std::string_view(talkMiss).find("no talkable person")!=std::string_view::npos);
     capture('H',false);tick();
     require(!talkMiss && !opened && !pendingTalk.ped.valid());
+    {
+        // R9: an intake or report that finishes in the background keeps the highlighted row on unrelated
+        // pages. The Radio page (its rows change) and the notebook (a new first entry) still reset.
+        const auto savedNotebook=notebook;const auto savedRoute=assignedWaypoint;const auto* savedOutcome=filedOutcome;
+        const auto savedNotice=notice;const auto savedNoticeUntil=noticeUntil,savedOffer=nextOffer;
+        const unsigned savedCleared=shiftCleared,savedIntakes=shiftIntakes;
+        opened=true;gpsStatus=gps::Result::Idle;assignedWaypoint.reset();
+        auto finishIntake=[](State from,Page on,size_t row,bool forCall){
+            state=from;menu=on;selected=row;
+            if(from==State::Reported)filedOutcome=L"Subjects booked.";
+            patrol::bookingForTest=forCall;
+            const auto intakesBefore=shiftIntakes;
+            tick();
+            require(!patrol::bookingForTest && shiftIntakes==intakesBefore+1 && state==State::Available && menu==on);
+        };
+        for(State from:{State::Available,State::Busy,State::Reported}) {
+            const bool forCall=from==State::Reported;
+            for(Page on:{Page::Requests,Page::K9}) {finishIntake(from,on,4,forCall);require(selected==4);}
+            finishIntake(from,Page::Radio,2,forCall);require(selected==0);
+        }
+        notebook={{L"First",L"One"},{L"Second",L"Two"}};refreshNotebook();
+        finishIntake(State::Reported,Page::Notebook,1,true);
+        require(selected==0 && notebook.size()==3 && notebook.front().outcome==L"Subjects booked.");
+        state=State::Scene;menu=Page::Requests;selected=4;
+        fileReport(L"Subjects booked.");require(state==State::Reported && selected==4);
+        state=State::Scene;menu=Page::Radio;selected=2;
+        fileReport(L"Subjects booked.");require(state==State::Reported && selected==0);
+        notebook=savedNotebook;refreshNotebook();assignedWaypoint=savedRoute;filedOutcome=savedOutcome;
+        notice=savedNotice;noticeUntil=savedNoticeUntil;nextOffer=savedOffer;
+        shiftCleared=savedCleared;shiftIntakes=savedIntakes;positionNote.clear();
+        followUpStop=previousCall;state=State::Available;menu=Page::Radio;selected=0;opened=false;
+        puts("Background intake and report completion keep the highlighted row on other pages; Radio and notebook still reset.");
+    }
     puts("Radio routed eight services including the spike roadblock, returned from radio traffic, and addressed the patient's follow-up.");
 }

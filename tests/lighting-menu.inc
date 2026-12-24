@@ -15,6 +15,8 @@ static void exerciseLightingMenu(){
     auto tap=[](UINT key){require(capture(key,true) && capture(key,false));tick();};
     opened=true;state=State::Available;gpsStatus=gps::Result::Idle;
     changePage(Page::Patrol);
+    tap(VK_UP);expectRow(L"K9 Patrol"); // 0.8.0 row appended last; earlier rows keep their positions.
+    require(selected==choices(state).size()-1 && choices(state)[selected].tool==Tool::Navigate && choices(state)[selected].arg==int(Page::K9));
     tap(VK_UP);expectRow(L"Dispatch settings"); // 0.6.0 row appended after lighting.
     tap(VK_UP);expectRow(L"Emergency lighting");tap(VK_RETURN);
     // 2026-12-18: two reflected-light settings rows follow the presets.

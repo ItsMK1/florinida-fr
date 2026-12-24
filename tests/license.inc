@@ -77,5 +77,42 @@ static void exerciseLicenseDatabase() {
     require(terminal::plateDetails.front().second==L"1");
     chooseLabel(L"Warrant history");require(terminal::items.front().value==caseId);
     require(terminal::back());chooseLabel(L"Prior convictions");require(terminal::summary==L"No criminal convictions on file.");
+    {
+        // R9: a radio plate or license check closes a hearing that is due before it counts warrants, as the
+        // person page does. One not yet due stays active, and a verdict is never rolled again.
+        const mdt::Text duePlate=L"DUE123";
+        const auto dueOwner=terminal::db.identify(duePlate,true);
+        auto fileWarrant=[&]{
+            const auto id=terminal::db.file(dueOwner,L"",4,0,time(nullptr),15);
+            require(terminal::db.issueWarrant(dueOwner,id,time(nullptr)));
+            return id;
+        };
+        auto passHearing=[&](const mdt::Text& id){terminal::db.query("UPDATE cases SET due=1,threshold=100 WHERE id=?",{id});};
+        auto verdict=[&](const mdt::Text& id){return terminal::db.query("SELECT verdict FROM cases WHERE id=?",{id}).at(0).at(0);};
+        auto heard=[](const wchar_t* text){return radioTraffic.front().find(text)!=std::wstring::npos;};
+
+        const auto plateCase=fileWarrant();
+        terminal::checkPlate(duePlate);
+        require(heard(L"Registered owner has an active warrant.") && verdict(plateCase)==L"Pending");
+        passHearing(plateCase);
+        const auto previousLine=radioTraffic.front();
+        terminal::checkPlate(duePlate);
+        require(heard(L"No warrants on the registered owner.") && verdict(plateCase)==L"Guilty");
+        require(radioTraffic.at(1)==previousLine); // one transmission per lookup
+        terminal::db.query("UPDATE cases SET threshold=0 WHERE id=?",{plateCase});
+        terminal::checkPlate(duePlate);require(verdict(plateCase)==L"Guilty");
+
+        const auto savedChecks=shiftIDs;
+        const auto dueCard=terminal::db.presentLicense(dueOwner,true,0);
+        terminal::heldLicense=terminal::HeldLicense{patrol::PresentedSubject{Ped{95,4},true,61u},dueOwner,dueCard};
+        const auto licenseCase=fileWarrant();
+        terminal::runLicense(true);
+        require(heard(L"One active warrant on file.") && verdict(licenseCase)==L"Pending");
+        passHearing(licenseCase);
+        terminal::runLicense(true);
+        require(heard(L"No active warrants.") && verdict(licenseCase)==L"Guilty" && shiftIDs==savedChecks+2);
+        shiftIDs=savedChecks;conversationMenu::idReadout.clear();terminal::clearLicense();
+        puts("Radio plate and license checks resolve due hearings before counting warrants.");
+    }
     puts("Persistent MDT identity, license verification, court priors, warrant issue/booking/closure and person pages passed.");
 }

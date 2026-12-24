@@ -41,6 +41,47 @@
     monitorOtherStops({},GetTickCount64());
     expect(!blockedStop[2] && otherStops.empty());
     release();
+    // Test 1: a failed tackle left an unrestrained Fled target while a different
+    // person obeyed Freeze. Aimed input and the no-focus key must both select the order.
+    for(bool direct:{true,false}){
+        officer=player;suspect=civilian;stage=Custody::Fled;
+        aimed=second;
+        expect(custody(Action::Freeze,player,second,true)==L"Freeze order issued.");
+        expect(suspect==civilian && frozenSubject(second));
+        expect((contextFor(player).mask&(FrozenPrompt|CuffPrompt))==(FrozenPrompt|CuffPrompt));
+        if(!direct)aimed={};
+        expect(custody(Action::Cuff,player,direct?second:Ped{},direct).find(L"Arrest task started")==0);
+        expect(suspect==second && stage==Custody::Arresting && otherStops.empty() && !underOrder(civilian));
+        releaseAll();
+    }
+    // The failed tackle's own target: the native Cuff row needs a Freeze first, so that Freeze must
+    // be offered and accepted. Without a focus it goes to them, not to the nearest bystander.
+    for(bool direct:{true,false}){
+        officer=player;suspect=second;stage=Custody::Fled;currentIntake.assignment=23;
+        aimed=second;
+        expect((contextFor(player).mask&(FreezePrompt|CuffPrompt|FrozenPrompt))==(FreezePrompt|CuffPrompt));
+        if(!direct)aimed={};
+        expect(custody(Action::Freeze,player,direct?second:Ped{},direct)==L"Freeze order issued.");
+        expect(suspect==second && stage==Custody::Stopped && freezeOwnsTasks && otherStops.empty() && currentIntake.assignment==23);
+        expect(custodyClips.subject==second && blockedStop[0]);
+        aimed=second;
+        expect(frozenNow(second) && (contextFor(player).mask&(FrozenPrompt|CuffPrompt))==(FrozenPrompt|CuffPrompt));
+        expect(custody(Action::Cuff,player,second,true).find(L"Arrest task started")==0);
+        expect(suspect==second && stage==Custody::Arresting);
+        releaseAll();
+    }
+    // A Cuff press on someone else beside the retry target or the only stop never arrests that subject.
+    for(auto held:{Custody::Fled,Custody::Stopped}){
+        officer=player;suspect=civilian;stage=held;freezeOwnsTasks=held==Custody::Stopped;
+        const auto refusal=L"Aim at the current subject, or order this person to freeze first.";
+        aimed=second;
+        expect(custody(Action::Cuff,player)==refusal);
+        expect(toggleCustody(true,player,{},false,{},0)==refusal);
+        aimed={}; // the row's person, kept through a focus blink
+        expect(custody(Action::Cuff,player,second,true)==refusal);
+        expect(suspect==civilian && stage==held && !custodyClips.dict && !underOrder(second));
+        reset();
+    }
     // A seated prisoner's seat and custody must survive another order.
     officer=player;suspect=civilian;stage=Custody::Seated;cuffs=true;transport=car;prisonerSeat=1;
     aimed=second;
@@ -78,6 +119,60 @@
     expect(suspect==civilian && currentIntake.assignment==41 && waitingPrisoners.empty());
     releaseAll();
     expect(stage==Custody::None && waitingPrisoners.empty());
+    // A prisoner set aside for a tackle that then failed stays reachable. The loose target is let go.
+    for(bool direct:{true,false}){
+        cuffs=true;
+        officer=player;suspect=civilian;stage=Custody::Cuffed;currentIntake.assignment=17;
+        setAside();
+        officer=player;suspect=second;stage=Custody::Fled;
+        aimed=civilian;
+        expect(contextFor(player).mask==(EscortPrompt|SearchPrompt));
+        expect(custody(Action::Search,player,direct?civilian:Ped{},direct).find(L"Search ")==0);
+        expect(suspect==civilian && stage==Custody::Cuffed && currentIntake.assignment==17);
+        expect(waitingPrisoners.empty() && !underOrder(second));
+        releaseAll();
+    }
+    // One prisoner held, a second person frozen, and the focus on them blinks. The choices fall back to the
+    // prisoner. The Cuff press still belongs to the frozen person, never to anyone unfrozen or refocused.
+    {
+        const bool blinkDuty=desired.duty;
+        const auto blinkTarget=highlighted;const auto blinkCar=highlightedCar;const auto blinkMask=aimOptions;
+        const auto blinkShift=idShift;const auto blinkId=idSubject;const auto blinkIntake=intakeSubject;
+        const auto blinkCandidates=intakeCandidates;
+        desired.duty=true;
+        cuffs=true;officer=player;suspect=civilian;stage=Custody::Cuffed;cuffFlagSet=true;currentIntake.assignment=61;
+        aimed=second;
+        expect(custody(Action::Freeze,player,second,true)==L"Freeze order issued.");
+        const FieldHint cuffRow{Action::Cuff,second,{},nullptr,shift};
+        const FieldHint prisonerHint{Action::AskID,civilian,{},L"ID",shift};
+        constexpr unsigned frozenMask=CuffPrompt|SearchPrompt|FrozenPrompt;
+        refreshChoices(player,std::optional<Entity>(second),shift,true);
+        expect(highlighted==second && (aimOptions&frozenMask)==frozenMask);
+        refreshChoices(player,std::optional<Entity>(Entity{}),shift,true);
+        expect(highlighted==civilian && focusBlink(prisonerHint,cuffRow));
+        expect(!focusBlink({Action::RequestEMS,civilian,{},L"EMS",shift},cuffRow));            // a casualty never waits
+        expect(!focusBlink(prisonerHint,{Action::Cuff,third,{},nullptr,shift}));               // not frozen
+        refreshChoices(player,std::optional<Entity>(civilian),shift,true);
+        expect(highlighted==civilian && !focusBlink(prisonerHint,cuffRow));                    // really looking at them
+        aimed=civilian;
+        expect(custody(Action::Cuff,player,second,true)==L"Target changed or out of reach.");
+        expect(suspect==civilian && stage==Custody::Cuffed && frozenSubject(second));
+        aimed={};
+        expect(custody(Action::Cuff,player,second,true).find(L"Arrest task started")==0);      // was: Target changed
+        expect(suspect==second && stage==Custody::Arresting && waitingFor(civilian) &&
+               waitingFor(civilian)->intake.assignment==61);
+        releaseAll();
+        // Never frozen: the same blink refuses and leaves both people alone.
+        cuffs=true;officer=player;suspect=civilian;stage=Custody::Cuffed;
+        aimed={};
+        expect(custody(Action::Cuff,player,second,true)==L"Target changed or out of reach.");
+        expect(suspect==civilian && stage==Custody::Cuffed && !underOrder(second));
+        releaseAll();
+        desired.duty=blinkDuty;
+        highlighted=blinkTarget;highlightedCar=blinkCar;aimOptions=blinkMask;
+        idShift=blinkShift;idSubject=blinkId;intakeSubject=blinkIntake;intakeCandidates=blinkCandidates;
+        choiceFocus=hintFocus=fledSubject={};
+    }
     cuffs=false;reset();aimed=priorAim;groupStops=false;
     puts("Four independent Freeze orders, pose ownership, directed cuff, release, shift cleanup and seated custody passed.");
 }

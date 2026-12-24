@@ -48,6 +48,38 @@ void exerciseWorldInteraction() {
     expect(!prompt.poll(driver,9010,label) && !live);
     expect(!prompt.poll(tow,11000,label) && !live);
     buttonDown=despawned=false;
+    // F held through the driver's Request ID never marks a car when the prompt moves to it.
+    {
+        static bool fKey;
+        W carry;carry.fDown=[]()->bool{return fKey;};
+        fKey=false;
+        expect(!carry.poll(driver,20000,label) && live);
+        fKey=buttonDown=true;pressed=carry.poll(driver,20100,label);
+        expect(pressed && W::same(*pressed,driver));
+        expect(!carry.poll(tow,20200,label) && !live && !carry.poll(tow,20600,label) && live && caption=="Mark for tow");
+        expect(!carry.poll(tow,20650,label) && !carry.poll(tow,21200,label));                  // was: marked at 20650
+        fKey=buttonDown=false;expect(!carry.poll(tow,21300,label));
+        fKey=buttonDown=true;pressed=carry.poll(tow,21350,label);
+        expect(pressed && W::same(*pressed,tow));
+        carry.clear();fKey=buttonDown=false;
+    }
+    // The same with a controller button: F is up the whole time.
+    {
+        static menuInput::PadSample padNow;
+        const auto holdPad=[&](unsigned buttons){padNow.connected=true;padNow.pad.wButtons=WORD(buttons);};
+        W stick;stick.fDown=[]()->bool{return false;};
+        stick.pad.read=[]()->menuInput::PadSample{return padNow;};
+        holdPad(0);
+        expect(!stick.poll(driver,22000,label) && live);
+        holdPad(XINPUT_GAMEPAD_X);buttonDown=true;pressed=stick.poll(driver,22100,label);
+        expect(pressed && W::same(*pressed,driver));
+        expect(!stick.poll(tow,22200,label) && !live && !stick.poll(tow,22600,label) && live && caption=="Mark for tow");
+        expect(!stick.poll(tow,22650,label) && !stick.poll(tow,23200,label));                  // was: marked at 22650
+        holdPad(0);buttonDown=false;expect(!stick.poll(tow,23300,label));
+        holdPad(XINPUT_GAMEPAD_X);buttonDown=true;pressed=stick.poll(tow,23350,label);
+        expect(pressed && W::same(*pressed,tow));
+        stick.clear();padNow={};buttonDown=false;
+    }
     vh::runtime.call=original;
     puts("Native driver and tow interactions: entity, caption, press edge, retarget, invalidation and cleanup passed.");
 }

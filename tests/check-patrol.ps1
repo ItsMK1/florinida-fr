@@ -12,12 +12,15 @@ try {
         $DispatchBank='assets\audio\Florinida FR.dispatch'
     }
     & .\build.ps1 -DispatchBank $DispatchBank
-    foreach($mode in 'early','photo','photo-bgra','photo-r10','photo-fp16','bar','bar-bgra','bar-r10','bar-fp16'){
+    # 0.8.0: 'radial' renders the action wheel through the real FlorinidaRadial export.
+    foreach($mode in 'early','photo','photo-bgra','photo-r10','photo-fp16','bar','bar-bgra','bar-r10','bar-fp16','radial'){
         & .\out\hud-test.exe $mode
         if($LASTEXITCODE){throw "HUD $mode check failed ($LASTEXITCODE)."}
     }
     $out=New-Item 'out\patrol-test' -ItemType Directory -Force
-    $code=(Get-Content -Raw 'patrol\natives.hpp','patrol.cpp','patrol\priority-scenes.inc','patrol\incident-actors.inc','patrol\vehicle-pursuit.inc','patrol\shop-bag.inc','patrol\shop-doors.inc','patrol\medical-scene.inc','patrol\responders.inc','patrol\recovery.inc','patrol\casualty-query.hpp','patrol\dialogue.inc','patrol\pickup.inc','patrol\traffic-stop.inc','patrol\fleet-service.inc','patrol\field-actions.inc') -join ' '
+    $code=(Get-Content -Raw 'patrol\natives.hpp','patrol.cpp','patrol\priority-scenes.inc','patrol\incident-actors.inc','patrol\vehicle-pursuit.inc','patrol\shop-bag.inc','patrol\shop-doors.inc','patrol\medical-scene.inc','patrol\responders.inc','patrol\recovery.inc','patrol\casualty-query.hpp','patrol\dialogue.inc','patrol\pickup.inc','patrol\traffic-stop.inc','patrol\traffic-spots.inc','patrol\driver-awareness.inc','patrol\fleet-service.inc','patrol\field-actions.inc') -join ' '
+    # DriverAwareness passes these street-furniture models as arguments to the object lookup.
+    $code=$code -replace '(?s)static constexpr uint64_t signals\[\]=\{[^}]*\};',''
     # 0.7.0 Test #4: emergency-spill.inc is retired (vanilla illumination); only the stock siren cycle is scanned.
     $code+=' '+(Get-Content -Raw 'patrol\staged-siren.inc')
     if((Test-Path 'patrol\emergency-spill.inc') -and (Get-Content -Raw 'patrol\emergency-spill.inc')){throw 'Retired emergency spill source is not empty.'}
@@ -25,10 +28,10 @@ try {
     # 0.7.0 Test #6: FR never draws a Talk cue, native Cuff needs FrozenPrompt, and the startup marker names this candidate.
     if((Get-Content -Raw 'hud-menu.inc') -match 'L"Talk"|L"H"'){throw 'FR Talk overlay is drawn again.'}
     if((Get-Content -Raw 'patrol\focus-actions.inc') -notmatch '\(CuffPrompt\|FrozenPrompt\)\)==\(CuffPrompt\|FrozenPrompt\)\)add\(Action::Cuff\)'){throw 'Native Cuff row is not gated on a freeze.'}
-    # 0.7.0: the startup marker names the release.
-    if((Get-Content -Raw 'radio.cpp') -notmatch 'record\("Florinida FR 0\.7\.0 / OFF DUTY / D3D12 menu"\)'){throw 'Stale startup marker.'}
-    # 0.7.0 Test #7 native Talk trial: only the XML-listed group B45525E9 and its third slot F0D89AC9.
-    if((Get-Content -Raw 'patrol\focus-actions.inc') -notmatch 'talkDefinition=0xB45525E9u,talkKey=0xF0D89AC9u'){throw 'Native Talk slot is not the verified B45525E9/F0D89AC9.'}
+    # The startup marker identifies the release.
+    if((Get-Content -Raw 'radio.cpp') -notmatch 'record\("Florinida FR 0\.8\.0 / OFF DUTY / D3D12 menu"\)'){throw 'Stale startup marker.'}
+    # 0.7.0 Test #7 native Talk trial: only XML-listed groups: 54E757F4 with 7C4E820A, then B45525E9 with F0D89AC9.
+    if((Get-Content -Raw 'patrol\focus-actions.inc') -notmatch 'talkDefinitions\[\]=\{0x54E757F4u,0xB45525E9u\},talkKeys\[\]=\{0x7C4E820Au,0xF0D89AC9u\}'){throw 'Native Talk slot is not the verified 54E757F4/7C4E820A.'}
     # 0.7.0 Test #8: the Talk row (drawn on R in Test 7) is offered again for the person H would talk to.
     if((Get-Content -Raw 'patrol.cpp') -notmatch 'focusActions\.poll\(worldTarget,choices,generation,tick,promptLabel::set,talkRow\)'){throw 'Native Talk row is not offered.'}
     $code+=' '+(Get-Content -Raw 'patrol\world-interaction.inc','patrol\focus-actions.inc','patrol\native-custody.inc','patrol\frozen-subjects.inc')
@@ -44,6 +47,9 @@ try {
     $code+=' '+(Get-Content -Raw 'patrol\locker-visual.inc','patrol\gear-visual.inc')
     # 0.7.0 Test #1: the pursuit roadblock is compiled again. Its two prop keys are models.
     $code+=' '+(Get-Content -Raw 'patrol\roadblock.inc')
+    # 0.8.0 K9 (DutchxArms K9 Patrol port): every native is checked; the dog model key is not a native.
+    # The k9-ops bikes[] array holds bike model keys (riding checks), not natives; only that array is dropped.
+    $code+=' '+((Get-Content -Raw 'patrol\k9.inc','patrol\k9-ops.inc') -replace '(?i)0x9358e3a84add3c63ull','' -replace '(?s)constexpr uint64_t bikes\[\]\{[^}]*\};','')
     $code=$code -replace 'static constexpr uint64_t stripModel=0x4cbac5c3f119eda8ull;',''
     $code=$code -replace 'static constexpr uint64_t barrierModel=0xf10876d7d991343bull;',''
     if($code -match '(?i)0x(?:4cbac5c3f119eda8|f10876d7d991343b)'){throw 'Unexpected roadblock prop model declaration.'}

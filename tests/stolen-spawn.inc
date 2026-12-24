@@ -99,8 +99,14 @@
                 expect(incident.driverWaiting && !incident.driveIssued);
                 officerPosition.x-=1.f;
                 incident.update(desired,shift,player);
-                expect(!incident.driverWaiting && incident.driveIssued);
+                expect(!incident.driverWaiting && incident.driveIssued && keepingCivilian);
+                // Clearing the call mid-chase must not leave the driver keeping
+                // the escape task. A driver the officer froze stays with custody.
+                const bool custodyHolds=carIndex==2;
+                if(custodyHolds){suspect=civilian;officer=player;stage=Custody::Stopped;freezeOwnsTasks=true;}
                 sync(false,nullptr,{}); incident.update(desired,shift,player);
+                expect(keepingCivilian==custodyHolds);
+                if(custodyHolds){release();expect(!keepingCivilian && !suspect.valid());}
             }
             // Include both Test 37 reports (Futo at -2655.993, Bison at -2566.402)
             // in every site/model combination. At 2 m the officer is on the marker.

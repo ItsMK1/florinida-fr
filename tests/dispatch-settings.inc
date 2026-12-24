@@ -16,9 +16,11 @@ static void exerciseDispatchSettings(){
     // Reached from Police services. Existing rows keep their positions.
     changePage(Page::Patrol);
     const auto& police=choices(state);
-    require(std::wstring_view(police.back().label)==L"Dispatch settings" &&
-            std::wstring_view(police[police.size()-2].label)==L"Emergency lighting");
-    selected=police.size()-1;activate();
+    // 0.8.0: K9 Patrol is appended after Dispatch settings.
+    require(std::wstring_view(police.back().label)==L"K9 Patrol" && police.back().arg==int(Page::K9) &&
+            std::wstring_view(police[police.size()-2].label)==L"Dispatch settings" &&
+            std::wstring_view(police[police.size()-3].label)==L"Emergency lighting");
+    selected=police.size()-2;activate();
     require(menu==Page::Dispatch && std::wstring_view(title())==L"DISPATCH SETTINGS");
     require(choices(state).size()==size_t(FirstCalloutRow)+std::size(calloutKeys));
     // Offer frequency cycles through manual only and saves in the existing key.

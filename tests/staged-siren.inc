@@ -3,14 +3,14 @@ void exerciseStagedSiren() {
     using C=S::Companion;
     static Vehicle fixture{900,45};
     static bool driving,emergencyClass,law,lit,audible,muted;
-    static unsigned restores,writes,stops,factoryWrites;
+    static unsigned restores,writes,stops,factoryWrites,classReads;
     const auto original=vh::runtime.call;
     vh::runtime.call=[]()->uint64_t* {
         std::fill(std::begin(ret),std::end(ret),0);
         switch(current) {
             case 0xE5D157829F6B52FEull: std::memcpy(ret,&fixture,sizeof(fixture)); break;
             case 0x8F49AC9944BF22DDull: if(driving) std::memcpy(ret,&player,sizeof(player)); break;
-            case S::vehicleClass: ret[0]=emergencyClass?18:1; break;
+            case S::vehicleClass: ++classReads; ret[0]=emergencyClass?18:1; break;
             case S::lawVehicle: ret[0]=law; break;
             case S::lights: ret[0]=lit; break;
             case S::audio: ret[0]=audible; break;
@@ -145,11 +145,80 @@ void exerciseStagedSiren() {
     expect(controller.companion==C::Absent && vibrantCalls.size()==beforeOff+1);
     patrol::updateDutySiren(false,820);
     expect(!stops && !factoryWrites); // never the factory selector, never the lights switched off by script
+    // 0.8.0 Lab: the R11 spawned Lowline read negative on the first frame in the seat and stayed idle all ride.
+    const auto priorSamples=patrol::fleetSamples;
+    const auto classLines=[](const char* what){
+        return std::count_if(patrol::fleetSamples.begin(),patrol::fleetSamples.end(),[&](const std::string& s){
+            return s.find("Lighting / driver car ")==0 && s.find(what)!=std::string::npos;});
+    };
+    patrol::fleetSamples.clear();
+    fixture=Vehicle{902,45};
+    vibrantLoaded=true;vibrantReply=0;vibrantCalls.clear();
+    driving=true;emergencyClass=law=false;lit=audible=true; // siren already on while still negative
+    auto priorWrites=writes;const auto priorRestores=restores;classReads=0;
+    controller.update(true,1000);
+    expect(classReads==1 && !controller.emergency && writes==priorWrites && vibrantCalls.empty() && controller.companion==C::Idle);
+    controller.update(true,1099);expect(classReads==1); // not every tick
+    controller.update(true,1100);expect(classReads==2 && classLines("first read")==1 && classLines("")==1);
+    law=true;controller.update(true,1150);
+    expect(!controller.emergency && writes==priorWrites); // the next read is due at 1200
+    controller.update(true,1200);
+    expect(controller.emergency && controller.stage==S::Stage::Sound && !muted && writes==priorWrites+1);
+    expect(last(2,1) && controller.companion==C::Pending && classLines("changed")==1 && classLines("")==2);
+    // Accepted once: a later negative neither drops the stage nor starts it again.
+    law=false;controller.update(true,1400);controller.update(true,1600);
+    expect(classReads==3 && controller.emergency && controller.stage==S::Stage::Sound && writes==priorWrites+1);
+    driving=false;controller.update(true,1610);
+    expect(!controller.emergency && last(0,0));
+    // Left, or off duty, before acceptance: nothing written or sent, and the next ride is read afresh at once.
+    vibrantCalls.clear();priorWrites=writes;classReads=0;
+    driving=true;controller.update(true,1620);driving=false;law=true;controller.update(true,1720);
+    expect(classReads==1 && !controller.emergency && !controller.driverCar.valid());
+    law=false;driving=true;controller.update(true,1730);law=true;controller.update(false,1830);
+    expect(classReads==2 && !controller.emergency);
+    // One car's wait never delays or accepts another.
+    law=false;controller.update(true,1840);fixture=Vehicle{903,45};
+    controller.update(true,1850);
+    expect(classReads==4 && controller.driverCar==fixture && !controller.emergency);
+    // A civilian car stays rate limited, silent and unwritten for the whole ride.
+    lit=audible=false;patrol::fleetSamples.clear();classReads=0;
+    for(ULONGLONG t=1860;t<11860;t+=10)controller.update(true,t);
+    expect(classReads==100 && classLines("")==0);
+    expect(writes==priorWrites && restores==priorRestores && !stops && vibrantCalls.empty());
+    // A kit accepted dark starts muted at Off, then follows N as usual.
+    emergencyClass=true;controller.update(true,12000);
+    expect(controller.emergency && controller.stage==S::Stage::Off && muted && writes==priorWrites+1);
+    lit=true;controller.update(true,12010);
+    expect(controller.stage==S::Stage::Lights && last(1,1));
+    controller.update(false,12020);
+    patrol::fleetSamples=priorSamples;
     fixture=firstCar;
     vibrantCalls.clear();vibrantReply=0;
     patrol::desired.duty=priorDuty;
     patrol::lastFleetCar=priorFleet;
+    // R24: two bursts on a stop, from lights only and from a constant siren. Lights are never switched.
+    controller={};vibrantLoaded=false;fixture=Vehicle{903,45};driving=true;emergencyClass=true;law=false;lit=true;audible=false;
+    controller.update(true,2000);expect(controller.stage==S::Stage::Lights && muted);
+    expect(controller.signalStop(2010,2) && muted);
+    unsigned sounded=0;bool was=false;
+    for(ULONGLONG t=2010;t<6000;t+=16){controller.update(true,t);if(!muted && !was)++sounded;was=!muted;}
+    expect(sounded==2 && muted && controller.stage==S::Stage::Lights && !stops);
+    audible=true;controller={};controller.update(true,6000);expect(controller.stage==S::Stage::Sound && !muted);
+    expect(controller.signalStop(6010,2) && muted && controller.stage==S::Stage::Lights);
+    sounded=0;was=false;
+    for(ULONGLONG t=6010;t<9000;t+=16){controller.update(true,t);if(!muted && !was)++sounded;was=!muted;}
+    expect(sounded==2 && muted);
+    // The siren control during a burst still gives the constant siren, and no burst mutes it again.
+    controller.signalStop(9000,2);controller.update(true,9001);expect(!muted);
+    lit=false;controller.update(true,9020);lit=true;controller.update(true,9040);
+    for(ULONGLONG t=9050;t<12000;t+=16)controller.update(true,t);
+    expect(controller.stage==S::Stage::Sound && !muted && !controller.bursts);
+    // Out of the car during a burst: lights only. Lights off: no burst, nothing written.
+    controller.signalStop(12000,2);controller.update(true,12460);controller.update(true,12470);expect(!muted);
+    driving=false;controller.update(true,12480);expect(muted && !controller.bursts);
+    driving=true;lit=false;controller.update(true,13000);
+    const auto quietWrites=writes;expect(!controller.signalStop(13010,2) && writes==quietWrites);
     controller=priorSiren;
     vh::runtime.call=original;
-    puts("Stock N Code 2/3/1, VIbrant FR bridge (pending, unsupported, fault, masks, W Split default), F2 and preset picks without overclaiming, releases on foot, swap and off duty.");
+    puts("Late police classification accepted once, bounded reads, no writes while negative. Stock N Code 2/3/1, VIbrant FR bridge (pending, unsupported, fault, masks, W Split default), F2 and preset picks without overclaiming, releases on foot, swap and off duty.");
 }

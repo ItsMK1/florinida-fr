@@ -89,6 +89,13 @@
     // above the route, and a y range with a structure 1 m above any upward ray.
     static float rbDeckFrom=1e9f,rbDeckTo=-1e9f,rbCeilingFrom=1e9f,rbCeilingTo=-1e9f;
     static unsigned rbAppear=0;
+    // Units whose visible flag is off (bit per unit), whether showing them has no effect,
+    // hidden barricades, metres driven per barricade spawn, and traffic that arrives on a
+    // position while the next unit spawns.
+    static unsigned rbHidden=0;
+    static bool rbStuckHidden=false,rbBarrierHidden=false;
+    static float rbBarrierAdvance=0;
+    static Vector3 rbArrival{1e9f,1e9f,0,0};
     static std::array<std::array<unsigned,6>,8> rbParts{};
     static const auto rbSlotIndex=[](uint64_t slot)->int{
         const unsigned slots[]{primaryPaintSlot,liverySlot,roofSlot,rimSlot,::fleet::emergencySlot,Responders::sirenSlot};
@@ -112,12 +119,14 @@
         rbOccupied=rbDivided=rbDropL=rbDropR=rbCeiling=rbGhost=false;rbModelLoaded=true;
         rbUnloadedFrom=1e9f;rbUnloadedTo=-1e9f;rbAppear=0;rbSpawnAdvance=0;
         rbDeckFrom=rbCeilingFrom=1e9f;rbDeckTo=rbCeilingTo=-1e9f;
+        rbHidden=0;rbStuckHidden=rbBarrierHidden=false;rbBarrierAdvance=0;rbArrival={1e9f,1e9f,0,0};
         for(auto& parts:rbParts)parts={0x11111111u,0,0,0,0,0}; // A plain factory paint, no trim.
         fleetSamples.clear();
     };
     vh::runtime.spawnObject=[](uint64_t key,Vector3 at,Object* out)->BOOL{
         expect((key==Roadblock::stripModel || key==Roadblock::barrierModel) && rbCreated<rbObjectAt.size());
         rbObjectAt[rbCreated]=at;rbObjectKey[rbCreated]=key;
+        if(key==Roadblock::barrierModel)padPosition.y+=rbBarrierAdvance;
         *out=Object{700+rbCreated,1};++rbCreated;return TRUE;
     };
     vh::runtime.spawn=[](uint64_t model,Vector3 point,float facing,Vehicle* out)->BOOL{
@@ -127,6 +136,7 @@
         const unsigned i=(rbCarSpawns-1)%8;
         rbCarAt[i]=point;rbCarHeading[i]=facing;rbCarGone&=~(1u<<i);
         padPosition.y+=rbSpawnAdvance; // A spawn takes frames; the suspect keeps driving.
+        if(rbArrival.x<1e8f){rbBlockSpot=rbArrival;rbArrival={1e9f,1e9f,0,0};} // So does traffic.
         *out=Vehicle{741+i,1};return TRUE;
     };
     vh::runtime.call=[]()->uint64_t*{
@@ -215,6 +225,14 @@
                 if(unitCar){ret[0]=!(rbCarGone&bit);return ret;}
                 break;
             case CuffProp::objectType:if(prop){ret[0]=1;return ret;}break;
+            case CuffProp::visible:
+                if(prop){ret[0]=!(rbBarrierHidden && rbObjectKey[item]==Roadblock::barrierModel);return ret;}
+                if(unitCar){ret[0]=!(rbHidden&bit);return ret;}
+                break;
+            case CuffProp::show:
+                if(prop)return ret;
+                if(unitCar){if(!rbStuckHidden)rbHidden&=~bit;return ret;}
+                break;
             case 0x6C660BB25792A0F9ull:
                 if(prop){memcpy(ret,&rbObjectAt[item],sizeof(Vector3));return ret;}
                 if(unitCar){memcpy(ret,&rbCarAt[args[0]-741],sizeof(Vector3));return ret;}
@@ -331,7 +349,7 @@
     noteServiceDispatch(Action::Roadblock,shift+1,Roadblock::accepted);
     expect(serviceDispatches.empty());
     trafficStop.generation=shift;trafficStop.driver=civilian;trafficStop.vehicle=car;trafficStop.pursuit=true;
-    // Run A: 0.7.0 Test #4 clip #1 on a wide undivided road (14.8 m, kerbs).
+    // Run A: A wide undivided road (14.8 m, kerbs).
     // Planned at signed side 3.72, the car is at -1.40 when the survey starts;
     // the old fixed 3-strip, 4.91 m span missed it at +4.47 m. Now the strips
     // span the surveyed width and the same pass is a hit. Traffic on the strip
@@ -746,8 +764,8 @@
         expect(logged("Roadblock / site cleared / display expired / officer never within 200 m") && !roadblock.car.valid());
         expect(rbCleared==rbCreated && rbCarsDeleted==5);
     }
-    // Run Q: the unit model is still loading when the suspect closes inside 150 m.
-    // No late deployment at 145 m: plan again 200 m ahead of the suspect, then deploy there.
+    // Run Q: the unit model is still loading when the suspect closes in. R25: a chosen site may start down to 120 m.
+    // No late deployment at 115 m: plan again 200 m ahead of the suspect, then deploy there.
     {
         RbTrace rbCase{"Run Q (loading inside 150 m, replan)"};
         resetWorld();rbModelLoaded=false;
@@ -758,13 +776,15 @@
         survey(t);
         expect(roadblock.chosen==0 && !rbCreated);
         padPosition.y=165.f;roadblock.tick(true,shift,pursuitScene,t+=400);
-        expect(logged("Roadblock / site 145 m ahead of suspect, inside 150 m / replanning 200 m ahead") && !rbCreated && !rbCarSpawns);
+        expect(!rbCreated && roadblock.chosen==0 && !roadblock.replans); // 145 m: still waiting for this site.
+        padPosition.y=195.f;roadblock.tick(true,shift,pursuitScene,t+=400);
+        expect(logged("Roadblock / site 115 m ahead of suspect, inside 120 m / replanning 200 m ahead") && !rbCreated && !rbCarSpawns);
         rbModelLoaded=true;
         roadblock.tick(true,shift,pursuitScene,t+=400);
-        expect(roadblock.planned && std::abs(roadblock.site.at.y-365.f)<.01f && count("Roadblock / planned")==2);
+        expect(roadblock.planned && std::abs(roadblock.site.at.y-395.f)<.01f && count("Roadblock / planned")==2);
         survey(t);
-        expect(roadblock.stripCount==8 && roadblock.patrolCount==5 && std::abs(rbObjectAt[0].y-365.f)<.01f);
-        expect(has("/ lead 200 m / suspect 1.8 165.0 4.0") && result()==L"Spike roadblock in position.");
+        expect(roadblock.stripCount==8 && roadblock.patrolCount==5 && std::abs(rbObjectAt[0].y-395.f)<.01f);
+        expect(has("/ lead 200 m / suspect 1.8 195.0 4.0") && result()==L"Spike roadblock in position.");
         roadblock.tick(false,shift,pursuitScene,t+=100);
         expect(!roadblock.car.valid() && rbCleared==rbCreated && rbCarsDeleted==5);
     }
@@ -845,8 +865,59 @@
         roadblock.tick(true,shift,pursuitScene,t+4*Roadblock::liveryPeriod);
         expect(count("Roadblock / livery")==1); // Bounded: no further checks.
         expect(result()==L"Spike roadblock in position.");
-        roadblock.tick(false,shift,pursuitScene,t+5*Roadblock::liveryPeriod);
-        expect(!roadblock.car.valid() && rbCleared==rbCreated && rbCarsDeleted==5);
+        rbCarGone=0x1f; // all units despawn after the livery checks have ended
+        roadblock.tick(true,shift,pursuitScene,t+5*Roadblock::liveryPeriod);
+        expect(!roadblock.car.valid() && rbCleared==rbCreated && !rbCarsDeleted);
+        expect(logged("Roadblock / all units gone / removing strips"));result();
+    }
+    // Run S2: the appearance never becomes ready. The barricade still stands, but
+    // plain cars are reported once after the five bounded checks.
+    {
+        RbTrace rbCase{"Run S2 (livery never confirmed)"};
+        resetWorld();
+        auto t=GetTickCount64();
+        officerPosition={0,0,4.f,0};
+        expect(requestBlock(1.8f,100.f,t)==Roadblock::accepted && oneReply());
+        roadblock.tick(true,shift,pursuitScene,t);
+        padPosition.y=140.f;roadblock.tick(true,shift,pursuitScene,t+=1000);
+        survey(t);
+        expect(roadblock.patrolCount==5 && result()==L"Spike roadblock in position.");
+        for(unsigned round=1;round<Roadblock::maxLiveryRounds;++round)
+            roadblock.tick(true,shift,pursuitScene,t+round*Roadblock::liveryPeriod);
+        expect(result().empty());
+        roadblock.tick(true,shift,pursuitScene,t+Roadblock::maxLiveryRounds*Roadblock::liveryPeriod);
+        expect(logged("Roadblock / livery unconfirmed / 0 of 5 units"));
+        expect(result()==L"Roadblock vehicle livery could not be confirmed." && result().empty());
+        roadblock.tick(false,shift,pursuitScene,t+6*Roadblock::liveryPeriod);
+        expect(!roadblock.car.valid() && rbCarsDeleted==5);
+    }
+    // Run S3: the officer takes a confirmed unit before the recheck. It is no longer
+    // ours to refit; the other units are still repaired.
+    {
+        RbTrace rbCase{"Run S3 (unit entered before the livery recheck)"};
+        resetWorld();rbAppear=0x1F;
+        auto t=GetTickCount64();
+        officerPosition={0,0,4.f,0};
+        padPosition={1.8f,100.f,4.f,0};
+        patrolIntel={};patrolIntel.generation=shift;
+        patrolIntel.track(car,civilian,true,t-500);
+        padPosition.y+=10;
+        patrolIntel.track(car,civilian,true,t);
+        bool (*ready)(Vehicle)=[](Vehicle v){return v.a>=741 && v.a<749 && ((rbAppear>>unsigned(v.a-741))&1u)!=0;};
+        expect(act({Action::Roadblock,0,shift},player,ready)==Roadblock::accepted && oneReply());
+        roadblock.tick(true,shift,pursuitScene,t);
+        padPosition.y=140.f;roadblock.tick(true,shift,pursuitScene,t+=1000);
+        survey(t);
+        const unsigned decal=::fleet::stationDecal(::fleet::marked[0]);
+        expect(roadblock.patrolCount==5 && rbParts[2][1]==decal && rbParts[3][1]==decal);
+        rbCarBusy=1u<<2;rbParts[2][0]=0x22222222u;rbParts[2][1]=rbParts[3][1]=0;
+        roadblock.tick(true,shift,pursuitScene,t+Roadblock::liveryPeriod);
+        expect(rbParts[2][0]==0x22222222u && !rbParts[2][1] && rbParts[3][1]==decal);
+        roadblock.tick(true,shift,pursuitScene,t+2*Roadblock::liveryPeriod);
+        expect(!rbParts[2][1] && logged("Roadblock / livery confirmed / 5 of 5 units"));
+        expect(result()==L"Spike roadblock in position." && result().empty());
+        roadblock.tick(false,shift,pursuitScene,t+3*Roadblock::liveryPeriod);
+        expect(!roadblock.car.valid() && rbCarsReleased==1 && rbCarsDeleted==4);
     }
     // Run T: the suspect turns onto a crossing road at y=142 after the survey, while
     // the unit model loads. The lead is still 160 m and the turn is no U-turn, but the
@@ -862,7 +933,7 @@
         expect(roadblock.chosen==0 && !rbCreated);
         rbJunctionY=142.f;rbModelLoaded=true; // Placement would succeed now.
         padPosition={12.f,142.f,4.f,0};roadblock.tick(true,shift,pursuitScene,t+=400);
-        expect(logged("Roadblock / route changed / site ") && has("m off the suspect's route / replanning 200 m ahead"));
+        expect(logged("Roadblock / route changed / site ") && has("m across from the suspect's route / replanning 200 m ahead"));
         expect(!rbCreated && !rbCarSpawns && roadblock.car.valid() && !roadblock.planned && roadblock.replans==1);
         roadblock.tick(false,shift,pursuitScene,t+=400);
         expect(!roadblock.car.valid() && !rbCreated && rbModelReleases==1 && !blipExists);
@@ -884,28 +955,50 @@
         expect(!roadblock.car.valid() && rbCleared==rbCreated && rbCarsDeleted==5 && !blipExists);
     }
     {
-        // 7 m per spawn: inside 150 m after the third unit (149 m). Everything placed is
+        // 17 m per spawn: inside 90 m after the fifth unit (85 m). Everything placed is
         // removed, nothing is reported or marked, and the site is planned again 200 m ahead.
         RbTrace rbCase{"Run U2 (suspect closes inside 150 m during placement)"};
-        resetWorld();rbSpawnAdvance=7.f;
+        resetWorld();rbSpawnAdvance=17.f;
         auto t=GetTickCount64();
         expect(requestBlock(1.8f,100.f,t)==Roadblock::accepted && oneReply());
         roadblock.tick(true,shift,pursuitScene,t);
         padPosition.y=140.f;roadblock.tick(true,shift,pursuitScene,t+=1000);
         for(int i=0;i<160 && roadblock.car.valid() && !logged("Roadblock / placement stopped");++i)
             roadblock.tick(true,shift,pursuitScene,t+=60);
-        expect(logged("Roadblock / placement stopped / suspect 149 m from site / owned items removed"));
-        expect(logged("Roadblock / site 149 m ahead of suspect during placement, inside 150 m / replanning 200 m ahead"));
-        expect(rbCreated==8 && rbCleared==8 && rbCarSpawns==3 && rbCarsDeleted==3 && !roadblock.stripCount && !roadblock.patrolCount);
+        expect(logged("Roadblock / placement stopped / suspect 85 m from site / owned items removed"));
+        expect(logged("Roadblock / site 85 m ahead of suspect during placement, inside 90 m / replanning 200 m ahead"));
+        expect(rbCreated==8 && rbCleared==8 && rbCarSpawns==5 && rbCarsDeleted==5 && !roadblock.stripCount && !roadblock.patrolCount);
         expect(!roadblock.marker.id && !blipExists && result().empty() && !roadblock.planned && roadblock.replans==1);
         rbSpawnAdvance=0;
         survey(t);
-        expect(roadblock.stripCount==8 && roadblock.patrolCount==5 && std::abs(rbObjectAt[8].y-361.f)<.01f);
-        expect(has("/ lead 200 m / suspect 1.8 161.0 4.0") && result()==L"Spike roadblock in position." && blipExists);
+        expect(roadblock.stripCount==8 && roadblock.patrolCount==5 && std::abs(rbObjectAt[8].y-425.f)<.01f);
+        expect(has("/ lead 200 m / suspect 1.8 225.0 4.0") && result()==L"Spike roadblock in position." && blipExists);
         roadblock.tick(false,shift,pursuitScene,t+=100);
-        expect(!roadblock.car.valid() && rbCleared==rbCreated && rbCarsDeleted==8 && !blipExists);
+        expect(!roadblock.car.valid() && rbCleared==rbCreated && rbCarsDeleted==10 && !blipExists);
     }
-    // Run V: Test6 22:43:24 clip, a descending ramp beside a raised overpass. The
+    // R25: the log's 7.20 m road. One unit from each side, one behind the other, each row with its pursuit gap, and the
+    // straight line through closed. The same lead projected further along the road is the same route.
+    {
+        const auto plan=[](float left,float right){
+            Roadblock::Plan p;p.where={{0,0,4,0},{0,1,0,0},{1,0,0,0},0};p.left=left;p.right=right;
+            Roadblock::layout(p);return p;
+        };
+        const auto two=plan(-3.6f,3.6f);
+        expect(!two.reject && two.cars==2 && two.chicane && two.strips>=1);
+        expect(two.carAt[0].x*two.carAt[1].x<0 && std::abs(two.carAt[1].y-two.carAt[0].y)>=8.f);
+        for(int i=0;i<2;++i)expect(7.2f-2.f*two.unitHalf>=Roadblock::pursuitGap);
+        expect(two.unitHalf*4.f>=7.2f-1.f);
+        const auto shifted=plan(-1.8f,5.4f);expect(!shifted.reject && shifted.cars==2 && shifted.chicane);
+        const auto wide=plan(-3.6f,7.2f);expect(!wide.reject && wide.cars>=2 && !wide.chicane);
+        expect(plan(-2.3f,2.3f).reject); // Too narrow for a unit and a gap, as before.
+        const Roadblock::Site at{{0,0,4,0},{0,1,0,0},{1,0,0,0},0};float ahead=0,across=0;
+        expect(Roadblock::sameRoute(at,{{.6f,17.f,4,0},{0,1,0,0},{1,0,0,0},0},ahead,across));
+        expect(Roadblock::sameRoute(at,{{3.6f,-21.f,4,0},{0,1,0,0},{1,0,0,0},0},ahead,across));
+        expect(!Roadblock::sameRoute(at,{{-19.f,2.f,4,0},{0,1,0,0},{1,0,0,0},0},ahead,across));
+        expect(!Roadblock::sameRoute(at,{{0,5.f,4,0},{1,0,0,0},{0,-1,0,0},0},ahead,across));
+        puts("R25 roadblock: two staggered units on 7.2 m, wide roads as before, along-road shift kept, side road and turn refused.");
+    }
+    // Run V: A descending ramp beside a raised overpass. The
     // surface under the projected site is a deck 1.6 m above the route: rejected with
     // the measured value, and the in-window +15 m alternative is placed on the route.
     {
@@ -961,6 +1054,142 @@
         expect(result()==L"Spike roadblock in position." && roadblock.marker.id && blipExists);
         roadblock.tick(false,shift,pursuitScene,t+=100);
         expect(!roadblock.car.valid() && rbCleared==rbCreated && rbCarsDeleted==5 && !blipExists);
+    }
+    // Requests, plans and surveys the default +0 m site at 310 m with the suspect at 140 m.
+    auto approach=[&](ULONGLONG& t){
+        expect(requestBlock(1.8f,100.f,t)==Roadblock::accepted && oneReply());
+        roadblock.tick(true,shift,pursuitScene,t);
+        padPosition.y=140.f;roadblock.tick(true,shift,pursuitScene,t+=1000);
+        survey(t);
+    };
+    // Run W: the same turn as Run T, driven slowly. No sample moves 2 m, as in 50 ms survey
+    // ticks below 40 m/s, so a per-tick heading stayed north and the old site stayed planned.
+    {
+        RbTrace rbCase{"Run W (slow turn, under 2 m per sample)"};
+        resetWorld();rbModelLoaded=false;
+        auto t=GetTickCount64();
+        approach(t);
+        expect(roadblock.chosen==0 && !rbCreated);
+        rbJunctionY=142.f;
+        padPosition.y=141.f;roadblock.tick(true,shift,pursuitScene,t+=400);
+        padPosition.y=142.f;roadblock.tick(true,shift,pursuitScene,t+=400);
+        for(int i=1;i<=8 && !roadblock.replans;++i){
+            padPosition.x=1.8f+1.6f*float(i);
+            roadblock.tick(true,shift,pursuitScene,t+=400);
+        }
+        expect(roadblock.car.valid() && roadblock.replans==1 && roadblock.heading.x>.9f);
+        expect(logged("Roadblock / route changed / site ") && !rbCreated && !rbCarSpawns);
+        roadblock.tick(false,shift,pursuitScene,t+=400);
+        expect(!roadblock.car.valid() && rbModelReleases==1);
+    }
+    // Run X: a ramp loop. 200 m on, the site faces back towards the suspect, who is then
+    // beyond the strip plane with the whole loop still to drive. No miss; the loop ends in a hit.
+    {
+        RbTrace rbCase{"Run X (site on a ramp loop)"};
+        resetWorld();
+        auto t=GetTickCount64();
+        officerPosition={0,0,4.f,0};
+        approach(t);
+        expect(roadblock.stripCount==8 && result()==L"Spike roadblock in position.");
+        Roadblock::Site ramp{};
+        expect(Roadblock::project({0,0,4,0},{0,1,0,0},200,ramp,[](Vector3 from,Vector3& node,float& yaw,float){
+            const float turn=std::atan2(from.y,50.f-from.x);
+            node={50.f*(1-std::cos(turn)),50.f*std::sin(turn),4,0};yaw=-turn;return true;
+        }));
+        expect(Roadblock::along({0,0,4,0},ramp.at,ramp.forward)>12.f);
+        ramp.at={1.8f+ramp.at.x,140.f+ramp.at.y,4.03f,0};
+        roadblock.site=ramp;roadblock.remaining=200.f;
+        roadblock.tick(true,shift,pursuitScene,t+=150);
+        expect(!roadblock.resolved && result().empty() && !logged("Roadblock / missed"));
+        for(int i=1;i<=24 && !roadblock.resolved;++i){
+            const float turn=.2f*float(i); // 10 m of the 50 m radius loop.
+            padPosition={1.8f+50.f*(1-std::cos(turn)),140.f+50.f*std::sin(turn),4.f,0};
+            roadblock.tick(true,shift,pursuitScene,t+=150);
+        }
+        expect(roadblock.resolved && roadblock.burstMask && !logged("Roadblock / missed"));
+        expect(result()==L"Suspect crossed the spike strip.");
+        roadblock.tick(false,shift,pursuitScene,t+=300);
+        expect(!roadblock.car.valid() && rbCleared==rbCreated && rbCarsDeleted==5);
+    }
+    // Run Y: an invisible unit. Never announced or marked; removed after the bounded wait and
+    // placed again. One that only needed showing is announced at once, and barricades that
+    // stay hidden are removed rather than left as invisible solid objects.
+    {
+        RbTrace rbCase{"Run Y1 (unit stays invisible, second deployment)"};
+        resetWorld();rbHidden=1u<<2;rbStuckHidden=true;
+        auto t=GetTickCount64();
+        approach(t);
+        expect(roadblock.stripCount==8 && roadblock.patrolCount==5 && !roadblock.announced);
+        expect(!roadblock.marker.id && !blipExists && result().empty());
+        roadblock.tick(true,shift,pursuitScene,t+=1000);
+        expect(roadblock.stripCount==8 && !roadblock.marker.id && result().empty());
+        roadblock.tick(true,shift,pursuitScene,t+=Roadblock::confirmPeriod-1000);
+        expect(logged("Roadblock / deployment failed / patrol car not visible / owned items removed"));
+        expect(roadblock.car.valid() && !roadblock.stripCount && !roadblock.patrolCount && rbCleared==10 && rbCarsDeleted==5);
+        expect(!blipExists && result().empty());
+        rbHidden=0;
+        survey(t);
+        expect(roadblock.stripCount==8 && roadblock.patrolCount==5 && roadblock.announced && roadblock.marker.id && blipExists);
+        expect(result()==L"Spike roadblock in position.");
+        roadblock.tick(false,shift,pursuitScene,t+=100);
+        expect(!roadblock.car.valid() && rbCleared==rbCreated && rbCarsDeleted==10 && !blipExists);
+    }
+    {
+        RbTrace rbCase{"Run Y2 (hidden unit shown, hidden barricades removed)"};
+        resetWorld();rbHidden=1u<<1;rbBarrierHidden=true;
+        auto t=GetTickCount64();
+        approach(t);
+        expect(!rbHidden && roadblock.announced && result()==L"Spike roadblock in position.");
+        expect(count("Roadblock / barricade removed / not visible")==2 && rbCreated==10 && rbCleared==2);
+        expect(roadblock.stripCount==8 && roadblock.patrolCount==5);
+        roadblock.tick(false,shift,pursuitScene,t+=100);
+        expect(!roadblock.car.valid() && rbCleared==rbCreated && rbCarsDeleted==5);
+    }
+    // Run Z: placement takes frames. Traffic reaches the second unit position while the first
+    // unit spawns: nothing is dropped on it, and the clear +30 m site is used instead.
+    {
+        RbTrace rbCase{"Run Z1 (traffic arrives during placement)"};
+        resetWorld();
+        const Vector3 taken{-3.9482f,326.f,4.f,0}; // Left row 1 of the default site.
+        rbArrival=taken;
+        auto t=GetTickCount64();
+        approach(t);
+        expect(logged("Roadblock / traffic entered a unit position during placement / owned items removed"));
+        expect(rbCarSpawns==1 && rbCarsDeleted==1 && rbCreated==8 && rbCleared==8 && !roadblock.stripCount);
+        expect(!blipExists && result().empty() && roadblock.chosen==1);
+        roadblock.tick(true,shift,pursuitScene,t+=400);
+        expect(roadblock.stripCount==8 && roadblock.patrolCount==5 && std::abs(rbObjectAt[8].y-340.f)<.01f);
+        for(size_t i=0;i<roadblock.patrolCount;++i)expect(distance(position(roadblock.patrolCars[i]),taken)>2.6f);
+        expect(result()==L"Spike roadblock in position.");
+        roadblock.tick(false,shift,pursuitScene,t+=100);
+        expect(!roadblock.car.valid() && rbCleared==rbCreated && rbCarsDeleted==6);
+    }
+    {
+        // 41 m per barricade: 88 m of lead left when the last one stands.
+        RbTrace rbCase{"Run Z2 (suspect closes inside 150 m during barricades)"};
+        resetWorld();rbBarrierAdvance=41.f;
+        auto t=GetTickCount64();
+        expect(requestBlock(1.8f,100.f,t)==Roadblock::accepted && oneReply());
+        roadblock.tick(true,shift,pursuitScene,t);
+        padPosition.y=140.f;roadblock.tick(true,shift,pursuitScene,t+=1000);
+        for(int i=0;i<160 && roadblock.car.valid() && !roadblock.replans && !roadblock.stripCount;++i)
+            roadblock.tick(true,shift,pursuitScene,t+=60);
+        expect(logged("Roadblock / placement stopped / suspect 88 m from site / owned items removed"));
+        expect(!roadblock.stripCount && !roadblock.patrolCount && rbCleared==10 && rbCarsDeleted==5);
+        expect(!blipExists && result().empty() && roadblock.replans==1);
+        roadblock.tick(false,shift,pursuitScene,t+=100);
+        expect(!roadblock.car.valid() && rbModelReleases==1);
+    }
+    {
+        // Cleanup needs the seat natives. Without them it threw from the handler that cleans up.
+        RbTrace rbCase{"Run Z3 (cleanup native missing)"};
+        resetWorld();
+        const auto savedNatives=vh::runtime.exists;
+        vh::runtime.exists=[](uint64_t id)->BOOL{return id!=0x355B131B1FAD3E4Eull;};
+        const auto reply=requestBlock(1.8f,100.f,GetTickCount64());
+        vh::runtime.exists=savedNatives;
+        expect(reply==L"Roadblock unavailable on this build." && serviceDispatches.empty());
+        expect(!roadblock.car.valid() && !rbModelRequests);
     }
     // Tyre recheck after a known read: retry only contacted wheels still intact, once.
     {

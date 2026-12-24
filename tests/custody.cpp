@@ -51,6 +51,7 @@ bool tryingToEnter=false;
 bool driverOnStop=true,trafficCarDriveable=true;
 int trafficDoorLock=1;
 unsigned pursuitIndicatorsOff=0;
+bool rightIndicator=false,leftIndicator=false;
 bool parkingBrake=false,crewLoaded=true;
 bool rejectTransportDecal=false,alternateTransportOnly=false;
 uint64_t pickupGuard=0;
@@ -64,6 +65,8 @@ Vector3 queuedAt{};
 bool leadProbe=false;
 unsigned pendingLeadReads=0,leadRayCount=0;
 constexpr Vehicle queuedCar{78,1};
+Vehicle missionTraffic{};    // a script-owned car in traffic: plate-readable, never stoppable
+unsigned vehicleOffsets=0;   // world points measured from the officer's car
 int holdOrders=0;
 int parkingOrders=0,alignOrders=0;
 int simulatedMission=8;
@@ -120,6 +123,7 @@ int passengerExits=0;
 Entity fullCar{32,1};
 std::array<uint64_t,11> nearbyList{};
 int seatWrites=0,passengerHolds=0;
+bool seatExiting=false; // the civilian is getting out while the seat still reads theirs; an accepted placement ends it
 int spawns=0,shown=0,reserve=0;
 bool mission=false,arrestPlaying=false,priorityTest=false;
 bool wallAhead=false,roofDown=false,checkingHands=false,raised=false;
@@ -138,7 +142,9 @@ std::vector<Ped> createdActors;
 uint64_t rejectedActorModel=0;
 Vector3 officerPosition{},padPosition{},blipPosition{};
 uint64_t spawnedModel=0;
-unsigned blipStyle=0,blipSprite=0;
+unsigned blipStyle=0,blipSprite=0,blipTint=0;
+float blipSize=0;
+std::string blipLog; // A create, S sprite, C colour, Z scale
 bool padOccupied=false,blipExists=false;
 Vector3 padBlocker{};
 bool marketBaysOccupied=false;
@@ -156,7 +162,7 @@ unsigned carPaint=1,paintInstalls=0;
 bool rejectWhite=false;
 // 0.7.0 Test #4: the station fit (paint swap plus individual parts) on a motor-pool Montagne.
 bool stationFitTest=false;
-unsigned stationSirenFit=0,installedSpecular=0;
+unsigned stationSirenFit=0,installedSpecular=0,stationScannerFit=0;
 bool lockerTest=false;
 patrol::StoryState storyFlags{true,true,false};
 std::array<uint64_t,6> kitPresets{};
@@ -354,6 +360,7 @@ uint64_t* call(){
                 (args[0]==civilian.a?claimedDriver:claimedCar)=true;return ret;
             case 0xB24B442EEC7E6F09ull:
             case patrol::TrafficStop::owned:
+                if(missionTraffic.valid() && args[0]==missionTraffic.a){ret[0]=1;return ret;}
                 ret[0]=args[0]==civilian.a?claimedDriver:args[0]==car.a && claimedCar;return ret;
             case patrol::TrafficStop::releaseTraffic:{
                 auto& handle=*reinterpret_cast<Entity*>(args[0]);
@@ -375,6 +382,7 @@ uint64_t* call(){
                 return ret;
             case 0xD3651963B68394E5:
                 memcpy(&vec,args.data()+2,sizeof(vec));
+                if(args[0]==officerCar.a)++vehicleOffsets;
                 if(args[0]==car.a){vec.x-=padPosition.x;vec.y-=padPosition.y;}
                 memcpy(ret,&vec,sizeof(vec));return ret;
             case 0x4F1ED7B7E7660CD7:
@@ -418,7 +426,11 @@ uint64_t* call(){
                 return ret;
             case patrol::TrafficStop::readLock:ret[0]=trafficDoorLock;return ret;
             case patrol::TrafficStop::writeLock:trafficDoorLock=static_cast<int>(args[2]);return ret;
-            case patrol::FlightDrive::indicator:expect(!args[3]);++pursuitIndicatorsOff;return ret;
+            case patrol::FlightDrive::indicator:
+                if(!args[3])++pursuitIndicatorsOff;
+                if(args[2])leftIndicator=args[3]!=0;
+                else rightIndicator=args[3]!=0;
+                return ret;
             case 0x5ACC207E04945AEF: {
                 const float speed=args[0]==car.a?trafficSpeed:0.f;
                 memcpy(ret,&speed,sizeof(speed));return ret;
@@ -698,7 +710,9 @@ uint64_t* call(){
         case patrol::immobilizerB: expect(args.at(2)==0); ++keysB; break;
         case patrol::playerOwned: expect(args.at(2)==1); break;
         case patrol::stolenFlag: expect(args.at(2)==0); break;
-        case patrol::itemSlot: ret[0]=wheelTest?patrol::rimSlot:patrol::primaryPaintSlot; break;
+        case patrol::itemSlot:
+            if(stationFitTest && args[0]==0xbae6a806u){ret[0]=0x8a28644cu;break;}
+            ret[0]=wheelTest?patrol::rimSlot:patrol::primaryPaintSlot; break;
         case patrol::paintRgb: {
             if(args[0]==0x07446f7bu && (factoryPaintTest || stationFitTest)){
                 for(unsigned i=0;i<3;++i)*reinterpret_cast<unsigned*>(args[i+1])=232;
@@ -726,6 +740,7 @@ uint64_t* call(){
                 ++paintInstalls;if(!rejectWhite){carPaint=0x07446f7bu;installedSpecular=0xbe2ab100u;}break;
             }
             if(stationFitTest && args[2]==0xe98f6ca0u){stationSirenFit=unsigned(args[2]);break;}
+            if(stationFitTest && args[2]==0xbae6a806u){stationScannerFit=unsigned(args[2]);break;}
             if(args[2]==0xec172ba9u && factoryPaintTest){
                 expect(args.size()==3);
                 expect(seated==player && occupied==-1);
@@ -749,6 +764,7 @@ uint64_t* call(){
             if(args.at(2)==patrol::primaryPaintSlot){ret[0]=carPaint;break;}
             if(args.at(2)==0x2964c66au){ret[0]=installedLightMod;break;}
             if(stationFitTest && args.at(2)==0x6bb95519u){ret[0]=stationSirenFit;break;}
+            if(stationFitTest && args.at(2)==0x8a28644cu){ret[0]=stationScannerFit;break;}
             if(stationFitTest && args.at(2)==0xace68306u){ret[0]=installedSpecular;break;}
             if(args.at(2)==0xee6777a4u){ret[0]=lowlinePartA;break;}
             if(args.at(2)==0x07be9004u){ret[0]=lowlinePartB;break;}
@@ -801,9 +817,13 @@ uint64_t* call(){
         case 0xC9BAE7E4AD0BA2FC: ++closestVehicleReads; if(padOccupied) memcpy(ret,&car,sizeof(car)); break;
         case 0x09692FFDAAB262AC:
             blipStyle=static_cast<unsigned>(args[0]); memcpy(&blipPosition,args.data()+1,sizeof(blipPosition));
-            blipExists=true; ret[0]=12; break;
+            blipExists=true; blipLog+='A'; ret[0]=12; break;
         case 0xBF7F4C4E327D05E8: ret[0]=blipExists; break;
-        case 0xF812ADA38B08B2CD: if(blipExists && args[0]==12 && args[2]) blipSprite=unsigned(args[1]); break;
+        case 0xF812ADA38B08B2CD: if(blipExists && args[0]==12 && args[2]) blipSprite=unsigned(args[1]); blipLog+='S'; break;
+        case 0xB8122E322D15FD34:
+            expect(blipExists && args.size()==3 && args[0]==12 && args[1]==1); blipTint=unsigned(args[2]); blipLog+='C'; ret[0]=1; break;
+        case 0x84D05DA82C78BBE9:
+            expect(blipExists && args.size()==2 && args[0]==12); memcpy(&blipSize,&args[1],sizeof(blipSize)); blipLog+='Z'; ret[0]=1; break;
         case 0x9DB903CF05D701C5: ++modelRequests; break;
         case 0x622A2E49ED7C4747: ret[0]=modelLoaded && (!unitTest || args[0]!=0x0e08d3b4e1d1bd35ull || crewLoaded); break;
         case patrol::modelOf:
@@ -900,7 +920,10 @@ uint64_t* call(){
         case 0xEA19D1F9563AA0E3: ret[0]=passengers; break;
         case 0x4F356FBD18C5D992: expect(args.at(0)==civilian.a && args.at(2)>0); ++passengerHolds; break;
         case 0x355B131B1FAD3E4E: ret[0]=args[0]!=fullCar.a && !seatTransition && int(args[2])!=occupied; break;
-        case 0x61E3F9C208A4F29D: ++seatWrites; if(!ignoreSeatWrite) {occupied=int(args[4]); memcpy(&seated,args.data(),sizeof(seated));} break;
+        case 0x61E3F9C208A4F29D: ++seatWrites; if(!ignoreSeatWrite) {occupied=int(args[4]); memcpy(&seated,args.data(),sizeof(seated)); if(args[0]==civilian.a)seatExiting=false;} break;
+        case patrol::pedExitingTransport:
+            expect(args.size()==4); // ped, transport
+            ret[0]=0x5A00u | unsigned(seatExiting && args[0]==civilian.a && args[2]==car.a);break; // only the low byte is the result
         case 0x8F49AC9944BF22DD: if(unitTest && int(args[2])==-1 && unitRouteCount) {if(!pickupOfficerOutside)memcpy(ret,&unitDriver,sizeof(unitDriver));}
             else if(officerDriving && int(args[2])==-1) memcpy(ret,&player,sizeof(player));
             else if(int(args[2])==occupied) memcpy(ret,&seated,sizeof(seated)); break;
@@ -916,6 +939,7 @@ uint64_t* call(){
 #include "focus-actions.inc"
 #include "cuff-prop.inc"
 #include "gas-service.inc"
+#include "map-markers.inc"
 int main(){
     using namespace patrol;
     vh::runtime.wait=[](DWORD){};
@@ -1004,6 +1028,7 @@ int main(){
         expect(!BusinessAlarm::mix(1.f,0.f,0).left);
         exerciseStagedSiren();
         exerciseGasService();
+        exerciseMapMarkers();
         exerciseWorldInteraction();exerciseFocusActions();
         paintTest=true;
         expect(fitPrimaryPaintItem(car,2) && carPaint==2);
@@ -1178,6 +1203,54 @@ int main(){
             fieldDriving=true;
             const auto leading=resolveField(player,shift,{});
             expect(leading.action==Action::TrafficStop && leading.ped==civilian && leading.car==car);
+            {
+                // R9: the field hint and the wheel snapshot of one script sample walked the same cars twice.
+                // share=false is the old call pair; share=true is the script tick's.
+                struct RoadSample { FieldHint hint{}; WheelState wheel{}; unsigned reads=0,wheelReads=0; bool shared=false; };
+                auto roadSample=[&](bool share){
+                    RoadSample s; CasualtyGuard fieldGuard; Vehicle towFound{}; std::optional<Vehicle> plateAhead;
+                    const auto start=vehicleOffsets;
+                    s.hint=fieldGuard.sample(player,shift,towFound,false,GetTickCount64(),nullptr,share?&plateAhead:nullptr);
+                    const auto hinted=vehicleOffsets;
+                    s.wheel=wheelSnapshot(player,shift,plateAhead);
+                    s.reads=vehicleOffsets-start;s.wheelReads=vehicleOffsets-hinted;s.shared=plateAhead.has_value();
+                    return s;
+                };
+                const auto drivenBefore=lastDrivenCar; lastDrivenCar={}; missionTraffic=queuedCar;
+                // A mission car at 8 m, the stoppable car at 15 m, in either list order.
+                for(const bool missionFirst:{false,true}){
+                    const Vehicle one=missionFirst?queuedCar:car,two=missionFirst?car:queuedCar;
+                    nearbyList={0,0,2,0,0,one.a,one.b,two.a,two.b}; queuedAt={0,8.f,0,0};
+                    transportCandidates(player,officerPosition,true);
+                    const auto twice=roadSample(false),once=roadSample(true);
+                    for(const auto* s:{&twice,&once})
+                        expect(s->hint.action==Action::TrafficStop && s->hint.car==car && s->hint.ped==civilian &&
+                               s->wheel.driving && s->wheel.plateCar==queuedCar);
+                    // Each car once, plus the stoppable car's direction of travel.
+                    expect(twice.reads==4 && once.reads==3 && once.wheelReads==0);
+                }
+                // One winner asked for: the same reads as before, and the mission car is not measured for a stop.
+                auto offsetsAt=vehicleOffsets;
+                expect(TrafficStop::aheadOf(player,true,false).car==car && vehicleOffsets==offsetsAt+2);
+                offsetsAt=vehicleOffsets;
+                expect(TrafficStop::aheadOf(player,false,false).car==queuedCar && vehicleOffsets==offsetsAt+2);
+                // The next sample follows the cars; nothing is kept from the last one.
+                queuedAt={0,25.f,0,0};
+                const auto moved=roadSample(true);
+                expect(moved.hint.car==car && moved.wheel.plateCar==car && moved.reads==3);
+                // An empty road is an answer too: the wheel does not look again.
+                padPosition={9.f,15.f,0,0}; queuedAt={9.f,8.f,0,0};
+                const auto emptyRoad=roadSample(true);
+                expect(!emptyRoad.hint.label && !emptyRoad.wheel.plateCar.valid() && emptyRoad.shared && emptyRoad.wheelReads==0);
+                // With a stop running the hint never looks ahead, so the wheel does its own plate scan.
+                padPosition={0,15.f,0,0}; queuedAt={0,8.f,0,0};
+                trafficStop.driver=civilian; trafficStop.generation=shift+1;
+                const auto running=roadSample(true);
+                expect(!running.hint.label && !running.shared && running.wheelReads==2 && running.wheel.plateCar==queuedCar);
+                trafficStop={}; missionTraffic={}; queuedAt={}; lastDrivenCar=drivenBefore;
+                nearbyList={0,0,1,0,0,car.a,car.b}; transportCandidates(player,officerPosition,true);
+                puts("One road scan per driving sample: separate plate and stop cars, fresh each sample, single-use reads unchanged.");
+            }
             fieldDriving=false;
             trafficSpeed=20.f; hasSight=true;
 #include "patrol-intel.inc"
@@ -1514,8 +1587,39 @@ int main(){
                 if(frame==2) desired.duty=false;
             } else {expect(stars==2 && wantedLimit==4 && immune.empty());throw Done{};}
         };
+        // Controller diagnostics on a fake clock: every pad read in the loop takes 140 ms, one line is logged.
+        static ULONGLONG slowPadTick=0,slowPadMs=140;
+        static BOOL slowPadUp=TRUE;
+        menuInput::adapter.clock=[]()->ULONGLONG{return slowPadTick;};
+        menuInput::adapter.read=[](XINPUT_GAMEPAD*)->BOOL{slowPadTick+=slowPadMs;return slowPadUp;};
+        fleetSamples.clear();
+        auto slowPadLines=[]{return std::count_if(fleetSamples.begin(),fleetSamples.end(),
+            [](const std::string& entry){return entry.rfind("Input / slow pad read / 140 ms / connected 1 / tick ",0)==0;});};
         try {runDutyWanted();} catch(const Done&) {}
         vh::runtime.wait=[](DWORD){};
+        expect(slowPadTick==3*140 && slowPadLines()==1);
+        {
+            menuInput::Adapter slowPad=menuInput::adapter;
+            menuInput::adapter={};
+            PadReadLog slowPadLog;
+            auto slowPadPump=[&](ULONGLONG tickAt,ULONGLONG took){
+                slowPadMs=took;slowPad.pump(tickAt);slowPadLog.check(slowPad,tickAt);
+            };
+            fleetSamples.clear();
+            slowPadPump(50000,0);slowPadPump(50100,100);expect(fleetSamples.empty()); // 100 ms is not over the limit
+            slowPadPump(50200,101);
+            expect(fleetSamples.size()==1 && fleetSamples.back()=="Input / slow pad read / 101 ms / connected 1 / tick 50200");
+            // The sample still ages from the poll's tick, as before.
+            expect(menuInput::sample(50699).connected && !menuInput::sample(50700).connected);
+            slowPadUp=FALSE;
+            slowPadPump(60199,900);expect(fleetSamples.size()==1); // within 10 s of the last line
+            slowPadPump(60200,250);
+            expect(fleetSamples.size()==2 && fleetSamples.back()=="Input / slow pad read / 250 ms / connected 0 / tick 60200");
+            slowPad.read=nullptr;slowPadPump(80000,900);
+            expect(!slowPad.readMs && fleetSamples.size()==2); // no call: the last duration is not repeated
+            fleetSamples.clear();
+        }
+        puts("Slow pad reads: over 100 ms only, result and tick, 10 s limit, unchanged sample age passed.");
         puts("Per-frame on-duty immunity, player swaps, mission limits and untouched off-duty policing passed.");
         aimed=civilian;
         expect(aimTarget(player,7.f)==civilian);
@@ -1655,7 +1759,7 @@ int main(){
         custody(Action::Seat,player); expect(prisonerSeat==1 && stage==Custody::Seated);
         seated={}; occupied=-2; ignoreSeatWrite=true; monitor(player);
         auto rejectedWrites=seatWrites; monitor(player); expect(seatWrites==rejectedWrites);
-        nextSeatAttempt=0; monitor(player); expect(seatWrites==rejectedWrites+1);
+        nextSeatAttempt=0; monitor(player); expect(seatWrites==rejectedWrites+1 && seatReclaims==1 && seatIssued); // forced retry: not charged again
         seatRetryDeadline=1; monitor(player); monitor(player);
         expect(stage==Custody::Cuffed && seatWrites==rejectedWrites+1 && !reactionBlocked);
         ignoreSeatWrite=false; custody(Action::Seat,player); expect(stage==Custody::Seated);
@@ -1989,15 +2093,20 @@ int main(){
         puts("Breakdown survey ignores the officer's car, occupied and moving vehicles, and removes only its map icon.");
         Marker lockerMarker,armoryMarker;
         const Vector3 locker{-2770.943f,-6237.186f,3.827f,0}, armory{-2762.336f,-6227.222f,3.827f,0};
+        blipLog.clear();
         updateStationMarker(lockerMarker,Locker,"Police Locker");
         expect(lockerMarker.label=="Police Locker" && distance(blipPosition,locker)<0.001f && nearSite(Locker,locker));
+        expect(blipLog=="A"); // no sprite: the style keeps its own colour, no tint or scale
         updateStationMarker(armoryMarker,Armory,"Police Armory");
         expect(armoryMarker.label=="Police Armory" && distance(blipPosition,armory)<0.001f && nearSite(Armory,armory));
         expect(!nearSite(Locker,armory) && !nearSite(Armory,locker));
         Marker pickupMarker;
+        blipLog.clear();
         updateStationMarker(pickupMarker,MotorPool,"Police Motor Pool","blip_car");
         const Vector3 pickup{-2767.338f,-6233.175f,3.827f,0}, pad{-2749.557f,-6235.724f,3.661f,0};
         expect(blipExists && blipStyle==0x63B83205 && blipSprite==0x682549AA && distance(blipPosition,pickup)<0.001f);
+        // Colour after the sprite (a sprite resets it), then the compact scale.
+        expect(blipLog=="ASCZ" && blipTint==0x41DD2EAFu && blipSize==.8f);
         sync(false,nullptr,{}); updateStationMarker(pickupMarker,MotorPool,"Police Motor Pool","blip_car"); expect(blipExists);
         sync(true,nullptr,{});
         vh::runtime.spawn=[](uint64_t model,Vector3 point,float,Vehicle* out)->BOOL{
@@ -2129,6 +2238,51 @@ int main(){
                    installedSpecular==::fleet::stationSpecular && seated.a==player.a);
             expect(installedLivery==::fleet::stationMontagneDecal && installedRim==::fleet::stationRim &&
                    installedRoof==::fleet::roofBar && installedLightMod==::fleet::keyLentoLights && stationSirenFit==0xe98f6ca0u);
+            {
+                // A preset finishing after seating replaces confirmed equipment, not only the paint.
+                const auto seatedWait=vh::runtime.wait;
+                vh::runtime.wait=[](DWORD){throw std::runtime_error("A delivery check blocked the patrol script");};
+                while(!patrol::result().empty()){}
+                expect(keyDeliveries.size()==1 && stationScannerFit==0xbae6a806u);
+                const auto handed=keyDeliveries.front();
+                const auto handedAt=handed.issued;
+                installedLivery=0x95751f71;installedLightMod=0x5603ac09;stationScannerFit=0;
+                finishFleetKeys(handedAt+999);expect(installedLivery==0x95751f71u);
+                finishFleetKeys(handedAt+1000);
+                expect(installedLivery==::fleet::stationMontagneDecal && installedLightMod==::fleet::keyLentoLights &&
+                       stationScannerFit==0xbae6a806u);
+                installedLivery=0x95751f71; // Again before the last check.
+                finishFleetKeys(handedAt+4000);
+                expect(installedLivery==::fleet::stationMontagneDecal && keyDeliveries.empty() && patrol::result().empty());
+                // The kit refuses the bar: two bounded attempts, then one notice.
+                keyDeliveries.push_back(handed);installedRoof=0;acceptRoof=false;
+                finishFleetKeys(handedAt+1000);finishFleetKeys(handedAt+1500);
+                expect(patrol::result().empty());
+                finishFleetKeys(handedAt+4000);expect(keyDeliveries.size()==1);
+                finishFleetKeys(handedAt+4500);
+                expect(keyDeliveries.empty() && patrol::result()==L"Patrol equipment unconfirmed. Check the vehicle.");
+                expect(patrol::result().empty());
+                acceptRoof=true;
+                // The officer steps out: no write then, or after getting back in.
+                keyDeliveries.push_back(handed);occupied=-2;seated={};
+                finishFleetKeys(handedAt+1000);
+                occupied=-1;seated=player;finishFleetKeys(handedAt+4000);
+                expect(!installedRoof && keyDeliveries.empty());
+                // Another fleet car was issued.
+                keyDeliveries.push_back(handed);lastFleetCar=queuedCar;
+                finishFleetKeys(handedAt+1000);
+                expect(!installedRoof && keyDeliveries.empty());
+                lastFleetCar=car;installedRoof=::fleet::roofBar;
+                // A livery chosen in the workshop outranks the delivery check.
+                keyDeliveries.push_back(handed);
+                const auto carBefore=officerCar;officerCar=car;
+                expect(workshop(Action::Livery,player,0,appearanceReady)==L"Equipment fitted.");
+                officerCar=carBefore;
+                finishFleetKeys(handedAt+1000);finishFleetKeys(handedAt+4000);
+                expect(installedLivery==::fleet::montagne.livery && keyDeliveries.empty() && patrol::result().empty());
+                vh::runtime.wait=seatedWait;
+                puts("Motor pool restored late decal, light and scanner changes, reported a refused bar once and left released cars alone.");
+            }
             keyDeliveries.clear();
             // Parts confirm but white never reads back: rejected and removed, not handed out black.
             rejectWhite=true;carPaint=2;occupied=-2;seated={};
@@ -2136,6 +2290,20 @@ int main(){
             removedBefore=removedCars;
             expect(act({Action::Spawn,::fleet::montagne.model,shift},player,appearanceReady)==notWhite);
             expect(removedCars==removedBefore+1 && keyDeliveries.empty() && seated.a!=player.a && presetCount==presetsBefore);
+            {
+                // A fresh Lowline the officer left is not repainted, as on the Montagne.
+                rejectWhite=false;carPaint=2;occupied=-2;seated={};
+                installedLivery=installedRoof=installedRim=installedLightMod=stationSirenFit=installedSpecular=0;
+                expect(act(request,player,appearanceReady)==L"Vehicle ready. You are in the driver seat.");
+                expect(spawnedModel==::fleet::marked[0].model && carPaint==::fleet::stationPaint && keyDeliveries.size()==1);
+                const auto lowlineAt=keyDeliveries.front().issued;
+                const auto lowlineWrites=paintInstalls;
+                occupied=-2;seated={};carPaint=2;
+                finishFleetKeys(lowlineAt+1000);finishFleetKeys(lowlineAt+4000);
+                expect(carPaint==2 && paintInstalls==lowlineWrites && keyDeliveries.empty());
+                spawnedModel=::fleet::montagne.model;
+                puts("Lowline delivery stopped its paint check once the officer left.");
+            }
             // Leave the parts and paint as the old trainer-path case did for the blocks below.
             rejectWhite=false;stationFitTest=false;occupied=-2;seated={};carPaint=0;
             installedLivery=0x3d690294u;installedRoof=::fleet::roofBar;installedLightMod=0x7e6c0562u;
@@ -2899,6 +3067,20 @@ int main(){
         pickupOfficerPosition=padPosition;pickupPrisonerPosition=padPosition;pickupPrisonerPosition.x+=9.f;
         transportUnit.update(player,true,shift);transportUnit.nextWalk=0;transportUnit.update(player,true,shift);
         expect(toPrisoner==1 && !attached && !pickupPassenger.valid());
+        {
+            // 0.8.0 R9: the guard takes over from the player's escort, but the prisoner's on-foot flag reads false
+            // (Test 27), so the guard cannot start. The ended escort left the prisoner with no hold.
+            const auto plCar=officerCar;const auto plGuard=pickupOfficerPosition;
+            const int plOrders=escortOrders;
+            officerCar={};runnerFootGap=true;pickupOfficerPosition=pickupPrisonerPosition;
+            playerEscort={};playerEscort.leader=player;playerEscort.person=civilian;playerEscort.walkingWithPlayer=true;
+            stage=Custody::Dragging;cuffedHold={};
+            transportUnit.update(player,true,shift);
+            expect(stage==Custody::Cuffed && suspect==civilian && pickupSubject==civilian && !playerEscort.person.valid());
+            expect(transportUnit.handoff==PickupUnit::Handoff::Collecting && !transportUnit.escort.person.valid() && escortOrders==plOrders);
+            expect(cuffedHold.check && cuffedHold.refresh && cuffs);
+            runnerFootGap=false;officerCar=plCar;pickupOfficerPosition=plGuard;
+        }
         pickupOfficerPosition=pickupPrisonerPosition;transportUnit.update(player,true,shift);
         expect(toTransport==1 && !attached && escortLeader==unitDriver && !pickupPassenger.valid());
         expect(custody(Action::Drag,player).find(L"Transport assigned")!=std::wstring::npos);
@@ -2953,8 +3135,11 @@ int main(){
         exerciseResponders();
         exerciseMedicalScene();
 #include "dialogue.inc"
+#include "radial-targets.inc"
+#include "k9.inc"
+#include "k9-ops.inc"
         puts("Targeted search and escort, door-side revalidation, pickup dispatch, seat handoff and intake passed.");
-        puts("Priority scenes: armed combat, seated fleeing driver, escape, 24/7 interior, Arrow Gas robbery removal and mixed outcomes passed.");
+        puts("Priority scenes: armed combat, seated fleeing driver, escape, 24/7 interior, no obsolete KL-ARROW call and mixed outcomes passed.");
         puts("Motor pool config, car blip, pickup radius, blocked pad, exact spawn and driver seat passed.");
     } catch(const std::exception& e){puts(e.what());return 1;}
 }
