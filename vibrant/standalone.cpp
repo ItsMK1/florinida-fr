@@ -10,6 +10,9 @@
 // carrier/layout, restoration and safety checks are unchanged.
 // MODIFIED 2026-12-18: optional reflected light through FfrVibrantLightV1, off by default.
 // It reuses upstream's confirmed synchronized wash for FR's driven car only (see washFR).
+// MODIFIED 2026-12-21: callback and log-write wall time added to the periodic report.
+// MODIFIED 2026-12-22: an unsupported verdict is kept while FR has the lights off and checked afresh on the
+// next activation; bounded read-only Montagne descriptor census after a failed settled retry.
 #include "state.hpp"
 #include "lighting.hpp"
 #include "stick.hpp"
@@ -31,6 +34,7 @@
 #include "vehicle_profile.hpp"
 #include "vehicle_layout55.hpp"
 #include "lowline_select75.hpp"
+#include "timing58.hpp"
 #define FFR_LIGHT_COMPANION
 #include "light-settings.hpp"
 
@@ -110,10 +114,13 @@ static unsigned blipUpdates=0,blipDebounces=0;static PTR self;static PTR logfile
 static constexpr u32 imageSize=0x0b06d000,stamp=0x6af783d4;
 static constexpr byte prologue[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,0x57,0x55,0x53,0x48,0x81,0xec,0xd8,0x04,0,0};
 static char reportBuffer[8192];static unsigned reportSize=0;static bool batchingReport=false;
-static void flushReport(){if(reportSize&&logfile!=(PTR)-1){DWORD w;WriteFile(logfile,reportBuffer,reportSize,&w,nullptr);}reportSize=0;}
-static void log(const char* s){if(logfile==(PTR)-1)return;DWORD n=0,w;while(s[n])++n;
+// FR stall diagnostics (timing58.hpp). wallFreq59 is 0, so nothing is counted, until the first tick.
+static long long clock38();static long long wallFreq59=0;static CallbackTime59 callback59;static WallTime59 logWrites59;
+static void writeLog59(const void* p,DWORD n){DWORD w;const long long t=clock38();WriteFile(logfile,p,n,&w,nullptr);logWrites59.add(t,clock38(),wallFreq59);}
+static void flushReport(){if(reportSize&&logfile!=(PTR)-1)writeLog59(reportBuffer,reportSize);reportSize=0;}
+static void log(const char* s){if(logfile==(PTR)-1)return;DWORD n=0;while(s[n])++n;
  if(batchingReport&&n+2<=sizeof(reportBuffer)){if(reportSize+n+2>sizeof(reportBuffer))flushReport();memcpy(reportBuffer+reportSize,s,n);reportSize+=n;reportBuffer[reportSize++]='\r';reportBuffer[reportSize++]='\n';return;}
- WriteFile(logfile,s,n,&w,nullptr);WriteFile(logfile,"\r\n",2,&w,nullptr);}
+ writeLog59(s,n);writeLog59("\r\n",2);}
 
 // Built-in PCM tone. Audio is initialized off the game thread; only an event
 // signal is sent on confirmed manual selection or observed mode transition. No polling, file reads or audio
@@ -579,7 +586,8 @@ static volatile unsigned commandStageFR=0,commandPresetFR=0;
 static volatile u64 statusLoFR=0,statusHiFR=0;static volatile int statusFR=0;
 struct CommandFR{u64 lo,hi,time;unsigned stage,preset;};
 static CommandFR liveFR{};
-static Handle unsupportedFR{};
+static Handle unsupportedFR{}; // refused by exact validation; kept while FR's stage is 0
+static CensusOnceFR censusFR;
 static unsigned gateFR=99,appliedStageFR=99;static int publishedFR=0x7fffffff;
 static void readCommandFR(){
  for(int i=0;i<4;++i){long a=commandSeqFR;fenceFR();if(a&1)continue;
@@ -611,10 +619,9 @@ static void applyFR(u64 now){
 static void publishFR(){
  bool fault=!initialized59||disabled||hostErrors59||trialBlocked||!factoryEnabled||!modeReadEnabled||!phaseProbeEnabled;
  int s=0;Handle car=current;
- if(!fault&&car.valid()&&checkedCar39==car){
-  if(auto39.locked)s=unsupportedFR==car?-1:-2;
-  else if(supported39){for(unsigned i=0;i<presetCount36;++i)if(availablePreset55(layout55,i))s|=1<<i;}
-  else if(profileRetry53.retried)s=-1;
+ if(!fault&&car.valid()){
+  int mask=0;if(supported39)for(unsigned i=0;i<presetCount36;++i)if(availablePreset55(layout55,i))mask|=1<<i;
+  s=replyFR(state.stage!=0,checkedCar39==car,unsupportedFR==car,auto39.locked,supported39,profileRetry53.retried,mask);
  }
  _InterlockedExchange(&faultFR,fault?1:0);
  long q=statusSeqFR;statusSeqFR=q+1;fenceFR();statusLoFR=car.lo;statusHiFR=car.hi;statusFR=s;fenceFR();statusSeqFR=q+2;
@@ -868,6 +875,42 @@ static void census40(){
  }
  batchingReport=false;flushReport();log("RP55 CENSUS end; read only");
 }
+// FR, read only. R11's Montagne had the carrier, but no descriptor carried profile 6's type, group and
+// family together. After a stage's settled retry fails, one line per readable descriptor shows which
+// field differs, once per car and stage. Nothing here feeds validation, matching or writes.
+static void groupLineFR(unsigned slot,u32 type,u32 id,u64 family,unsigned rate,u32 rows,u32 cap,bool active){
+ const unsigned match=(type==layouts55[montagneB76].type?4u:0u)|(id==groupFor74(montagneB76)?2u:0u)|(family==0x0268C00593B5FC21ULL?1u:0u);
+ char line[160]{};unsigned k=0;
+ const auto add=[&](const char* name,u64 v,unsigned digits){
+  while(*name)line[k++]=*name++;
+  for(unsigned s=digits*4;s;){s-=4;line[k++]="0123456789ABCDEF"[(v>>s)&15];}
+ };
+ add("FR Montagne slot ",slot,2);add(" type ",type,8);add(" group ",id,8);add(" family ",family,16);add(" rate ",rate,4);
+ add(" rows ",rows,8);add("/",cap,8);add(" active ",active,1);add(" match ",match,1);
+ log(line);
+}
+static void censusMontagneFR(Handle h,unsigned stage){
+ __try{
+  if(!(h==current)||!verify(natives[15])||call(15,2,h.lo,h.hi).a!=montagneModel76)return;
+  const up c=lightingComponent(h);if(!c){log("FR Montagne census: lighting component unavailable");return;}
+  const unsigned n=read<u32>((PTR)(c+0x6c));const up a=read<up>((PTR)(c+0x70));
+  if(!groupCount52(n)||!readable(a,40ULL*n)){log("FR Montagne census: group array unavailable");return;}
+  if(!censusFR.take(h,stage))return;
+  batchingReport=true;
+  log("FR Montagne census, read only; hex; match bits 4 type, 2 group, 1 family; 7 is the profile's descriptor");
+  lognum("FR Montagne census stage: ",stage);lognum("FR Montagne census factory mode (4294967295=unknown): ",actualPattern(h));
+  lognum("FR Montagne census groups: ",n);
+  unsigned unreadable=0;
+  for(unsigned i=0;i<n;++i){
+   const up d=read<up>((PTR)(a+40ULL*i+8));if(!readable(d,160)){++unreadable;continue;}
+   const u32 type=read<u32>((PTR)(d+8)),id=read<u32>((PTR)(d+0x10)),rows=read<u32>((PTR)(d+0x90)),cap=read<u32>((PTR)(d+0x94));
+   const u64 family=read<u64>((PTR)(d+0x18));const unsigned rate=read<unsigned short>((PTR)(d+0x28));
+   groupLineFR(i,type,id,family,rate,rows,cap,id&&yes(call(17,3,h.lo,h.hi,id)));
+  }
+  lognum("FR Montagne census unreadable descriptors: ",unreadable);
+  batchingReport=false;flushReport();
+ }__except(1){batchingReport=false;flushReport();log("FR Montagne census interrupted; native lighting retained");}
+}
 // One bounded automatic read-only capture per failing Lowline episode, only
 // while the player is seated in stock pursuit mode. No new lighting writes.
 static void captureMissingLowline73(Handle target,unsigned stage,u64 model){
@@ -946,7 +989,9 @@ static void capturePhase(u64 now){
   deckPhase80(true);step28(1,curve42(preset36)?1600:onHold49(preset36,pulse36,speedPercent41,alternateOnMs49));return;
  }
  Handle target=playbackCar62();unsigned targetStage=playbackStage62();
- if(!target.valid()){presetCapture73.reset();checkedCar39={};supported39=false;profileRetry53.reset();livery70.reset();}
+ if(!target.valid()){presetCapture73.reset();checkedCar39={};supported39=false;profileRetry53.reset();livery70.reset();unsupportedFR={};}
+ // FR stage 0 after a refusal or an unsettled check: the next activation validates from the start.
+ else if(!targetStage&&(!supported39||unsupportedFR==target)){checkedCar39={};supported39=false;}
  if(!customEnabled39||!factoryEnabled||!modeReadEnabled||!target.valid()||targetStage<1||targetStage>2||playbackRestoring62()||!game.lights(target)){auto39.reset();profileRetry53.reset();return;}
  if(!focused)return; // Do not spend recovery attempts or force a new carrier in background.
  if(handoff63.blocked(target)){
@@ -960,15 +1005,17 @@ static void capturePhase(u64 now){
   checkedCar39={};supported39=false;profileRetry53.reset();auto39.reset();livery70.reset();
  }
  reportedIsolated63={};
- if(!(checkedCar39==target)){checkedCar39=target;supported39=compatible52(target);profileRetry53.begin(target,targetStage,now);auto39.reset();}
+ if(!(checkedCar39==target)){checkedCar39=target;unsupportedFR={};supported39=compatible52(target);profileRetry53.begin(target,targetStage,now);auto39.reset();}
  if(!supported39){
   if(!parkedActive62&&focused&&profileRetry53.ready(target,targetStage,now)){
    log("RP55 settled stock mode: one compatibility retry");supported39=compatible52(target);
+   if(!supported39){unsupportedFR=target;censusMontagneFR(target,targetStage);}
    if(!supported39&&exactCompatible52&&autoCensus56){__try{census40();}__except(1){batchingReport=false;flushReport();log("RP55 automatic read-only census interrupted");}}
   }
   if(!supported39){if(!parkedActive62&&targetStage==2&&layout55==3&&presetCapture73.pending(target)&&livery70.due(target,targetStage,now,focused,parkedActive62))captureMissingLowline73(target,targetStage,call(15,2,target.lo,target.hi).a);return;}
  }
  auto39.observe(target,targetStage,now);
+ if(!auto39.locked)unsupportedFR={}; // still trying: a later lock without a refusal reads as unavailable
  if(auto39.locked){if(!auto39.fallbackReported){auto39.fallbackReported=true;log("RP55 recovery budget exhausted; stock fallback; retries after FR stage 0 or lights off");if(!parkedActive62)factoryChoice.manual(target,targetStage,now);if(!parkedActive62&&exactCompatible52&&autoCensus56){__try{census40();}__except(1){batchingReport=false;flushReport();log("RP55 fallback read-only census interrupted");}}}return;}
  owns39=true;
  if(!focused||!auto39.due(now))return;
@@ -1166,7 +1213,6 @@ static void washFR(u64 now){
  }
 }
 static ContextRetry contextRetry;
-#include "timing58.hpp"
 
 static unsigned lastWorld58=0;
 static u64 lastReport57=0;static unsigned lastTicks57=0,lastHooks57=0,lastReject57=0;
@@ -1179,6 +1225,10 @@ static void timingReport57(u64 now){lognum("FR reflected light gate: ",washGateF
  lastReport57=now;lastTicks57=ticks;lastHooks57=hookHits;lastReject57=noResourceRejections;
  lognum("RP75 world light calls since report: ",worldCalls-lastWorld58);lastWorld58=worldCalls;
  lognum("RP75 VISE max callback gap ms: ",maxHostGap59);lognum("RP75 VISE unavailable preflights: ",hostUnavailable59);lognum("RP75 VISE native errors: ",hostErrors59);lognum("RP75 VISE last status: ",lastHostError59);
+ // Batched with this report. This callback and this report's own write count in the next window.
+ lognum("FR callbacks since report: ",callback59.run.count);lognum("FR callback mean us since report: ",callback59.run.mean());lognum("FR callback peak us since report: ",callback59.run.peak);
+ lognum("FR callback start gap peak us since report: ",callback59.gap.peak);lognum("FR callback us before that peak gap: ",callback59.beforeGap);callback59.window();
+ lognum("FR log writes since report: ",logWrites59.count);lognum("FR log write total us since report: ",logWrites59.sum());lognum("FR log write peak us since report: ",logWrites59.peak);logWrites59={};
  lognum("RP75 seated in emergency vehicle: ",current.valid());lognum("RP75 parked custom target active: ",parkedActive62);lognum("RP75 isolated old carriers: ",handoff63.count);lognum("RP75 fatal restore stop: ",trialBlocked);lognum("RP75 abandoned payload recoveries: ",recovered65);lognum("RP75 livery carrier recoveries: ",liveryRecoveries70);lognum("RP75 verified roof refreshes: ",roofRefreshes70);
  lognum("RP75 focus losses: ",focusLost71);lognum("RP75 focus returns: ",focusGained71);lognum("RP75 custom phase: ",trialStage);lognum("RP75 custom active: ",trialStage!=0);lognum("RP75 layout index: ",layout55);
  if(!trialStage)return;
@@ -1286,7 +1336,7 @@ static bool initialize59(){log("VIbrantFR 0.15.5-rp86-ffr1 headless for Florinid
  log(washNativesFR?"FR reflected light natives verified; opt-in only, off until FR selects a level":"FR reflected light natives unverified; reflected light unavailable");
  started=GetTickCount64();log("RP75 VISE host tick active; no private hook");log("FR headless: custom presets only via FfrVibrantV1; no UI, input, audio, AI or upstream world lights");return true;
 }
-static void hostTick59(void*,double){
+static void tickBody59(){
  static bool first=true;static u64 nextProbe=0;
  if(first){first=false;log("RP75 first VISE tick received");}
  if(!attempted59){
@@ -1305,6 +1355,10 @@ static void hostTick59(void*,double){
   if(!initialized59)_InterlockedExchange(&faultFR,1);
  }
  if(initialized59)update59();
+}
+static void hostTick59(void*,double){
+ if(!wallFreq59)QueryPerformanceFrequency(&wallFreq59);
+ callback59.begin(clock38(),wallFreq59);tickBody59();callback59.end(clock38(),wallFreq59);
 }
 static int initFailure60(int status,const char* reason){log(reason);lognum("RP75 init return status: ",status);closeLog60();return status;}
 extern "C" __declspec(dllexport) int vise_plugin_init(const v59::Host* host,v59::Info* info){
