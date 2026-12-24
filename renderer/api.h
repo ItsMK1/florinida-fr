@@ -1,4 +1,5 @@
 #pragma once
+#include <math.h>
 #include <stdint.h>
 // Single-producer, normalized coordinates. Text uses RGBA and UTF-16.
 struct HudApi {
@@ -12,3 +13,57 @@ struct HudApi {
     void (*licensePaper)(float,float,float,float);
 };
 using StartHud = const HudApi* (*)(const wchar_t*);
+
+// 0.8.0 radial action wheel, an optional separate export (HudApi above is unchanged).
+// Resolve with GetProcAddress(renderer,"FlorinidaRadial"); an older renderer has none, so null means
+// "no wheel". Call it on the same thread as HudApi, between drawing and HudApi::publish. The renderer
+// copies the payload at once: the caller may reuse or free it on return. Returns 1 if queued, 0 if
+// refused (null, other version or smaller size). The wheel is centred, 64% of the shorter screen side.
+enum : uint32_t {
+    FlorinidaRadialVersion = 1,
+    FlorinidaRadialSlots = 8,          // fixed: slot 0 at 12 o'clock, then clockwise, 45 degrees each
+    FlorinidaRadialEnabled = 1u,       // FlorinidaRadialSlot::flags
+    FlorinidaRadialController = 1u,    // FlorinidaRadialPayload::flags: default footer names the pad cancel
+};
+// Icons drawn by the renderer. Unknown values draw no glyph.
+enum FlorinidaRadialIcon : uint32_t {
+    FlorinidaIconNone, FlorinidaIconIdCard, FlorinidaIconPersonOut, FlorinidaIconSearchVehicle,
+    FlorinidaIconTowHook, FlorinidaIconEndStop, FlorinidaIconTablet, FlorinidaIconPatrolCar, FlorinidaIconPlate,
+    FlorinidaIconFreeze, FlorinidaIconCuffs, FlorinidaIconSearchPerson, FlorinidaIconEscort, FlorinidaIconSeat,
+    FlorinidaIconMedical, FlorinidaIconHelicopter, FlorinidaIconRoadblock, FlorinidaIconTalk,
+    FlorinidaIconDog, FlorinidaIconPaw,  // 0.8.0 K9; appended so earlier values keep their numbers
+    // R30: own drawings for Pull Over, Find a new spot and the dog orders. An older renderer shows these without an icon.
+    FlorinidaIconPullOver, FlorinidaIconNewSpot, FlorinidaIconDogSit, FlorinidaIconDogStay, FlorinidaIconDogLie,
+    FlorinidaIconDogLeap,
+    FlorinidaIconCount
+};
+// Plain values only (no pointers): NUL-terminated UTF-16; text past the array is never read.
+struct FlorinidaRadialSlot {
+    uint32_t icon;                     // FlorinidaRadialIcon
+    uint32_t flags;                    // FlorinidaRadialEnabled; a disabled slot is drawn muted
+    wchar_t label[32];
+};
+struct FlorinidaRadialPayload {
+    uint32_t version;                  // FlorinidaRadialVersion
+    uint32_t size;                     // sizeof(FlorinidaRadialPayload)
+    int32_t selected;                  // -1 none, else 0..7
+    uint32_t flags;                    // FlorinidaRadialController
+    wchar_t context[32];               // hub, gold, drawn upper case ("Traffic stop")
+    wchar_t title[48];                 // hub, white; empty: the selected slot's label
+    wchar_t target[48];                // hub, muted ("Driver"); may be empty
+    wchar_t footer[48];                // empty: "Release to select    Esc to cancel" (or B with Controller)
+    FlorinidaRadialSlot slots[FlorinidaRadialSlots];
+};
+static_assert(sizeof(wchar_t) == 2 && sizeof(FlorinidaRadialSlot) == 72 && sizeof(FlorinidaRadialPayload) == 944,
+              "FlorinidaRadial payload layout is fixed");
+using FlorinidaRadialFn = int (*)(const FlorinidaRadialPayload*);
+
+// The slot under a direction from the wheel centre in screen axes (+x right, +y down): 0 at 12 o'clock,
+// clockwise, each slot centred on its direction. -1 inside deadZone (same units as dx, dy) or for NaN.
+inline int FlorinidaRadialSector(float dx, float dy, float deadZone) {
+    if (!(dx * dx + dy * dy > deadZone * deadZone)) return -1;
+    const float pi = 3.14159265358979f;
+    float a = atan2f(dx, -dy);         // 0 up, clockwise positive
+    if (a < 0) a += 2 * pi;
+    return static_cast<int>((a + pi / 8) / (pi / 4)) % 8;
+}
