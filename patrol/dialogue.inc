@@ -259,7 +259,7 @@ bool willingToTalk(Ped me,Ped who,const Dispatch& state,unsigned generation) {
         return medicalTalkTarget(state,generation,who) && exists(who) && !IS_ENTITY_DEAD(who) &&
             closeTo(me,who,3.5f) && HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,who,TRUE,FALSE);
     return idEligible(me,who) &&
-        (!IS_PED_ON_FOOT(who) || HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,who,TRUE,FALSE)) &&
+        ((!IS_PED_ON_FOOT(who) && !canStandForArrest(who)) || HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,who,TRUE,FALSE)) &&
         !(who==suspect && stage==Custody::Fled) &&
         !vh::invoke<bool>(0xC7E07B7D44331FF4ull,who) && !vh::invoke<bool>(0x9959D871B7A60E03ull,who,me) &&
         (!vh::runtime.exists(0xE152AEA6B1DF64D3ull) || !vh::invoke<bool>(0xE152AEA6B1DF64D3ull,who));

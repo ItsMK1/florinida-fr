@@ -23,6 +23,7 @@ unsigned carTries=0;
 // Only attempts inside the boarding radius spend the standoff budget.
 unsigned closeCarTries=0;
 std::array<ULONGLONG,4> crewCheck{};
+std::array<unsigned,4> exitOrders{};
 bool marketCrew=false;
 unsigned insideCrew=2,boardingMask=0;
 ULONGLONG boardingUntil=0;
@@ -59,7 +60,7 @@ static constexpr ParkingBay marketBays[]{
     {{-2014.616f,-5362.256f,5.970f,0},2.352865f}
 };
 ULONGLONG shopMarkerUntil=0;
-bool shopMarkerExpired(ULONGLONG now)const{return marketCrew && shopMarkerUntil && now>=shopMarkerUntil;}
+bool shopMarkerExpired(ULONGLONG now)const{return (marketCrew || exteriorEscape) && shopMarkerUntil && now>=shopMarkerUntil;}
 bool marketParkingClear(Vector3 here,Vector3& road,float& heading){
     // Only surveyed exterior positions. The store interior volume extends
     // over the forecourt, so test the car footprint at the supplied height.
@@ -195,9 +196,20 @@ bool crewActive(size_t i) const {
     return results[i]==Result::Pending && exists(p) && !underOrder(p) && !hasCustodyRestraint(p) &&
            !IS_PED_DEAD_OR_DYING(p,FALSE);
 }
+bool crewOutstanding() const {
+    for(size_t i=0;i<actorCount;++i){
+        const auto p=incidentPeds[i];
+        if(results[i]==Result::Pending && exists(p) && !hasCustodyRestraint(p) && !IS_PED_DEAD_OR_DYING(p,FALSE))return true;
+    }
+    return false;
+}
 void updateMarketCar(Ped me,ULONGLONG now){
-    if(storePlan==2)return;
+    // Don't ask the officer to account for a crew that is already accounted for.
+    if(storePlan==2 || !crewOutstanding())return;
     const auto driver=incidentPeds[wheelman()];
+    // Escaped at the wheel is not an interrupted getaway.
+    if(driveIssued && results[wheelman()]==Result::Escaped && exists(vehicle) && exists(driver) &&
+       GET_PED_IN_VEHICLE_SEAT(vehicle,-1)==driver)return;
     const bool usable=exists(vehicle) && !IS_ENTITY_DEAD(vehicle) && crewActive(wheelman());
     const bool seated=usable && GET_PED_IN_VEHICLE_SEAT(vehicle,-1)==driver;
     if(driveIssued && seated){flight.update(driver,vehicle,now);return;}
@@ -240,8 +252,30 @@ void reactAtMarket(size_t i,Ped me,Ped ped){
             return;
         }
     }
-    if(i>=insideCrew || !IS_PED_ON_FOOT(ped) || !IS_PED_ARMED(ped,4) || ped==pickupPassenger)return;
+    if(ped==pickupPassenger)return;
     const auto now=GetTickCount64();
+    if(storePlan==2 && i==wheelman()){
+        // Same handoff as the Stolen Car driver once the car is abandoned.
+        if(!IS_PED_ON_FOOT(ped))return;
+        if(!flight.foot.next){
+            FlightDrive::keep(ped,false);
+            flight.foot.begin(ped,me,now);
+        }else flight.foot.update(ped,me,now);
+        return;
+    }
+    if(storePlan==2 && i<insideCrew && exists(vehicle) && GET_PED_IN_VEHICLE_SEAT(vehicle,seatFor(i))==ped){
+        // Nobody left to drive. Get out once the car has stopped.
+        const auto driver=incidentPeds[wheelman()];
+        const bool driverless=!exists(driver) || IS_PED_DEAD_OR_DYING(driver,FALSE) ||
+            GET_PED_IN_VEHICLE_SEAT(vehicle,-1)!=driver;
+        if(driverless && GET_ENTITY_SPEED(vehicle)<1.5f && exitOrders[i]<3 && now>=crewCheck[i]){
+            ++exitOrders[i];crewCheck[i]=now+6000;
+            TASK_LEAVE_VEHICLE(ped,vehicle,0,{},0,0);
+            fleetSample("Shop / getaway driver lost / passenger leaving car");
+        }
+        return;
+    }
+    if(i>=insideCrew || !IS_PED_ON_FOOT(ped) || !IS_PED_ARMED(ped,4))return;
     if(armedMask&bit){
         if(now<crewCheck[i])return;
         crewCheck[i]=now+2000;
@@ -255,10 +289,12 @@ void reactAtMarket(size_t i,Ped me,Ped ped){
         CLEAR_PED_TASKS(ped,TRUE,FALSE);
         // Give native AI space to take cover inside the sales room.
         constexpr auto area=0x8C68B7FB62CEAE5Cull,movement=0x65042FA8B2635EFFull;
-        if(vh::runtime.exists(area))vh::invoke<void>(area,ped,marketCenter,7.f,FALSE,FALSE,FALSE);
+        // A crew that bailed out down the road must not be pulled back to the shop.
+        const bool atShop=distance(position(ped),marketCenter)<=40.f;
+        if(atShop && vh::runtime.exists(area))vh::invoke<void>(area,ped,marketCenter,7.f,FALSE,FALSE,FALSE);
         if(vh::runtime.exists(movement))vh::invoke<void>(movement,ped,1);
         TASK_COMBAT_PED(ped,me,0,0,0,0);
         armedMask|=bit;
-        if(!driveIssued)instruction=L"Armed standoff at the 24/7.";
+        if(!driveIssued && atShop)instruction=L"Armed standoff at the 24/7.";
     }
 }

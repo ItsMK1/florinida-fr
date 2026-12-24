@@ -2,7 +2,16 @@
 static constexpr size_t actorLimit=std::tuple_size<decltype(incidentPeds)>::value;
 static_assert(actorLimit>=15 && actorLimit<=32);
 Ped actorTarget{};
-unsigned placementPass=0,combatIssued=0;
+unsigned placementPass=0,nearbyPasses=0,combatIssued=0;
+// Shop exteriors only. Counts confirmed landing failures with the officer on
+// scene. Model streaming and distant collision gaps never count against the site.
+unsigned blockedLandings=0;
+static constexpr float exteriorCheckRadius=40.f; // The radio's arrival radius.
+// A model that never loads can't hold the call open. Only time on scene counts,
+// and each robber placed starts a new wait for the next.
+static constexpr ULONGLONG exteriorModelWait=60000;
+ULONGLONG modelDeadline=0;
+bool modelsMissing=false;
 
 // Series X 1.0.2.1, Weapon-definitions.csv + ViceHook-records.csv. Use the
 // inventory keys shared with the armory, with a separate roll per actor.
@@ -15,24 +24,52 @@ struct ActorInventory {
 };
 std::array<ActorInventory,actorLimit> actorInventory{};
 struct EncounterCheck {
-    ULONGLONG next=0; // Zero also retires a subject the officer has released.
+    ULONGLONG next=0;
     unsigned retries=0;
+    Ped officer{};      // Who the last combat order was against.
+    bool released=false; // The officer let this person go. Never order them again.
 };
 std::array<EncounterCheck,actorLimit> encounterChecks{};
 
-void resetActors() {
-    for(auto& person:incidentCivilians) {
-        if(exists(person) && person!=pickupPassenger && !keepSceneSubject(person)){
-            // Keep a living victim EMS is treating or has queued; releasing
-            // them mid-treatment let the game despawn them (0.6.0 KL-STAB).
-            const auto slot=std::find(emsHeldVictims.begin(),emsHeldVictims.end(),Ped{});
-            if(slot!=emsHeldVictims.end() && !IS_ENTITY_DEAD(person) && underTreatment(person)){
-                *slot=person;fleetSample("EMS / scene cleared / victim kept for treatment");
-            }else vh::invoke<void>(0xE9D4698BB68E2D07ull,&person);
+// Shots Fired suspects sometimes fled after one shot. Repeating the combat order never changed why they ran: it is
+// the person's own profile. eCombatAttributes of this build (VISE-world-systems.json, not the GTA V numbers):
+// DisableFleeFromCombat 43, AlwaysFight 7. Same write and read-back as ArrestRole. Only what was off is turned on,
+// and only that is turned off again, before anyone else gives this person an order.
+struct FightRole {
+    static constexpr int attributes[]{43,7};
+    Ped who{};
+    unsigned changed=0;
+    void take(Ped p,size_t actor){
+        if(who==p)return;
+        restore();who=p;
+        if(!vh::runtime.exists(ArrestRole::read) || !vh::runtime.exists(ArrestRole::write)){
+            fleetSample("KL-SHOTS / combat attributes unavailable");return;
         }
+        for(unsigned i=0;i<std::size(attributes);++i)if(!vh::invoke<bool>(ArrestRole::read,p,attributes[i])){
+            vh::invoke<void>(ArrestRole::write,p,attributes[i],TRUE);changed|=1u<<i;
+        }
+        char line[112];
+        sprintf_s(line,"KL-SHOTS / actor %u stands and fights / no-flee %d / always-fight %d / changed %u",unsigned(actor+1),
+            int(vh::invoke<bool>(ArrestRole::read,p,attributes[0])),int(vh::invoke<bool>(ArrestRole::read,p,attributes[1])),changed);
+        fleetSample(line);
+    }
+    void restore(){
+        if(changed && exists(who))for(unsigned i=0;i<std::size(attributes);++i)
+            if(changed&(1u<<i))vh::invoke<void>(ArrestRole::write,who,attributes[i],FALSE);
+        who={};changed=0;
+    }
+};
+std::array<FightRole,actorLimit> fightRoles{};
+
+void resetActors() {
+    for(auto& role:fightRoles)role.restore();
+    for(auto& person:incidentCivilians) {
+        if(exists(person) && person!=pickupPassenger && !keepSceneSubject(person) && !holdForEms(person,false))
+            vh::invoke<void>(0xE9D4698BB68E2D07ull,&person);
         person={};
     }
-    actorTarget={}; placementPass=combatIssued=0; actorInventory={}; encounterChecks={};
+    actorTarget={}; placementPass=nearbyPasses=combatIssued=blockedLandings=0; actorInventory={}; encounterChecks={};
+    modelDeadline=0; modelsMissing=false;
 }
 
 void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
@@ -44,21 +81,56 @@ void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
     // against every confirmed landing, including survivors of a partial pass.
     std::array<Vector3,actorLimit> placed{};
     size_t filled=0;
+    auto actorAt=[&](size_t slot)->Ped& {
+        return slot<actorCount?incidentPeds[slot]:incidentCivilians[slot-actorCount];
+    };
+    // An earlier actor can be lost between passes while later ones survive.
+    auto nearSurvivor=[&](size_t from,Vector3 point,float gap) {
+        for(size_t j=from;j<total;++j)
+            if(exists(actorAt(j)) && distance(position(actorAt(j)),point)<gap) return true;
+        return false;
+    };
     auto clearSpot=[&](Vector3 point) {
         if(distance(here,point)<3.f) return false;
         for(size_t j=0;j<filled;++j) if(distance(placed[j],point)<2.f) return false;
-        return !vehicleAtPoint(point,2.5f);
+        return !nearSurvivor(filled,point,2.f) && !vehicleAtPoint(point,2.5f);
     };
     unsigned probes=0;
     const unsigned limit=total==1?5:64;
     const float heading=GET_ENTITY_HEADING(me);
     ++placementPass;
+    // Distant collision can expose only one landing. Passes made before the
+    // encounter radius must not count toward shrinking the requested group.
+    const bool nearby=stabbing || std::hypot(here.x-anchor.x,here.y-anchor.y)<=shotsContactRadius;
+    if(nearby)++nearbyPasses;
+    const bool onScene=exteriorEscape && std::hypot(here.x-anchor.x,here.y-anchor.y)<=exteriorCheckRadius;
+    if(!onScene)modelDeadline=0;
+    // Settle for the actors already standing when slot can't be filled.
+    auto startWithPlaced=[&](size_t slot,const char* why) {
+        // Never advertise missing actors or start a stabbing without a civilian.
+        size_t standing=filled;
+        if(!stabbing) for(size_t j=slot+1;j<total;++j) if(exists(incidentPeds[j])) ++standing;
+        if(standing<(stabbing?2u:1u)) return false;
+        char note[100];
+        sprintf_s(note,"Incident / %s / placed %u of %u characters",why,unsigned(standing),unsigned(total));
+        fleetSample(note);
+        if(!stabbing) {
+            // Close the gap left by a lost actor. A survivor beyond the
+            // final count would stand here unmarked and unaccounted for.
+            for(size_t j=slot+1;j<total;++j) {
+                const auto survivor=std::exchange(incidentPeds[j],Ped{});
+                if(exists(survivor)) incidentPeds[filled++]=survivor;
+            }
+            actorCount=filled;
+        }
+        return true;
+    };
     for(size_t i=0;i<total;++i) {
-        auto& person=i<actorCount?incidentPeds[i]:incidentCivilians[i-actorCount];
+        auto& person=actorAt(i);
         if(exists(person)) {placed[filled++]=position(person);continue;}
         Vector3 spot{};
         bool found=false;
-        if(!i && anchor.x==arrowForecourt.x && anchor.y==arrowForecourt.y && clearSpot(anchor)) {
+        if(!exteriorEscape && !i && anchor.x==arrowForecourt.x && anchor.y==arrowForecourt.y && clearSpot(anchor)) {
             spot=anchor; found=true;
         }
         // One shared probe budget per pass, varying the search on retries.
@@ -68,45 +140,56 @@ void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
             const float angle=total==1?1.57079633f*float(n):2.39996323f*float(n)+.61f*float(placementPass-1);
             const Vector3 sample{anchor.x+radius*std::cos(angle),anchor.y+radius*std::sin(angle),anchor.z,0};
             found=safeFloor(sample,spot,0) && clearSpot(spot);
+            if(found && exteriorEscape)
+                found=distance(spot,anchor)<=10.f && std::abs(spot.z-anchor.z)<1.5f && !GET_INTERIOR_AT_COORDS(spot);
         }
-        if(!found && !i) {
+        if(!found && !i && !exteriorEscape) {
             float roadHeading=0;
             found=clearRoad(anchor,here,spot,roadHeading) && !GET_INTERIOR_AT_COORDS(spot) && clearSpot(spot);
         }
-        if(!found && distance(here,anchor)<=20.f && IS_PED_ON_FOOT(me) &&
+        if(!found && !exteriorEscape && distance(here,anchor)<=20.f && IS_PED_ON_FOOT(me) &&
            !GET_INTERIOR_FROM_ENTITY(me) && gps::validDestination({here.x,here.y,here.z})) {
             if(!walked || distance(*walked,here)>16.f || std::abs(walked->z-here.z)>2.f) walked=here;
             spot=*walked; found=clearSpot(spot);
             if(!found && distance(here,spot)>=3.f) walked=here;
         }
         if(!found) {
-            // Never advertise missing actors or start a stabbing without a civilian.
-            // Distant collision can expose only one landing. Do not shrink the
-            // requested group before reaching the encounter radius.
-            const bool nearby=stabbing || std::hypot(here.x-anchor.x,here.y-anchor.y)<=shotsContactRadius;
-            if(nearby && placementPass>=5 && filled>=(stabbing?2u:1u)) {
-                char note[100];
-                sprintf_s(note,"Incident / limited floor space / placed %u of %u characters",unsigned(filled),unsigned(total));
-                fleetSample(note);
-                if(!stabbing) actorCount=filled;
-                break;
-            }
+            if(onScene)++blockedLandings;
+            const bool settled=exteriorEscape?blockedLandings>=5:nearby && nearbyPasses>=5;
+            if(settled && startWithPlaced(i,"limited floor space"))break;
             instruction=filled?L"Finding clear pedestrian space near the scene.":L"Walk a few metres near the marker, clear of parked cars.";
             return;
         }
-        if(!spawn(i,spot,heading))return;
+        if(!spawn(i,spot,heading)) {
+            if(onScene && !modelPending)++blockedLandings;
+            // Spawning can yield. Don't settle a call that was dismissed meanwhile.
+            if(onScene && modelPending && current()) {
+                const auto now=GetTickCount64();
+                if(!modelDeadline)modelDeadline=now+exteriorModelWait;
+                else if(now>=modelDeadline) {
+                    if(startWithPlaced(i,"suspect model never loaded"))break;
+                    modelsMissing=true;
+                }
+            }
+            return;
+        }
+        modelDeadline=0;
         // Reuse the verified model streaming and landing checks, then move
         // civilian handles out of the suspect list before publishing anything.
         if(i>=actorCount) {person=incidentPeds[i];incidentPeds[i]={};}
         const auto landed=position(person);
-        for(size_t j=0;j<filled;++j) if(distance(placed[j],landed)<1.5f) {
+        bool crowded=nearSurvivor(i+1,landed,1.5f);
+        for(size_t j=0;j<filled;++j) crowded=crowded || distance(placed[j],landed)<1.5f;
+        if(crowded) {
             vh::invoke<void>(0x066C9A3A33F10EBFull,&person);person={};
+            if(onScene)++blockedLandings;
             instruction=L"Rechecking pedestrian spacing.";return;
         }
         placed[filled++]=landed;
         if(i<actorCount && vh::runtime.exists(blockAmbientEvents)) vh::invoke<void>(blockAmbientEvents,person,TRUE);
     }
     started=true;
+    if(exteriorEscape)return; // Exterior roles use the robbery reaction and custody path.
     instruction=stabbing?L"Knife incident located. Protect the civilians.":
         actorCount>1?L"Multiple suspects located. Account for each suspect.":L"Shots fired suspect located.";
     report(instruction);
@@ -116,8 +199,11 @@ void actorTick(size_t i,Ped me,Ped ped) {
     const bool stabbing=call->incident==Incident::Stabbing;
     if(!stabbing && call->incident!=Incident::Shooting)return;
     const unsigned bit=1u<<i;
-    if(surrenderMask&bit)return;
+    if((surrenderMask&bit) || ped==pickupPassenger || !exists(ped) || IS_PED_DEAD_OR_DYING(ped,FALSE) ||
+       hasCustodyRestraint(ped) || underOrder(ped)){fightRoles[i].restore();return;}
     const auto now=GetTickCount64();
+    // Holds even when the release came before this person was armed.
+    if(!stabbing && encounterChecks[i].released){fightRoles[i].restore();return;}
     if(!stabbing && (combatIssued&bit)) {
         // A submitted task can be displaced by native flight. Only recover a
         // confirmed interruption. Moving or taking cover can be normal AI.
@@ -125,12 +211,25 @@ void actorTick(size_t i,Ped me,Ped ped) {
         if(!check.next || now<check.next || ped==pickupPassenger)return;
         check.next=now+1500;
         constexpr uint64_t inCombat=0x9959D871B7A60E03ull;
-        if(!vh::runtime.exists(FootFlight::fleeing) || !vh::runtime.exists(inCombat) ||
-           !vh::invoke<bool>(FootFlight::fleeing,ped) || vh::invoke<bool>(inCombat,ped,me) ||
-           !IS_PED_ON_FOOT(ped) || !IS_PED_ARMED(ped,4))return;
+        if(!vh::runtime.exists(inCombat) || !IS_PED_ON_FOOT(ped) || !IS_PED_ARMED(ped,4))return;
+        if(vh::invoke<bool>(inCombat,ped,me)){check.officer=me;return;}
+        // The player's character changed. The old order targets someone else,
+        // so reissue it once against the current officer.
+        const bool newOfficer=check.officer!=me;
+        if(!newOfficer && (!vh::runtime.exists(FootFlight::fleeing) || !vh::invoke<bool>(FootFlight::fleeing,ped)))return;
+        // The flight flag can outlast a surrender, a native arrest or a fall.
+        if(taskRunning(ped,97) || taskRunning(ped,106) || detained(ped) || Escort::downed(ped))return;
         TASK_COMBAT_PED(ped,me,0,0,0,0);
+        check.officer=me;
+        if(newOfficer){
+            check.next=now+3500;
+            fleetSample("KL-SHOTS / officer changed / encounter reissued");
+            return;
+        }
         ++check.retries;
-        check.next=check.retries<2?now+3500:0;
+        // A later interruption is independent of an earlier one. Back off
+        // persistent flight but keep observing until the scene releases this actor.
+        check.next=now+(check.retries<2?3500:10000);
         char note[112];
         sprintf_s(note,"KL-SHOTS / actor %u fleeing, encounter inactive / task retry %u",unsigned(i+1),check.retries);
         fleetSample(note);
@@ -138,6 +237,7 @@ void actorTick(size_t i,Ped me,Ped ped) {
     }
     auto standDown=[&] {
         if(stabbing)actorTarget={};
+        fightRoles[i].restore();
         if(combatIssued&bit)CLEAR_PED_TASKS(ped,TRUE,FALSE);
         sceneCompliance[i].start(ped,me,now);
         surrenderMask|=bit;
@@ -184,9 +284,10 @@ void actorTick(size_t i,Ped me,Ped ped) {
         if(now>=inventory.deadline)standDown();
         return;
     }
+    if(!stabbing)fightRoles[i].take(ped,i);
     TASK_COMBAT_PED(ped,target,0,0,0,0);
     if(stabbing)actorTarget=target;
-    else encounterChecks[i].next=now+1500;
+    else {encounterChecks[i].next=now+1500;encounterChecks[i].officer=me;}
     if(!combatIssued) {
         instruction=stabbing?L"Knife attack in progress. Protect the civilians.":L"Shots fired. Resolve the encounter.";
         report(instruction);

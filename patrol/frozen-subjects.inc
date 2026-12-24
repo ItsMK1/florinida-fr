@@ -25,11 +25,24 @@ struct WaitingPrisoner {
     CuffProp prop{};
     Ped driver{};       // see checkSeat
     unsigned reclaims=0;
+    bool issued=false;  // seat write sent in the open episode (taskRetry)
+    SeatExit exit{};    // see watchSeatExit
 };
 std::vector<WaitingPrisoner> waitingPrisoners;
 WaitingPrisoner* waitingFor(Ped p) {
     for(auto& entry:waitingPrisoners)if(entry.person==p)return &entry;
     return nullptr;
+}
+// Custody holds this person in a vehicle seat, including while checkSeat reclaims it.
+bool seatedInCustody(Ped p) {
+    if(p.valid() && p==suspect && stage==Custody::Seated)return true;
+    const auto* prior=waitingFor(p);
+    return prior && prior->car.valid();
+}
+// A retained prisoner keeps their seat through the reclaim window, when it can read natively free.
+bool heldPrisonerSeat(Vehicle car,int seat) {
+    for(const auto& prior:waitingPrisoners)if(prior.car.valid() && prior.car==car && prior.seat==seat)return true;
+    return false;
 }
 bool underOrder(Ped p) {return p==suspect || frozenSubject(p) || waitingFor(p);}
 bool canSetAside(){
@@ -37,9 +50,18 @@ bool canSetAside(){
         transportEscort().person!=suspect && !custodyCarry.owns(suspect) && !seatRetryDeadline;
 }
 bool canSelectStop() {return stage==Custody::None || (stage==Custody::Stopped && freezeOwnsTasks) || canSetAside();}
+// An interrupted tackle leaves an unrestrained retry target, not an active handoff.
+// Only allow a switch to an actual Freeze order or to a prisoner this officer already holds.
+bool canSelectFrozen(Ped me){return canSelectStop() || (stage==Custody::Fled && officer==me);}
+// The old target has no Freeze to swap back into otherStops. Leave its AI alone.
+void clearFledTarget(const char* note){
+    for(size_t i=0;i<incidentPeds.size();++i)if(incidentPeds[i]==suspect)releasedFromStop[i]=true;
+    reset();
+    fleetSample(note);
+}
 void setAside(){
     waitingPrisoners.push_back({suspect,officer,releasedWithCustody,currentIntake,cuffedHold,custodyCarry,
-        cuffFlagSet,transport,prisonerSeat,seatRetryDeadline,nextSeatAttempt,cuffProp,seatDriver,seatReclaims});
+        cuffFlagSet,transport,prisonerSeat,seatRetryDeadline,nextSeatAttempt,cuffProp,seatDriver,seatReclaims,seatIssued,seatExit});
     cuffProp={};
     releasedWithCustody={};
     reset();
@@ -47,9 +69,10 @@ void setAside(){
 }
 bool selectPrisoner(Ped p,Ped me){
     auto* found=waitingFor(p);
-    if(!found || !canSelectStop() || found->owner!=me || !exists(p) || IS_ENTITY_DEAD(p))return false;
+    if(!found || !canSelectFrozen(me) || found->owner!=me || !exists(p) || IS_ENTITY_DEAD(p))return false;
     const auto selected=*found;
     waitingPrisoners.erase(waitingPrisoners.begin()+(found-waitingPrisoners.data()));
+    if(stage==Custody::Fled)clearFledTarget("Custody / selected prisoner after flight / previous retry cleared");
     if(canSetAside())setAside();
     else if(stage==Custody::Stopped){
         otherStops.push_back({suspect,officer,compliance,custodyClips,releasedWithCustody==suspect});
@@ -61,7 +84,7 @@ bool selectPrisoner(Ped p,Ped me){
     cuffedHold=selected.hold;custodyCarry=selected.carry;cuffFlagSet=selected.flag;
     transport=selected.car;prisonerSeat=selected.seat;
     seatRetryDeadline=selected.deadlineAt;nextSeatAttempt=selected.retryAt;
-    seatDriver=selected.driver;seatReclaims=selected.reclaims;
+    seatDriver=selected.driver;seatReclaims=selected.reclaims;seatIssued=selected.issued;seatExit=selected.exit;
     stage=transport.valid()?Custody::Seated:Custody::Cuffed;
     fleetSample("Custody / selected retained prisoner");
     return true;
@@ -75,6 +98,7 @@ bool keepSceneSubject(Ped p) {
 }
 void selectFrozen(FrozenSubject& order) {
     // Transfer the running pose. Restarting it here interrupts a held idle.
+    if(stage==Custody::Fled)clearFledTarget("Custody / selected frozen subject after flight / previous retry cleared");
     if(canSetAside())setAside();
     const auto selected=order;
     if(stage==Custody::None) {
@@ -104,7 +128,8 @@ void endFreeze(FrozenSubject& order,bool releaseHold) {
         }
     }
     for(size_t i=0;i<incidentPeds.size();++i)if(incidentPeds[i]==p)releasedFromStop[i]=true;
-    if(order.fromClosedScene)vh::invoke<void>(0xE9D4698BB68E2D07ull,&order.person);
+    // EMS may still be treating them. releaseEmsHeld then frees them instead.
+    if(order.fromClosedScene && !holdForEms(p,true))vh::invoke<void>(0xE9D4698BB68E2D07ull,&order.person);
 }
 void monitorOtherStops(Ped me,ULONGLONG now) {
     if(otherStops.empty())return;

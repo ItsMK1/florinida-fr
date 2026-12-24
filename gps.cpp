@@ -293,6 +293,17 @@ LRESULT CALLBACK deliver(int code,WPARAM remove,LPARAM payload) {
     return CallNextHookEx(nullptr,code,remove,payload);
 }
 }
+// Only the explicit traffic-stop pin command reads this. Never request travel,
+// change the route, or use the map's display altitude as a parking surface.
+std::optional<Point> activePin() {
+    BYTE* base=retailImage();
+    if(!base || !matches(base,getterRva,getterBytes) || !accessible(base+managerRva,sizeof(void*),base))return {};
+    const auto mgr=load<BYTE*>(base+managerRva);
+    if(!mgr || !accessible(mgr,0x30) || !activeSlot(mgr))return {};
+    Point point{load<float>(mgr+0x14),load<float>(mgr+0x18)};
+    if(!validDestination({point.x,point.y,0}) || load<BYTE*>(base+managerRva)!=mgr || !routedTo(mgr,point))return {};
+    return point;
+}
 std::optional<Position> landingStreamRequest() {
     std::lock_guard<std::mutex> lock(landingGate);
     return streamPosition;

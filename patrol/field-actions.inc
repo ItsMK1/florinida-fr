@@ -9,11 +9,12 @@ bool besideDriverWindow(Ped me,Ped driver,Vehicle car) {
     return officerLocal.x*(driverLocal.x>0.f?1.f:-1.f)>.4f &&
         std::hypot(seat.x-feet.x,seat.y-feet.y)<2.f && std::abs(seat.z-feet.z)<2.5f;
 }
-FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasualty=false,std::optional<Entity> focus={}){
+FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasualty=false,std::optional<Entity> focus={},
+                       std::optional<Vehicle>* plateAhead=nullptr){
     if(!exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE))return {};
     if(!IS_PED_ON_FOOT(me)){
         if(trafficStop.driver.valid())return {};
-        const auto target=TrafficStop::aheadOf(me,true,false);
+        const auto target=TrafficStop::aheadOf(me,true,false,plateAhead);
         if(target.driver.valid())return {Action::TrafficStop,target.driver,target.car,L"Pull over vehicle ahead",generation};
         return {};
     }
@@ -36,7 +37,7 @@ FieldHint resolveField(Ped me,unsigned generation,Vehicle towCar,bool nearCasual
                 return {Action::AskID,p,trafficStop.vehicle,L"Request driver's license",generation,true};
             return {};
         }
-        if(p!=suspect && !eligible(me,p,3.5f,TargetUse::Freeze))return {};
+        if(p!=suspect && !eligible(me,p,direct?chosenReach:nearReach,TargetUse::Freeze))return {};
         if(!direct && !HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,p,TRUE,FALSE))return {};
         return {Action::AskID,p,{},L"Ask this person for ID",generation};
     };
@@ -112,11 +113,12 @@ struct CasualtyGuard {
     ULONGLONG quietUntil=0;
     bool wasFocused=false;
     Ped lastCasualty{};
+    Entity lastBare{}; // the focused person last logged as having no field option
     FieldHint sample(Ped me,unsigned generation,Vehicle& found,bool nearbyBody,ULONGLONG now,
-                     std::optional<Entity>* sampled=nullptr){
+                     std::optional<Entity>* sampled=nullptr,std::optional<Vehicle>* plateAhead=nullptr){
         found={};
         if(!exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE))return {};
-        if(!IS_PED_ON_FOOT(me))return resolveField(me,generation,{});
+        if(!IS_PED_ON_FOOT(me))return resolveField(me,generation,{},false,{},plateAhead);
         const Entity target=fieldTarget();
         // Share this tick's result, including an empty result, with the
         // custody hint. An explicit key press still rechecks its own target.
@@ -128,6 +130,17 @@ struct CasualtyGuard {
         if(!person && (target.valid() || !quiet))found=recoveryUnit.markCandidate(me,quiet,target);
         const auto hint=resolveField(me,generation,found,nearbyBody || (wasFocused && now<quietUntil),target);
         const bool casualty=hint.action==Action::RequestEMS || hint.action==Action::Coroner;
+        // Once per focused person: why Request ID and Talk are not offered.
+        if(person && !hint.label && target!=lastBare && !IS_ENTITY_DEAD(target)){
+            const Ped p=target;
+            char line[160];
+            sprintf_s(line,"Field / focus without ID / %.1f m / human %d on foot %d can stand %d crew %d order %d cuffed %d mission %d",
+                      double(distance(position(me),position(p))),int(IS_PED_HUMAN(p)!=0),int(IS_PED_ON_FOOT(p)!=0),
+                      int(canStandForArrest(p)),int(serviceCrew(p)),int(underOrder(p)),int(IS_PED_CUFFED(p)!=0),
+                      int(IS_ENTITY_A_MISSION_ENTITY(p)!=0));
+            fleetSample(line);
+            lastBare=target;
+        }else if(hint.label)lastBare={};
         const auto current=casualty?hint.ped:Ped{};
         if(current!=lastCasualty){
             const char* transition=!current.valid()?"lost":lastCasualty.valid()?"changed":"acquired";

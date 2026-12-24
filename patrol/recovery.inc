@@ -203,7 +203,8 @@ struct RecoveryUnit {
         if(!exists(v) || !vh::invoke<bool>(isVehicle,v)) return false;
         const int count=GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(v);
         if(count<0 || count>64) return false;
-        for(int seat=-1;seat<count;++seat) if(GET_PED_IN_VEHICLE_SEAT(v,seat).valid()) return false;
+        // An attached K9 leaves its seat natively free.
+        for(int seat=-1;seat<count;++seat) if(GET_PED_IN_VEHICLE_SEAT(v,seat).valid() || k9SeatReserved(v,seat)) return false;
         return true;
     }
     static bool modelDimensions(uint64_t key,Vector3& low,Vector3& high) {

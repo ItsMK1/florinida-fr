@@ -119,7 +119,8 @@ struct CuffProp {
         vh::invoke<void>(show,item,TRUE);
         pinRight(holder,now);
     }
-    void update(Ped holder,ULONGLONG now){
+    bool hiddenInSeat=false;
+    void update(Ped holder,ULONGLONG now,bool seated=false){
         if(!item.valid() || now<checkAt)return;
         if(!owned() || !exists(holder) || !IS_ENTITY_ATTACHED_TO_ENTITY(item,holder)){
             clear(holder);note(holder,"attachment lost");return;
@@ -132,6 +133,17 @@ struct CuffProp {
         if(!logged && !checking && !(gap<.25f)){clear(holder);return;}
         const auto left=leftWrist?GET_WORLD_POSITION_OF_ENTITY_BONE(holder,leftWrist):Vector3{};
         const float width=leftWrist?distance(hand,left):-1.f;
+        // The rigid prop cannot bridge the seated pose (Test 1, wrists 318 mm apart).
+        // Keep the native restraint. Hide only our prop until a plausible pose returns.
+        const bool hide=seated && leftWrist && std::abs(width-2*ringCentre)>maxSpanMismatch+poseDrift;
+        if(hide!=hiddenInSeat){
+            vh::invoke<void>(show,item,hide?FALSE:TRUE);hiddenInSeat=hide;
+            note(holder,hide?"seated wrist span / prop hidden":"seat pose ended / prop restored");
+            // The attachment did not change while hidden. Keep its fit state: Measure is only valid
+            // after pinRight, so a settled two-ring pin must go through the normal refit.
+            if(!hide){staleSince=0;refits=0;}
+        }
+        if(hide){verified=false;return;}
         const bool canRead=vh::runtime.exists(0x4F1ED7B7E7660CD7ull);
         const float rightGap=canRead?
             distance(GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(item,{ringCentre,0,0,0}),hand):-1.f;

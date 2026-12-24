@@ -15,7 +15,13 @@ enum class Action { Freeze, Cuff, Drag, Seat, Release, Book, Spawn, Issue, Wear,
     // 0.7.0 Test #1: dedicated running tackle (QuickTackle). Appended likewise.
     Tackle,
     // 0.7.0: ready stance toggle (QuickReady). Appended likewise.
-    ReadyStance };
+    ReadyStance,
+    // 0.8.0 K9 (port of DutchxArms' K9 Patrol 0.8.20). Appended; send only through sendK9.
+    K9Spawn,K9Adopt,K9Recall,K9Stay,K9Sit,K9Lie,K9Heal,K9Track,K9Contain,K9Tackle,K9Attack,
+    K9Enter,K9Exit,K9Auto,K9Distance,K9Dismiss,
+    // 0.8.0 R13: move the stopped driver to another roadside spot. Appended likewise; not a K9 action.
+    // Send only through sendWheel, which pins the stop that was shown (wheel and radio menu alike).
+    FindNewSpot };
 // 0.7.0 Test #5: VIbrant FR presets, key n = presets36[n-1] in vibrant/preset_pack.hpp.
 inline constexpr const wchar_t* lightPresets[]{L"W Split",L"Crossfire",L"W Double",L"W SigAlert",L"W Comet",L"W Action",
     L"FS Double 80",L"FS Double120",L"FS Triple90",L"FS Quad75",L"FS Legend",L"Amber Sweep",L"DVI Sync",L"DVI Ultra 12",L"DVI Ultra"};
@@ -99,6 +105,54 @@ struct TowInspection { float metres; bool onFoot; };
 std::optional<TowInspection> roadsideVehicle();
 std::optional<float> witnessDistance(const char* incident);
 void sendTarget(Action action,TargetPrompt displayed);
+// 0.8.0 radio wheel. A snapshot of state the patrol script published (field sample, custody choices,
+// active stop, car ahead, pursuit), taken under one lock. Sectors follow this display order per mode:
+//   OnFoot:      AskID Freeze Cuff Search Drag Seat RequestGround RequestEMS
+//   Driving:     TrafficStop(pull over) RadioPlate RequestGround RequestAir
+//   TrafficStop: AskID DriverOut SearchVehicle Tow EndTrafficStop RequestGround RadioPlate
+//                and FindNewSpot last, present only while the stop can be moved
+//   Pursuit:     Roadblock RequestGround RequestAir
+enum class WheelMode : unsigned { None, OnFoot, Driving, TrafficStop, Pursuit, Custody };
+struct WheelContext {
+    WheelMode mode=WheelMode::None;
+    unsigned generation=0;              // shift the snapshot belongs to
+    std::array<Action,10> sectors{};    // only the first count are used
+    unsigned count=0,enabled=0;         // enabled bit i: sectors[i] can be sent now
+    FieldHint field{};                  // AskID, RequestEMS or pull-over target
+    TargetPrompt person{};              // Freeze, Cuff, Search, Drag, Seat target
+    Ped driver{}; Vehicle car{};        // active stop or pursued vehicle
+    Vehicle plate{},tow{};              // RadioPlate target, marked tow vehicle
+    FieldHint talk{};                   // Talk: the person H would talk to. The radio opens the conversation.
+    bool inCar=false;                   // TrafficStop: the officer is in a driver's seat
+    int slot(Action a) const { for(unsigned i=0;i<count && i<sectors.size();++i) if(sectors[i]==a) return int(i); return -1; }
+    bool can(Action a) const { const int i=slot(a); return i>=0 && ((enabled>>i)&1u)!=0; }
+};
+// Custody follows live aim, so it can come or go while the wheel is steered. For sectors that do not act
+// on the prisoner (Backup, EMS, Open MDT) that is still the same wheel.
+inline bool sameWheel(const WheelContext& a,const WheelContext& b) {
+    return a.mode==b.mode || (a.mode!=WheelMode::None && b.mode!=WheelMode::None &&
+        (a.mode==WheelMode::Custody || b.mode==WheelMode::Custody));
+}
+WheelContext wheelContext();
+// Sends one displayed sector with the targets that snapshot pinned. False (result() says why) if the
+// shift, mode, eligibility or that action's target changed, or the queue refused it. Never retargets.
+bool sendWheel(Action action,const WheelContext& displayed);
+bool sendStopPin(const WheelContext& displayed,gps::Point point);
+// 0.8.0 K9. A snapshot the patrol script published. serial changes whenever the dog changes.
+// target: the eligible person in direct focus (Track/Contain/Tackle/Attack). adopt: the aimed male
+// Malinois within 15 m while no K9 is on duty. onFoot: the living officer is on foot and uses no vehicle,
+// sampled every 200 ms on duty with or without a dog (gates Spawn and Adopt). It says nothing about the
+// dog; riding does. K9Attack is lethal: send it only from its named command.
+struct K9Status {
+    unsigned generation=0,serial=0;
+    Ped dog{},target{},adopt{};
+    bool onFoot=false,riding=false,autoRide=true,closeFollow=false;
+    std::wstring text;
+};
+K9Status k9Status();
+// Queues one K9 action pinned to the shown shift, serial, dog and, where relevant, target or adoptee.
+// False (result() says why) if any changed or the action is not a K9 action. Track, Contain and Tackle keep the shown target if nobody is in focus now; Attack needs live focus. Never retargets.
+bool sendK9(Action action,const K9Status& shown);
 template<class Free> int transportSeat(int passengers,Free free) {
     if(passengers<1 || passengers>64) return -2;
     if(passengers==1) return free(0)?0:-2;

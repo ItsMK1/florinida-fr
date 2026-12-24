@@ -17,16 +17,21 @@ static VibrantFn vibrantExport(){
 }
 #define FFR_VIBRANT_EXPORT() vibrantExport()
 #endif
+unsigned fittedSlot(Vehicle car,unsigned slot); // fleet-service.inc
 struct PatrolSiren {
     static constexpr uint64_t lights=0x2BD8340A7E0612F6ull, audio=0xC32047AEEAF9E21Bull;
     static constexpr uint64_t mute=0xA8F21F3C1960BF50ull, setLights=0x1B9107B9A2DDFF65ull;
     static constexpr uint64_t vehicleClass=0xB9A1D69F41F0839Eull, lawVehicle=0x1A222320871FDED3ull;
+    static constexpr ULONGLONG classifyMs=100; // the companion's own negative recheck interval
     enum class Stage { Off, Lights, StartingSiren, Sound };
     // Companion reply for the current car: none yet, 0 pending, -1 unsupported, -2 fault, >0 mask.
     enum class Companion { Absent, Idle, Pending, Unsupported, Fault, Ready };
     Stage stage=Stage::Off;
     Vehicle driverCar{};
     bool emergency=false;
+    ULONGLONG classifyAt=0;
+    int seenClass=0;
+    bool seenLaw=false,classified=false; // last classification logged for driverCar
     ULONGLONG confirmBy=0;
     Companion companion=Companion::Absent;
     unsigned preset=1,mask=0; // selection (1 = W Split) and the presets confirmed for driverCar
@@ -38,8 +43,40 @@ struct PatrolSiren {
         return true;
     }
     bool allowed(unsigned key) const {return companion==Companion::Ready && key>=1 && key<=lightPresetCount && (mask>>(key-1)&1u);}
+    // a stop is signalled with short bursts, not a constant siren. The lights stay on and this
+    // stage machine stays the only owner of the mute switch. A constant siren steps down to lights first. The siren
+    // control still works at any time: any stage other than Lights ends the bursts.
+    static constexpr ULONGLONG burstOn=450,burstOff=450;
+    unsigned bursts=0;
+    bool burstSounding=false;
+    ULONGLONG burstNext=0;
+    bool signalStop(ULONGLONG now,unsigned count){
+        if(!emergency || (stage!=Stage::Lights && stage!=Stage::Sound) || !exists(driverCar) || !vh::invoke<bool>(lights,driverCar)){
+            fleetSample("Lighting / siren bursts skipped / lights are off");return false;
+        }
+        const bool constant=stage==Stage::Sound;
+        vh::invoke<void>(mute,driverCar,TRUE);
+        stage=Stage::Lights;bursts=count;burstSounding=false;burstNext=now+(constant?burstOff:0);
+        fleetSample(constant?"Lighting / siren bursts / constant siren to lights only":"Lighting / siren bursts / from lights only");
+        return true;
+    }
+    void burst(ULONGLONG now){
+        if(!bursts && !burstSounding)return;
+        if(stage!=Stage::Lights || !exists(driverCar)){bursts=0;burstSounding=false;return;}
+        if(now<burstNext)return;
+        if(burstSounding){
+            char line[80];sprintf_s(line,"Lighting / siren burst / audio read %d",int(vh::invoke<bool>(audio,driverCar)));
+            fleetSample(line);
+            vh::invoke<void>(mute,driverCar,TRUE);
+            burstSounding=false;burstNext=now+burstOff;
+        }else{
+            vh::invoke<void>(mute,driverCar,FALSE);
+            burstSounding=true;--bursts;burstNext=now+burstOn;
+        }
+    }
     void update(bool duty,ULONGLONG now) {
         updateStage(duty,now);
+        burst(now);
         bridge(duty);
     }
     static const char* companionName(Companion c){
@@ -82,6 +119,23 @@ struct PatrolSiren {
             fleetSample(line);
         }
     }
+    // Reads only. Logged on the first read of a car and when an answer changes.
+    bool classify(Vehicle car){
+        const int type=vh::invoke<int>(vehicleClass,car);
+        const bool law=vh::invoke<bool>(lawVehicle,car);
+        if(!classified || type!=seenClass || law!=seenLaw){
+            unsigned long long model=0;unsigned part=0;
+            // Outside supported(): a missing read must not end the duty script.
+            try{model=GET_ENTITY_MODEL(car);part=fittedSlot(car,::fleet::emergencySlot);}catch(const vh::Missing&){}
+            char line[200];
+            sprintf_s(line,"Lighting / driver car %llX:%llX / %s / model %016llX / class %d / law %d / emergency part %08X",
+                static_cast<unsigned long long>(car.a),static_cast<unsigned long long>(car.b),classified?"changed":"first read",
+                model,type,int(law),part);
+            fleetSample(line);
+            classified=true;seenClass=type;seenLaw=law;
+        }
+        return type==18 || law;
+    }
     void updateStage(bool duty,ULONGLONG now) {
         Vehicle current{};
         if(duty) {
@@ -90,11 +144,22 @@ struct PatrolSiren {
             if(!exists(current) || GET_PED_IN_VEHICLE_SEAT(current,-1)!=me) current={};
         }
         if(current!=driverCar) {
+            // Leaving the car during a burst: lights only, as before it.
+            if(burstSounding && stage==Stage::Lights && duty && exists(driverCar))vh::invoke<void>(mute,driverCar,TRUE);
+            bursts=0;burstSounding=false;
             if(emergency && exists(driverCar) && (stage==Stage::Off || !duty))
                 vh::invoke<void>(mute,driverCar,FALSE);
             driverCar=current;
-            emergency=current.valid() && (vh::invoke<int>(vehicleClass,current)==18 || vh::invoke<bool>(lawVehicle,current));
+            emergency=classified=false;
+            classifyAt=0;
             stage=Stage::Off;
+        }
+        if(!emergency) {
+            // A freshly fitted unit can read negative at first, so one negative never settles the ride.
+            // Nothing is written until the car is accepted; acceptance then holds until the car changes.
+            if(!current.valid() || now<classifyAt) return;
+            classifyAt=now+classifyMs;
+            emergency=classify(current);
             if(emergency) {
                 if(vh::invoke<bool>(lights,current))
                     stage=vh::invoke<bool>(audio,current)?Stage::Sound:Stage::Lights;
@@ -102,7 +167,6 @@ struct PatrolSiren {
             }
             return;
         }
-        if(!emergency) return;
         const bool lit=vh::invoke<bool>(lights,current);
         switch(stage) {
             case Stage::Off:

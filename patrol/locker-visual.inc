@@ -10,6 +10,13 @@ static bool playerMoveIntent(){
     for(int key:{'W','A','S','D'})if(GetAsyncKeyState(key)&0x8000)return true;
     return false;
 }
+// An arrest, custody clip, escort or tackle owns the player's animation: the one gate for every cosmetic clip here
+// and in gear-visual.inc. Falls and carried items stay with the callers.
+static bool playerClaimed(Ped me){
+    return (stage==Custody::Arresting && officer==me) || (custodyClips.dict && custodyClips.actor==me) ||
+        (stage==Custody::Dragging && playerEscort.active(me,suspect)) || tackle.step!=Tackle::Step::None;
+}
+bool storyJasonDressed(Ped ped); // jason-locker.inc
 struct LockerVisual {
     // Reviewer.tsv, anim.rpf@6a4ae010, 3.400 s.
     // gameplay@ai_combat@cop_m@shortarm@base@standing@unholstering@belt_right@stance_n@rh_2h@on_spot/on_spot
@@ -81,10 +88,13 @@ struct LockerVisual {
     ULONGLONG beltWatchAt=0;
     static constexpr ULONGLONG beltWatchMs=10000;
     static constexpr int maxBeltRecoveries=3,maxWatchMisses=3;
-    void watchBelt(Entity weapon,int slot,unsigned item,ULONGLONG now,WatchSeen seen=SeenVisible){
+    // false: not taken. The second belt point's exit check (secondSlot) never replaces a watch already on the other point.
+    bool watchBelt(Entity weapon,int slot,unsigned item,ULONGLONG now,WatchSeen seen=SeenVisible){
+        if(secondSlot==slot && beltWatchSlot && beltWatchSlot!=slot)return false;
         beltWatch=weapon;beltWatchSlot=slot;beltWatchItem=item;beltWatchAt=now+beltWatchMs;
         beltWatchSeen=seen;beltWatchMisses=0;watchFaded=false;
         if(seen==SeenVisible)footReseatUsed=false; // seen visible: a later hide is a new episode
+        return true;
     }
     void stopWatch(){beltWatch={};beltWatchSlot=0;beltWatchSeen=SeenUnknown;beltWatchMisses=0;watchFaded=false;}
     // Test 7 investigation: a read-only belt snapshot at each divergence, before any show or re-seat,
@@ -142,11 +152,39 @@ struct LockerVisual {
         if(remembered && s3==remembered && s2!=remembered)return 3;
         ambiguous=true;return 0;
     }
-    void twoPistols(const char* where,unsigned s2,unsigned s3){
-        char twoLine[176];
-        sprintf_s(twoLine,"Locker / %s / two belt pistols / slot 2 %08x / slot 3 %08x / remembered stow %08x confirmed %d / no write",
-                  where,s2,s3,stowItem,int(stowSlot!=0));
+    // The slot our own draw takes from, 0: the game's draw.
+    int drawSlot(unsigned s2,unsigned s3,bool& ambiguous) const {
+        const int from=beltPick(s2,s3,ambiguous);
+        return from==2 || (from==3 && !pistol(s2))?from:0;
+    }
+    void twoPistols(const char* where,unsigned s2,unsigned s3,const char* action="no write"){
+        char twoLine[200];
+        sprintf_s(twoLine,"Locker / %s / two belt pistols / slot 2 %08x / slot 3 %08x / remembered stow %08x confirmed %d / %s",
+                  where,s2,s3,stowItem,int(stowSlot!=0),action);
         fleetSample(twoLine);
+    }
+    // Test 1 (Jason, 21:57): two different pistols on the belt after an exit. Only the chosen point was checked, and
+    // neither when the last stow was ambiguous. The other point now gets the same visibility check (show, read-backs,
+    // attach point, copy fallback) once the first point's exit check has ended and settled. Never a re-seat, restore
+    // or equip of its own (beltFromExit), and it never takes over the first point's watch (watchBelt).
+    static constexpr ULONGLONG beltOtherGapMs=600;
+    int beltOther=0,secondSlot=0; // queued second point; the point whose check is running as the second
+    unsigned beltOtherItem=0;     // the pistol read there at the exit: anything else skips the check
+    ULONGLONG beltOtherAt=0;
+    void otherCheck(ULONGLONG now){
+        const int slot=beltOther;beltOther=0;
+        const unsigned item=read(slot),first=read(slot==2?3:2);
+        char line[128];
+        if(item!=beltOtherItem || first==item){
+            sprintf_s(line,"Locker / second belt point check skipped / slot %d / item %08x / exit read %08x / other %08x",
+                      slot,item,beltOtherItem,first);
+            fleetSample(line);return;
+        }
+        sprintf_s(line,"Locker / second belt point check / slot %d / item %08x",slot,item);
+        fleetSample(line);
+        secondSlot=slot;beltFromExit=true;
+        checkVisible(slot,now);
+        if(!shownWeapon.valid())secondSlot=0;
     }
     ULONGLONG rideAt=0,exitAt=0,fadedAt=0;
     bool watchFaded=false; // the watched pistol was last recorded hidden by an alpha-0 fade
@@ -187,6 +225,7 @@ struct LockerVisual {
     // Test 21: owned, but no known slot after the exit. Remember the belt point
     // the pistol was seen on when this ride began; restore only that point.
     int seenSlot=0,missingSlot=0;
+    ULONGLONG exitHoldUntil=0; // this exit's belt write met an arrest, tackle or fall: one bound for the whole exit
     Entity shownWeapon{}; // belt pistol object made visible, read back (bounded)
     int shownSlot=0;
     unsigned shownItem=0;      // the pistol at shownSlot when it was shown
@@ -219,6 +258,7 @@ struct LockerVisual {
         if(!IS_PED_ON_FOOT(me) || GET_VEHICLE_PED_IS_USING(me,FALSE).valid())return;
         // The forced Armory equip has no motion of its own, so this is the one custom clip. Never while walking.
         if(playerMoveIntent()){fleetSample("Locker / armory draw skipped / moving");return;}
+        if(playerClaimed(me)){fleetSample("Locker / armory draw skipped / custody action");return;}
         start(me,now);
     }
     bool start(Ped me,ULONGLONG now,Clip which=Clip::Draw){
@@ -279,9 +319,11 @@ struct LockerVisual {
         if(want==Clip::None)return;
         if(want==Clip::Holster){
             holsterCheckAt=now+600;holsterItem=before;stowItem=before;stowSlot=0;restoreArmed=false; // belt check, once per put-away
+            holsterReads=0; // its own three reads, whatever an earlier, unfinished check already used
             if(restoreAt)restoreStop("newer stow");
             // A newer stow makes anything still deferred from the earlier belt state stale: no write from it.
-            missingSlot=0;
+            missingSlot=0;beltOther=0;
+            if(exitHoldUntil){exitHoldUntil=0;exitRetryAt=0;exitRetries=0;seenSlot=0;}
             if(footReseatAt){footReseatSlot=0;footReseatAt=0;}
             if(!copy.valid())dropCopy("newer stow"); // a live copy is ended by copyBroken; a queued one is cleared silently
         }
@@ -365,6 +407,17 @@ struct LockerVisual {
     // live 0.7 Test #1 exits read it in hand. joaat("weapon_unarmed") is kept for older reads.
     static constexpr unsigned unarmed=0x5595784Fu;
     static bool empty(unsigned item){return !item || item==unarmed || item==style("weapon_unarmed");}
+    // true: this exit's belt write still waits for an arrest, tackle or fall (busyWaitMs in total, logged once).
+    bool exitHeld(ULONGLONG now){
+        if(!custodyBusy())return false;
+        if(!exitHoldUntil){
+            exitHoldUntil=now+busyWaitMs;
+            char line[96];
+            sprintf_s(line,"Locker / exit / belt write waiting / custody action / up to %u s",unsigned(busyWaitMs/1000));
+            fleetSample(line);
+        }
+        return now<exitHoldUntil;
+    }
     void refreshHolster(bool lockerOutfit,ULONGLONG now){
         // Series X 774bf99e:008753–00881e reads 0,3,2 after a vehicle exit.
         if(!vh::runtime.exists(readSlot))return;
@@ -375,7 +428,11 @@ struct LockerVisual {
         // on one belt point stands even if the other point is unreadable. Otherwise
         // read again, at most three times, 200 ms apart.
         const bool beltKnown=pistol(right) || pistol(left) || (left!=unknown && right!=unknown);
-        if(hand==unknown || !beltKnown){
+        // Armed, with the remembered pistol's slot lost: an unreadable point with no object is empty, as armRide and
+        // exitRestore read it (Jason's empty slot 3 always reads ffffffff, Test #10). exitRestore re-validates everything.
+        const bool cached=policeNow && restoreArmed && stowSlot==2 && pistol(stowItem) &&
+            empty(settled(2,right)) && empty(settled(3,left));
+        if(hand==unknown || (!beltKnown && !cached)){
             const bool last=++exitRetries>=maxExitReads;
             char failed[128];
             sprintf_s(failed,"Locker / exit / read failed / hand %d / slot 3 %d / slot 2 %d / %s %d of %d",
@@ -391,7 +448,9 @@ struct LockerVisual {
         bool ambiguous=false;
         const int belt=beltPick(right,left,ambiguous);
         const int slot=hand==service?0:belt;
-        if(ambiguous && hand!=service)twoPistols("exit",right,left);
+        // Two pistols, no confirmed stow: still no re-seat, but both points get the visibility check (Test 1).
+        const bool bothCheck=ambiguous && empty(hand) && !requested;
+        if(ambiguous && hand!=service)twoPistols("exit",right,left,bothCheck?"no re-seat / both points checked":"no write");
         const unsigned item=slot==2?right:slot==3?left:hand;
         // 0.7.0 Test #3: an owned Girardi ES9 (362c337e) on the belt was never re-seated.
         // Re-seat any owned belt pistol at the point it already occupies, only with an
@@ -400,18 +459,29 @@ struct LockerVisual {
         const bool beltOwned=slot>=2 && HAS_PED_GOT_WEAPON(owner,item,0,FALSE)!=0;
         // Test #11 (CopHolster 0.6.0), FFR's duty outfit only: the first eligible exit after a confirmed right (slot 2)
         // stow of this same pistol re-draws and puts it away in one tick (exitRestore) instead of the same-point re-seat.
-        const bool restore=policeNow && restoreArmed && slot==2 && item==stowItem && emptyHand && !requested;
-        if(restore){restoreArmed=false;restoreItem=item;restoreDefers=0;restoreAt=now;restoreUntil=now+busyWaitMs;}
-        else if(beltOwned && emptyHand && !requested && vh::runtime.exists(equip)){
+        const bool restore=policeNow && restoreArmed && ((slot==2 && item==stowItem) || cached) && emptyHand && !requested;
+        const bool reseat=!restore && beltOwned && emptyHand && !requested && vh::runtime.exists(equip);
+        if(reseat && exitHeld(now)){exitRetryAt=now+500;return;} // the whole exit read is taken afresh afterwards
+        if(restore){restoreArmed=false;restoreItem=stowItem;restoreDefers=0;restoreAt=now;restoreUntil=now+busyWaitMs;}
+        else if(reseat && !custodyBusy() && IS_PED_ON_FOOT(owner) && !footReseatUsed){
             probe("before re-seat",slot,{});
             vh::invoke<void>(equip,owner,item,TRUE,slot,FALSE,FALSE,0);
             reseated=slot;reseatItem=item;recheckAt=now+600;
         }
         // Visibility is checked once per exit, re-seated or not, for any pistol on the belt (after the restore's own check).
-        if(slot>=2 && !restore && emptyHand && (item!=service || owned) && !requested){beltSlot=slot;beltAt=now+600;beltFromExit=true;}
-        else if(!slot && !ambiguous && hand!=service && owned && emptyHand && seenSlot && !requested){
-            // No guess now: read again after a delay before restoring anything.
+        int firstCheck=restore?2:0;
+        // A re-seat given up above leaves the on-foot re-seat available to this check.
+        if(slot>=2 && !restore && emptyHand && (item!=service || owned) && !requested){beltSlot=slot;beltAt=now+600;beltFromExit=!reseat || reseated;firstCheck=slot;}
+        else if(bothCheck){beltSlot=2;beltAt=now+600;beltFromExit=true;firstCheck=2;} // visibility only, nothing re-seated
+        else if(!restore && !slot && !ambiguous && hand!=service && owned && emptyHand && seenSlot && !requested){
+            // No guess now: read again after a delay before restoring anything. Never beside the exit restore: that is
+            // this exit's one write.
             missingSlot=seenSlot;missingAt=now+600;
+        }
+        // Test 1: a different pistol on the other point is checked too, after the first point (see otherCheck).
+        beltOther=0;secondSlot=0;
+        if(firstCheck && pistol(right) && pistol(left) && right!=left){
+            beltOther=firstCheck==2?3:2;beltOtherItem=firstCheck==2?left:right;beltOtherAt=now+beltOtherGapMs;
         }
         char line[220];
         sprintf_s(line,"Locker / exit / owned %d / hand %08x / slot 3 %d / slot 2 %d / re-seated %d / locker outfit %d / seen %d / belt %08x",
@@ -427,17 +497,21 @@ struct LockerVisual {
     // Second, delayed check for the Test 21 case. Restores the service pistol
     // to the belt point it was seen on only when every read confirms it.
     void recover(ULONGLONG now){
+        if(exitHeld(now)){missingAt=now+500;return;}
         const int slot=missingSlot;missingSlot=0;
         const unsigned hand=read(0),other=read(slot==2?3:2),here=read(slot);
         const bool owned=HAS_PED_GOT_WEAPON(owner,service,0,FALSE)!=0;
         const char* why=!IS_PED_ON_FOOT(owner) || GET_VEHICLE_PED_IS_USING(owner,FALSE).valid()?"not on foot":
-            requested?"drawing":hand==unknown || other==unknown || here==unknown?"read failed":
+            requested?"drawing":custodyBusy()?"custody action":hand==unknown || other==unknown || here==unknown?"read failed":
             !owned?"not owned":!empty(hand)?"hand busy":here==service?"back at slot":
             other==service?"moved to other slot":!slotEmpty(slot)?"slot not confirmed empty":
             !vh::runtime.exists(equip)?"equip unavailable":nullptr;
         if(!why){
             vh::invoke<void>(equip,owner,service,TRUE,slot,FALSE,FALSE,0);
             reseated=slot;reseatItem=service;recheckAt=now+600;beltSlot=slot;beltAt=now+600;beltFromExit=true;
+        }else if(exitHoldUntil && empty(hand) && (here==service || other==service)){
+            // The game put it back during the wait: no write of ours, so the on-foot check and re-seat stay available.
+            beltSlot=here==service?slot:slot==2?3:2;beltAt=now;beltFromExit=false;
         }
         char line[128];
         sprintf_s(line,"Locker / exit recovery / slot %d / %s",slot,why?why:"restored");
@@ -466,7 +540,9 @@ struct LockerVisual {
         if(vh::invoke<bool>(CuffProp::visible,weapon)){fleetSample("Locker / belt pistol visible");watchBelt(weapon,slot,read(slot),now);return;}
         if(fadedByGame(weapon)){
             char fadeLine[96];sprintf_s(fadeLine,"Locker / belt pistol faded by game / alpha 0 / item %08x / slot %d / not shown",read(slot),slot);
-            fleetSample(fadeLine);watchBelt(weapon,slot,read(slot),now,SeenHidden);watchFaded=true;fadedAt=now;return;
+            fleetSample(fadeLine);
+            if(watchBelt(weapon,slot,read(slot),now,SeenHidden)){watchFaded=true;fadedAt=now;}
+            return;
         }
         probe("before show",slot,weapon);
         vh::invoke<void>(CuffProp::show,weapon,TRUE);
@@ -530,18 +606,14 @@ struct LockerVisual {
             footReseatAt=now+footReseatSettleMs;footReseatDefers=0;
         }else{
             fleetSample("Locker / belt pistol still hidden / gave up");
-            watchBelt(shownWeapon,shownSlot,shownItem,now,SeenHidden);
-            if(beltFromExit)footReseatUsed=true; // the exit's re-seat was this episode's one write
+            // The exit's re-seat was this episode's one write. A second point not watched leaves the first point's episode alone.
+            if(watchBelt(shownWeapon,shownSlot,shownItem,now,SeenHidden) && beltFromExit)footReseatUsed=true;
             queueCopy(shownWeapon,shownSlot,shownItem,now);
         }
         shownWeapon={};sustainPending=false;
     }
-    // Same custody guard as GearVisual::blocked (arrest, custody clip, escort), plus the tackle and a fall.
-    bool custodyBusy() const {
-        return (stage==Custody::Arresting && officer==owner) || (custodyClips.dict && custodyClips.actor==owner) ||
-            (stage==Custody::Dragging && playerEscort.active(owner,suspect)) || tackle.step!=Tackle::Step::None ||
-            Escort::falling(owner);
-    }
+    // Same custody guard as GearVisual::blocked, plus a fall.
+    bool custodyBusy() const {return playerClaimed(owner) || Escort::falling(owner);}
     // Test 9 visual-only fallback. Tests 7/8: the same belt object stayed attached, alpha 255, script 1,
     // visible 0 after show, attach point and re-seat (also after exits); no verified native reveals it.
     // Once the existing recovery has ended hidden, one non-colliding copy of that object's own model
@@ -562,6 +634,13 @@ struct LockerVisual {
     // Called where the existing recovery ends with the original still hidden. Silent; the attempt logs.
     void queueCopy(Entity weapon,int slot,unsigned item,ULONGLONG now){
         if(!outfitNow || copy.valid() || copySlot || copies>=maxCopies || !weapon.valid())return;
+        // R10 (16:48:16): at slot 3 the copy hung as a flat gun on dressed Jason's back. He wears the duty outfit and the
+        // game's own weapon object only, so none is queued, spawned (copyBlocked) or kept (copyBroken) for him.
+        if(storyJasonDressed(owner)){
+            char line[112];
+            sprintf_s(line,"Locker / belt copy not used / story Jason / native weapon only / slot %d / item %08x",slot,item);
+            fleetSample(line);return;
+        }
         copySource=weapon;copySlot=slot;copyItem=item;copyAt=now+copySettleMs;copyDefers=0;copyBusyUntil=0;
     }
     // Test 9 review: "busy" (our clip or a custody action) ended the queued copy for good, although the same hidden
@@ -585,6 +664,7 @@ struct LockerVisual {
             if(!vh::runtime.exists(id))return "natives unavailable";
         if(!vh::runtime.spawnObject)return "spawn unavailable";
         if(!outfitNow)return "not in uniform";
+        if(storyJasonDressed(owner))return "story Jason";
         if(!exists(owner) || IS_PED_DEAD_OR_DYING(owner,FALSE))return "player unavailable";
         if(riding || !IS_PED_ON_FOOT(owner) || GET_VEHICLE_PED_IS_USING(owner,FALSE).valid())return "not on foot";
         if(requested || custodyBusy())return "busy";
@@ -695,6 +775,7 @@ struct LockerVisual {
         if(!copyOurs())return "copy lost";
         if(!exists(owner) || IS_PED_DEAD_OR_DYING(owner,FALSE))return "player unavailable";
         if(!lockerOutfit)return "uniform off";
+        if(storyJasonDressed(owner))return "story Jason";
         if(!IS_PED_ON_FOOT(owner) || GET_VEHICLE_PED_IS_USING(owner,FALSE).valid())return "vehicle";
         if(requested || custodyBusy())return "busy";
         const unsigned hand=read(0);
@@ -856,14 +937,15 @@ struct LockerVisual {
     }
     // ---- Test #11: CopHolster 0.6.0's ride/exit belt restore, FFR's actual duty outfit only (update's `police`) ----
     // In the vehicle: the remembered right stow's own attached object, re-read every 100 ms poll, shown if hidden at full
-    // alpha (a fade is the game's) and with an empty hand. No equip, nothing given. Every ride re-arms the exit from fresh
-    // reads (armRide), as CopHolster checks each trip. On that exit: the same owned pistol to the hand and
+    // alpha (a fade is the game's) and with an empty hand. No equip, nothing given. Every ride re-arms the exit from a verified
+    // stow unless fresh reads contradict it (armRide). On that exit: the same owned pistol to the hand and
     // _HIDE_PED_WEAPONS(ped,0,TRUE) in the same tick, then at +200 ms the slot and hand are confirmed before the existing
     // exit visibility check (show, 600 ms readback, sustain, copy fallback) runs.
     bool policeNow=false,gearNow=false; // update(): on FFR's duty outfit; radio or tablet up
-    bool restoreArmed=false;            // this ride began with the confirmed slot 2 stow still there, hand empty
+    bool restoreArmed=false;            // this ride began with a remembered right stow and empty hand
     unsigned restoreItem=0,restoreSel=0,armSel=0;
     int restoreDefers=0,rideShows=0;
+    int restoreReads=0; // re-reads of the restore's result while the game's own stow is still settling
     ULONGLONG restoreAt=0,restoreCheckAt=0,rideShowAt=0,restoreUntil=0;
     static constexpr int maxRideShows=3; // shows per ride, 1 s apart
     // Test 10: a tackle and arrest held the exit ~16 s. A busy exit (and a busy copy) waits up to this long in total,
@@ -877,19 +959,16 @@ struct LockerVisual {
         fleetSample(line);
         restoreAt=restoreCheckAt=0;
     }
-    // Ride start: armed only with the remembered confirmed slot 2 stow freshly read there (alone, or the remembered one
-    // of two pistols), its own attached object, an empty readable hand and no clip of ours. Logged once per ride.
+    // 0.7.8 keeps a confirmed stow across a missing slot/object while boarding.
+    // A different pistol or a draw invalidates the trip. Ownership is checked at exit.
     void armRide(){
         restoreArmed=false;
         if(!policeNow || stowSlot!=2 || !pistol(stowItem))return;
         const unsigned hand=read(0),s2=read(2),s3=settled(3,read(3));
-        const Entity weapon=vh::runtime.exists(slotEntity)?vh::invoke<Entity>(slotEntity,owner,2):Entity{};
-        const bool attached=weapon.valid() && !(weapon==owner) && exists(weapon) && vh::runtime.exists(attachedTo) &&
-            vh::invoke<bool>(attachedTo,weapon,owner);
-        bool ambiguous=false;
+        const bool missing=empty(s2) || s2==unknown;
         const char* why=requested || manual!=Manual::None?"clip active":hand==unknown?"hand unreadable":!empty(hand)?"hand busy":
-            s2!=stowItem?"not at right belt":s3==unknown?"slot 3 unreadable with object":
-            beltPick(s2,s3,ambiguous)!=2?"two belt pistols":!attached?"object not attached":nullptr;
+            !missing && s2!=stowItem?"not at right belt":s3==unknown?"slot 3 unreadable with object":
+            s3==stowItem?"also at slot 3":nullptr;
         armSel=selected();
         restoreArmed=!why;
         char line[160];
@@ -932,12 +1011,15 @@ struct LockerVisual {
             restoreAt=now+500;return;
         }
         // Every read fresh for the one attempt (after any wait): hand, both points, the slot object, ownership, selection.
-        const unsigned hand=read(0),right=read(2),left=read(3),sel=selected();
+        // Both points as refreshHolster read them: unreadable with no object there is empty (Jason, Test #10), else every
+        // such exit is refused. Unreadable with an object stays unknown and refuses.
+        const unsigned hand=read(0),right=settled(2,read(2)),left=settled(3,read(3)),sel=selected();
         const Entity weapon=vh::runtime.exists(slotEntity)?vh::invoke<Entity>(slotEntity,owner,2):Entity{};
         const bool attached=weapon.valid() && !(weapon==owner) && exists(weapon) && vh::runtime.exists(attachedTo) &&
             vh::invoke<bool>(attachedTo,weapon,owner);
         const char* why=!onFoot?"not on foot":busyReason?busyReason:hand==unknown?"hand unreadable":!empty(hand)?"hand busy":
-            right!=restoreItem?"not at right belt":left==restoreItem?"also at slot 3":!attached?"object not attached":
+            right!=restoreItem && !(empty(right) && empty(left))?"not at right belt":
+            left==restoreItem || left==unknown?"other slot changed":weapon.valid() && !attached?"object not attached":
             selectionChanged(armSel,sel)?"selection changed":!HAS_PED_GOT_WEAPON(owner,restoreItem,0,FALSE)?"not owned":
             !vh::runtime.exists(equip) || !vh::runtime.exists(hideWeapons)?"unavailable":nullptr;
         if(why){
@@ -950,7 +1032,7 @@ struct LockerVisual {
         slots("exit restore before writes, since exit",exitAt && now>=exitAt?now-exitAt:0);
         vh::invoke<void>(equip,owner,restoreItem,TRUE,0,FALSE,FALSE,0);
         vh::invoke<void>(hideWeapons,owner,0,TRUE);
-        restoreSel=selected();restoreCheckAt=now+200;
+        restoreSel=selected();restoreCheckAt=now+200;restoreReads=0;
         sprintf_s(line,"Locker / exit restore / equip and hide / item %08x / selected %08x / %d deferrals",restoreItem,restoreSel,restoreDefers);
         fleetSample(line);
     }
@@ -960,12 +1042,18 @@ struct LockerVisual {
         const Entity weapon=vh::runtime.exists(slotEntity)?vh::invoke<Entity>(slotEntity,owner,2):Entity{};
         const bool objectOk=weapon.valid() && !(weapon==owner) && exists(weapon);
         const int vis=objectOk && vh::runtime.exists(CuffProp::visible)?int(vh::invoke<bool>(CuffProp::visible,weapon)):-1;
-        const char* why=!IS_PED_ON_FOOT(owner) || GET_VEHICLE_PED_IS_USING(owner,FALSE).valid()?"not on foot":
+        const bool onFoot=IS_PED_ON_FOOT(owner) && !GET_VEHICLE_PED_IS_USING(owner,FALSE).valid();
+        // The read races the game's own stow, as after a put-away (Test 6), and the hand can be unreadable for the length
+        // of a switch (Test #4). The same two re-reads, 400 ms apart; read-only. A held item or another pistol ends it.
+        const bool settling=onFoot && !selectionChanged(restoreSel,sel) &&
+            (hand==unknown || (empty(hand) && (right==unknown || empty(right))));
+        if(settling && restoreReads<2){++restoreReads;restoreCheckAt=now+400;return;}
+        const char* why=!onFoot?"not on foot":
             hand==unknown?"hand unreadable":!empty(hand)?"hand not empty":
             selectionChanged(restoreSel,sel)?"selection changed":right!=restoreItem?"not at right belt":nullptr;
         char line[200];
-        sprintf_s(line,"Locker / exit restore / +200 ms / hand %08x / slot 2 %08x / object %d / visible %d / selected %08x / %s",
-                  hand,right,int(objectOk),vis,sel,why?why:"confirmed");
+        sprintf_s(line,"Locker / exit restore / +%d ms / hand %08x / slot 2 %08x / object %d / visible %d / selected %08x / %s",
+                  200+400*restoreReads,hand,right,int(objectOk),vis,sel,why?why:"confirmed");
         fleetSample(line);
         // Visibility is requested and read back separately, by the existing exit check. The restore was this exit's write.
         if(!why){beltSlot=2;beltAt=now;beltFromExit=true;}
@@ -993,7 +1081,7 @@ struct LockerVisual {
     // Reference: CopHolster 0.5.0 (police peds, VISE 1.0.2.1), read locally, nothing copied. joaat("INPUT_TOGGLE_HOLSTER")
     // =b238fe0b (Script-enum-lists.csv:9302). IS_CONTROL_JUST_PRESSED / DISABLE_CONTROL_ACTION (pad 0) are
     // verified-high (Native-reference.csv:505, :127). The same two FFR clips, walkable layout: 0x10 start phase,
-    // 0x14 1.25, 0x18 1.f, 0x1c filter a2d3a818, 0x20/0x24 blends, flags 48, 0x40 1, 0x50 -1.f. One transfer:
+    // 0x14 1.25, 0x18 1.f, 0x1c transfer filter 72bc0f25 (CopHolster 0.7.8), 0x20/0x24 blends, flags 48, 0x40 1, 0x50 -1.f. One transfer:
     // draw SET_CURRENT_PED_WEAPON(ped,item,TRUE,0) at phase .30 or 360 ms; put _HIDE_PED_WEAPONS(ped,0,TRUE)
     // at phase .60 or 300 ms. No secondary-task clear, action mode or replay. Anything unsure goes to the game.
     static constexpr unsigned toggleHolster=0xB238FE0Bu,manualFilter=0xA2D3A818u;
@@ -1003,6 +1091,8 @@ struct LockerVisual {
     enum class Manual {None,Draw,Put};
     Manual manual=Manual::None,manualOwn=Manual::None; // the clip playing; our last transfer (for watchHand)
     unsigned manualItem=0,manualOwnItem=0,manualRight=0; // manualRight: last pistol we drew from belt slot 2
+    int manualFrom=2; // the belt slot a draw takes the pistol from
+    unsigned manualKeep=0; // put beside another pistol: that pistol at slot 2, re-read before the transfer and after
     ULONGLONG manualAt=0,manualReadAt=0,manualLoadAt=0;
     bool manualMoved=false,manualLoaded=false;
     int manualLines=0;
@@ -1037,9 +1127,9 @@ struct LockerVisual {
     // Stops only our own pose clip, on the ped it was played on.
     bool readyOut=false; // a pose clip of ours was submitted
     void readyStopClip(){
+        // Without a playing check, as GearVisual::release: a pose submitted but not yet confirmed could still start, and it loops forever.
         if(!std::exchange(readyOut,false) || !exists(owner) || IS_ENTITY_DEAD(owner))return;
-        if(vh::invoke<bool>(CustodyClips::playing,owner,readyKey(),readyClipNow(),1))
-            vh::invoke<void>(CustodyClips::stop,owner,readyKey(),readyClipNow(),.15f);
+        vh::invoke<void>(CustodyClips::stop,owner,readyKey(),readyClipNow(),.15f);
     }
     void readyEnd(const char* why,ULONGLONG now){
         if(ready==Ready::None)return;
@@ -1229,21 +1319,32 @@ struct LockerVisual {
         }
         if(s2==unknown){refuse("slot 2 unreadable with object");return;}
         Manual want=Manual::None;
-        unsigned item=0;
+        unsigned item=0,keep=0;
         const char* basis="right belt";
         if(empty(hand)){
             // Right belt (slot 2) only; a slot 3 pistol, or two pistols with no stow evidence, stay the game's.
             if(s3==unknown){refuse("slot 3 unreadable with object");return;}
             bool ambiguous=false;
-            if(beltPick(s2,s3,ambiguous)!=2){refuse(ambiguous?"two belt pistols":"no pistol on right belt");return;}
+            const int from=drawSlot(s2,s3,ambiguous);
+            // the pistol is put away at the hip but drawn from the waistband. With the stun gun at slot 2 the
+            // game stows the pistol at slot 3 after our own put-away, and every draw was refused here ("no pistol on right
+            // belt", slot 3 5875b5dc, log 23 Dec) and played by the game. Slot 3 alone, beside something that is not a
+            // pistol, is now drawn with the same clip. Two pistols without stow evidence stay the game's.
+            if(!from){refuse(ambiguous?"two belt pistols":"no pistol on right belt");return;}
             want=Manual::Draw;
-            item=s2;
+            item=from==2?s2:s3;manualFrom=from;
+            if(from==3)basis="belt slot 3";
         }else if(pistol(hand)){
             // Test #11 (CopHolster 0.6.0): a verified pistol in hand on FFR's duty outfit (police or dressed story ped) goes
-            // to the right hip. Refused when another pistol already holds the right point or this one reads at slot 3.
+            // to the right hip. Refused when this one reads at slot 3, or another pistol holds the right point and slot 3 isn't free.
             if(s3==hand){refuse("pistol also at slot 3");return;}
-            if(pistol(s2) && s2!=hand){refuse("right belt occupied");return;}
-            basis=(stowSlot==2 && stowItem==hand) || manualRight==hand || s2==hand?"right history":"duty outfit";
+            if(pistol(s2) && s2!=hand){
+                // Test 1 (Jason, 21:57:23): ES9 at slot 2, the service pistol in hand, slot 3 empty: the game's own put-away
+                // stowed it with the ES9 kept. Same clip and transfer when slot 3 reads empty. The game places the pistol; no
+                // slot is written. Both points are re-read before the transfer and read back after; the put-away check confirms.
+                if(s3==unknown || !empty(s3)){refuse("right belt occupied / slot 3 not free");return;}
+                keep=s2;basis="beside right belt";
+            }else basis=(stowSlot==2 && stowItem==hand) || manualRight==hand || s2==hand?"right history":"duty outfit";
             want=Manual::Put;
             item=hand;
         }else{refuse("hand not a sidearm");return;}
@@ -1260,7 +1361,7 @@ struct LockerVisual {
         std::memcpy(&p.field10,&s.from,sizeof(s.from)); // 0x10 start phase, as tackle passes it
         p.field14=1.25f;                                 // 0x14 per the reference; 0x18 (named rate) stays 1
         p.rate=1.f;
-        p.field1c=manualFilter;
+        p.field1c=walkFilter; // Right arm only. Keep leg locomotion during both transfers.
         p.fadeIn=s.fadeIn;
         p.fadeOut=.15f;
         p.flags=48;
@@ -1270,6 +1371,7 @@ struct LockerVisual {
         manual=want;
         manualQuick=quick;
         manualItem=item;
+        manualKeep=keep;
         manualAt=now;
         manualMoved=false;
         manualReadAt=0;
@@ -1301,10 +1403,17 @@ struct LockerVisual {
             const float phase=vh::invoke<bool>(CustodyClips::playing,me,s.key,clip,1)?vh::invoke<float>(progress,me,s.key,clip):-1.f;
             if(phase<s.atPhase && age<s.atMs)return;
             if(manual==Manual::Draw){
-                if(read(2)!=manualItem){manualStop("belt slot 2 changed",now);return;}
+                if(read(manualFrom)!=manualItem){manualStop("belt slot changed",now);return;}
                 vh::invoke<void>(equip,me,manualItem,TRUE,0,FALSE,FALSE,0);
-                manualRight=manualItem;
-            }else vh::invoke<void>(hideWeapons,me,0,TRUE);
+                if(manualFrom==2)manualRight=manualItem;
+            }else{
+                if(manualKeep){
+                    // Beside another pistol: it must still be at slot 2 and slot 3 still empty, or nothing moves.
+                    const unsigned keep2=read(2),free3=settled(3,read(3));
+                    if(keep2!=manualKeep || free3==unknown || !empty(free3)){manualStop("belt changed before transfer",now);return;}
+                }
+                vh::invoke<void>(hideWeapons,me,0,TRUE);
+            }
             manualMoved=true;
             manualReadAt=now+300;
             manualOwn=manual;
@@ -1315,7 +1424,11 @@ struct LockerVisual {
         }
         if(manualReadAt && now>=manualReadAt){
             manualReadAt=0;
-            sprintf_s(line,"Locker / holster key / %s / readback +%u ms / hand %08x / slot 2 %08x",s.name,age,read(0),read(2));
+            if(manualKeep){
+                const unsigned kept2=read(2);
+                sprintf_s(line,"Locker / holster key / %s / readback +%u ms / hand %08x / slot 2 %08x / slot 3 %08x / other kept %d",
+                          s.name,age,read(0),kept2,read(3),int(kept2==manualKeep));
+            }else sprintf_s(line,"Locker / holster key / %s / readback +%u ms / hand %08x / slot 2 %08x",s.name,age,read(0),read(2));
             manualNote(line);
         }
         if(!manualReadAt && age>=unsigned(s.ms)+150)manual=Manual::None; // the clip ran out on its own
@@ -1379,6 +1492,10 @@ struct LockerVisual {
         if(GET_VEHICLE_PED_IS_USING(me,FALSE).valid()){
             // Once per ride: where the service pistol sits as the ride begins.
             if(!riding && vh::runtime.exists(readSlot)){
+                // Boarding cancels a put-away's pending belt check. If the belt already holds that pistol, the stow is
+                // confirmed by the same slot read now, so this trip can still arm (armRide re-reads it).
+                if(holsterCheckAt && !stowSlot && holsterItem==stowItem && pistol(stowItem))
+                    stowSlot=read(2)==stowItem?2:read(3)==stowItem?3:0;
                 seenSlot=read(2)==service?2:read(3)==service?3:0;
                 slots("ride start, since last exit",exitAt && now>=exitAt?now-exitAt:0);rideAt=now;
                 // Test 7 00:37:01: hidden (alpha 255, script 1) before our exit re-seat. Was it already hidden on entry?
@@ -1392,20 +1509,25 @@ struct LockerVisual {
             }else if(restoreArmed){
                 // A weapon in hand during the ride (or leaving the duty outfit) is new input: no restore on this exit.
                 const unsigned rideHand=read(0);
-                if(!policeNow || (rideHand!=unknown && !empty(rideHand))){
+                const auto rideItem=read(2);
+                const bool swapped=rideItem!=unknown && !empty(rideItem) && rideItem!=stowItem;
+                if(!policeNow || swapped || (rideHand!=unknown && !empty(rideHand))){
                     restoreArmed=false;
                     char disarmed[96];
-                    sprintf_s(disarmed,"Locker / ride belt / restore disarmed / %s / hand %08x",policeNow?"hand":"duty outfit off",rideHand);
+                    sprintf_s(disarmed,"Locker / ride belt / restore disarmed / %s / hand %08x",swapped?"slot changed":policeNow?"hand":"duty outfit off",rideHand);
                     fleetSample(disarmed);
                 }
             }
             rideMonitor(now);
-            riding=true;settledAt=0;reseated=0;missingSlot=0;beltSlot=0;holsterCheckAt=0;stopWatch();
+            riding=true;settledAt=0;reseated=0;missingSlot=0;beltSlot=0;beltOther=0;secondSlot=0;holsterCheckAt=0;holsterReads=0;stopWatch();
             footReseatSlot=0;footReseatAt=footReseatVerifyAt=0;footReseatUsed=false;dropCopy("vehicle");
             shownWeapon={};sustainPending=false;lastHand=unknown;
-            exitRetries=0;exitRetryAt=0;release(true);return;
+            exitRetries=0;exitRetryAt=0;exitHoldUntil=0;release(true);return;
         }
-        if(exitRetryAt && now>=exitRetryAt){exitRetryAt=0;refreshHolster(lockerOutfit,now);}
+        if(exitRetryAt && now>=exitRetryAt){
+            if(exitHoldUntil && exitHeld(now))exitRetryAt=now+500;
+            else{exitRetryAt=0;refreshHolster(lockerOutfit,now);}
+        }
         if(!policeNow && (restoreAt || restoreCheckAt))restoreStop("duty outfit off");
         if(restoreAt && now>=restoreAt)exitRestore(now);
         if(restoreCheckAt && now>=restoreCheckAt)restoreResult(now);
@@ -1438,6 +1560,12 @@ struct LockerVisual {
             else if(++holsterReads<3)holsterCheckAt=now+400;
             else{holsterReads=0;holsterItem=0;fleetSample("Locker / put-away belt check / no pistol read on belt after 3 reads");}
         }
+        if(beltOther){
+            // The second point waits while anything of the first point's exit check (or any clip) is pending, then beltOtherGapMs.
+            if(beltSlot || reseated || shownWeapon.valid() || footReseatSlot || restoreAt || restoreCheckAt || requested || !manualIdle){
+                if(beltOtherAt<now+beltOtherGapMs)beltOtherAt=now+beltOtherGapMs;
+            }else if(now>=beltOtherAt)otherCheck(now);
+        }
         if(beltWatchSlot && now>=beltWatchAt && !requested && manualIdle && !shownWeapon.valid() && !beltSlot && !footReseatSlot){
             // Periodic on-foot re-read. Only with a confirmed empty hand; otherwise just the next period.
             beltWatchAt=now+beltWatchMs;
@@ -1451,6 +1579,7 @@ struct LockerVisual {
         }
         if(missingSlot && now>=missingAt)recover(now);
         if(shownWeapon.valid() && now>=visibleAt)readBack(now);
+        if(secondSlot && !shownWeapon.valid())secondSlot=0; // the second point's check has ended
         if(footReseatSlot && footReseatAt && now>=footReseatAt)footReseat(now);
         if(footReseatSlot && footReseatVerifyAt && now>=footReseatVerifyAt)footReseatResult(now);
         if(copySlot && !copy.valid() && copyAt && now>=copyAt && manualIdle && !shownWeapon.valid() && !footReseatSlot && !beltSlot)makeCopy(now);
@@ -1459,6 +1588,11 @@ struct LockerVisual {
         if(due && !riding && IS_PED_ON_FOOT(me) && vh::runtime.exists(readSlot))watchHand(me,now);
         if(!riding && !requested)return;
         if(!IS_PED_ON_FOOT(me)){settledAt=0;release(true);return;}
+        if(requested && custodyBusy()){
+            // Queued or playing, the draw gives way before the cuff or tackle pair is staged on this player.
+            char line[64];sprintf_s(line,"Locker / %s stopped / custody action",clipName());
+            fleetSample(line);release(true);return;
+        }
         if(requested && playerMoveIntent()){
             // No verified upper-body layer for this payload (Test 5 research), so walking stops our clip.
             char line[64];sprintf_s(line,"Locker / %s stopped / moving",clipName());

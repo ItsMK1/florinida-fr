@@ -14,6 +14,8 @@ enum class Incident { Report, Shooting, Pursuit, StoreAlarm, Medical, Stabbing }
 
 namespace dispatchSites {
 inline constexpr unsigned maxActors=15;
+inline constexpr unsigned maxShooters=5;
+static_assert(maxShooters<=maxActors);
 struct Site { gps::Point point; float z,heading; };
 // GPS takes XY. The script fiber also needs the surveyed elevation and heading in radians.
 inline constexpr std::array<Site,17> sites{{
@@ -35,6 +37,15 @@ inline constexpr std::array<Site,17> sites{{
     {{-3156.176f,-6572.124f},3.212f,3.460279f},
     {{-3201.471f,-6672.787f},2.844f,0.912050f},
 }};
+// Exterior getaway scenes use surveyed pavement, never an inferred shop interior.
+// Arrow Gas medical forecourt and the roadside 18 m north of Flip Flop House.
+inline constexpr Site forecourtEscape{{-2143.64f,-5226.41f},3.51f,0.f};
+inline constexpr std::array<Site,2> shopExits{{forecourtEscape,sites[7]}};
+inline const Site* exteriorShop(gps::Point where){
+    for(const auto& exitSite:shopExits)
+        if(exitSite.point.x==where.x && exitSite.point.y==where.y)return &exitSite;
+    return nullptr;
+}
 inline const Site* find(gps::Point point){
     for(const auto& site:sites) if(point.x==site.point.x && point.y==site.point.y) return &site;
     return nullptr;
@@ -232,9 +243,19 @@ public:
             }();
             chosen.report=reports[chosen.carIndex].c_str();
         } else if(type==Incident::StoreAlarm){
+            const auto scene=nextShop;
+            nextShop=(nextShop+1)%(dispatchSites::shopExits.size()+1);
+            if(scene){
+                chosen.destination=dispatchSites::shopExits[scene-1].point;
+                // offerStreet() adds the surveyed road to both. Don't name a second one here.
+                chosen.location=scene==1?L"Arrow Gas / forecourt":L"Flip Flop House";
+                chosen.report=scene==1?L"Robbery at Arrow Gas. Suspects seen on the forecourt.":
+                    L"Robbery at Flip Flop House. Suspects seen outside.";
+                chosen.approach=L"Intercept the suspects outside. Watch for a runner on foot.";
+            }
             chosen.actorCount=std::uniform_int_distribution<unsigned>(1,3)(rng);
         } else if(type==Incident::Shooting){
-            chosen.actorCount=std::uniform_int_distribution<unsigned>(1,dispatchSites::maxActors)(rng);
+            chosen.actorCount=std::uniform_int_distribution<unsigned>(1,dispatchSites::maxShooters)(rng);
         }
         return true;
     }
@@ -247,6 +268,7 @@ private:
     TownCall chosen=keyLentoCalls[0];
     dispatchSites::Rotation cars,shots,stabbings;
     std::array<bool,size_t(Incident::Stabbing)+1> enabledTypes{true,true,true,true,true,true};
+    size_t nextShop=0;
     std::mt19937 rng;
 };
 

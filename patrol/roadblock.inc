@@ -19,7 +19,9 @@ struct Roadblock {
     // Roadblock::request's only success. serviceDispatched matches this prefix.
     static constexpr wchar_t accepted[]=L"Roadblock requested. Units are setting up ahead.";
     static uint64_t unitModel(){return ::fleet::marked[0].model;}
-    struct Site { Vector3 at{},forward{},right{}; float side=0; } site;
+    // sense: which way the lane node at the site points, along (+) or against (-) the suspect's travel. moved: how many
+    // times the walk was put back on the suspect's side of a median.
+    struct Site { Vector3 at{},forward{},right{}; float side=0; float sense=0; int moved=0; } site;
     Vehicle car{};
     Ped driver{};
     unsigned generation=0;
@@ -31,15 +33,34 @@ struct Roadblock {
     size_t stripCount=0;
     std::array<Object,2> barriers{};
     std::array<Vehicle,maxCars> patrolCars{};
+    std::array<Vector3,maxCars> patrolAt{};
     size_t patrolCount=0;
+    // Marker and "in position" wait until every strip and unit is confirmed present and visible.
+    static constexpr ULONGLONG confirmPeriod=2000;
+    bool announced=false;
+    ULONGLONG confirmBy=0;
     bool (*appearanceReady)(Vehicle)=nullptr;
     bool unitModelRequested=false;
     Vector3 last{},heading{},surveyHeading{};
+    Vector3 headingAt{}; // Where `heading` was last measured from.
     // Test 20: plan 200 m along the road, keep the finished site until the
     // officer, having been within 200 m of it, is 200 m or more away.
     // Test5 21:17:48 deployed about 70 m ahead of a 29 m/s suspect, hit 2 s later.
     // Setup needs 150-200 m along the fleeing vehicle's route (remaining), never the officer's.
     static constexpr float leadDistance=200.f,holdRadius=200.f,setupMin=150.f,laneWidth=3.6f;
+    // R25, log 23 Dec 17:01-17:02: two requests, eight plans, nothing placed. A site chosen at 179 m was thrown away at
+    // 141 m while its cars were appearing. A site is still chosen at 150 m or more, but once chosen it may start being
+    // placed down to 120 m and finish down to 90 m, about 2.5 s at 80 mph.
+    static constexpr float placeMin=120.f,finishMin=90.f;
+    // Same log: "site 19 / 14 / 18 / 21 m off the suspect's route" on a straight road. The same lead projected again
+    // lands further along or short, because the lane nodes zigzag. Only an offset across the road, or another
+    // direction, is another route.
+    static constexpr float routeAcross=9.f,routeAlong=45.f,routeTurn=.8f;
+    static bool sameRoute(const Site& planned,const Site& now,float& ahead,float& across){
+        ahead=along(now.at,planned.at,planned.forward);across=along(now.at,planned.at,planned.right);
+        return std::abs(ahead)<=routeAlong && std::abs(across)<=routeAcross &&
+            now.forward.x*planned.forward.x+now.forward.y*planned.forward.y>=routeTurn;
+    }
     // Test5 21:18:17: four surveys in 2 s all "road not loaded". Streaming retries do
     // not use survey rounds but are bounded; a site inside 150 m is replanned twice at most.
     static constexpr unsigned maxStreamRetries=10,maxReplans=2;
@@ -54,7 +75,7 @@ struct Roadblock {
     // Survey: lateral sample spacing and reach, the clear width a pursuing car
     // needs, the inward step per downstream unit row, row and barricade distances.
     static constexpr float sampleStep=.9f,scanReach=12.6f,pursuitGap=3.2f,funnelStep=1.f,
-        rowAhead=9.f,rowSpacing=7.f,barrierAhead=4.f,minLead=30.f,maxGrade=.10f,movableGrade=.04f;
+        rowAhead=9.f,rowSpacing=7.f,chicaneGap=4.f,barrierAhead=4.f,minLead=30.f,maxGrade=.10f,movableGrade=.04f;
     static constexpr float angles[]{.61f,.35f,.17f,0.f};
     // Candidate offsets in preference order. Each survey takes the first three whose
     // lead lies inside 150-200 m with a margin for the lead lost while surveying
@@ -65,6 +86,8 @@ struct Roadblock {
     static constexpr float stackLimit=1.2f,minClearance=4.5f;
     static constexpr unsigned surveyBudget=12,maxSurveyRounds=4,maxDeployFailures=2;
     float remaining=leadDistance;
+    // Route left at which a suspect beyond the strip plane has passed it. Allows for cut corners.
+    static constexpr float passedLead=30.f;
     float coverLo=0.f,coverHi=0.f; // Placed strip span, metres right of site.at.
     float stripDepth=.25f;// Half the strip's depth along the road.
     // Front tyres in the target's own frame, and where they were last sample.
@@ -80,12 +103,13 @@ struct Roadblock {
     // One surveyed candidate. Offsets are metres right of where.at (the target's lane).
     struct Plan {
         Site where{};
-        float delta=0,left=0,right=0,grade=0,coverLo=0,coverHi=0,angle=0,score=0;
+        float delta=0,left=0,right=0,unitHalf=0,grade=0,coverLo=0,coverHi=0,angle=0,score=0;
         const char* leftEdge="survey limit";
         const char* rightEdge="survey limit";
         const char* reject=nullptr;
         bool divided=false,bridge=false;
         size_t strips=0,cars=0,barricades=0;
+        bool chicane=false; // One unit from each side, a car length and chicaneGap apart along the road.
         unsigned blocked=0; // Unit spots with traffic during the survey.
         char note[96]{};    // A rejection with its measured values; `reject` points here.
         bool noDelta=false; // No offset left inside the window: never surveyed.
@@ -161,21 +185,50 @@ struct Roadblock {
         }
         return false;
     }
+    static float sense(float yaw,Vector3 axis){return -std::sin(yaw)*axis.x+std::cos(yaw)*axis.y;}
+    // both misses stood on the oncoming lanes, across a median, 9 and
+    // 18 m left of the suspect. The walk takes the nearest node, and where a road splits that can be the other side. A
+    // node whose lane points against a suspect who drives with their own lane is on the wrong side if another node lies
+    // 6-28 m to the right of it, level, parallel and pointing with them. Nothing to the right: an undivided road, kept.
+    template<class Node>
+    static bool ownSide(Vector3 at,Vector3 axis,Vector3& q,float& yaw,Node node){
+        const Vector3 right{axis.y,-axis.x,0,0};
+        for(float out:{8.f,13.f,18.f,24.f}){
+            Vector3 n{};float y=0;
+            if(!node(Responders::roadOffset(at,right,out),n,y,6.f))continue;
+            const float across=along(n,at,right);
+            if(across<6.f || across>28.f || std::abs(along(n,at,axis))>15.f || std::abs(n.z-at.z)>2.5f || sense(y,axis)<.7f)continue;
+            q=n;yaw=y;return true;
+        }
+        return false;
+    }
     template<class Node>
     static bool project(Vector3 from,Vector3 dir,float metres,Site& result,Node node){
-        Vector3 p{},axis{};float yaw=0,offset=0;
+        Vector3 p{},axis{};float yaw=0,offset=0;int moved=0;
         if(!laneOffset(from,dir,offset,p,axis,node))return false;
+        bool withLane=false;
+        {Vector3 own{};float ownYaw=0;withLane=node(from,own,ownYaw,16.f) && sense(ownYaw,axis)>.7f;}
         metres+=along(from,p,axis);
         for(int count=0;count<36 && metres>0;count++){
             Vector3 q{},chord{};
             if(!advance(p,axis,q,yaw,chord,node))return false;
+            if(withLane && moved<4 && sense(yaw,chord)<-.7f){
+                Vector3 n{};float y=0;
+                if(ownSide(q,chord,n,y,node)){
+                    // Both ends move across together, so the step keeps its direction and length.
+                    const Vector3 right{chord.y,-chord.x,0,0};
+                    p=Responders::roadOffset(p,right,along(n,q,right));q=n;yaw=y;++moved;
+                    chord={q.x-p.x,q.y-p.y,0,0};
+                    if(!normalize(chord))return false;
+                }
+            }
             const float len=distance(q,p);
             if(!std::isfinite(len))return false;
             if(metres<=len){
                 const float t=metres/len;
                 Vector3 center{p.x+(q.x-p.x)*t,p.y+(q.y-p.y)*t,p.z+(q.z-p.z)*t,0};
                 const Vector3 right{chord.y,-chord.x,0,0};
-                result={Responders::roadOffset(center,right,offset),chord,right,offset};
+                result={Responders::roadOffset(center,right,offset),chord,right,offset,sense(yaw,chord),moved};
                 return true;
             }
             metres-=len;p=q;
@@ -187,14 +240,18 @@ struct Roadblock {
     static bool owned(Object prop,uint64_t key){
         return exists(prop) && vh::invoke<bool>(CuffProp::objectType,prop) && vh::invoke<uint64_t>(modelOf,prop)==key;
     }
+    // Our units spawn empty: anybody inside got in later. Unreadable seats count as taken.
+    static bool entered(Vehicle unit){
+        const int seats=GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(unit);
+        bool taken=seats<0 || seats>64;
+        for(int seat=-1;!taken && seat<seats;++seat)taken=!IS_VEHICLE_SEAT_FREE(unit,seat);
+        return taken;
+    }
     // Only our own unit: leave it to the game if anybody got in, or if the
     // handle now holds another model.
     static void releaseCar(Vehicle& unit){
         if(exists(unit) && vh::invoke<uint64_t>(modelOf,unit)==unitModel()){
-            const int seats=GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(unit);
-            bool occupied=seats<0 || seats>64;
-            for(int seat=-1;!occupied && seat<seats;++seat)occupied=!IS_VEHICLE_SEAT_FREE(unit,seat);
-            if(occupied){
+            if(entered(unit)){
                 Responders::signal(unit,false);
                 SET_VEHICLE_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&unit));
             }else vh::invoke<void>(deleteVehicle,&unit);
@@ -207,6 +264,7 @@ struct Roadblock {
         for(auto& prop:barriers){if(owned(prop,barrierModel))vh::invoke<void>(CuffProp::erase,&prop);prop={};}
         for(auto& unit:patrolCars)releaseCar(unit);
         stripCount=patrolCount=0;
+        announced=false;confirmBy=0;
         liveryOk={};liveryRounds=0;nextLivery=0;
     }
     // Lead along the route and the fleeing vehicle's own position and heading.
@@ -257,12 +315,14 @@ struct Roadblock {
         for(auto idNeeded:{burst,CuffProp::objectCheck,CuffProp::objectType,CuffProp::erase,modelOf,
             CuffProp::collision,collisionOff,freezePosition,RecoveryUnit::bounds,RecoveryUnit::faceRig,
             Responders::occupiedAt,Responders::onRoad,0x34DBCCABDC3002B3ull,0x5CE1AA79C886F927ull,casualty_query::result,
-            FleetModel::request,FleetModel::loaded,FleetModel::release,deleteVehicle})
+            FleetModel::request,FleetModel::loaded,FleetModel::release,deleteVehicle,
+            // releaseCar: seat count, seat free, no longer needed. Cleanup must never throw.
+            0xEA19D1F9563AA0E3ull,0x355B131B1FAD3E4Eull,0xBE729DC69D64058Bull})
             if(!vh::runtime.exists(idNeeded))return L"Roadblock unavailable on this build.";
         if(!vh::invoke<bool>(CuffProp::objectCheck,stripModel) || !vh::invoke<bool>(CuffProp::objectCheck,barrierModel))
             return L"Roadblock models unavailable.";
         car=c.car;driver=c.person;generation=id;deadline=now+90000;appearanceReady=ready;
-        heading=dir;last=position(car);sampled=now;
+        heading=dir;last=headingAt=position(car);sampled=now;
         // Stream the parked units while the pursuit closes in. Released in clear().
         vh::invoke<void>(FleetModel::request,unitModel(),FALSE);unitModelRequested=true;
         measureTyres();
@@ -457,8 +517,32 @@ struct Roadblock {
                 if(!Responders::clearSpawn(spot,2.6f))++p.blocked;
                 p.carAt[k]=spot;p.carFacing[k++]=base+float(side)*a;
             }
-            p.cars=k;p.angle=a;
+            if(!k)continue;
+            p.cars=k;p.angle=a;p.unitHalf=foot*.5f;
             break;
+        }
+        // R25: the log's two-lane road is 7.20 m wide and got one car, because both cars were given one row and the
+        // row must keep pursuitGap. Behind each other from opposite sides each keeps it alone, and together they close
+        // the straight line through.
+        for(float a:angles){
+            if(p.cars>1)break;
+            const float foot=carWidth*std::cos(a)+carLength*std::sin(a);
+            if(width-foot<pursuitGap)continue;
+            std::array<Vector3,2> at{};
+            const int firstSide=moreLeft?-1:1;
+            bool ok=true;unsigned traffic=0;
+            for(int i=0;i<2 && ok;++i){
+                const int side=i?-firstSide:firstSide;
+                auto spot=Responders::roadOffset(s.at,s.right,side<0?p.left+foot*.5f:p.right-foot*.5f);
+                spot=Responders::roadOffset(spot,s.forward,rowAhead+float(i)*(carLength+chicaneGap));
+                ok=RecoveryUnit::ground(spot,spot.z) && std::abs(spot.z-s.at.z)<=.6f &&
+                    vh::invoke<bool>(Responders::onRoad,spot,Entity{}) && RecoveryUnit::overheadClear(spot,1.8f);
+                if(ok && !Responders::clearSpawn(spot,2.6f))++traffic;
+                at[i]=spot;
+            }
+            if(!ok)continue;
+            for(int i=0;i<2;++i){p.carAt[i]=at[i];p.carFacing[i]=base+float(i?-firstSide:firstSide)*a;}
+            p.cars=2;p.blocked=traffic;p.angle=a;p.unitHalf=foot*.5f;p.chicane=true;
         }
         if(!p.cars){p.reject="no room for a unit and a pursuit gap";return;}
         if(measure(barrierModel,x,y,bottom,top)){
@@ -481,14 +565,14 @@ struct Roadblock {
         p.score=3.f*float(p.cars-p.blocked)+.5f*float(p.blocked)+4.f*fill+span/laneWidth-(p.delta<0?-p.delta/15.f:p.delta/30.f);
     }
     static void logPlan(const Plan& p){
-        char trace[320]{};
+        char trace[360]{};
         if(p.noDelta)sprintf_s(trace,"Roadblock / survey alternative / rejected / %s",p.reject);
         else if(p.reject)sprintf_s(trace,"Roadblock / survey %+.0f m / rejected / %s",p.delta,p.reject);
         else sprintf_s(trace,"Roadblock / survey %+.0f m / width %.2f m (%s %.2f .. %.2f %s) / grade %.0f%% / %s / "
-            "%zu strips %.2f..%.2f / %zu cars at %.2f rad / %zu barricades / traffic %u / score %.1f",
+            "%zu strips %.2f..%.2f / %zu cars%s at %.2f rad / %zu barricades / traffic %u / score %.1f / lane %+.2f / kept right %d",
             p.delta,p.right-p.left,p.leftEdge,p.left,p.right,p.rightEdge,p.grade*100.f,
             p.divided?(p.bridge?"divided bridge":"divided"):(p.bridge?"bridge":"undivided"),
-            p.strips,p.coverLo,p.coverHi,p.cars,p.angle,p.barricades,p.blocked,p.score);
+            p.strips,p.coverLo,p.coverHi,p.cars,p.chicane?" staggered":"",p.angle,p.barricades,p.blocked,p.score,p.where.sense,p.where.moved);
         fleetSample(trace);
     }
     void resetSurvey(){plans={};surveyIndex=0;surveyStage=0;chosen=maxSites;}
@@ -563,12 +647,36 @@ struct Roadblock {
         vh::invoke<void>(RecoveryUnit::faceRig,obj,angle+(y>x?1.5707963f:0.f));
         return distance(position(obj),where)<.65f;
     }
+    // Visible flag readback. A hidden item of ours is shown once per check, as for the getaway car.
+    static bool shown(Entity item){
+        if(!vh::runtime.exists(CuffProp::visible) || vh::invoke<bool>(CuffProp::visible,item))return true;
+        if(vh::runtime.exists(CuffProp::show))vh::invoke<void>(CuffProp::show,item,TRUE);
+        return vh::invoke<bool>(CuffProp::visible,item);
+    }
+    // What keeps the placed formation from being announced, or null when it is complete.
+    const char* unconfirmed()const{
+        if(!stripCount || !patrolCount)return "nothing placed";
+        for(size_t i=0;i<stripCount;++i){
+            if(!owned(strips[i],stripModel))return "strip missing";
+            if(!shown(strips[i]))return "strip not visible";
+        }
+        for(size_t i=0;i<patrolCount;++i){
+            const auto unit=patrolCars[i];
+            if(!exists(unit) || vh::invoke<uint64_t>(modelOf,unit)!=unitModel())return "patrol car missing";
+            if(!(distance(position(unit),patrolAt[i])<=2.f))return "patrol car out of position";
+            if(!shown(unit))return "patrol car not visible";
+        }
+        return nullptr;
+    }
     // Optional: a barricade without confirmed collision is removed, never left as a ghost.
+    // An invisible solid one is worse, so visibility is confirmed as well.
     bool placeBarrier(Vector3 spot,Object& obj,bool movable){
         if(!RecoveryUnit::ground(spot,spot.z) || !Responders::clearSpawn(spot,1.f))return false;
         const bool placed=place(barrierModel,spot,obj,true,movable);
-        if(placed && !vh::invoke<bool>(collisionOff,obj))return true;
-        if(placed)fleetSample("Roadblock / barricade removed / collision not confirmed");
+        const bool collides=placed && !vh::invoke<bool>(collisionOff,obj);
+        if(collides && shown(obj))return true;
+        if(placed)fleetSample(collides?"Roadblock / barricade removed / not visible":
+                                       "Roadblock / barricade removed / collision not confirmed");
         if(owned(obj,barrierModel))vh::invoke<void>(CuffProp::erase,&obj);
         obj={};
         return false;
@@ -577,8 +685,10 @@ struct Roadblock {
     bool placeUnit(Vector3 spot,float facing){
         Vehicle made{};
         if(!vh::runtime.spawn(unitModel(),spot,facing,&made) || !exists(made))return false;
-        if(vh::invoke<uint64_t>(modelOf,made)!=unitModel()){vh::invoke<void>(deleteVehicle,&made);return false;}
-        patrolCars[patrolCount]=made;
+        if(vh::invoke<uint64_t>(modelOf,made)!=unitModel() || !(distance(position(made),spot)<=2.f)){
+            vh::invoke<void>(deleteVehicle,&made);return false;
+        }
+        patrolCars[patrolCount]=made;patrolAt[patrolCount]=spot;
         liveryOk[patrolCount++]=fitLivery(made);
         Responders::signal(made,true,false);
         return true;
@@ -595,25 +705,27 @@ struct Roadblock {
     }
     // Motor pool pattern: appearance and presets can finish streaming late. Refit
     // every 2.5 s until every unit reads back plus one recheck, at most five checks.
+    ULONGLONG nextPresence=0;
     void checkLivery(ULONGLONG now){
         if(!nextLivery || now<nextLivery)return;
         nextLivery=now+liveryPeriod;++liveryRounds;
-        size_t ok=0,units=0;
+        size_t ok=0,unmarked=0;
         for(size_t i=0;i<patrolCount;++i){
             const auto unit=patrolCars[i];
             if(!exists(unit) || vh::invoke<uint64_t>(modelOf,unit)!=unitModel())continue; // Gone or foreign.
-            ++units;
             const bool was=liveryOk[i];
+            if(entered(unit)){ok+=was;unmarked+=!was;continue;} // Taken: keep the last reading, never refit it.
             liveryOk[i]=fitLivery(unit);
             if(liveryOk[i] && !was)Responders::signal(unit,true,false); // Light module fitted late.
-            ok+=liveryOk[i];
+            ok+=liveryOk[i];unmarked+=!liveryOk[i];
         }
-        if(!(ok==units && liveryRounds>=2) && liveryRounds<maxLiveryRounds)return;
+        if(!(ok==patrolCount && liveryRounds>=2) && liveryRounds<maxLiveryRounds)return;
         nextLivery=0;
         char trace[144]{};
         sprintf_s(trace,"Roadblock / livery %s / %zu of %zu units KLPD white and station trim / after %u checks",
-                  ok==units?"confirmed":"unconfirmed",ok,units,liveryRounds);
+                  ok==patrolCount?"confirmed":"unconfirmed",ok,patrolCount,liveryRounds);
         fleetSample(trace);
+        if(unmarked)reportUnit(L"Roadblock vehicle livery could not be confirmed.");
     }
     // Spawns can take frames. Test6 22:42:23-24: chosen and deployed in one tick
     // while the suspect moved 35 m, and the deployed line still said 170 m. The lead
@@ -623,15 +735,15 @@ struct Roadblock {
         const float moved=distance(last,at);
         if(!std::isfinite(moved) || !exists(car))return false;
         remaining-=moved;last=at;
-        return inWindow(remaining);
+        return remaining>=finishMin && remaining<=leadDistance;
     }
-    // The suspect closed inside 150 m while units were being placed: remove all of it.
+    // The suspect closed inside finishMin while units were being placed: remove all of it.
     int closedIn(){
         char trace[160]{};
         sprintf_s(trace,"Roadblock / placement stopped / suspect %.0f m from site / owned items removed",remaining);
         fleetSample(trace);
         removeOwned();
-        waitReason="suspect inside 150 m during placement";
+        waitReason="suspect too close during placement";
         return -2;
     }
     int failed(const char* what){
@@ -640,6 +752,24 @@ struct Roadblock {
         fleetSample(trace);
         removeOwned();
         return -1;
+    }
+    // After failed(): survey again once, then a clear stand-down.
+    void retryDeployment(){
+        if(++deployFailures<maxDeployFailures){fleetSample("Roadblock / replanning after failed deployment");resetSurvey();return;}
+        end(L"Roadblock could not be deployed.");
+    }
+    // Announces a confirmed formation. False once an unconfirmed one was removed.
+    bool confirmFormation(ULONGLONG now){
+        const char* why=unconfirmed();
+        if(!why){
+            announced=true;
+            marker.update("Spike roadblock",site.at,"blip_style_mission");
+            reportUnit(L"Spike roadblock in position.");
+            return true;
+        }
+        if(now<confirmBy)return true;
+        failed(why);retryDeployment();
+        return false;
     }
     int tyreMask()const{
         if(!vh::runtime.exists(tyreState) || !exists(car))return -1;
@@ -690,8 +820,8 @@ struct Roadblock {
     // streaming or traffic, -1 failed with everything owned removed.
     int deploy(){
         const auto& p=plans[chosen];
-        // Fallback: never place outside 150-200 m along the suspect's route.
-        if(!inWindow(remaining)){waitReason="outside the 150-200 m lead";return 0;}
+        // Fallback: never start placing outside 120-200 m along the suspect's route.
+        if(!(remaining>=placeMin && remaining<=leadDistance)){waitReason="outside the 120-200 m lead";return 0;}
         if(!vh::invoke<bool>(FleetModel::loaded,unitModel())){waitReason="patrol car model loading";return 0;}
         auto center=site.at;
         if(!RecoveryUnit::ground(center,center.z) || !vh::invoke<bool>(Responders::onRoad,center,Entity{})){
@@ -717,6 +847,15 @@ struct Roadblock {
             if(RecoveryUnit::ground(spot,spot.z) && Responders::clearSpawn(spot,2.6f)){spots[clearCars]=spot;facings[clearCars++]=p.carFacing[i];}
         }
         if(!clearCars){waitReason=unitsBlocked;return 0;}
+        // Reject a car-width unprotected flank, including after traffic
+        // removes some planned cars. Project each footprint onto the strip axis.
+        float lo=p.coverLo,hi=p.coverHi;
+        for(size_t pass=0;pass<clearCars;++pass)for(size_t k=0;k<clearCars;++k){
+            const float cross=(spots[k].x-center.x)*site.right.x+(spots[k].y-center.y)*site.right.y;
+            if(cross+p.unitHalf<lo-1.9f || cross-p.unitHalf>hi+1.9f)continue;
+            lo=(std::min)(lo,cross-p.unitHalf);hi=(std::max)(hi,cross+p.unitHalf);
+        }
+        if(lo-p.left>1.9f || p.right-hi>1.9f){waitReason=unitsBlocked;return 0;}
         if(clearCars<p.cars){
             char narrowed[96]{};
             sprintf_s(narrowed,"Roadblock / unit positions narrowed / %zu of %zu clear",clearCars,p.cars);
@@ -730,12 +869,18 @@ struct Roadblock {
         coverLo=p.coverLo;coverHi=p.coverHi;
         site.at=center;site.at.z+=.03f;
         for(size_t i=0;i<clearCars;++i){
+            // Earlier spawns took frames: never drop a unit onto traffic that arrived meanwhile.
+            if(!Responders::clearSpawn(spots[i],2.6f)){
+                fleetSample("Roadblock / traffic entered a unit position during placement / owned items removed");
+                removeOwned();waitReason=unitsBlocked;return 0;
+            }
             if(!placeUnit(spots[i],facings[i]))return failed("patrol car");
             if(!trackSuspect())return closedIn();
         }
         const bool movable=p.grade<=movableGrade;
         unsigned placedBarriers=0;
         for(size_t i=0;i<p.barricades;++i)if(placeBarrier(p.barrierAt[i],barriers[i],movable))++placedBarriers;
+        if(p.barricades && !trackSuspect())return closedIn(); // Barricade spawns cost lead too.
         char trace[352]{},tag[96]{};
         size_t liveried=0;
         for(size_t i=0;i<patrolCount;++i)liveried+=liveryOk[i];
@@ -775,6 +920,20 @@ struct Roadblock {
             clear();return;
         }
         if(now<next)return;
+        if(patrolCount && now>=nextPresence){
+            nextPresence=now+1000;
+            size_t present=0;
+            for(size_t i=0;i<patrolCount;++i){
+                const auto unit=patrolCars[i];
+                if(exists(unit) && vh::invoke<uint64_t>(modelOf,unit)==unitModel())++present;
+            }
+            if(!present){
+                fleetSample("Roadblock / all units gone / removing strips");
+                if(resolved)release("patrol units lost");
+                else end(L"Roadblock stood down. No patrol cars remain.");
+                return;
+            }
+        }
         checkLivery(now);
         if(resolved){
             // Disarmed: no crossing checks, no pursuit checks. Only the display ends.
@@ -803,10 +962,12 @@ struct Roadblock {
                 if(!owned(strips[i],stripModel) || distance(position(strips[i]),stripAt[i])>.65f){
                     end(L"Spike strip lost. Roadblock stood down.");return;
                 }
+            if(!announced && !confirmFormation(now))return;
             // Entry while deployed counts too.
             if(officerDistance()<holdRadius)officerNear=true;
             float crossLateral=0,crossHeight=0;unsigned mask=0;
             const float moved=distance(previous,at);
+            if(std::isfinite(moved))remaining-=moved;
             const auto crossResult=sweep(tyresBefore,tyreLast,moved,stepLimit(dt),crossLateral,crossHeight,mask);
             lastAlong=along(at,site.at,site.forward);
             if(crossResult!=Cross::None && crossResult!=Cross::Hit){
@@ -820,7 +981,9 @@ struct Roadblock {
                           mask,crossLateral,coverLo,coverHi,tyreBefore);
                 fleetSample(trace);
                 resolve("hit",L"Suspect crossed the spike strip.",now);
-            }else if(lastAlong>12.f){
+            }else if(lastAlong>12.f && remaining<passedLead){
+                // Beyond the strip plane alone is not past it: on a ramp loop the site faces back
+                // towards a suspect who still has most of the route to drive.
                 // One line per miss: which check refused the contact, and the values
                 // of that contact sample (not this later cleanup sample).
                 static constexpr const char* reasons[]{"no tyre contact","hit","lateral","height","sample gap"};
@@ -836,8 +999,10 @@ struct Roadblock {
         const float moved=distance(previous,at);
         if(!std::isfinite(moved) || moved>80.f){end(L"Roadblock cancelled. Lost the route.");return;}
         remaining-=moved;
-        Vector3 motion{at.x-previous.x,at.y-previous.y,0,0};
-        if(moved>2.f && normalize(motion))heading=motion; // Follows the car around bends.
+        // Follows the car around bends. Measured over 2 m of travel, not per tick: 50 ms survey
+        // ticks are shorter than that below 40 m/s, and the heading stayed at its pre-bend value.
+        Vector3 motion{at.x-headingAt.x,at.y-headingAt.y,0,0};
+        if(std::hypot(motion.x,motion.y)>2.f && normalize(motion)){heading=motion;headingAt=at;}
         if(!planned){
             if(remaining<45.f){end(L"No suitable road ahead. Spikes stood down.");return;}
             if(!project(at,heading,remaining,site,PickupUnit::roadAt))return;
@@ -853,9 +1018,9 @@ struct Roadblock {
         }
         // Surveys, streaming retries and waits all cost lead. Inside 150 m along the
         // suspect's route (counting the best surveyed alternative) plan again 200 m on.
-        if((chosen==maxSites?remaining+maxAhead:remaining)<setupMin){
+        if(chosen==maxSites?remaining+maxAhead<setupMin:remaining<placeMin){
             char why[96]{};
-            sprintf_s(why,"site %.0f m ahead of suspect, inside %.0f m",remaining,setupMin);
+            sprintf_s(why,"site %.0f m ahead of suspect, inside %.0f m",remaining,chosen==maxSites?setupMin:placeMin);
             replan(why);return;
         }
         if(chosen==maxSites){
@@ -909,21 +1074,18 @@ struct Roadblock {
             }
             return;
         }
-        if(const float off=std::hypot(onRoute.at.x-site.at.x,onRoute.at.y-site.at.y);off>12.f){
+        if(float ahead=0,across=0;!sameRoute(site,onRoute,ahead,across)){
             char why[96]{};
-            sprintf_s(why,"route changed / site %.0f m off the suspect's route",off);
+            sprintf_s(why,"route changed / site %.0f m along and %.0f m across from the suspect's route",ahead,across);
             replan(why);return;
         }
         const int placed=deploy();
         if(placed==-2){
             char why[96]{};
-            sprintf_s(why,"site %.0f m ahead of suspect during placement, inside %.0f m",remaining,setupMin);
+            sprintf_s(why,"site %.0f m ahead of suspect during placement, inside %.0f m",remaining,finishMin);
             replan(why);return;
         }
-        if(placed<0){
-            if(++deployFailures<maxDeployFailures){fleetSample("Roadblock / replanning after failed deployment");resetSurvey();return;}
-            end(L"Roadblock could not be deployed.");return;
-        }
+        if(placed<0){retryDeployment();return;}
         if(!placed){
             if(waitReason==unitsBlocked)switchSite(at); // Still counts as a try below.
             if(++placeTries>=maxPlaceTries){
@@ -935,8 +1097,8 @@ struct Roadblock {
             return;
         }
         next=now+35;nextLivery=now+liveryPeriod;liveryRounds=0;
-        marker.update("Spike roadblock",site.at,"blip_style_mission");
-        reportUnit(L"Spike roadblock in position.");
+        confirmBy=now+confirmPeriod;
+        confirmFormation(now);
     }
 };
 Roadblock roadblock;

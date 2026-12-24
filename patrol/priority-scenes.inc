@@ -86,6 +86,7 @@ struct PriorityScene {
     ULONGLONG seatMissingSince=0;
     std::array<ULONGLONG,dispatchSites::maxActors> retryFlight{};
     bool started=false,driveIssued=false;
+    bool exteriorEscape=false,exteriorBlocked=false;
     ULONGLONG retry=0,nextStream=0;
     int pinnedRoom=0;
     // Two suspects followed by the optional store clerk.
@@ -235,6 +236,7 @@ struct PriorityScene {
                 nextRunnerCheck=now+3500;
                 const bool moving=distance(position(ped),lastRunnerPoint)>1.5f;
                 lastRunnerPoint=position(ped);
+                if(k9Holding(ped))return; // stationary on purpose; no retry is spent
                 if(routingOut && shopExit && moving && distance(lastRunnerPoint,*shopExit)>2.f)return;
                 if(!routingOut && moving){shopRetries=0;return;}
                 if(!routingOut && shopRetries>=2)return;
@@ -250,6 +252,7 @@ struct PriorityScene {
                 }
                 routingOut=false;
             }else {
+                if(k9Holding(ped))return; // the first order waits too, still unsent
                 shopRetries=0;routingOut=false;
                 noteScenario(ped,"shop contact");
                 lastRunnerPoint=position(ped);
@@ -259,7 +262,7 @@ struct PriorityScene {
                 FootFlight::run(ped,me);
             }
             runnerMask|=bit;retryFlight[i]=now+3500;
-            if(!sent)reportShop(L"Watch the shop exit for the runner.");
+            if(!sent)reportShop(exteriorEscape?L"Robbery suspect fleeing on foot.":L"Watch the shop exit for the runner.");
             return;
         }
         if((surrenderMask|armedMask)&bit)return;
@@ -317,7 +320,8 @@ struct PriorityScene {
     void finish() {
         medicalScene.finish();
         releaseModels();
-        insideCrew=2;marketCrew=false;shopMarkerUntil=boardingUntil=0;boardingMask=0;carTries=0;crewCheck={};
+        exteriorEscape=exteriorBlocked=false;
+        insideCrew=2;marketCrew=false;shopMarkerUntil=boardingUntil=0;boardingMask=0;carTries=0;crewCheck={};exitOrders={};
         getawayTest=false;marketParking={};nextCarStage=0;earlyCarTries=0;closeCarTries=0;
         alarmCheck=0;
         storeFloorZ={};coveredStoreFloor={};storeRoomDeadline={};
@@ -334,10 +338,19 @@ struct PriorityScene {
             if(exists(ped)) {
                 if((surrenderMask&(1u<<i)) && !underOrder(ped) && ped!=pickupPassenger && !IS_ENTITY_DEAD(ped))
                     Surrender::retain(ped,false);
+                // A driver released at the wheel never reached the on-foot handoff,
+                // which is where the pursuit otherwise stops keeping their task.
+                if(ped==flight.keptDriver && !underOrder(ped) && ped!=pickupPassenger && !IS_ENTITY_DEAD(ped))
+                    FlightDrive::keep(ped,false);
                 if(!underOrder(ped) && ped!=pickupPassenger && !IS_ENTITY_DEAD(ped) && vh::runtime.exists(blockAmbientEvents))
                     vh::invoke<void>(blockAmbientEvents,ped,FALSE);
                 if(ped==pickupPassenger) { /* Transport owns the passenger until delivery. */ }
                 else if(keepSceneSubject(ped)) { /* Hold until the officer releases this person. */ }
+                else if(holdForEms(ped,true)) {
+                    // releaseEmsHeld clears any task left. Only stand down a
+                    // suspect who is still up; never interrupt a downed patient.
+                    if(!(surrenderMask&(1u<<i)) && IS_PED_ON_FOOT(ped) && !Escort::downed(ped)) CLEAR_PED_TASKS(ped,TRUE,FALSE);
+                }
                 else {
                     if(!IS_PED_DEAD_OR_DYING(ped,FALSE)) CLEAR_PED_TASKS(ped,TRUE,FALSE);
                     vh::invoke<void>(0xE9D4698BB68E2D07ull,&ped);
@@ -366,8 +379,10 @@ struct PriorityScene {
         std::lock_guard<std::mutex> lock(gate);
         return desired.accepted && desired.duty && shift==generation && desired.assignment==assignment && desired.incident==call->id;
     }
+    bool modelPending=false; // The last spawn() failure was only a model still streaming.
     bool spawn(size_t slot,Vector3 spot,float heading) {
         Ped made{};
+        modelPending=false;
         // Each slot advances independently if the runtime rejects its preferred model.
         const size_t first=nextModel[slot];
         for(size_t i=0;i<std::size(models);++i) {
@@ -375,6 +390,7 @@ struct PriorityScene {
             if(!vh::invoke<bool>(0x292E82253C0F6216ull,models[index])) continue;
             if(vh::runtime.spawnPed(models[index],spot,heading,&made) && exists(made)) break;
             nextModel[slot]=(index+1)%std::size(models);
+            modelPending=true;
             instruction=L"Suspect model still loading. Dispatch will retry."; return false;
         }
         if(!made.valid()) { instruction=L"No dispatch suspect model available on this build. Request relief."; return false; }
@@ -536,7 +552,7 @@ struct PriorityScene {
         requestSceneCollision(market?marketCenter:anchor);
         if(market && marketCrew && storePlan==1 && !driverWaiting)
             for(const auto& bay:marketBays)requestSceneCollision(bay.point);
-        if(call->incident!=Incident::StoreAlarm || pinnedRoom || !vh::runtime.exists(pinRoom) || !vh::runtime.exists(unpinRoom)) return;
+        if(exteriorEscape || call->incident!=Incident::StoreAlarm || pinnedRoom || !vh::runtime.exists(pinRoom) || !vh::runtime.exists(unpinRoom)) return;
         if(market) {
             for(auto p:{marketCenter,marketRunner,marketLookout,marketClerk}) {
                 p.z+=1.f;
@@ -688,6 +704,24 @@ struct PriorityScene {
         return false;
     }
     void setup(Ped me,Vector3 here,Vector3 anchor) {
+        if(exteriorEscape && vh::runtime.spawnPed){
+            actorSetup(me,here,anchor);
+            if(started){
+                insideCrew=static_cast<unsigned>(actorCount);
+                shopContact=true;
+                shopMarkerUntil=GetTickCount64()+10000;
+                instruction=L"Robbers spotted outside. Stop the runner and secure the scene.";
+                reportShop(instruction);
+            }else if(modelsMissing || blockedLandings>=12){
+                const bool missing=modelsMissing; // finish() clears it.
+                finish();
+                exteriorBlocked=true;
+                instruction=missing?L"Robbery cancelled. Suspect models did not load.":
+                    L"Robbery cancelled. No clear landing outside the shop.";
+                reportShop(instruction);
+            }
+            return;
+        }
         if(!vh::runtime.spawnPed) { instruction=L"Ped spawning unavailable on this build. Request relief."; return; }
         if(call->incident==Incident::Medical) {
             for(auto id:{MedicalScene::readHealth,MedicalScene::readMaximum,MedicalScene::setHealth})
@@ -874,12 +908,14 @@ struct PriorityScene {
                 site=dispatchSites::find(job.point);
             if(call && call->incident==Incident::Pursuit && job.carIndex<stolen::cars.size())carIndex=job.carIndex;
             if(call && call->incident==Incident::Shooting){
-                actorCount=std::clamp(job.actorCount,1u,dispatchSites::maxActors);
+                actorCount=std::clamp(job.actorCount,1u,dispatchSites::maxShooters);
                 for(size_t i=0;i<actorCount;++i)nextModel[i]=i%std::size(models);
             }
             if(call && call->incident==Incident::StoreAlarm) {
                 marketCrew=atMarket({job.point.x,job.point.y,0,0});
-                insideCrew=marketCrew?std::clamp(job.actorCount,1u,3u):2u;
+                site=dispatchSites::exteriorShop(job.point);
+                exteriorEscape=site!=nullptr;
+                insideCrew=(marketCrew || exteriorEscape)?std::clamp(job.actorCount,1u,3u):2u;
                 actorCount=insideCrew;
                 if(marketCrew){
                     counter=storefront;
@@ -889,11 +925,11 @@ struct PriorityScene {
                 static unsigned previousStore=3;
                 const auto roll=std::uniform_int_distribution<unsigned>(0,9)(shopRng);
                 getawayTest=marketCrew && requireMarketCar();
-                storePlan=marketCrew?marketPlan(roll,getawayTest):selectStore(roll,previousStore);
+                storePlan=exteriorEscape?0:marketCrew?marketPlan(roll,getawayTest):selectStore(roll,previousStore);
                 if(getawayTest)fleetSample("Shop / local test / waiting driver required");
                 if(marketCrew)fleetSample(storePlan==1?"Shop / selected waiting driver":"Shop / selected standoff");
                 wchar_t where[120];
-                swprintf_s(where,L"Assignment %u, tracking shop at X %.1f, Y %.1f. Suspects inside: %u.",assignment,job.point.x,job.point.y,insideCrew);
+                swprintf_s(where,L"Assignment %u, tracking shop at X %.1f, Y %.1f. Suspects: %u.",assignment,job.point.x,job.point.y,insideCrew);
                 reportShop(where);
             }
         }
@@ -901,7 +937,8 @@ struct PriorityScene {
         const auto here=position(me);
         Vector3 origin{job.point.x,job.point.y,here.z,0};
         if(site)origin.z=site->z;
-        if(call->incident==Incident::StoreAlarm && !shopContact && IS_PED_ON_FOOT(me)){
+        if(exteriorBlocked){publish(instruction,true);return;}
+        if(call->incident==Incident::StoreAlarm && !exteriorEscape && !shopContact && IS_PED_ON_FOOT(me)){
             const float d=std::hypot(origin.x-here.x,origin.y-here.y);
             if(d>=7.f && d<=22.f && !GET_INTERIOR_FROM_ENTITY(me))shopExit=here;
         }
@@ -944,7 +981,7 @@ struct PriorityScene {
                     if(call->incident==Incident::Pursuit)origin=pursuitAnchor(origin);
                 }
                 checkStoreEnclosure=false;
-                if(call->incident==Incident::StoreAlarm && !market && !shopStreetLevel(origin)) {
+                if(call->incident==Incident::StoreAlarm && !market && !exteriorEscape && !shopStreetLevel(origin)) {
                     // A map pin may report the roof while local roads are still streaming.
                     // Use the officer's elevation only as the seed for actual floor/room collision tests.
                     if(place && std::isfinite(here.z)) { origin.z=here.z; checkStoreEnclosure=true; }
@@ -960,8 +997,9 @@ struct PriorityScene {
                 retry=now+500;
                 const std::wstring_view before=instruction;
                 setup(me,here,origin);
+                if(exteriorBlocked){publish(instruction,true);return;}
                 if(started) {
-                    if(call->incident!=Incident::StoreAlarm || clerkPlaced) releaseModels();
+                    if(exteriorEscape || call->incident!=Incident::StoreAlarm || clerkPlaced) releaseModels();
                     const auto officerPos=position(me);
                     const auto placed=blockedSiteChecks>2 ? position(vehicle) : origin;
                     spawnMetres=static_cast<int>(std::lround(std::hypot(officerPos.x-placed.x,officerPos.y-placed.y)));
@@ -991,7 +1029,7 @@ struct PriorityScene {
             if(exists(vehicle) && vh::runtime.exists(alarmActive))
                 fleetSample(vh::invoke<bool>(alarmActive,vehicle)?"Stolen car / native alarm active":"Stolen car / native alarm not confirmed");
         }
-        if(call->incident==Incident::StoreAlarm && tryStoreClerk(me,here,origin)) {
+        if(!exteriorEscape && call->incident==Incident::StoreAlarm && tryStoreClerk(me,here,origin)) {
             releaseModels();
             reportShop(L"The clerk is inside the store. Approach to ask about the alarm.");
         }
@@ -1049,10 +1087,12 @@ struct PriorityScene {
                 if(call->incident==Incident::StoreAlarm)shopPoses[i].release();
                 releasedFromStop[i]=false; result=Result::Pending; runnerMask&=~(1u<<i);surrenderMask&=~(1u<<i);armedMask&=~(1u<<i);
                 if(marketCrew)boardingMask&=~(1u<<i);
-                if(call->incident==Incident::Shooting) encounterChecks[i]={};
+                if(call->incident==Incident::Shooting) {encounterChecks[i]={};encounterChecks[i].released=true;}
             }
             // A wounded actor may recover, be cuffed and enter transport after first being reported down.
-            if(result==Result::Down && underOrder(ped) && hasCustodyRestraint(ped)) result=Result::Cuffed;
+            // A Shots Fired suspect can also be caught after passing the escape boundary.
+            if((result==Result::Down || (result==Result::Escaped && call->incident==Incident::Shooting)) &&
+               underOrder(ped) && hasCustodyRestraint(ped)) result=Result::Cuffed;
             if(result==Result::Pending) {
                 if(!exists(ped)) result=Result::Escaped;
                 else if(IS_ENTITY_DEAD(ped) || IS_PED_DEAD_OR_DYING(ped,FALSE)){
@@ -1112,6 +1152,9 @@ struct PriorityScene {
             // Broke out of an arrest: running on its own flee task. No scene
             // surrender, hands up or scripted reaction; the officer may reacquire.
             if(brokeFree[i])continue;
+            // A hands-up or combat order here interrupts the patient's recovery.
+            // Resume once EMS is done. A fleeing driver keeps the pursuit path.
+            if((call->incident!=Incident::Pursuit || (surrenderMask&(1u<<i))) && underTreatment(ped) && Escort::downed(ped))continue;
             if(surrenderMask&(1u<<i)){
                 if(call->incident==Incident::StoreAlarm)
                     sceneCompliance[i].update(ped,me,GetTickCount64(),shopPoses[i],true);

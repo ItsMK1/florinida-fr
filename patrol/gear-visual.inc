@@ -158,7 +158,7 @@ struct GearVisual {
         "story radio layout: VM offset + 8");
     static constexpr uint64_t controlNormal=moveControlNormal;
     static constexpr unsigned moveLR=moveControlLR,moveUD=moveControlUD;
-    // Watchdog: movement held but slower than walkSpeed for stallMs (also when starting from rest) = the
+    // Watchdog: movement held but slower than walkSpeed (scaled by the stick) for stallMs (also when starting from rest) = the
     // clip is holding the player. Then our clip stops and the walkie is hidden for the rest of this open.
     static constexpr ULONGLONG stallMs=500;
     static constexpr float walkSpeed=.5f; // m/s
@@ -166,6 +166,16 @@ struct GearVisual {
     ULONGLONG slowSince=0,walkSince=0;
     float walkMin=0.f;
     static bool moveIntent(){return playerMoveIntent();}
+    // moveIntent needs .25 on one axis, so a gentle or diagonal stick can walk the player without it. For choosing
+    // the hold over the intro (which walking cancels), real motion counts too, as in LockerVisual::readyMoving.
+    bool walkingNow() const {return moveIntent() || GET_ENTITY_SPEED(owner)>LockerVisual::readyMoveSpeed;}
+    // A gently held stick walks slower than walkSpeed on its own: the pace expected scales with it. Keys are full input.
+    static float expectedPace(){
+        for(int key:{'W','A','S','D'})if(GetAsyncKeyState(key)&0x8000)return walkSpeed;
+        if(!vh::runtime.exists(controlNormal))return walkSpeed;
+        const float across=vh::invoke<float>(controlNormal,0,moveLR),along=vh::invoke<float>(controlNormal,0,moveUD);
+        return walkSpeed*(std::min)(1.f,std::hypot(across,along));
+    }
     void showProp(bool on){if(ownsProp())vh::invoke<void>(CuffProp::show,prop,on?TRUE:FALSE);}
     // Stop only our own clip; the walkie stays attached but hidden. No restart this open.
     void release(const char* why){
@@ -187,7 +197,7 @@ struct GearVisual {
             walking=false;slowSince=0;return false;
         }
         const float speed=GET_ENTITY_SPEED(owner);
-        if(speed>=walkSpeed){
+        if(speed>=expectedPace()){
             slowSince=0;
             if(!walking && clipPlaying()){
                 walking=true;walkSince=now;walkMin=speed;
@@ -210,6 +220,7 @@ struct GearVisual {
     Ped owner{};
     Object prop{};
     unsigned item=None,dict=0,clip=0,suppressedFor=None,blockedFor=None;
+    Ped suppressedOwner{}; // the ped an abandoned radio stays down for; empty = any ped
     Step step=Step::Idle;
     ULONGLONG deadline=0,checkAt=0;
 
@@ -302,8 +313,7 @@ struct GearVisual {
         if(!IS_PED_ON_FOOT(me) || GET_VEHICLE_PED_IS_USING(me,FALSE).valid())return "not on foot";
         if(Escort::falling(me))return "falling";
         if(IS_PED_ARMED(me,4))return "weapon in hand";
-        if((stage==Custody::Arresting && officer==me) || (custodyClips.dict && custodyClips.actor==me) ||
-           (stage==Custody::Dragging && playerEscort.active(me,suspect)) || heldNonTablet(me))return "custody action";
+        if(playerClaimed(me) || heldNonTablet(me))return "custody action";
         return lockerVisual.drawing(me)?"draw playing":nullptr;
     }
     static bool eligible(Ped me,bool duty){return !blocked(me,duty);}
@@ -335,26 +345,29 @@ struct GearVisual {
                      (ended || (tabletConfirmed && !vh::invoke<bool>(anyScenario,owner,FALSE))))
                 armLate(tickNow); // not when another scenario replaced ours: its tablet isn't ours
         }
-        if(clipPlaying())vh::invoke<void>(CustodyClips::stop,owner,dict,clip,.125f);
+        // As in release(): a clip submitted but not yet confirmed would still start, and the hold loops forever.
+        if(clip && exists(owner) && !IS_ENTITY_DEAD(owner))vh::invoke<void>(CustodyClips::stop,owner,dict,clip,.125f);
         if(dict)vh::invoke<void>(CustodyClips::drop,dict);
         if(ownsProp()){
             if(exists(owner) && vh::invoke<bool>(attachedTo,prop,owner))vh::invoke<void>(detach,prop,TRUE,FALSE);
             vh::invoke<void>(CuffProp::erase,&prop);
         }
         note(why,item);
-        const auto keep=suppressedFor;
+        const auto keep=suppressedFor;const Ped keepSuppressed=suppressedOwner;
         const Ped keepOwner=leftoverOwner;const Entity keepLeftover=leftover;const int keepLeft=leftoverLeft;
         const Ped keepLateOwner=lateOwner;const Entity keepLateBefore=lateBefore;
         const ULONGLONG keepLateSince=lateSince,keepLateUntil=lateUntil,keepNow=tickNow;const bool keepWait=lateWaitLogged;
         *this={};
-        suppressedFor=keep;leftoverOwner=keepOwner;leftover=keepLeftover;leftoverLeft=keepLeft;
+        suppressedFor=keep;suppressedOwner=keepSuppressed;leftoverOwner=keepOwner;leftover=keepLeftover;leftoverLeft=keepLeft;
         lateOwner=keepLateOwner;lateBefore=keepLateBefore;lateSince=keepLateSince;lateUntil=keepLateUntil;
         lateWaitLogged=keepWait;tickNow=keepNow;
     }
-    // Stop and stay down until the menu closes or changes item. No retries.
+    // Stop and stay down until the menu closes or changes item. No retries. The radio stays down only for the
+    // ped it was lost on: the locker swaps the player ped with the menu still open.
     void abandon(const char* why,unsigned wanted){
+        const Ped lostOn=owner;
         cleanup(why);
-        suppressedFor=wanted;
+        suppressedFor=wanted;suppressedOwner=wanted==Radio?lostOn:Ped{};
     }
     void begin(Ped me,unsigned wanted,ULONGLONG now){
         if(wanted==Tablet){beginTablet(me,now);return;}
@@ -365,7 +378,8 @@ struct GearVisual {
         vh::invoke<void>(CustodyClips::load,key);
         owner=me;item=wanted;dict=key;step=Step::Loading;deadline=now+streamMs;
     }
-    bool equip(ULONGLONG now){
+    // False with item still set: no confirmed prop. False with item cleared: ended here, already cleaned up.
+    bool equip(unsigned wanted,ULONGLONG now){
         // Prop-handle bones hold props at a zero offset. Fall back to the hand.
         int bone=GET_ENTITY_BONE_INDEX_BY_NAME(owner,static_cast<int>(style("PH_R_Hand")));
         const bool handle=bone>0 && bone<1024;
@@ -374,6 +388,10 @@ struct GearVisual {
         const auto at=GET_WORLD_POSITION_OF_ENTITY_BONE(owner,bone);
         if(!(distance(at,position(owner))<2.3f))return false;
         if(!vh::runtime.spawnObject(modelFor(item),at,&prop) || !ownsProp())return false;
+        // The spawn can yield frames (as LockerVisual::makeCopy): never attach or play on what changed meanwhile.
+        if(PLAYER_PED_ID()!=owner){cleanup("player changed during spawn");return false;}
+        if(!eligible(owner,true)){abandon("interrupted during spawn",wanted);return false;}
+        if(handheldWanted.load()!=wanted){cleanup("closed during spawn");return false;}
         vh::invoke<void>(CuffProp::collision,prop,FALSE,FALSE,FALSE);
         vh::invoke<void>(CuffProp::show,prop,TRUE);
         // Test 6 photo: the speaker faced outward. Turned 180 degrees about the prop's long (Z) axis;
@@ -390,9 +408,9 @@ struct GearVisual {
             if(wanted!=item){cleanup("closed before streaming");return;}
             if(now>=deadline){abandon("stream timeout",wanted);return;}
             if(!vh::invoke<bool>(CustodyClips::ready,dict))return;
-            if(!equip(now)){abandon("prop unconfirmed",wanted);return;}
+            if(!equip(wanted,now)){if(item)abandon("prop unconfirmed",wanted);return;}
             // Opened while moving: straight to the held loop (no intro); the watchdog checks the pace.
-            if(item==Radio && moveIntent()){play(style("base"),-1,true);step=Step::Loop;note("moving / hold started",item);}
+            if(item==Radio && walkingNow()){play(style("base"),-1,true);step=Step::Loop;note("moving / hold started",item);}
             else if(item==Radio){play(style("intro"),introMs,false);step=Step::Intro;deadline=now+introMs;}
             else{play(style("base"),-1,true);step=Step::Loop;}
             return;
@@ -406,10 +424,23 @@ struct GearVisual {
                 return;
             }
             // Walking and standing keep the clip; only a real stall releases it (then hidden for this open).
+            // Test 1: the game cancelled intro during the first walking stride.
+            // Use the already-walking path before polling that one-shot clip again. Test 2: on intent alone, as
+            // the first stride is still under walkSpeed when the poll falls due; watchWalk still catches a stall.
+            if(item==Radio && step==Step::Intro && !lowered && walkingNow()){
+                play(style("base"),-1,true);step=Step::Loop;checkAt=now+checkMs;
+                note("walking / intro to raised hold",item);
+            }
             if(item==Radio && !lowered && watchWalk(now))return;
             if(step==Step::Intro && !lowered && now>=deadline){play(style("base"),-1,true);step=Step::Loop;checkAt=now+checkMs;return;}
             break;
         case Step::Outro:
+            // Reopened before the put-away finished: raise the same walkie again. Letting the outro run on could end
+            // in "clip interrupted", which then kept the radio down for the whole new open.
+            if(wanted==item){
+                play(style("base"),-1,true);step=Step::Loop;checkAt=now+checkMs;
+                note("reopened / raised hold",item);return;
+            }
             if(now>=deadline){cleanup("closed");return;}
             if(moveIntent()){cleanup("closed / moving");return;}
             break;
@@ -428,12 +459,15 @@ struct GearVisual {
         tickNow=now;
         checkLeftover(now);
         checkLate(now);
-        if(wanted!=suppressedFor)suppressedFor=None;
+        if(wanted!=suppressedFor || (suppressedOwner.valid() && me.valid() && suppressedOwner!=me)){
+            suppressedFor=None;suppressedOwner={};
+        }
         if(item && owner!=me){cleanup("player changed");}
         if(item && !eligible(me,duty)){abandon("interrupted",wanted);return;}
         if(item){
             advance(wanted,now);
-            if(item)return;
+            // A spawn in there can yield: with another player or page by now, start over from fresh values next tick.
+            if(item || handheldWanted.load()!=wanted || PLAYER_PED_ID()!=me)return;
         }
         if(!wanted || wanted>Tablet){blockedFor=None;return;}
         if(suppressedFor)return;

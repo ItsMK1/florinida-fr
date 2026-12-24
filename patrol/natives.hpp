@@ -40,6 +40,10 @@ namespace api {
 	static inline void REMOVE_BLIP(Any p0) { vh::invoke<void>(0xB8555AB50D3C3625ull, p0); }
 	static inline void SET_BLIP_SPRITE(int p0, Hash p1, BOOL p2) { vh::invoke<void>(0xF812ADA38B08B2CDull, p0, p1, p2); }
 	static inline int BLIP_ADD_FOR_COORDS(Hash p0, Vector3 p1) { return vh::invoke<int>(0x09692FFDAAB262ACull, p0, p1); }
+	// 0.8.0 optional map styling (VISE natives.1.0.2.1.json: i32,b,u32->b and i32,f32->b). Check exists() first.
+	static constexpr uint64_t MAP_BLIP_OVERRIDE_COLOUR_ID=0xB8122E322D15FD34ull, HUD_SET_BLIP_SCALE_ID=0x84D05DA82C78BBE9ull;
+	static inline BOOL BLIP_OVERRIDE_COLOUR(int p0, BOOL p1, Hash p2) { return vh::invoke<bool>(MAP_BLIP_OVERRIDE_COLOUR_ID, p0, p1, p2); }
+	static inline BOOL SET_BLIP_SCALE(int p0, float p1) { return vh::invoke<bool>(HUD_SET_BLIP_SCALE_ID, p0, p1); }
 	static inline BOOL GET_CLOSEST_PED(Vector3 p0, float p1, BOOL p2, BOOL p3, Any p4, BOOL p5, BOOL p6, BOOL p7, BOOL p8) { return vh::invoke<bool>(0x58807E9B3CC54789ull, p0, p1, p2, p3, p4, p5, p6, p7, p8); }
 	static inline Entity GET_VEHICLE_PED_IS_USING(Entity p0, BOOL p1) { return vh::invoke<Entity>(0xE5D157829F6B52FEull, p0, p1); }
 	static inline BOOL IS_PED_A_PLAYER(Entity p0) { return vh::invoke<bool>(0x73934974EDACB3CBull, p0); }

@@ -17,6 +17,7 @@ std::optional<Position> landingStreamRequest();
 float landingProbeHeight(Position request);
 void confirmStreamFloor(Position request,float height);
 bool validDestination(Position p);
+std::optional<Point> activePin();
 Result request(HWND game, Point destination, Action action=Action::Place, float z=0);
 Result poll(float* confirmedZ=nullptr);
 const wchar_t* description(Result result);

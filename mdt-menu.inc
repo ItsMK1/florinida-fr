@@ -353,6 +353,7 @@ static void runLicense(bool byRadio){
     Text count;
     if(matched){
         line+=L"License confirmed. ";
+        db.resolve(time(nullptr)); // a hearing already due closes its warrant, as on the person page
         count=db.historyCounts(card.holder).back();
         line+=count==L"0"?L"No active warrants.":(count==L"1"?L"One active warrant on file.":count+L" active warrants on file.");
     }else line+=L"The presented ID does not match the licensing record.";
@@ -367,6 +368,7 @@ static void runLicense(bool byRadio){
 static void checkPlate(const Text& key,const patrol::PlateScan& scan={}) {
     const auto owner=db.identify(key,true);
     const auto record=db.registration(key,scan.make,scan.model,scan.color);
+    db.resolve(time(nullptr)); // a hearing already due closes its warrant, as on the person page
     const auto warrants=db.historyCounts(owner).back();
     const auto license=db.query("SELECT date(expires)>=date('now') FROM license_registry WHERE person=?",{owner});
     Text reply;
