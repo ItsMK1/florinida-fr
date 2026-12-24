@@ -14,7 +14,7 @@ FFR adapts [CopHolster 0.7.8](https://github.com/dutchxarms/GTA6-Copholster) and
 
 ## Install or update
 
-**[Windows Setup 0.7.0](https://github.com/ItsMK1/florinida-fr/releases/download/v0.7.0/FlorinidaFR-Setup-0.7.0.exe)** · [Full ZIP](https://github.com/ItsMK1/florinida-fr/releases/download/v0.7.0/Florinida-FR-0.7.0.zip)
+**[Windows Setup 0.8.0](https://github.com/ItsMK1/florinida-fr/releases/download/v0.8.0/FlorinidaFR-Setup-0.8.0.exe)** · [Full ZIP](https://github.com/ItsMK1/florinida-fr/releases/download/v0.8.0/Florinida-FR-0.8.0.zip)
 
 Use Windows x64 with Scarlett **1.0.2.1**. Both downloads include VIbrant FR and the integrated holster controls. Disable standalone CopHolster, VIbrant and Lightbar to avoid duplicate controls. Frontier still needs in-game verification.
 
