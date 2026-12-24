@@ -1,4 +1,83 @@
-# Florinida FR 0.7.0 field guide
+# Florinida FR 0.8.0 field guide
+
+## Priority checks
+
+These have no confirmed in-game result yet. Do them first if time is short.
+
+- **Escort** — Walk a cuffed prisoner slowly, then fast, then jog and stop. Pass: they keep pace and stop with you.
+- **Seat and booking** — Seat the prisoner, drive to intake and book them while they are still in the car. Pass: only that prisoner leaves and one case is filed per charge. Repeat with two prisoners.
+- **Dog and prisoner** — Carry both in one car. Pass: they never share a seat.
+- **EMS** — Pass: a treated patient who was down is seen standing.
+- **Backup** — Request it at Shots Fired. Pass: officers engage an active shooter on arrival and stop once the suspect surrenders.
+- **Input** — Complete one full shift on a controller and one on a keyboard.
+- **Tackle and store alarm** — Note any tackle that is refused, the ground and nearby objects. If a robbery is cancelled with **No clear landing outside the shop**, note the shop and what was outside it.
+- **Wheel** — Open it on foot, on patrol, in a pursuit, at a stop, with a prisoner and on the K9 page. Pass: each icon matches its action.
+
+## Acceptance checklist
+
+Do steps 1–16 in order in one shift. Do steps 17–21 during the earlier step each one names. Keep the Shots Fired call open through step 4. Note the time of the first failure and save the log. If a check in a later section repeats a step you have already passed, skip it.
+
+1. **Shots Fired** — Approach to within 150 m. Pass: 1–5 marked suspects, matching the radio count. Freeze one, then release them. Pass: they are not sent back into the fight.
+2. **Backup** — Request it with an unrestrained suspect within 150 m of you. Pass: the unit goes to that suspect, and an officer whose car is blocked nearby gets out after about ten seconds. Freeze the suspect. Pass: backup stops fighting them.
+3. **Arrest and tackle** — Freeze, then Cuff one suspect. Sprint and press **N** to tackle another. Pass: cuffs arrive only after the ground animation, and the prisoner stays put after standing, even if you walk away. If a tackle is interrupted, pass: no cuffs, your controls return, and Freeze then Cuff works on the same person.
+4. **Two prisoners and EMS** — Seat both in one stopped patrol car. Pass: each keeps a separate seat when you enter and leave the driver's seat. If either is injured, request EMS beside the car. Pass: they are treated without being ordered out.
+5. **Two bookings** — At intake, step out and focus on one prisoner, then open **Book at Jail**. Check the name and cancel. Pass: both stay in custody. Reopen and submit. Pass: only that prisoner leaves, with one case per charge. Repeat for the other.
+   - **MDT could not file charges** — Pass: the prisoner stays and no new case appears. Do not lock or edit the records file to force this.
+   - **Intake transfer unconfirmed** — Retry with the same charges and evidence. Pass: no duplicate cases.
+6. **Roadblock** — Request one during a pursuit. Pass: the "in position" message and marker appear only with visible cars and strips. If the suspect turns off or gets too close during setup, pass: a new site ahead or a clear stand-down, with nothing left at the old site. Look for `replanning 200 m ahead` in the log.
+7. **Held keys** — On the keyboard, hold **Space** through Freeze. Pass: Cuff waits until you release and press again. Keep holding and look at someone else. Pass: they are not frozen. Hold **F** through a driver's Request ID. Pass: one request, and no car is marked for tow.
+8. **EMS** — Request EMS for an injured suspect, then clear the call while the medic is working. Pass: the patient stays until care ends, then is released. On **Medical assist**, pass: the call does not report recovery while the medic is working and the patient is still down.
+9. **Pull-overs** — Try an empty kerbed pullout and a wide bike lane, with emergency lights off and then on. Pass: the car uses the open space, clears the traffic lane and stops straight. A poor first stop gets one slow correction. On a failure, save the `Pull-over /` log lines.
+10. **Store alarm** — Chase the 24/7 getaway car. If the driver bails out or goes down, pass: the passenger gets out once the car stops, and nobody is sent back to the shop. At Arrow Gas or Flip Flop House, approach from a distance. Pass: the call waits for the area to load instead of cancelling (step 20 covers the time limit once you are there). Clear it and check for leftover people, markers, bag or alarm.
+11. **K9** — Choose **Enter Car**, then **Exit Car**. Pass: the dog leaves only when the car is stopped and stays out until told to enter. Load it with a prisoner. Pass: they never share a seat. Order **Tackle** twice on one suspect. Pass: the hold does not restart, and the dog stops once they are cuffed.
+12. **Wheel** — With two prisoners at intake, highlight **Book at Jail**, then focus on the other prisoner before releasing. Pass: no form opens and a message says why. Open the wheel again and cancel with **Esc** or **B**. Pass: nothing else happens.
+13. **Controller and bindings** — In the radio's key editor, try to give the wheel a controller combination another control uses. Pass: it names the conflict and your old binding still works. If the controller drops out and returns with buttons held, pass: FFR ignores them until you release and press again.
+14. **Uniform and belt** — Dress, put the pistol away, drive, then get out. Repeat with a second pistol. Pass: the uniform stays on, each pistol shows once on the belt and none is left in your hand. Go off duty. Pass: your own clothes return.
+15. **Patrol car** — Collect a Lowline, then a Montagne, from the motor pool and stay in the driver's seat for ten seconds each time. Pass: the white paint, decal and light bar stay, or one "unconfirmed" message appears. Change the livery in the workshop. Pass: your choice stays.
+16. **Radio** — Open it standing still, walk slowly, then close it and reopen at once. Pass: one handheld radio, raised again, and none left in your hand after closing.
+17. **Second person and held button (with step 3)** — With one prisoner cuffed beside you, freeze someone else and look briefly at empty ground. Pass: **Cuff** stays up for about a second, and choosing it cuffs the frozen person. Look straight at the prisoner. Pass: the prisoner's own choices appear. On a controller, hold the Freeze button after the order. Pass: Cuff waits until you release and press again.
+18. **EMS to custody (with step 4 or 8)** — While the medic is treating an injured suspect on the ground, cuff the suspect and seat them in a stopped patrol car right beside the medic. Pass: care finishes in the seat and the prisoner is not ordered out.
+19. **Bike lane (with step 9)** — Stop a car beside a bike lane with a moving rider coming up behind it. Pass: the car slows in its lane, lets the rider pass, then pulls in or picks a point further on. Look for `yielding before the merge` in the log.
+20. **Robbery limits (with step 10)** — At an outdoor robbery, stay within 40 m. If no suspects appear, pass: after about a minute at the scene, the call is cancelled with a message. If only some load, pass: it starts with them. On a 24/7 getaway, stand down while the driver is still at the wheel. Pass: no marker or alarm remains.
+21. **K9 exit (with step 11)** — Stop, choose **Exit Car** and allow ten seconds. Pass: the dog gets out, or after three tries the status reads **Exit not confirmed | Select Exit to retry**. If so, choose **Exit Car** again. Pass: it tries again.
+    - **Interrupted boarding** — With the dog outside, stay stopped with the front passenger seat free. Choose **Enter Car**, then order **Stay** as fast as you can. Pass: the dog stays outside, or it stays on board and no prisoner can take its seat until it is out. The timing is tight, so try it a few times. On a failure, save the `K9 / ride /` log lines.
+    - **Cancelled exit** — With the dog on board, choose **Exit Car** while driving, then **Recall K9** before you stop. Stop and wait five seconds. Pass: the dog stays on board. Choose **Exit Car** again. Pass: it gets out.
+
+## Also check
+
+1. **Dispatch** — While sprinting with an incoming banner visible, press N to decline. On the next offer press Y to accept. Neither key should also trigger sirens, tackle or the wheel. With the banner gone, check the normal bindings.
+   - **Reply during an offer** — While the next banner is visible, press **Num 2** with nobody nearby, or choose **Backup** from the controller wheel. Pass: the reply joins the banner, the Y / N choices stay visible, and **Y** or **N** still answers the call. Repeat with the other key on a later offer.
+   - **Offer beside the wheel** — In a patrol car, hold the wheel open with **LB + L3** while a banner is visible, then press **N** on the keyboard. Pass: the call is declined, the siren does not change and the wheel stays open until you let go.
+2. **Custody** — After an interrupted tackle, freeze that same suspect. Confirm Cuff appears after Freeze. Check a second frozen person and switch back to a previously cuffed prisoner. Check the intended person stays selected. At intake, open Custody → Book at Jail and confirm the charge form. Cancelling should keep the prisoner in custody.
+3. **EMS** — At Shots Fired, watch the treated patient. Check for standing or walking after treatment. A health increase by itself is insufficient.
+4. **Equipment** — Compare Jason’s neck and build before and after dressing. Walk as you open the radio, then ease the stick forward for a slow walk. Holster the service pistol with the ES9 already on your belt. Check both after a car trip. Spawn a K9 on foot, order Stay immediately, then recall after six seconds. Check the police vest and off-duty clothing restoration.
+5. **Roadside** — Try a narrow clear paved shoulder or bike lane, then one with a pole or parked vehicle. Note the time until the car clears the traffic lane, whether all four corners fit and whether the approach is smooth.
+
+## Combined shift
+
+Use a separate profile with a single FFR install. Check for **Florinida FR 0.8.0** in the log. Leave the standalone K9 and CopHolster scripts disabled.
+
+1. **At the station** — Check the coloured department blip and nearby service icons. Go on duty and check holster draw, Ready and put-away while walking and sprinting. Try a second pistol and repeated car trips. Check Jason, Lucia and a police ped where available.
+2. **Controls** — Hold Y or LB + L3, aim, cancel once, then release to confirm. Try F3 or controller Y rebinding, switching devices and a controller disconnect. Check the phone, MDT and radio for conflicts. Verify N in the car and on foot, F2 patterns and Z Ready.
+3. **K9 and custody** — From the wheel use K or controller A for K9. Try follow, stay, track, recall, vehicle entry and dismissal. Check a passenger with dog first and prisoner first. Confirm native Talk and Freeze, then Cuff. Approach a standing and a fleeing target from different directions. Check that the tackle hands off to cuffs without a gap, that a breakout really releases the subject and that player control returns before the idle tail.
+4. **Intake** — Transport two prisoners, change driver and stop at jail. Hold the wheel over **Book at Jail**, then change focus before releasing. No form should open for a different passenger. Reselect the intended passenger, open the charge form from the wheel, cancel, then reopen and submit. Only the intended prisoner should leave. Check the other seat and the case record.
+5. **Roads** — Try a bike lane, a parked row and a turn lane. Check approaches as well as final stops. Request a roadblock on a wide road and a constricted one. Look for visible matching units and strips ahead of the suspect, on their side of a median. A two-lane road should get two staggered cars. Check contact, stand-down and cleanup.
+6. **Dispatch** — Request backup and EMS around multiple casualties. Move a patient and dismiss a unit. Check Shots Fired counts, flight and surrender. Take three consecutive store alarm offers, including a blocked or cancelled scene. Offers rotate even if declined. Check markers, bag, alarm and cleanup between calls.
+7. **End shift** — Dismiss units, go off duty and check for lingering props, markers, prisoners, dog or input locks. Save the log and note the first visible failure and time for each issue.
+
+### Interruptions and edge cases
+
+Do each one when you reach that part of the shift.
+
+- **At the station** — Start an arrest, then request a pistol from the Armory. Pass: it is refused until the arrest is over, then works once. Later, get out of the car and start an arrest or tackle straight away. Pass: no belt or weapon change interrupts it, and the belt is correct afterwards. Open the radio during a tackle. Pass: the handheld stays down until the tackle ends. It may then come up by itself. If an arrest or tackle interrupts a handheld that was already raised, close and reopen the radio to raise it again.
+- **Controls** — Open the wheel with **LB + L3**, press **B** to cancel and keep holding **B**. Pass: the game ignores it until you let go, and the next press works normally. Repeat by letting go of the wheel with a D-pad button still down. Pass: one action at most. In the key editor, move **Browse up** to another key, then back to **Up**. Pass: it is accepted.
+- **Custody** — Get a cuffed, standing prisoner knocked down. Pass: they stay put once they are up again. Tackle someone with a bystander close by. Pass: a bystander who is not in the way does not stop the cuffs. Watch the end of a standing arrest. Pass: you regain control only after both people finish moving. Cuffing on the ground after a tackle is different: you can move about two seconds before the cuffs are applied, as intended. Stay close until they are confirmed.
+- **K9** — Order **Tackle** on a suspect. Pass: the dog faces them at contact. Note which side it came from and which way they fell. Order **Contain** on a fleeing suspect. Pass: they do not start running again while the dog holds them. After **Recall**, they may.
+- **Intake** — Choose **Request prisoner pickup** while walking a prisoner. Pass: if the guard cannot take over at once, the prisoner stays cuffed and in place. While the pickup finishes, highlight a lower row on **Assistance**. Pass: the highlight does not move. Do not press Select to check this.
+- **Roads** — When a pulled-over car stops at an angle, walk to the driver's window and wait 20 seconds. Pass: the car stays and the stop begins.
+- **Dispatch** — Request the **Fire department** to a burning scene. Pass: the crew confirms once that the fire is out, even if it goes out while they are walking over.
+- **End shift** — With an adopted K9 on board, go off duty while the car is moving. Pass: the dog stays on board until you stop, and is released only once it is confirmed out. If Jason or Lucia's own clothes are still waiting to be restored when you start an arrest, pass: the automatic retry waits until that arrest ends.
+
 
 **First shift in Key Lento** · [Controls](#controls) · [Calls](#the-five-calls) · [Known issues](#what-to-expect) · [Report a problem](#report-a-problem)
 
@@ -21,7 +100,7 @@ Updates preserve your controls, station settings and MDT records. Run the same i
 ## New patrol checks
 
 - Use **Police services → Dispatch settings** to adjust chatter, volume and call frequency. Replay a transmission and compare it with the radio history.
-- Press **H** at a Talk prompt and try a welfare check. Hold **End** for 1.2 seconds to request emergency assistance.
+- Focus on a person and press **R** at the Talk prompt, then try a welfare check. Repeat with **H** and with **Talk** on the wheel. All three should open the same conversation, with every choice readable. Hold **End** for 1.2 seconds to request emergency assistance.
 - Stop as the driver at Arrow Gas and press **E** at the service prompt. Check both the damage and fuel gauge.
 - Try **Num 1** twice to freeze and release, then **Num 2** to cuff and uncuff. A successful breakout cancels the freeze.
 
@@ -70,13 +149,13 @@ These are fresh-install defaults. Updates preserve custom bindings. Turn on Num 
 
 **Stolen car**, **Shots fired** and **Stabbing** draw from 17 surveyed locations. Each call type shuffles its own locations, so different calls can send you to the same place. The radio can offer a call every 90 seconds while you are available with the radio closed. **Set busy** pauses offers.
 
-| Call | What to look for | What to check in 0.7.0 |
+| Call | What to look for | What to check in 0.8.0 |
 | --- | --- | --- |
 | **Stolen car** | Dispatch names one of 16 equally likely vehicles. Check streaming at 225 m and placement at 150 m. Follow the vehicle marker if the car appears on a nearby road. Approach within 80 m of the car to start the pursuit. | If the original spot stays blocked for two checks, dispatch searches for a clear lane within 40 m. After four unsuccessful searches the range expands to 75 m. If every lane is blocked, dispatch waits and retries. |
-| **Shots fired** | Watch for loading at 300 m, placement at 200 m and contact at 150 m. The call requests 1–15 suspects. Tight locations can fit fewer. Check the individual markers and request EMS for injuries. | If the game reports a suspect fleeing after leaving the encounter, the mod can retry that person's task twice. Surrender, custody and release take priority. Report anyone who still disappears from the scene. |
+| **Shots fired** | Watch for loading at 300 m, placement at 200 m and contact at 150 m. The call requests 1–5 suspects. Tight locations can fit fewer. Check the individual markers and request EMS for injuries. | If the game reports a suspect fleeing after leaving the encounter, the mod backs off repeated retries for that armed suspect. Surrender, custody and release take priority. Report anyone who still disappears from the scene. |
 | **Stabbing** | One suspect and up to two civilians. Track the suspect separately from the injured civilians and call EMS. | Placement can begin at **100 m**. The radio still registers arrival at **40 m**. Record how close you were when the first people appeared. |
-| **Store alarm** | Approach the 24/7 from beyond 325 m. For a waiting driver (90%), compare the first placement attempt at 250 m with the actual seated distance. Check crew placement at 175 m and the run to the car at 110 m while you’re driving. Standoffs (10%) still use visual contact. | Check the clerk, one to three robbers and a single duffel. Check all three surveyed bays and confirm that the driver waits for the crew. Pink markers should disappear after 10 seconds. Check for blocked getaways and alarm cleanup. |
-| **Medical assist** | Respond to Arrow Gas, request EMS and check patient status before clearing. | The Arrow Gas robbery was removed. Medical assist still uses the site. Verify that each patient recovers, especially when there are several. |
+| **Store alarm** | At Arrow Gas and Flip Flop House, intercept the runner outside. For the interior scene, approach the 24/7 from beyond 325 m. For a waiting driver (90%), compare the first placement attempt at 250 m with the actual seated distance. Check crew placement at 175 m and the run to the car at 110 m while you’re driving. Standoffs (10%) still use visual contact. | Check the clerk, one to three robbers and a single duffel. Check all three surveyed bays and confirm that the driver waits for the crew. Pink markers should disappear after 10 seconds. Check for blocked getaways and alarm cleanup. |
+| **Medical assist** | Respond to Arrow Gas, request EMS and check patient status before clearing. | The forecourt also hosts a separate robbery getaway. Verify that each patient recovers, especially when there are several. |
 
 ## Traffic stops and records
 
@@ -113,11 +192,13 @@ With the game closed, edit `Florinida FR.ini` in the mods folder to adjust these
 | `[Dispatch]` | `OfferIntervalSeconds=90` controls automatic offers. Use `0` for manual dispatch only. |
 | `[Audio]` | `Volume` and `StoreAlarmVolume` accept 0–100. `DispatchChime`, `DispatchVoice` and `DialogueVoice` switch individual sounds on or off. The public release includes prerecorded synthetic speech with Windows speech as a fallback. The public build uses a generated alarm unless you supply a compatible recording via `BusinessAlarmWav`. |
 | `[MDT]` | `HearingDelayMinutes=5` uses real minutes, including time between sessions. |
-| `[Lighting]` | Retired in 0.7.0 Test #4. An old `EmergencySpill` value is ignored and left in place. |
+| `[Lighting]` | `ReflectedBrightness` and `ReflectedRange` store the reflected light choices. An old `EmergencySpill` value is ignored and left in place. |
 
 ## What to expect
 
-**Earlier field runs** through Test 37 included marked motor pool and backup cars, release after traffic stops, pursuit driving, working radio and MDT interfaces, prisoner pickup, EMS recovery and flatbed loading from an awkward angle. Test 37 used VODKA 0.7.0 with Series X. Check these features again on your launcher.
+**Partly tried in 0.8.0.** On a pre-release build, a player used Talk with R, made three traffic stops with hazard lights showing, gave K9 commands, tackled suspects, took one officer tackle through to cuffs and saw a suspect hit a roadblock. One tackle was refused because the ground position did not fit, and one robbery call was cancelled with no clear landing outside the shop. This was a partial session, not a full sign-off.
+
+**Earlier versions** showed marked motor pool and backup cars, prisoner pickup, EMS recovery and flatbed loading on VODKA 0.7.0 with Series X. Check these features again on your launcher.
 
 **Still inconsistent** are hands-up poses, paired cuff timing and alignment, escort hand contact and visible cuffs. The prop may show only on the right wrist. Carrying and dropping a restrained person can break the restraint. Check custody status afterward. Crowded roads, multiple patients and vehicle-entry prompts can also interfere with service calls.
 
@@ -129,7 +210,7 @@ Rebind **Ready stance** in the radio hotkeys. If another action already uses Z, 
 
 ## If the radio will not open
 
-Put the game phone away. Check `mods/Florinida FR.log` for **0.7.0** and the latest **Input** line.
+Put the game phone away. Check `mods/Florinida FR.log` for **Florinida FR 0.8.0** and the latest **Input** line.
 
 - On **VODKA**, expect `Input / VODKA`. If you see the LARP trainer warning, check for an older plugin in the extra mods folder and confirm you updated the folder containing the active `vodka.exe`. VODKA does not need `LARP_TRAINER`.
 - On **LARP and Frontier**, expect `Input / LARP`. The keyboard works when the optional controller page is absent. Close any competing trainer menu first. Controller navigation requires `LARP_TRAINER=1`.
