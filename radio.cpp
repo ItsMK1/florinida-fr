@@ -628,6 +628,8 @@ static bool editKey(UINT vk,bool down) {
 }
 static bool isRadioKey(UINT vk) {
     if(vk=='H')return true;
+    // Back. Left to the game, its pause menu opens over the radio. Ctrl+Shift+Esc and Alt+Esc stay with Windows.
+    if(vk==VK_ESCAPE && opened && !(GetAsyncKeyState(VK_CONTROL)&0x8000) && !(GetAsyncKeyState(VK_MENU)&0x8000))return true;
     if (!vk || releasedKey(vk)) return false;
     if (vk && (vk==selectAlt || vk==selectMouse)) return true;
     for (auto key: keys) if (key==vk) return true;
@@ -651,12 +653,12 @@ static const char* talkMiss=nullptr; // set in the hook, logged from tick()
 static constexpr UINT tackleDefault='N'; // 0.7.0 Test #4: N (0x4E), was Num 6
 // Patrol shortcuts without the phone latch: the latch can be stale (Up opens it,
 // only PhoneBack closes it) and Tackle is a deliberate, closed-menu key.
-static bool tackleAllowed(){return state!=State::Off && !opened && !ownsHold && keys[QuickTackle] && patrol::playerOnFoot();}
+static bool tackleAllowed(){return state!=State::Off && !opened && !ownsHold && (keys[QuickTackle] || chords[QuickTackle]) && patrol::playerOnFoot();}
 // Ready stance: Z by default. Taken only on foot on FFR's duty outfit with the menu closed; otherwise it is the game's.
 static constexpr UINT readyDefault='Z';
 // 0.8.0 action wheel: Y by default. X is LARP's shoot_key and VODKA's SwitchShoulder.
 static constexpr UINT radialDefault='Y';
-static bool readyAllowed(){return state!=State::Off && !opened && !ownsHold && keys[QuickReady] && patrol::readyStanceAvailable();}
+static bool readyAllowed(){return state!=State::Off && !opened && !ownsHold && (keys[QuickReady] || chords[QuickReady]) && patrol::readyStanceAvailable();}
 // In a vehicle N is the game's horn/siren (Code 2 -> 3 -> 1). A fresh press there is never
 // taken, menu open or not, unless the key also has another radio meaning.
 static bool vehicleKeyPasses(UINT vk){
@@ -758,6 +760,7 @@ static bool capture(UINT vk,bool down) {
         else if(pickupKey) event=FleetPickup;
         else if(shortcut) event=shortcut;
         else if(vk==keys[Select] || vk==selectAlt || vk==selectMouse) event=Select;
+        else if(vk==VK_ESCAPE) event=Back;
         else for(Control c:{Up,Down,Back}) if(vk==keys[c]) {event=c;break;}
         if(event) {
             keyEvents.push_back(*event);
@@ -1692,7 +1695,7 @@ static void tick() {
         if(opened) changePage(Page::MDT);
     }
     // Live aim and the running subject are resolved on the script thread; Num 2 stays cuff only.
-    else if(tap==QuickReady && readyAllowed()) patrol::send(patrol::Action::ReadyStance);
+    else if(readyAllowed() && edge(QuickReady)) patrol::send(patrol::Action::ReadyStance);
     else if(tackleAllowed() && edge(QuickTackle)) {
         if(phoneRequested){phoneRequested=false;phoneCleared=true;}
         patrol::send(patrol::Action::Tackle);tackleSent=true;
@@ -1756,6 +1759,11 @@ static void tick() {
                                                    "Tackle / key / dropped / other input handled this tick");
     if(std::exchange(phoneCleared,false))record("Tackle / key / stale phone latch cleared");
     if(const char* miss=std::exchange(talkMiss,nullptr))record(miss);
+    // 0.8.1: Esc was reported not to cancel. Shows whether the editor closed, and how.
+    static bool wasEditing=false;
+    const bool editing=editingRow || editingControl;
+    if(std::exchange(wasEditing,editing)!=editing)
+        record(editing?"Hotkeys / key change started":positionNote==L"Binding cancelled."?"Hotkeys / key change cancelled":"Hotkeys / key change ended");
     if(const char* why=std::exchange(tackleDrop,nullptr)){
         char line[112];sprintf_s(line,"Tackle / key / not captured / %s",why);record(line);
     }
@@ -1887,7 +1895,7 @@ static DWORD WINAPI run(void* module) {
                          binding(L"Audio",L"DialogueVoice",1,1)!=0,binding(L"Audio",L"DispatchVolume",volume,100))) record("Windows speech fallback unavailable");
     if(binding(L"Audio",L"PocketDispatch",1,1) && radioAudio.loadVoice((HMODULE)module))
         record("Dispatch / Pocket TTS voice bank loaded");
-    record("Florinida FR 0.8.0 / OFF DUTY / D3D12 menu");
+    record("Florinida FR 0.8.1 / OFF DUTY / D3D12 menu");
     record(menuInput::isVodka() ? "Input / VODKA / local menu and ViceHook controller"
                                 : "Input / LARP / checking optional controller input");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }

@@ -29,7 +29,7 @@ struct Responders {
         int beforeAid=-1; bool treatedDown=false,recoveryStep=false,recoveryLogged=false;
         ULONGLONG nextRevive=0,assessment=0,recoveryCheck=0;
         ULONGLONG lastAid=0; unsigned minorLosses=0; // last confirmed revive or reset
-        ULONGLONG ragdollSince=0;
+        ULONGLONG ragdollSince=0,uprightSince=0; int uprightHealth=0; // first of the two upright looks
         Vector3 ragdollPosition{};
         bool recoveryReset=false,aided=false,unavailable=false;
         Vehicle accidentCar{};
@@ -43,7 +43,7 @@ struct Responders {
         bool silent=false,retried=false; // no shot 5 s after the order, and the one fresh order for it
         ULONGLONG pausedUntil=0;
     };
-    enum class CombatNote : size_t { Authorized,Armed,Ordered,Fired,NoFire,Holding,Ended,Count };
+    enum class CombatNote : size_t { Authorized,Armed,Ordered,Fired,NoFire,Holding,Ended,Shot,Count };
     static constexpr uint64_t pedShooting=0x32F80E5ECB9E97D7ull,pedArmed=0xF5C1568E3496F097ull,
         pedOwnsWeapon=0x770BD74372134FD0ull,selectWeapon=0xAB6883F352096D4Dull,pedInCombat=0x9959D871B7A60E03ull;
     static constexpr unsigned serviceSidearm=0x5875b5dcu;
@@ -144,7 +144,7 @@ struct Responders {
     bool awaitingRecovery(Ped p) const {
         if(downOnGround(p) || lyingDown(p))return true;
         for(const auto& u:units)if(u.car.valid() && u.kind==2 && u.phase==Phase::Working && u.focus==p &&
-           !u.aided && !u.unavailable && (u.lastAid || (u.treatedDown && posture(p)!=Posture::Upright)))return true;
+           !u.aided && !u.unavailable && (u.lastAid || u.uprightHealth || (u.treatedDown && posture(p)!=Posture::Upright)))return true;
         return false;
     }
     bool treating(Ped p) const {
@@ -154,8 +154,9 @@ struct Responders {
             std::find(u.additionalPatients.begin(),u.additionalPatients.end(),p)!=u.additionalPatients.end()))return true;
         return false;
     }
-    ULONGLONG nextTick=0,nextWatch=0;
+    ULONGLONG nextTick=0,nextWatch=0,lastUpdate=0;
     bool watchMissing=false; // a native the fast shot watch needs is absent
+    ULONGLONG subjectShot=0,playerShot=0; // last shot seen, for logShots() only
     bool crewMember(Ped p) const {
         if(!p.valid()) return false;
         for(const auto& u:units) if(u.crew==p || u.partner==p)return true;
@@ -1218,7 +1219,7 @@ struct Responders {
                 // Keep the aid already given, so this medic does not repeat the revive or the one reset.
                 next=std::exchange(u.handedOver,Assignment{});
                 next.unavailable=false;next.bestWalk=10000.f;
-                next.nextTask=next.nextApproach=next.ragdollSince=0;
+                next.nextTask=next.nextApproach=next.ragdollSince=next.uprightSince=0;
                 if(next.beforeAid>=0)next.assessment=now;
             }
             next.focus=other;next.crew=u.crew;next.shiftId=u.shiftId;next.scene=u.scene;
@@ -1281,8 +1282,9 @@ struct Responders {
     bool treatmentTimeout(const Assignment& task,ULONGLONG now){
         if(!task.assessment || now<=task.assessment)return false;
         // Each revive or one-time reset earns 30 s to show an upright pose, capped at 60 s per patient.
-        const auto since=(std::max)(task.assessment,task.lastAid);
-        if(now-task.assessment<=60000 && (now<=since || now-since<=30000))return false;
+        const auto since=(std::max)({task.assessment,task.lastAid,task.uprightSince});
+        if(now-task.assessment<=(task.uprightSince?66000:60000) && // a due second look may finish
+            (now<=since || now-since<=30000))return false;
         char timedOut[112];
         sprintf_s(timedOut,"EMS / recovery unconfirmed after %llu s / step %d / reset %d / minor losses %u",
             (now-task.assessment)/1000,int(task.recoveryStep),int(task.recoveryReset),task.minorLosses);
@@ -1499,7 +1501,7 @@ struct Responders {
         u.nextTask=GetTickCount64()+1000;
         const auto patient=u.focus;
         // Any interrupted assessment (including a get-up) breaks the stationary sample chain.
-        const auto observedSince=std::exchange(u.ragdollSince,0);
+        const auto observedSince=std::exchange(u.ragdollSince,0),uprightBefore=std::exchange(u.uprightSince,0);
         if(!patientAllowed(patient,me) || IS_ENTITY_DEAD(patient))return;
         // IS_PED_GETTING_UP is independent of both health and ragdoll state.
         // Don't restart a recovery animation or announce success mid-transition.
@@ -1524,10 +1526,26 @@ struct Responders {
         // Sample once per assessment and require positive evidence after a collapse.
         // Test 27: the on-foot flag can stay false for someone standing outside a car.
         const bool mobile=!down && (!u.treatedDown || (Escort::outsideVehicle(patient) && pose==Posture::Upright));
+        const int previous=vh::invoke<int>(health,patient);
+        // 0.8.1: one upright look ended care, and the patient needed EMS again within a second.
+        // Finish only after a second look 3 s later, with no health lost in between.
+        auto steady=[&]{
+            const auto now=GetTickCount64();
+            const bool first=!uprightBefore || previous<u.uprightHealth;
+            if(!first && now-uprightBefore<3000){u.uprightSince=uprightBefore;return false;}
+            const int reading=vh::invoke<int>(health,patient);
+            char look[96];
+            sprintf_s(look,"EMS / upright check %d of 2 / health %d -> %d / medic %d",first?1:2,previous,reading,medic);
+            fleetSample(look);
+            if(!first)return true;
+            u.uprightSince=now;u.uprightHealth=reading;u.nextTask=now+3000;
+            if(confirmedCuffs && u.treatedDown)holdCuffedSubject(now); // they could walk off before the second look
+            return false;
+        };
         if(!u.medicalAssignment && mobile && u.beforeAid>=0 && !u.accidentCar.valid() &&
-           vh::invoke<int>(health,patient)>u.beforeAid){
-            if(confirmedCuffs && u.treatedDown)holdCuffedSubject(GetTickCount64());
-            reportUnit(L"EMS patient is mobile.");u.aided=true;return;
+           previous>u.beforeAid && !injured(patient,false)){
+            if(steady()){reportUnit(L"EMS patient is mobile.");u.aided=true;}
+            return;
         }
         if(u.beforeAid<0 && mobile && !injured(patient,false)){
             reportUnit(L"EMS found the patient recovered.");
@@ -1559,11 +1577,10 @@ struct Responders {
             }
             return;
         }
-        const int previous=vh::invoke<int>(health,patient);
         if(u.beforeAid<0){
             u.beforeAid=previous;u.treatedDown|=down;u.assessment=GetTickCount64();
             TASK_TURN_PED_TO_FACE_ENTITY(u.crew,patient,1200,0.f,0.f,0.f);
-            u.nextTask=GetTickCount64()+1500;
+            u.nextTask=GetTickCount64()+6000; // time beside the patient before any aid
             reportUnit(L"Paramedic at the patient. Assessing injuries.");
             return;
         }
@@ -1693,6 +1710,7 @@ struct Responders {
             // Someone hurt again within the revive spacing stays below maximum, so the
             // next revive is still due. Topping them up here left them down at full health.
             vh::invoke<void>(heal,patient,maximum,Entity{},FALSE,FALSE);
+            u.lastAid=GetTickCount64(); // else a medical call reads the full health as a recovery without EMS
         }
         if(!exists(patient) || IS_ENTITY_DEAD(patient) || rising())return;
         if(u.accidentCar.valid() && patient!=me && !secured){
@@ -1708,8 +1726,7 @@ struct Responders {
             // As for mobile above: the on-foot flag can stay false outside the car.
             if(!Escort::outsideVehicle(patient) || down)return;
         }
-        if((mobile || (secured && !down)) && (vh::invoke<int>(health,patient)>u.beforeAid || (u.treatedDown && previous>=maximum)) && !IS_ENTITY_DEAD(patient) && !downOnGround(patient)) {
-            if(confirmedCuffs && u.treatedDown)holdCuffedSubject(GetTickCount64());
+        if((mobile || (secured && !down)) && (vh::invoke<int>(health,patient)>u.beforeAid || (u.treatedDown && previous>=maximum)) && !IS_ENTITY_DEAD(patient) && !downOnGround(patient) && steady()) {
             u.aided=true;
             if(u.medicalAssignment) medicalScene.confirmTreatment(patient,u.medicalAssignment,u.shiftId,u.treatedDown?0:u.beforeAid);
             reportUnit(u.treatedDown?L"EMS revived the patient. Vital signs confirmed.":L"EMS treated the patient. Health improvement confirmed.");
@@ -1920,6 +1937,39 @@ struct Responders {
         }catch(const vh::Missing&){
             watchMissing=true;fleetSample("Backup / fast shot watch unavailable / 500 ms checks only");
         }
+    }
+    // Finding 8, log only: a shot by a backup officer, the order they had, their target and who had fired before it.
+    void logShots(Ped me,bool duty,unsigned generation,ULONGLONG now){
+        const auto ours=[&](const Unit& u){
+            return u.car.valid() && types[u.kind].action==Action::RequestGround && u.shiftId==generation && exists(u.crew);
+        };
+        if(!duty || !exists(me) || !vh::runtime.exists(pedShooting))return; // shots before the request count too
+        const auto shooting=[](Ped p){return exists(p) && vh::invoke<bool>(pedShooting,p);};
+        const auto people=withIncidentPeds(trafficStop.driver,suspect);
+        if(std::any_of(people.begin(),people.end(),shooting))subjectShot=now;
+        if(shooting(me))playerShot=now;
+        for(auto& u:units){
+            if(!ours(u) || !shooting(u.crew))continue;
+            const auto fights=[&](Ped p){return exists(p) && vh::runtime.exists(pedInCombat) && vh::invoke<bool>(pedInCombat,u.crew,p);};
+            const auto target=std::find_if(people.begin(),people.end(),fights);
+            const char* order=u.fight.tasked?"combat":u.phase==Phase::EnRoute?
+                (!u.pursuitCar.valid()?"drive":u.followingVehicle?"follow":"chase"):u.approachTarget.valid()?"approach":"none";
+            const auto ago=[&](ULONGLONG at){return at?static_cast<long long>(now-at):-1ll;};
+            char line[200];
+            sprintf_s(line,"Backup / officer shot / order %s / phase %d / on foot %d / target %s / gap %.1f m / subject shot %lld ms ago / player shot %lld ms ago",
+                order,int(u.phase),int(IS_PED_ON_FOOT(u.crew)!=0),target!=people.end()?"subject":fights(me)?"player":"unknown",
+                target!=people.end()?distance(position(u.crew),position(*target)):-1.f,ago(subjectShot),ago(playerShot));
+            combatNote(u,CombatNote::Shot,line,now);
+        }
+    }
+    // 0.8.1: an ambulance used its whole limit without arriving, and nothing showed where it was held up.
+    static void logRoute(const Unit& u,const Spec& s,const char* what,ULONGLONG now){
+        const auto at=position(u.car);
+        char line[210];
+        sprintf_s(line,"%ls / %s / phase %d / to curb %.1f m / best %.1f m / to scene %.1f m / height %.1f m / speed %.1f / last closer %llu ms ago",
+            s.name,what,int(u.phase),distance(at,u.curb),u.routeBest,distance(at,u.scene),at.z-u.scene.z,GET_ENTITY_SPEED(u.car),
+            u.lastProgress?now-u.lastProgress:0ull);
+        fleetSample(line);
     }
     void tick(Unit& u,const Spec& s,Ped me,ULONGLONG now) {
         if(s.action==Action::RequestGround && leavingScene(u)){groundDeparture(u,now);return;}
@@ -2134,7 +2184,7 @@ struct Responders {
             if(curbRange>(medicalRoad?7.f:14.f) && !enteringDropoff && !passedDropoff && !(stalled && walkable)){
                 if(now>=u.nextDrive && (stalled || sceneRange>u.nearestScene+14.f)){
                     TASK_VEHICLE_DRIVE_TO_COORD(u.crew,u.car,u.curb,14.f,0,GET_ENTITY_MODEL(u.car),786468,6.f,0.f);
-                    u.nextDrive=now+8000;
+                    u.nextDrive=now+8000;logRoute(u,s,"drive order repeated",now);
                 }
                 return;
             }
@@ -2161,10 +2211,27 @@ struct Responders {
         if(s.action==Action::RequestGround && u.phase==Phase::Working && engage(u,me,now))return;
         if(now>=u.nextTask) {u.nextTask=now+3500;work(u,s.action,me);}
     }
+    // The pause menu stops this script but not the clock. Give each unit the lost time back.
+    static void holdTimers(Unit& u,ULONGLONG gap,ULONGLONG now){
+        auto limit=[&](ULONGLONG& at){if(at)at+=gap;};
+        auto since=[&](ULONGLONG& at){if(at)at=(std::min)(at+gap,now);}; // a unit sent during the gap started later
+        limit(u.expires);limit(u.fight.armBy);limit(u.fight.fireBy);
+        for(auto* at:{&u.lastProgress,&u.boardSince,&u.footProgress,&u.footGain,&u.stoppedSince})since(*at);
+        for(Assignment* task:{static_cast<Assignment*>(&u),&u.second}){
+            limit(task->nextRevive);limit(task->recoveryCheck);
+            for(auto* at:{&task->lastFootProgress,&task->assessment,&task->lastAid,&task->ragdollSince,
+                          &task->uprightSince,&task->exitRequested})since(*at);
+        }
+    }
     void update(Ped me,bool duty,unsigned generation) {
         const auto now=GetTickCount64();
         if(duty && now<nextTick) return;
         nextTick=now+500;
+        const auto gap=now-std::exchange(lastUpdate,now);
+        if(gap>2000 && gap!=now && std::any_of(units.begin(),units.end(),[](const Unit& u){return u.car.valid();})){
+            for(auto& u:units)if(u.car.valid())holdTimers(u,gap,now);
+            fleetSample("Units / update gap over 2 s / timers held");
+        }
         for(auto& u:units) {
             const size_t i=u.kind;
             if(!u.car.valid()) continue;
@@ -2172,6 +2239,8 @@ struct Responders {
                 if(!duty || generation!=u.shiftId || !exists(me) || !exists(u.car) || IS_ENTITY_DEAD(u.car) ||
                    !exists(u.crew) || IS_PED_DEAD_OR_DYING(u.crew,FALSE) || now>=u.expires) {
                     if(duty && generation==u.shiftId){
+                        if((u.phase==Phase::EnRoute || u.phase==Phase::Parking) && exists(u.car))
+                            logRoute(u,types[i],now>=u.expires?"stood down on the way / time limit":"stood down on the way / crew or vehicle lost",now);
                         if(types[i].action==Action::RequestGround && leavingScene(u)){
                             if(stillDriving(u)){
                                 // Never drive off with a passenger. Halt first, clean up once stopped.
@@ -2189,7 +2258,7 @@ struct Responders {
                             reportUnit(L"Patrol backup officer down. Request another unit.");
                         else if(types[i].action==Action::RequestGround && u.phase==Phase::Working && !u.reportedContact)
                             reportUnit(L"Backup officer could not reach you on foot. Unit stood down.");
-                        else if(types[i].action==Action::RequestEMS && !u.aided)
+                        else if(types[i].action==Action::RequestEMS && u.phase==Phase::Working && !u.aided)
                             reportUnit(L"EMS could not confirm patient recovery.");
                         else reportUnit(std::wstring(types[i].name)+(u.phase==Phase::Working?L" cleared the scene.":L" could not reach the scene. Unit stood down."));
                     }

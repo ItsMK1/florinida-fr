@@ -431,6 +431,10 @@ struct JasonLocker {
             fleetSample(issued?"Locker / story actor replaced / uniform still worn / restoring on new actor":
                                "Locker / story actor replaced / uniform already gone");
             owner=issued?back:Ped{};
+        }else if(!exists(owner)){
+            // Nobody to dress right now. Keep the saved clothes until this character is back.
+            retryAt=GetTickCount64()+5000;
+            return false;
         }
         if(exists(owner) && (!readable || !wear(engine,owner,saved,true,who) ||
                               !verify(engine,owner,original,true,who))){
@@ -620,7 +624,10 @@ std::wstring dressLucia(Ped me,Engine& engine){return dressStory(me,engine,unsig
 template<class Engine>
 std::wstring restoreLocker(Engine& engine){
     const auto actor=JasonLocker::label(jasonLocker.who);
-    return jasonLocker.restore(engine)?actor+L"'s original outfit restored.":L"Waiting to restore "+actor+L"'s original outfit.";
+    if(jasonLocker.restore(engine))return actor+L"'s original outfit restored.";
+    // Not loaded: only switching back can return the outfit.
+    if(!exists(jasonLocker.owner) && !exists(persistentPed(jasonLocker.who)))return L"Switch to "+actor+L" to restore the original outfit.";
+    return L"Waiting to restore "+actor+L"'s original outfit.";
 }
 // The patrol loop's own restores and retries. A player's locker request answers through act() instead.
 struct AutoRestore {

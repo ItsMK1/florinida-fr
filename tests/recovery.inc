@@ -1353,6 +1353,10 @@ void verifyRecoveryKit(){
         setup(car);towArm=false;u={};
         verify(u.request(Action::Tow,me,5).find(L"Tow arm unconfirmed")!=std::wstring::npos);
         verify(!driving && !routes && released==1 && fleetKey==RecoveryUnit::wrecker);
+        // No truck was sent, so the marked vehicle is still marked. A sent truck uses the mark up.
+        setup(car);u={};u.mark(me,5,car,true);towArm=false;
+        verify(u.request(Action::Tow,me,5).find(L"Tow arm unconfirmed")!=std::wstring::npos && u.marked==car && u.markedShift==5);
+        towArm=true;u.request(Action::Tow,me,5);verify(u.phase==RecoveryUnit::Phase::Approach);u.cancel();verify(!u.marked.valid());
         setup(car);u={};unavailableNative=RecoveryUnit::hasTowArm;u.request(Action::Tow,me,5);
         verify(!requestedKit && !routes && !driving);
         setup(car);u={};resetBedOnSeat=true;u.request(Action::Tow,me,5);

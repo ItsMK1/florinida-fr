@@ -200,7 +200,12 @@ Ped aimed{},seated{};
 unsigned focusReads=0,nearCarReads=0;
 int passengers=3,occupied=-1,orders=0;
 void check(bool v,int line){ if(!v) throw std::runtime_error("custody regression at line "+std::to_string(line)); }
-#define expect(...) check((__VA_ARGS__),__LINE__)
+// One failed expectation must not hide the scenarios after it: report it, carry on and fail at the end.
+unsigned failures=0;
+void expectAt(bool ok,const char* file,int line,const char* text){
+    if(!ok){++failures;printf("FAILED %s:%d %s\n",file,line,text);fflush(stdout);}
+}
+#define expect(...) expectAt((__VA_ARGS__),__FILE__,__LINE__,#__VA_ARGS__)
 void begin(uint64_t id){current=id;args.clear();++nativeCalls;}
 void push(uint64_t cell){args.push_back(cell);}
 uint64_t* call(){
@@ -1042,7 +1047,13 @@ int main(){
             expect(wear(player,123)==L"Police model equipped.");
             expect(!strcmp(lockerRig(activePlayer),"locker officer"));
             expect(storyPed==player && activePlayer==civilian && !storyFlags.visible && !storyFlags.collision && storyFlags.frozen);
-            expect(restoreStory()==L"Story character restored.");
+            stage=Custody::Cuffed; // switching back would free the prisoner
+            expect(wear(civilian,0)==L"Finish the stop or arrest before restoring your character." && activePlayer==civilian && uniformPed.valid());
+            stage=Custody::Fled;waitingPrisoners.push_back({}); // a second suspect ran, the first prisoner still waits
+            expect(wear(civilian,0)==L"Finish the stop or arrest before restoring your character." && activePlayer==civilian);
+            waitingPrisoners.clear();
+            expect(wear(civilian,0)==L"Story character restored.");
+            stage=Custody::None;
             expect(activePlayer==player && !parkedStory && storyFlags.visible && storyFlags.collision && !storyFlags.frozen);
             #include "jason-locker.inc"
             vh::runtime.spawnPed=spawn;lockerTest=false;
@@ -1621,6 +1632,30 @@ int main(){
         }
         puts("Slow pad reads: over 100 ms only, result and tick, 10 s limit, unchanged sample age passed.");
         puts("Per-frame on-duty immunity, player swaps, mission limits and untouched off-duty policing passed.");
+        {
+            // Either script restarts after a fault or exception, three times in ten minutes.
+            static int bodyStops=0;
+            static bool gateBusy=false; // the radio thread holds the gate as the first fault lands
+            vh::runtime.wait=[](DWORD){if(std::exchange(gateBusy,false))gate.unlock();};
+            const auto failing=[]{
+                if(++bodyStops==1){gate.lock();gateBusy=true;volatile int* volatile nowhere=nullptr;*nowhere=1;}
+                throw std::runtime_error("stop");
+            };
+            const bool wasOnline=online;const auto wasMessage=message;
+            for(bool patrolSide:{false,true}){
+                (patrolSide?patrolBody:dutyBody)=failing;
+                online=true;bodyStops=0;fleetSamples.clear();
+                if(patrolSide)runPatrol();else runDuty();
+                const auto lines=[](const char* part){return std::count_if(fleetSamples.begin(),fleetSamples.end(),
+                    [&](const std::string& entry){return entry.find(part)!=std::string::npos;});};
+                expect(bodyStops==4 && lines("fault C0000005")==1 && lines("exception / stop")==3);
+                expect(lines("script restarting")==3 && lines("script not restarted")==1);
+                expect(lines(patrolSide?"duty script":"patrol script")==0 && online==!patrolSide);
+            }
+            vh::runtime.wait=[](DWORD){};
+            patrolBody=run;dutyBody=runDutyWanted;online=wasOnline;message=wasMessage;fleetSamples.clear();
+            puts("Script restart after a fault passed for the patrol and duty scripts.");
+        }
         aimed=civilian;
         expect(aimTarget(player,7.f)==civilian);
         officerRestrained=true;
@@ -1967,6 +2002,14 @@ int main(){
                 const auto nativeBefore=arrests;
                 requestArrest(player,civilian,GetTickCount64());
                 expect(arrests==nativeBefore+1 && retryArrestAt && !custodyClips.dict);
+                {
+                    const auto apSuspect=suspect,apOfficer=officer;const auto apAt=officerPosition;
+                    suspect=civilian;officer=player;cuffApplied=arrestObserved=false;
+                    expect(arrestPreparing(player));
+                    officerPosition={0,-3.f,0,0}; // the suspect is out of reach: the officer may move
+                    expect(!closeTo(player,civilian,2.5f) && !arrestPreparing(player));
+                    officerPosition=apAt;suspect=apSuspect;officer=apOfficer;
+                }
                 expect(fleetSamples.back().find("native paired arrest requested")!=std::string::npos);
                 vh::runtime.exists=available;
                 release();
@@ -3122,7 +3165,14 @@ int main(){
         }
         // Cases filed by earlier scenarios (including the seated-prisoner block) stay; transport files exactly two.
         const auto casesBeforeTransport=bookingDb.query("SELECT id FROM cases").size();
-        pickupOfficerPosition=padPosition;pickupPrisonerPosition=padPosition;transportUnit.update(player,true,shift);
+        pickupOfficerPosition=padPosition;pickupPrisonerPosition=padPosition;
+        {
+            // Handed over from a walk, a street prisoner was never claimed and could leave the van.
+            const bool clips=testClips;const auto claims=subjectClaims;testClips=true;
+            transportUnit.update(player,true,shift);
+            expect(subjectClaims==claims+1 && subjectClaimed);
+            testClips=clips;subjectClaimed=false;
+        }
         expect(stage==Custody::None && pickupPassenger==civilian && seated==civilian && occupied==0 && pickupOfficerOutside && unitRouteCount==1);
 #include "pickup-departure.inc"
         transportUnit.update(player,true,shift);transportUnit.update(player,true,shift);
@@ -3142,4 +3192,6 @@ int main(){
         puts("Priority scenes: armed combat, seated fleeing driver, escape, 24/7 interior, no obsolete KL-ARROW call and mixed outcomes passed.");
         puts("Motor pool config, car blip, pickup radius, blocked pad, exact spawn and driver seat passed.");
     } catch(const std::exception& e){puts(e.what());return 1;}
+    if(failures)printf("%u failed expectations.\n",failures);
+    return failures?1:0;
 }

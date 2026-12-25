@@ -704,6 +704,13 @@
         f.worn.clear(); // Not readable yet: keep the saved original and try again.
         expect(!jasonLocker.restore(f) && jasonLocker.restoring && f.wearCalls==1 && !f.collections[jasonLocker.saved].empty());
         f.worn=stillWorn?uniform:f.before;
+        if(gone){ // No body at all during the change: the saved clothes must outlive it.
+            f.story=0; // the record resolves to nobody
+            expect(!jasonLocker.restore(f) && jasonLocker.owner==former && jasonLocker.retryAt &&
+                   !f.collections[jasonLocker.saved].empty());
+            expect(restoreLocker(f)==L"Switch to "+JasonLocker::label(record)+L" to restore the original outfit.");
+            f.story=record;
+        }
         expect(jasonLocker.restore(f) && f.wearCalls==(stillWorn?2u:1u));
         expect(f.worn.size()==f.before.size() && !jasonLocker.owner.valid() && f.issued==f.released);
         for(const auto& item:f.before)expect(JasonLocker::has(f.worn,item));

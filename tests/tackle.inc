@@ -2326,6 +2326,12 @@
             cuffedHold={};monitor(player);
             expect(!cuffedHold.check && khStands==1);
             collapsedOnFoot=false;
+            // They fell during an escort. Ending it arms the hold, and they are held once up.
+            khStanding();
+            cuffedHold={};stage=Custody::Dragging;collapsedOnFoot=true;endEscortOnFoot();
+            expect(stage==Custody::Cuffed && cuffedHold.check && !cuffedHold.refresh && khStands==1);
+            collapsedOnFoot=false;khTick();
+            expect(cuffedHold.refresh && khStands==2 && reactionBlocked && keepingCivilian);
             // A retained prisoner keeps their own hold through a fall. The active one is untouched.
             khStanding();
             setAside();

@@ -2,7 +2,7 @@
 
 **Goal** — Keep suspects, responders and the K9 working together from dispatch through booking. Make the same actions usable from a keyboard or controller.
 
-**Current phase** — Release preparation. New features and locations stay deferred until the existing patrol workflows are reliable. One partial play session on a pre-release build confirmed some actions, but there is no clean gameplay sign-off. The current custody and radio simulations both need triage and a clean pass. See the [open checks](RELEASE-NOTES.md#known-issues-and-open-checks) and the [single-shift run](PLAYTEST.md#combined-shift). Exterior robberies use two surveyed outdoor points. The 24/7 is the only staged interior.
+**Current phase** — 0.8.1 stabilization. New features and locations stay deferred until the existing patrol workflows are reliable. Play sessions on VODKA confirmed most of the arrest, EMS and transport flow. Booking two prisoners in a row is still open, and the custody simulation still needs a clean pass. See the [open checks](RELEASE-NOTES.md#known-issues-and-open-checks) and the [single-shift run](PLAYTEST.md#combined-shift). Exterior robberies use two surveyed outdoor points. The 24/7 is the only staged interior.
 
 ## Stabilization order
 

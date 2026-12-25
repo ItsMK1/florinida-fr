@@ -1,4 +1,4 @@
-# Florinida FR 0.8.0 field guide
+# Florinida FR 0.8.1 field guide
 
 ## Priority checks
 
@@ -55,7 +55,7 @@ Do steps 1–16 in order in one shift. Do steps 17–21 during the earlier step 
 
 ## Combined shift
 
-Use a separate profile with a single FFR install. Check for **Florinida FR 0.8.0** in the log. Leave the standalone K9 and CopHolster scripts disabled.
+Use a separate profile with a single FFR install. Check for **Florinida FR 0.8.1** in the log. Leave the standalone K9 and CopHolster scripts disabled.
 
 1. **At the station** — Check the coloured department blip and nearby service icons. Go on duty and check holster draw, Ready and put-away while walking and sprinting. Try a second pistol and repeated car trips. Check Jason, Lucia and a police ped where available.
 2. **Controls** — Hold Y or LB + L3, aim, cancel once, then release to confirm. Try F3 or controller Y rebinding, switching devices and a controller disconnect. Check the phone, MDT and radio for conflicts. Verify N in the car and on foot, F2 patterns and Z Ready.
@@ -210,7 +210,7 @@ Rebind **Ready stance** in the radio hotkeys. If another action already uses Z, 
 
 ## If the radio will not open
 
-Put the game phone away. Check `mods/Florinida FR.log` for **Florinida FR 0.8.0** and the latest **Input** line.
+Put the game phone away. Check `mods/Florinida FR.log` for **Florinida FR 0.8.1** and the latest **Input** line.
 
 - On **VODKA**, expect `Input / VODKA`. If you see the LARP trainer warning, check for an older plugin in the extra mods folder and confirm you updated the folder containing the active `vodka.exe`. VODKA does not need `LARP_TRAINER`.
 - On **LARP and Frontier**, expect `Input / LARP`. The keyboard works when the optional controller page is absent. Close any competing trainer menu first. Controller navigation requires `LARP_TRAINER=1`.

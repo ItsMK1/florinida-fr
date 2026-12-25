@@ -66,6 +66,18 @@ static void exerciseRadioHotkeys(){
             require(hook(VK_ESCAPE,true) && hook(VK_ESCAPE,false));tick();require(opened && !editingControl);
         }
         require(keys[FieldAction]==VK_F9);
+        // With no key being changed, Esc steps back in the radio instead of opening the game's pause menu over it.
+        require(menu==Page::Hotkeys && hook(VK_ESCAPE,true) && hook(VK_ESCAPE,true) && hook(VK_ESCAPE,false));
+        tick();require(opened && menu!=Page::Hotkeys && menu==hotkeysOrigin);
+        for(int modifier:{VK_CONTROL,VK_MENU}){ // Windows shortcuts such as Ctrl+Shift+Esc
+            heldPhysical=modifier;require(!hook(VK_ESCAPE,true) && !hook(VK_ESCAPE,false));heldPhysical=0;
+        }
+        // Radio closed: Esc is the game's again.
+        opened=false;require(!hook(VK_ESCAPE,true) && !hook(VK_ESCAPE,false));
+        // Unless the settings file binds it.
+        const auto toggleKey=std::exchange(keys[Toggle],UINT(VK_ESCAPE));
+        require(hook(VK_ESCAPE,true) && hook(VK_ESCAPE,false));keyEvents.clear();keys[Toggle]=toggleKey;
+        opened=true;changePage(Page::Hotkeys);
     }
     {
         // R9: Browse up and Phone open share Up by default, so either can be moved and put back.
