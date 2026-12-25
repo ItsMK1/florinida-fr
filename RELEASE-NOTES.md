@@ -1,6 +1,39 @@
-# Florinida FR 0.8.0
+# Florinida FR 0.8.1
 
-See [installation and downloads](README.md#install-or-update). Several workflows still need in-game confirmation, listed under [known issues](#known-issues-and-open-checks).
+A stability update for 0.8.0 with no new features. Setup keeps your settings and records. See [installation and downloads](README.md#install-or-update).
+
+## Changelog since 0.8.0
+
+- **Prisoners.** A person you arrest on the street now stays in your car for the ride. A cuffed prisoner who falls is held again once they stand up.
+- **Second arrest.** Freeze and Cuff work on the next person while another prisoner is seated in your car. If someone you froze never put their hands up, freezing them again repeats the order. The wheel offers Seat from either rear door when the other rear seat is free.
+- **Cuffing.** Getting ready to cuff only holds your movement while the suspect is within reach.
+- **Suspects.** They stop trying to fight once they are held, down or gone.
+- **EMS.** Medics treat a patient for about six seconds, then check twice that they are up and unhurt. A store clerk can be treated. If an ambulance cannot get to you, the message now says so.
+- **Prisoner transport.** The van keeps going while it is getting closer to the jail, and the prisoner stays in it.
+- **Pausing.** Time spent paused no longer counts against backup, EMS or the transport van.
+- **Outfits.** Your own clothes are kept until they can be put back. The locker refuses to restore your story character while someone is in custody.
+- **Controls.** **Esc** in the radio goes back one step without opening the pause menu. Ready stance and Tackle work from a controller button. No action can take the emergency assistance key.
+- **Towing.** Your marked car stays marked if a tow truck cannot be sent.
+- **Recovery.** The siren and wanted level script restarts after a fault.
+
+## Known issues and open checks
+
+Test builds of these changes were played on VODKA with keyboard and mouse. Escort, seating, booking one prisoner, a dog and prisoner in one car, EMS, prisoner transport, towing and the uniforms worked in those sessions.
+
+- **Not yet confirmed in game.** Seat on the wheel for a second prisoner, booking two prisoners one after the other, treating a store clerk, and the controller changes. The radio can also seat a second prisoner.
+- **Ambulances.** One ambulance did not reach the scene in time during testing. The cause is unknown. Request EMS again if this happens.
+- **Tackles.** Obstacles and slopes can prevent cuffs. Check that the suspect is restrained before you walk away.
+- **Store alarms.** A robbery call can be cancelled with "No clear landing outside the shop". Request another call if this happens.
+- **Traffic stops.** A driver can stop in the lane after giving up on a spot. Use **Find a new spot** to move them.
+- **Offline tests.** The custody simulation still reports 396 failures that were already in 0.8.0. Most are traffic stop checks, because the simulation has no ground for a driver to park on. Parking is only checked in game.
+- **Uniforms and visuals.** Cop Jason and Cop Lucia remain experimental. Neck seams, cuff alignment and belt items can look wrong.
+- **Launchers.** LARP Frontier and Series S still need in-game verification.
+
+Follow the [field guide](PLAYTEST.md) to help check these.
+
+Thanks to [DutchxArms](https://github.com/dutchxarms/GTA6-Copholster) and [Proper](https://github.com/properrrr/VIbrant). See [credits](CREDITS.md) for the contributions and licenses.
+
+# Florinida FR 0.8.0
 
 ## Changelog since 0.7.0
 
@@ -16,21 +49,6 @@ See [installation and downloads](README.md#install-or-update). Several workflows
 - **Dispatch.** Press **Y** to accept or **N** to decline a visible offer, even while sprinting or holding the wheel open.
 - **Equipment.** Sidearm handling is updated to CopHolster 0.7.8. Belt pistols are checked again after car trips, and uniform changes that fail are undone.
 - **Map.** One department marker shows from afar, with coloured service icons up close.
-
-## Known issues and open checks
-
-There is no clean gameplay sign-off for 0.8.0. In a partial session on a pre-release build, a player used Talk with R, made three stops with hazard lights showing, gave K9 commands, tackled suspects, took one officer tackle through to cuffs and saw a suspect hit a roadblock.
-
-- **Tackles.** One tackle in that session was refused because the ground position did not fit. Obstacles and slopes can also prevent cuffs. Check that the suspect is restrained before you walk away.
-- **Store alarms.** One robbery call in that session was cancelled with "No clear landing outside the shop". Request another call if this happens.
-- **Not yet confirmed in game.** Escort pace, seating a prisoner, booking from the car, two prisoners at intake, a dog and prisoner in one car, EMS recovery, backup opening fire on arrival, and full shifts on controller and on keyboard.
-- **Offline tests.** The custody simulation stops during traffic-stop selection. The input simulation still expects a tow action without a marked vehicle. These checks remain open.
-- **Uniforms and visuals.** Cop Jason and Cop Lucia remain experimental. Neck seams, cuff alignment and belt items can look wrong.
-- **Launchers.** LARP Frontier and Series S still need in-game verification.
-
-Follow the [field guide](PLAYTEST.md) to help check these.
-
-Thanks to [DutchxArms](https://github.com/dutchxarms/GTA6-Copholster) and [Proper](https://github.com/properrrr/VIbrant). See [credits](CREDITS.md) for the contributions and licenses.
 
 # Florinida FR 0.7.0
 

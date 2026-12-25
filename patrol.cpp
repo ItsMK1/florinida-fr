@@ -176,6 +176,7 @@ struct SeatExit {
     ULONGLONG nextAt=0;  // earliest next placement
     unsigned stops=0;    // placements sent since the driver last changed
     bool noted=false;    // logged once per exit: why no placement is sent
+    bool claimed=false;  // claimed for this ride; let go if the seat is lost
 };
 SeatExit seatExit{};
 constexpr unsigned maxExitStops=3;
@@ -187,8 +188,9 @@ constexpr uint64_t blockAmbientEvents=0x9268240B607556B2ull;
 std::array<Ped,dispatchSites::maxActors> incidentPeds{};
 // Civilians can be treated or collected. Keep them out of custody, backup targeting and suspect totals.
 std::array<Ped,2> incidentCivilians{};
+bool isSceneClerk(Ped p);
 bool isIncidentCivilian(Ped p){
-    return p.valid() && std::find(incidentCivilians.begin(),incidentCivilians.end(),p)!=incidentCivilians.end();
+    return p.valid() && (std::find(incidentCivilians.begin(),incidentCivilians.end(),p)!=incidentCivilians.end() || isSceneClerk(p));
 }
 // 0.6.0 KL-STAB: scene victims EMS is still treating or has queued when the
 // scene clears. Released by releaseEmsHeld once treatment ends.
@@ -313,8 +315,9 @@ struct PadReadLog {
 };
 void runDutyWanted() {
     PadReadLog padReads;
-    DutyWanted wanted;
-    DutyProfile profile;
+    // Kept across a restart: they hold the game's own values to put back off duty.
+    static DutyWanted wanted;
+    static DutyProfile profile;
     const bool stagedSiren=dutySiren.supported();
     const bool vodkaInput=menuInput::isVodka();
     fleetSample("Runtime / duty script started");
@@ -632,15 +635,17 @@ Door nearestDoor(Ped me,const std::vector<Vehicle>& candidates) {
         const int passengers=GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(car);
         if(passengers<1 || passengers>64) continue;
         const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(car,here);
+        const auto open=[&](int seat){return IS_VEHICLE_SEAT_FREE(car,seat) && !k9SeatReserved(car,seat) && !heldPrisonerSeat(car,seat);};
         for(int seat=passengers==1?0:1;seat<=(std::min)(passengers-1,2);++seat) {
-            if((seat==1?local.x>=0:local.x<=0) || !IS_VEHICLE_SEAT_FREE(car,seat) || k9SeatReserved(car,seat) ||
-               heldPrisonerSeat(car,seat)) continue;
+            // 0.8.1: at the door of the first prisoner's seat no Seat was offered. The other rear seat is, as on the radio.
+            const int place=open(seat)?seat:seat>0 && passengers>2 && open(3-seat)?3-seat:-1;
+            if((seat==1?local.x>=0:local.x<=0) || place<0) continue;
             const char* bone=seat==0?"door_pside_f":seat==1?"door_dside_r":"door_pside_r";
             int index=GET_ENTITY_BONE_INDEX_BY_NAME(car,static_cast<int>(style(bone)));
             Vector3 point=index>0?GET_WORLD_POSITION_OF_ENTITY_BONE(car,index):
                 GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car,{seat==1?-1.1f:1.1f,seat==0?0.8f:-0.8f,0,0});
             const auto range=distance(here,point);
-            if(range<=nearest) {nearest=range; best={car,seat};}
+            if(range<=nearest) {nearest=range; best={car,place};}
         }
     }
     return best;
@@ -763,10 +768,10 @@ void maintainCuffedHold(Ped person,CuffedHold& hold,const CustodyCarry& carry,UL
         return;
     }
     hold.leavingSeat=false;
-    // A prone cuff ends with them on the ground. Issue nothing until they are up, but keep the hold armed:
+    // A prone cuff or a fallen escort ends with them on the ground. Issue nothing until they are up, but arm the hold:
     // dropping it here left a tackled prisoner free to walk off once standing. The same goes for a prisoner
     // knocked down while already held. refresh=0: a fall can end the stand task, so issue it again once up.
-    if(armed && hasCustodyRestraint(person) && Escort::downed(person) &&
+    if(hasCustodyRestraint(person) && Escort::downed(person) &&
        pickupPassenger!=person && !carry.owns(person) && !Escort::busy(person)){
         hold.check=now+900;hold.refresh=0;hold.anchor=position(person);
         return;
@@ -985,6 +990,16 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
         Ped p=aimed?target:loose?aimTarget(me,7.f,TargetUse::FreezeCommand):nearby(me,7.f,TargetUse::Freeze,true);
         if(!p.valid() && (loose || (stage==Custody::Stopped && freezeOwnsTasks && compliance.reported &&
            eligible(me,suspect,7.f,TargetUse::FreezeCommand))))p=suspect;
+        // "Repeat Freeze" without a focus: our own unconfirmed stop comes before a bystander who is farther away.
+        if(!aimed && !loose && !aimTarget(me,7.f,TargetUse::FreezeCommand).valid()){
+            float best=p.valid()?distance(position(me),position(p)):7.001f;
+            const auto prefer=[&](Ped own){
+                if(!eligible(me,own,7.f,TargetUse::FreezeCommand) || distance(position(me),position(own))>=best)return;
+                p=own;best=distance(position(me),position(p));
+            };
+            if(stage==Custody::Stopped && freezeOwnsTasks && compliance.reported && officer==me)prefer(suspect);
+            for(const auto& order:otherStops)if(order.owner==me && order.pose.reported)prefer(order.person);
+        }
         if(!p.valid()) return L"No civilian within 7 m. Face or aim at a person on foot.";
         if(p==suspect && !loose){
             if(stage!=Custody::Stopped || !freezeOwnsTasks || !compliance.reported || officer!=me)
@@ -1223,6 +1238,11 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
         cuffedHold={};
         stage=Custody::Seated; transport=car; prisonerSeat=seat; seatRetryDeadline=0; nextSeatAttempt=0; seatIssued=false;
         seatDriver=GET_PED_IN_VEHICLE_SEAT(car,-1); seatReclaims=0; seatExit={};
+        // 0.8.12:31:58: a street prisoner left as the driver got in, whatever hold they had. Callout
+        // suspects, claimed since they were created, stayed. Claim them too; reset() lets go with custody.
+        seatExit.claimed=custodyRetain(suspect);
+        if(seatExit.claimed)releasedWithCustody=suspect;
+        fleetSample(IS_ENTITY_A_MISSION_ENTITY(suspect)?"Custody / passenger claimed for the ride":"Custody / passenger not claimed for the ride");
         passengerEvents(suspect,true);
         TASK_PAUSE(suspect,INT_MAX);
         return seat==0?L"Subject seated in front passenger seat.":L"Subject seated in rear passenger seat.";
@@ -1359,6 +1379,10 @@ void checkSeat(Ped person,Vehicle& car,int& seat,ULONGLONG& retryUntil,ULONGLONG
     noteExit();
     sprintf_s(line,"Custody / passenger seat lost / %s",lost);
     fleetSample(line);
+    if(watch.claimed){
+        (person==suspect?releasedWithCustody:waitingFor(person)->scene)={};
+        custodyRelease(person,watch.claimed);
+    }
     driver={};reclaims=0;watch={};
     passengerEvents(person,false);
     car={};seat=-2;taskRetry::close(retryUntil,retryAt,issued);
@@ -1399,6 +1423,7 @@ void releaseAll(){
         else {
             auto& prior=waitingPrisoners.back();
             prior.prop.clear(prior.person);
+            if(prior.scene.valid() && exists(prior.scene))vh::invoke<void>(0xE9D4698BB68E2D07ull,&prior.scene);
             waitingPrisoners.pop_back();
         }
     }
@@ -1450,6 +1475,10 @@ void endTackle(){
     sprintf_s(line,"Custody / running tackle ended / %s / no cuffs",tackle.reason);
     fleetSample(line);
     report(L"Tackle unavailable or interrupted. No cuffs applied.");
+}
+// The officer's controls wait for the arrest only beside the suspect; the retry needs the same 2.5 m.
+bool arrestPreparing(Ped me) {
+    return officer==me && !cuffApplied && !arrestObserved && (lowerHandsUntil || retryArrestAt) && closeTo(me,suspect,2.5f);
 }
 void monitor(Ped me) {
     if(!waitingPrisoners.empty()){
@@ -1771,7 +1800,12 @@ std::wstring restoreStory() {
     return L"Story character restored.";
 }
 std::wstring wear(Ped me,uint64_t model) {
-    if(!model) return restoreStory();
+    if(!model) {
+        // Leaving a police model changes the player ped, and monitor() then frees whoever the old one held.
+        if(uniformPed.valid() && (!waitingPrisoners.empty() || (stage!=Custody::None && stage!=Custody::Fled)))
+            return L"Finish the stop or arrest before restoring your character.";
+        return restoreStory();
+    }
     if(!IS_PED_ON_FOOT(me) || stage!=Custody::None) return L"Finish the stop and stand at the locker on foot.";
     for(auto id:{changePed,visible,removePed,modelOf,readVisible,collisionOff,frozen,setCollision,freezePosition,0x26A8372BB81C7A4Full,0x292E82253C0F6216ull,
                  0x9A7C26AEB0891C98ull,0x9351E011CE38F58Eull,0x53E25C7ADC65CCAEull})
@@ -2773,7 +2807,10 @@ std::wstring toggleCustody(bool cuffToggle,Ped me,Ped target,bool aimed,std::opt
     const Action plain=cuffToggle?Action::Cuff:Action::Freeze;
     const auto context=contextFor(me);
     if(aimed && context.target!=target)return L"Target changed or out of reach.";
-    const Ped p=aimed?target:context.target;
+    Ped p=aimed?target:context.target;
+    // 0.8.1: with nobody in focus this is the held prisoner. Seated or out of reach, they blocked both keys
+    // for the person the officer stood beside.
+    if(!aimed && !context.focus.valid() && IS_PED_ON_FOOT(me) && (stage==Custody::Seated || !closeTo(me,p,cuffToggle?2.5f:7.f)))p={};
     if(!p.valid())return custody(plain,me,{},false,{},generation,surrenderMask);
     if(!IS_PED_ON_FOOT(me) || !closeTo(me,p,cuffToggle?2.5f:7.f))return L"Target changed or out of reach.";
     auto* waiting=waitingFor(p);
@@ -3300,8 +3337,7 @@ void run() {
             gearVisual.update(me,now.duty && !shiftChanged,GetTickCount64());
             patrolStep="custody";
             monitor(me);
-            if(now.duty && stage==Custody::Arresting)custodyClips.guardMovement(me,GetTickCount64(),
-                officer==me && !cuffApplied && !arrestObserved && (lowerHandsUntil || retryArrestAt));
+            if(now.duty && stage==Custody::Arresting)custodyClips.guardMovement(me,GetTickCount64(),arrestPreparing(me));
             if(now.duty)tackle.guard(me);
 
             patrolStep="focus and prompts";
@@ -3441,6 +3477,8 @@ void run() {
                 lastMissing=missing.id;
             }
         }
+        try{responders.logShots(PLAYER_PED_ID(),now.duty,generation,GetTickCount64());}
+        catch(const vh::Missing&){} // a log line only
         // Ground backup shot checks only. The responder loop keeps its 500 ms cadence below.
         if(now.duty && GetTickCount64()<nextPriority){
             try{responders.watchFire(PLAYER_PED_ID(),now.duty,generation,GetTickCount64());}
@@ -3505,36 +3543,54 @@ int notePatrolFault(const EXCEPTION_POINTERS* e){
     patrolFaultAt=reinterpret_cast<uintptr_t>(e->ExceptionRecord->ExceptionAddress);
     return EXCEPTION_EXECUTE_HANDLER;
 }
-void (*patrolBody)()=run; // tests substitute it
-void runNamed(){
+// The duty script (wanted level, siren, controller) is guarded the same way. It holds no request or custody.
+void (*patrolBody)()=run; // tests substitute these
+void (*dutyBody)()=runDutyWanted;
+std::string stoppedAt(bool patrol){
+    return patrol?std::string("Runtime / patrol script stopped / at ")+patrolStep.load():"Runtime / duty script stopped";
+}
+void runNamed(bool patrol){
     char line[200];
-    try{patrolBody();return;}
+    try{(patrol?patrolBody:dutyBody)();return;}
     catch(const vh::Missing& missing){sprintf_s(line,"native %016llX missing",missing.id);}
     catch(const std::exception& e){_snprintf_s(line,sizeof(line),_TRUNCATE,"exception / %s",e.what());}
     catch(...){sprintf_s(line,"unknown exception");}
     if(!gate.try_lock())return;
-    sampleLocked((std::string("Runtime / patrol script stopped / at ")+patrolStep.load()+" / "+line).c_str());
+    sampleLocked((stoppedAt(patrol)+" / "+line).c_str());
     gate.unlock();
 }
-void runShielded(){ // no C++ objects here (__try)
-    __try{runNamed();}
+void runShielded(bool patrol){ // no C++ objects here (__try)
+    __try{runNamed(patrol);}
     __except(notePatrolFault(GetExceptionInformation())){}
 }
-void runPatrol(){
+// The radio thread may hold the gate for a moment. One the fault left locked never frees.
+bool gateFreed(){
+    for(int i=0;i<60;++i){if(gate.try_lock())return true;vh::runtime.wait(0);}
+    return false;
+}
+void runGuarded(bool patrol){
     std::array<ULONGLONG,3> starts{};
     for(size_t round=0;;++round){
-        patrolFault=0;patrolFaultAt=0;
-        runShielded();
+        runShielded(patrol);
+        const auto fault=std::exchange(patrolFault,0); // the other script shares it
         const auto now=GetTickCount64();
-        if(patrolFault==EXCEPTION_STACK_OVERFLOW || !gate.try_lock())return;
-        if(patrolFault){
-            char line[200];
-            sprintf_s(line,"Runtime / patrol script stopped / at %s / fault %08lX at module+%llX",patrolStep.load(),patrolFault,
+        if(fault==EXCEPTION_STACK_OVERFLOW || !gateFreed())return;
+        if(fault){
+            char line[80];
+            sprintf_s(line," / fault %08lX at module+%llX",fault,
                       static_cast<unsigned long long>(patrolFaultAt-reinterpret_cast<uintptr_t>(owner)));
-            sampleLocked(line);
+            sampleLocked((stoppedAt(patrol)+line).c_str());
         }
         const bool again=!starts[round%3] || now-starts[round%3]>600000;
         starts[round%3]=now;
+        if(!patrol){
+            sampleLocked(again?"Runtime / duty script restarting":"Runtime / duty script not restarted / three stops in ten minutes");
+            if(!again)message=L"Siren and wanted-level control stopped. Restart the game to continue.";
+            gate.unlock();
+            if(!again)return;
+            vh::runtime.wait(500);
+            continue;
+        }
         const int dropped=processing?int(processing->action):-1;
         pending.reset();assistanceQueue.clear();completeRequestLocked();resetTalkLocked();
         char line[128];
@@ -3548,6 +3604,8 @@ void runPatrol(){
         vh::runtime.wait(500);
     }
 }
+void runPatrol(){runGuarded(true);}
+void runDuty(){runGuarded(false);}
 void connect() {
     auto h=GetModuleHandleW(L"ViceHook.dll");
     if(!h || registered) return;
@@ -3576,7 +3634,7 @@ void connect() {
     registered=true;
     fleetSample(GetProcAddress(h,"vise_compat_vicehook_init") ?
         "Runtime / script host VISE ViceHook bridge" : "Runtime / script host standalone ViceHook");
-    rt.registerScript(owner,runDutyWanted);
+    rt.registerScript(owner,runDuty);
     rt.registerScript(owner,runPatrol);
 }
 void readCatalog(const wchar_t* section,std::vector<Entry>& out) {
@@ -3824,6 +3882,9 @@ void sendTarget(Action action,TargetPrompt displayed) {
     if(desired.duty && online && !busy && (aimOptions&flagsFor(action))) {
         int seat=(aimOptions&FrontPrompt)?0:(aimOptions&RearLeftPrompt)?1:2;
         pending=Request{action,static_cast<uint64_t>(seat),shift,highlighted,true,highlightedCar}; busy=true;
+    }else if(desired.duty && online && !busy && !choiceFocus.valid() && (action==Action::ToggleFreeze || action==Action::ToggleCuff)){
+        // Only a held prisoner's own choice is up (Book at the jail, Stop escort). The key is not meant for them.
+        pending=Request{action,0,shift}; busy=true;
     }
 }
 WheelContext wheelContext() { std::lock_guard<std::mutex> lock(gate); return wheelContextLocked(); }

@@ -93,6 +93,64 @@
     expect(suspect==second && waitingFor(civilian) && waitingFor(civilian)->car==car &&
            waitingFor(civilian)->seat==1 && !currentIntake.assignment);
     releaseAll();
+    // 0.8.1: the keys without a focus picked the seated prisoner, or a cuffed one standing too far away.
+    officer=player;suspect=civilian;stage=Custody::Cuffed;cuffs=true;
+    aimed=second;
+    expect(custody(Action::Freeze,player,second,true)==L"Freeze order issued.");
+    aimed={};followerPosition={12.f,0,0,0};
+    expect(toggleCustody(true,player,{},false,{},0).find(L"Arrest task started")==0);
+    expect(suspect==second && waitingFor(civilian));
+    followerPosition={1.8f,0,0,0};
+    releaseAll();
+    for(float gap:{1.8f,12.f}){
+        officer=player;suspect=civilian;stage=Custody::Seated;cuffs=true;transport=car;prisonerSeat=1;
+        followerPosition={1.8f,0,0,0};
+        aimed=second;
+        expect(custody(Action::Freeze,player,second,true)==L"Freeze order issued.");
+        aimed={};
+        followerPosition={gap,0,0,0}; // the seated prisoner only; the frozen person stays beside the officer
+        frozenSubject(second)->pose.reported=true;
+        expect(toggleCustody(false,player,{},false,{},0)==L"Freeze order repeated." && frozenSubject(second));
+        expect(toggleCustody(true,player,{},false,{},0).find(L"Arrest task started")==0);
+        expect(suspect==second && waitingFor(civilian) && waitingFor(civilian)->car==car && waitingFor(civilian)->seat==1);
+        followerPosition={1.8f,0,0,0};
+        releaseAll();
+    }
+    // From inside a car the key changes nobody's custody.
+    officer=player;suspect=civilian;stage=Custody::Seated;cuffs=true;transport=car;prisonerSeat=1;
+    aimed=second;
+    expect(custody(Action::Freeze,player,second,true)==L"Freeze order issued.");
+    aimed={};shopOfficerInCar=true;
+    toggleCustody(true,player,{},false,{},0);
+    expect(suspect==civilian && stage==Custody::Seated && waitingPrisoners.empty() && frozenSubject(second));
+    shopOfficerInCar=false;releaseAll();
+    // Repeat Freeze beside our own unconfirmed stop, current or additional, never freezes the bystander behind them.
+    cuffs=false;
+    for(bool first:{true,false}){
+        aimed=first?second:third;
+        expect(custody(Action::Freeze,player,aimed,true)==L"Freeze order issued.");
+        if(!first){aimed=second;expect(custody(Action::Freeze,player,second,true)==L"Freeze order issued.");}
+        (first?compliance:frozenSubject(second)->pose).reported=true;
+        aimed={};followerPosition={5.f,0,0,0};
+        expect(custody(Action::Freeze,player)==L"Freeze order repeated." && !underOrder(civilian));
+        followerPosition={1.8f,0,0,0};releaseAll();
+    }
+    // At the jail the held prisoner's Book choice used to swallow both keys. An aimed person still decides alone.
+    {
+        const auto duty=desired.duty,live=online,working=busy;const auto queued=pending;
+        const auto shownPed=highlighted;const auto shownCar=highlightedCar;const auto options=aimOptions;const auto looked=choiceFocus;
+        desired.duty=online=true;highlighted=civilian;highlightedCar={};aimOptions=BookPrompt;
+        for(auto key:{Action::ToggleFreeze,Action::ToggleCuff}){
+            busy=false;pending={};choiceFocus={};
+            sendTarget(key,{BookPrompt,civilian,{}});
+            expect(pending && pending->action==key && !pending->aimed && !pending->target.valid());
+            busy=false;pending={};choiceFocus=civilian;
+            sendTarget(key,{BookPrompt,civilian,{}});
+            expect(!pending);
+        }
+        desired.duty=duty;online=live;busy=working;pending=queued;
+        highlighted=shownPed;highlightedCar=shownCar;aimOptions=options;choiceFocus=looked;
+    }
     expect(!blockedStop[0] && otherStops.empty() && clipLoads==clipDrops);
     // Test 28 stopped a second cuff command before it could start any task.
     // Confirm both orders, then switch the subject and release just one.

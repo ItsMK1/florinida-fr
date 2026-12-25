@@ -28,7 +28,8 @@ struct TalkSession {
 };
 // Gameplay state is fiber-owned, while talkView and talkSpeech belong to gate.
 TalkSession speaking;
-Ped dialogueClerk{};
+Ped dialogueClerk{}; // refreshed every tick from the live scene
+bool isSceneClerk(Ped p){return p.valid() && p==dialogueClerk;}
 bool dialogueBanana=false;
 unsigned clerkAssignment=0,clerkShift=0;
 Ped currentIDClerk() {

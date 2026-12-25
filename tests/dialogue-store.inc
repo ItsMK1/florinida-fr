@@ -46,6 +46,13 @@
     };
     monitorTalk(player,desired,shift,incident.clerk,incident.talkableShopMask());
     expect(talkTo(incident.clerk).heading==L"24/7 clerk" && question(Topic::Alarm).has_value());
+    // A hurt clerk is a scene patient too, though the scene created them.
+    {
+        const bool wasMission=mission;mission=true;
+        expect(isIncidentCivilian(incident.clerk) && Responders::patientAllowed(incident.clerk,player) && !isIncidentPed(incident.clerk));
+        expect(!Responders::patientAllowed(Ped{98,1},player));
+        mission=wasMission;
+    }
     expect(question(Topic::Description).value().find(L"Two came in")!=std::wstring::npos);
     expect(question(Topic::AlarmDetail).has_value());
     expect(talkTo(incidentPeds[1]).heading==L"Store suspect" && question(Topic::StoreAccount).has_value());

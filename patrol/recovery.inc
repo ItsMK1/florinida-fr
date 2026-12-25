@@ -991,7 +991,11 @@ struct RecoveryUnit {
             vh::invoke<void>(releaseEntity,&driver);
         }
         if(exists(unit)) SET_VEHICLE_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&unit));
+        // A request that never sent a truck keeps the marked vehicle for the next one.
+        const bool sent=phase!=Phase::Idle;
+        const auto kept=marked;const auto keptShift=markedShift;
         *this={};
+        if(!sent){marked=kept;markedShift=keptShift;}
     }
     std::wstring cancel() {
         if(phase==Phase::Idle) return L"No recovery unit assigned.";

@@ -117,6 +117,13 @@ static void exerciseMedicalScene() {
     medical_test::ignoreTreatment=true;service.nextTick=0;service.update(player,true,shift);
     incident.update(desired,shift,player);expect(!ambulance.aided && !incidentStatus("KL-MED").finished);
     medical_test::ignoreTreatment=false;ambulance.nextTask=0;service.nextTick=0;service.update(player,true,shift);
+    {
+        // Full health after the medic's aid is not a recovery without EMS. The call reads the live units.
+        const auto idle=responders.units[2];responders.units[2]=ambulance;
+        incident.update(desired,shift,player);responders.units[2]=idle;
+    }
+    expect(!ambulance.aided && medicalScene.outcome==MedicalScene::Outcome::Waiting);
+    secondLook(ambulance);ambulance.nextTask=0;service.nextTick=0;service.update(player,true,shift);
     incident.update(desired,shift,player);
     expect(ambulance.aided && responder_test::patientHealth==100 && medicalScene.outcome==MedicalScene::Outcome::Treated);
     expect(incidentStatus("KL-MED").finished && !incident.markers[0].id);

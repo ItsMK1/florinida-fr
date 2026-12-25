@@ -118,7 +118,9 @@
         WaitingPrisoner spOut{};
         spOut.person=unitDriver;spOut.owner=player;spOut.car=car;spOut.seat=1;spOut.deadlineAt=GetTickCount64()+3000;
         waitingPrisoners.push_back(spOut);
-        expect(!nearestDoor(player,{car}).car.valid());
+        // The held seat itself is never offered. From its door the other rear seat is, if the car has one.
+        expect(nearestDoor(player,{car}).seat==2);
+        passengers=2;expect(!nearestDoor(player,{car}).car.valid());passengers=3;
         officerPosition=spStood;
         const auto spHeldWrites=seatWrites;
         passengers=2; // the held seat is the only rear seat
@@ -262,6 +264,28 @@
         ignoreSeatWrite=false;waitingPrisoners.front().exit.nextAt=0;
         monitorWaiting(player,GetTickCount64());
         expect(waitingPrisoners.empty() && suspect==civilian && stage==Custody::Seated && seatWrites==exWrites+2 && seatExit.stops==2);
+
+        // 0.8.1: a street prisoner is claimed for the ride, set aside or not, and let go once with the seat or custody.
+        const bool exClips=testClips;const auto exClaims=subjectClaims,exLetGo=subjectReleases;
+        testClips=true;
+        exSeat();
+        expect(subjectClaims==exClaims+1 && subjectClaimed && seatExit.claimed && releasedWithCustody==civilian);
+        setAside();
+        expect(subjectClaimed && waitingPrisoners.front().scene==civilian && !releasedWithCustody.valid());
+        monitorWaiting(player,GetTickCount64());
+        expect(suspect==civilian && stage==Custody::Seated && subjectClaimed && releasedWithCustody==civilian);
+        seated=Ped{24,1};monitor(player); // seat lost
+        expect(stage==Custody::Cuffed && !subjectClaimed && subjectReleases==exLetGo+1 && !releasedWithCustody.valid());
+        exSeat();setAside();
+        seated=Ped{24,1};monitorWaiting(player,GetTickCount64()); // seat lost while set aside
+        expect(suspect==civilian && stage==Custody::Cuffed && !subjectClaimed && subjectReleases==exLetGo+2 && !releasedWithCustody.valid());
+        exSeat();custody(Action::Release,player);
+        expect(stage==Custody::None && !subjectClaimed && subjectClaims==exClaims+3 && subjectReleases==exLetGo+3);
+        suspect=civilian;officer=player;stage=Custody::Cuffed;
+        exSeat();setAside();
+        const bool exDead=deadSubject;deadSubject=true;releaseAll();deadSubject=exDead; // died while set aside, then off duty
+        expect(waitingPrisoners.empty() && !subjectClaimed && subjectReleases==exLetGo+4);
+        testClips=exClips;suspect=civilian;officer=player;stage=Custody::Cuffed;
 
         // Release while the exit reads true: the ordered exit is issued once and nobody is put back.
         exSeat();exWrites=seatWrites;

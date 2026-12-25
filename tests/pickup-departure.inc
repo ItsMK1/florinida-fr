@@ -7,11 +7,12 @@
     static unsigned enters=0,brakeReleases=0,haltReleases=0,roadOrders=0,jailOrders=0;
     static float vanSpeed=0;
     static uint64_t vanModel=0;
-    static unsigned passengerWrites=0,passengerReleases=0;
+    static unsigned passengerWrites=0,passengerReleases=0,rideHolds=0;
     vh::runtime.call=[]()->uint64_t*{
         // Clear tasks, uncuff, event block and cuff flag. The release takes a pointer to the handle.
         if((current==0xE9500D321E10C3EDull || current==0x707803B098BF90D3ull || current==blockAmbientEvents ||
             current==0x2A9ABD0520E5074Aull) && args[0]==civilian.a)++passengerWrites;
+        if(current==blockAmbientEvents && args[0]==civilian.a && args[1])++rideHolds;
         if(current==0xE9D4698BB68E2D07ull && *reinterpret_cast<const Ped*>(args[0])==civilian)++passengerReleases;
         if(current==0xB92F63573DF1AF55ull && args[0]==unitDriver.a){
             ++enters;return ret; // Seat readback lags the entry task.
@@ -43,8 +44,25 @@
     expect(enters==1 && transportUnit.handoff==PickupUnit::Handoff::Returning && transportUnit.brakeHeld);
     expect(!brakeReleases && !haltReleases && !jailOrders && !roadOrders);
     pickupOfficerOutside=false;
+    expect(!rideHolds);
     tickPickup();tickPickup();
+    expect(rideHolds==1); // renewed once as the guard sat down
     expect(transportUnit.handoff==PickupUnit::Handoff::Driving && jailOrders==1 && !roadOrders);
+    {
+        // A drive over 4 minutes lost the prisoner. Getting closer renews the limit, standing still never does.
+        const auto route=transportUnit;const auto at=padPosition;const auto speed=vanSpeed;
+        vanSpeed=12.f;transportUnit.expires=GetTickCount64()+5000;
+        tickPickup();expect(transportUnit.expires<=GetTickCount64()+5000);
+        padPosition.x+=7.f;tickPickup();expect(transportUnit.expires<=GetTickCount64()+5000);
+        padPosition.x+=5.f;tickPickup();expect(transportUnit.expires>GetTickCount64()+230000);
+        padPosition=at;transportUnit.expires=GetTickCount64()+5000;
+        tickPickup();expect(transportUnit.expires<=GetTickCount64()+5000); // driving back out does not count
+        // A 100 s pause must not use the limit up either.
+        transportUnit.expires=GetTickCount64()-1000;transportUnit.stillSince=0;
+        transportUnit.lastUpdate=GetTickCount64()-100000;
+        tickPickup();expect(transportUnit.car.valid() && pickupPassenger==civilian && transportUnit.expires>GetTickCount64()+90000);
+        transportUnit=route;padPosition=at;vanSpeed=speed;jailOrders=1;brakeReleases=haltReleases=1;
+    }
     expect(!transportUnit.brakeHeld && brakeReleases==1 && haltReleases==1 && vanModel==TransportKit::model);
     transportUnit.stillSince=1;
     tickPickup();tickPickup();

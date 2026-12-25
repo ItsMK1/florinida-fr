@@ -18,7 +18,7 @@ struct PickupUnit {
     ULONGLONG nextWalk=0;
     ULONGLONG nextBrake=0,stillSince=0;
     float initialRange=0,bestRange=0;
-    ULONGLONG progressedAt=0;
+    ULONGLONG progressedAt=0,lastUpdate=0;
     bool stopped=false,passengerFlag=false,brakeHeld=false;
     bool departed=false,returningToRoad=false;
     unsigned routeRetries=0;
@@ -151,7 +151,13 @@ struct PickupUnit {
         return L"Transport dispatched. Stay with the prisoner for handoff.";
     }
     void update(Ped me,bool duty,unsigned generation) {
+        const auto wall=GetTickCount64(),gap=wall-std::exchange(lastUpdate,wall);
         if(!car.valid()) return;
+        if(gap>2000 && gap!=wall){ // as Responders::holdTimers
+            for(auto* at:{&expires,&nextWalk})if(*at)*at+=gap;
+            for(auto* at:{&progressedAt,&stillSince})if(*at)*at=(std::min)(*at+gap,wall);
+            fleetSample("Pickup / update gap over 2 s / timers held");
+        }
         const bool carrying=pickupPassenger.valid();
         // A Test 30 handoff cancelled after parking. Record the first failing
         // condition before finish() clears the subject and crew handles.
@@ -194,14 +200,20 @@ struct PickupUnit {
                     return;
                 }
                 handoff=Handoff::Driving;
-                parkedAt=position(car);stillSince=0;
+                // As in checkSeat: a driver getting in can end the passenger's hold.
+                passengerEvents(pickupPassenger,true);
+                TASK_PAUSE(pickupPassenger,INT_MAX);
+                parkedAt=position(car);stillSince=0;bestRange=distance(parkedAt,jailRoad);
                 releaseBrakes();
                 drive(jailRoad);
                 logRoute("both seats confirmed / intake route requested");
             }
             const auto here=position(car);
             const float speed=GET_ENTITY_SPEED(car);
-            if(distance(here,jailRoad)>9.f){monitorDeparture(here,speed,now);return;}
+            const float left=distance(here,jailRoad);
+            // A long drive outlasted the fixed limit and lost the prisoner. Only getting closer renews it.
+            if(left+10.f<bestRange){bestRange=left;expires=now+240000;}
+            if(left>9.f){monitorDeparture(here,speed,now);return;}
             if(speed>1.5f || now<nextIntakeTry)return;
             if(!nextIntakeTry)logRoute("at intake / attempting booking");
             nextIntakeTry=now+5000;
@@ -312,6 +324,7 @@ struct PickupUnit {
         TASK_PAUSE(pickupPassenger,INT_MAX);
         if(releasedWithCustody==suspect) releasedWithCustody={};
         reset(); expires=GetTickCount64()+240000;
+        custodyRetain(pickupPassenger); // a street prisoner leaves an unclaimed seat; finish() lets go
         handoff=Handoff::Returning;nextWalk=0;
         report(L"Prisoner aboard. Transport has custody. You can detain another subject.");
     }

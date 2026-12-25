@@ -17,6 +17,7 @@
     static Vector3 snapPoint{4,0,0,0};
     static bool unarmed=false;
     static bool modelsStreaming=false;
+    static unsigned traitsOn=0; // no-flee and always-fight, two bits per actor
     static size_t modelLimit=actorFloors.size();
     static uint64_t combatOfficer=player.a;
     static const Ped relief{11,1};
@@ -43,6 +44,11 @@
             switch(current) {
             case 0xD1F0E9882BD42914ull:if((lostActors>>n)&1u){ret[0]=0;return ret;}break;
             case FootFlight::fleeing:ret[0]=(fleeingActors>>n)&1u;return ret;
+            case ArrestRole::read:ret[0]=(traitsOn>>(n*2+(args[2]==7)))&1u;return ret;
+            case ArrestRole::write:{
+                const unsigned bit=1u<<(n*2+(args[2]==7));
+                traitsOn=args[3]?traitsOn|bit:traitsOn&~bit;return ret;
+            }
             case 0x9959D871B7A60E03ull:ret[0]=(activeActors>>n)&1u;return ret;
             case 0x6C660BB25792A0F9ull:memcpy(ret,&actorFloors[n],sizeof(Vector3));return ret;
             case patrol::blockAmbientEvents:return ret;
@@ -81,6 +87,7 @@
     }
     // Only actor 0 has lost its task to confirmed flight. Actor 1 is still
     // active, 2 is idle, 3 is held and 4 is down. Check surrender separately.
+    expect(traitsOn==0x3ffu);
     fleeingActors=0x1bu;activeActors=1u<<1;
     suspect=createdActors[3];down=createdActors.back();
     for(auto& check:incident.encounterChecks)check.next=1;
@@ -91,6 +98,9 @@
     incident.update(desired,shift,player);
     expect(taskCount[0]==2 && incident.encounterChecks[0].retries==1);
     for(size_t j=1;j<5;++j)expect(taskCount[j]==1);
+    // Always-fight ended with the surrender of 0 above. It also ends for held 3, downed 4 and one who broke free.
+    expect(traitsOn==0x3cu);
+    brokeFree[1]=true;incident.update(desired,shift,player);expect(traitsOn==0x30u);brokeFree[1]=false;
     incident.update(desired,shift,player);
     expect(taskCount[0]==2 && taskCount[4]==1);
     incident.encounterChecks[0].next=1;incident.update(desired,shift,player);

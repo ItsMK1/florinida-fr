@@ -44,7 +44,8 @@ static void exerciseRadioRadial() {
     actionWheel::draw=wheelTestDraw; actionWheel::snapshot=wheelTestSnapshot; actionWheel::dispatch=wheelTestDispatch;
     actionWheel::directionBegin=wheelTestBegin; actionWheel::directionEnd=wheelTestEnd; actionWheel::directionPoll=wheelTestPoll;
 
-    const auto stopCase=wheelTestContext(M::TrafficStop,{A::AskID,A::DriverOut,A::SearchVehicle,A::Tow,A::EndTrafficStop,A::RequestGround,A::RadioPlate},0x7Fu);
+    auto stopCase=wheelTestContext(M::TrafficStop,{A::AskID,A::DriverOut,A::SearchVehicle,A::Tow,A::EndTrafficStop,A::RequestGround,A::RadioPlate},0x7Fu);
+    stopCase.tow={90,1}; // without a marked vehicle this direction offers Talk
     auto footCase=wheelTestContext(M::OnFoot,{A::AskID,A::Freeze,A::Cuff,A::Search,A::Drag,A::Seat,A::RequestGround,A::RequestEMS},0xFBu); // Cuff off
     const auto drivingCase=wheelTestContext(M::Driving,{A::TrafficStop,A::RadioPlate,A::RequestGround,A::RequestAir},0xFu);
     const auto pursuitCase=wheelTestContext(M::Pursuit,{A::Roadblock,A::RequestGround,A::RequestAir},0x6u); // no roadblock target

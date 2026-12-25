@@ -361,7 +361,7 @@ struct PriorityScene {
         if(exists(clerk)) {
             if(clerkCompliance.next && !IS_ENTITY_DEAD(clerk))Surrender::retain(clerk,false);
             if(vh::runtime.exists(blockAmbientEvents)) vh::invoke<void>(blockAmbientEvents,clerk,FALSE);
-            vh::invoke<void>(0xE9D4698BB68E2D07ull,&clerk);
+            if(!holdForEms(clerk,false))vh::invoke<void>(0xE9D4698BB68E2D07ull,&clerk);
         }
         clerkCompliance={};clerk={}; clerkPlaced=false; nextClerkSearch=0; releasedFromStop={}; brokeFree={};
         if(exists(vehicle)) SET_VEHICLE_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&vehicle));
@@ -1121,6 +1121,8 @@ struct PriorityScene {
                     } else if(!closeTo(me,ped,staged?getawayStreamRadius:165.f))result=Result::Escaped;
                 }
             }
+            // encounter() is not reached for these, so end "always fight" here.
+            if(result!=Result::Pending || underOrder(ped) || brokeFree[i])fightRoles[i].restore();
             if(result!=Result::Pending) {
                 if(call->incident==Incident::StoreAlarm)shopPoses[i].release();
                 if(call->incident==Incident::Pursuit) buffaloLocator.vehicle={};

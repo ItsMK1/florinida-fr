@@ -187,6 +187,26 @@ static void exerciseControllerBindings(){
     padRows.clear();chords[Radial]=0x0140;require(!resolvePadConflict(Radial,"Action wheel") && chords[Radial]==0x0140);
     chords[ToolsToggle]=LB;require(resolvePadConflict(Radial,"Action wheel") && !chords[Radial]);
 
+    // Ready stance and Tackle bound only to the controller: one action per press.
+    pad(0);clearBindingInput();closeRadio();releaseHold();page->buttons=0;tick();phoneRequested=false;
+    const auto bitFor=[](UINT mask){LONG bits=0;for(unsigned i=0;i<menuInput::count;++i)if(menuInput::buttons[i]&mask)bits|=1L<<i;return bits;};
+    const bool wasReady=std::exchange(patrol::simulatedReady,true),wasOnFoot=std::exchange(patrol::simulatedOnFoot,true);
+    for(const auto [control,action]:{std::pair{QuickReady,patrol::Action::ReadyStance},std::pair{QuickTackle,patrol::Action::Tackle}}){
+        keys[control]=0;chords[control]=RB|X;patrol::capturedAction.reset();
+        page->buttons=bitFor(RB|X);pad(RB|X);
+        require(patrol::capturedAction && patrol::capturedAction->action==action);
+        patrol::capturedAction.reset();tick();require(!patrol::capturedAction);
+        page->buttons=0;pad(0);chords[control]=0;
+    }
+    patrol::simulatedReady=wasReady;patrol::simulatedOnFoot=wasOnFoot;
+    // No action may take the emergency key.
+    const UINT keptEmergency=std::exchange(emergencyKey,UINT(VK_END));
+    for(const auto control:{QuickSeat,QuickMDT,FleetPickup}){
+        const UINT before=keys[control];editingControl=control;
+        require(!saveEditedKey(VK_END) && refused() && keys[control]==before);
+    }
+    emergencyKey=keptEmergency;
+
     pad(0);clearBindingInput();closeRadio();releaseHold();page->buttons=0;
     settingsPath=originalPath;keys=originalKeys;chords=originalChords;rowBindings=originalBindings;padRows=originalPads;
     padSample=originalSample;refreshControlLabels();patrol::captureActions=false;patrol::capturedAction.reset();

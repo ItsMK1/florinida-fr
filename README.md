@@ -1,6 +1,6 @@
-# Florinida FR 0.8.0
+# Florinida FR 0.8.1
 
-**This guide describes 0.8.0.** Check the version next to the download links. Older versions have different controls. Several 0.8.0 workflows still need in-game confirmation. See [known issues](RELEASE-NOTES.md#known-issues-and-open-checks).
+**This guide describes 0.8.1.** Check the version next to the download links. Older versions have different controls. Some workflows still need in-game confirmation. See [known issues](RELEASE-NOTES.md#known-issues-and-open-checks).
 
 ![Florinida FR white Key Lento Police SUV on a coastal causeway](https://raw.githubusercontent.com/ItsMK1/florinida-fr/cdfb4a3d1e08cb885b78b76312fa372124e2bbd7/assets/branding/florinida-fr-banner.png)
 
@@ -14,7 +14,7 @@ FFR adapts [CopHolster 0.7.8](https://github.com/dutchxarms/GTA6-Copholster) and
 
 ## Install or update
 
-**[Windows Setup 0.8.0](https://github.com/ItsMK1/florinida-fr/releases/download/v0.8.0/FlorinidaFR-Setup-0.8.0.exe)** · [Full ZIP](https://github.com/ItsMK1/florinida-fr/releases/download/v0.8.0/Florinida-FR-0.8.0.zip)
+**[Windows Setup 0.8.1](https://github.com/ItsMK1/florinida-fr/releases/download/v0.8.1/FlorinidaFR-Setup-0.8.1.exe)** · [Full ZIP](https://github.com/ItsMK1/florinida-fr/releases/download/v0.8.1/Florinida-FR-0.8.1.zip)
 
 Use Windows x64 with Scarlett **1.0.2.1**. Both downloads include VIbrant FR and the integrated holster controls. Disable standalone CopHolster, VIbrant and Lightbar to avoid duplicate controls. Frontier still needs in-game verification.
 
@@ -171,7 +171,7 @@ The installer includes dispatcher and civilian voice clips and a street table. U
 ## Troubleshooting
 
 - **`getPatterns` missing in `ViceMenu.asi`** — Close the game and run Setup again. If Repair is unavailable, check VODKA’s extra mods folder for duplicate loaders. Reinstall a matching ViceHook and ViceMenu pair or temporarily move the original `ViceMenu.asi` out of the active mods folder. The copy under `Temp` is recreated. A custom DLL stays untouched. Keep ZombieMode and its required runtime separate from ViceMenu.
-- **Radio won't open** — Put the game phone away, tap its back binding and try T again in free roam. Check the latest lines in `mods/Florinida FR.log` for **Florinida FR 0.8.0** and `Input / VODKA` or `Input / LARP`. Check `mods/ViceHook.log` for runtime errors.
+- **Radio won't open** — Put the game phone away, tap its back binding and try T again in free roam. Check the latest lines in `mods/Florinida FR.log` for **Florinida FR 0.8.1** and `Input / VODKA` or `Input / LARP`. Check `mods/ViceHook.log` for runtime errors.
 - **LARP trainer message on VODKA** — Check that Setup updated the folder containing the `vodka.exe` you actually run. In **Mods**, check the optional extra folder for duplicate plugins. Keep a single copy of the updated DLL and matching renderer. Restart the game.
 - **Stalled call** — If all nearby lanes are occupied, leave room for dispatch to retry. You can also stand down and request another call. The 24/7 can remain locked. See [known issues and next fixes](RELEASE-NOTES.md).
 - **Update or uninstall** — Use the same Setup executable. Uninstall keeps your records, settings, logs and the shared ViceHook runtime. The [developer guide](TESTING.md) covers package checks and building from source.

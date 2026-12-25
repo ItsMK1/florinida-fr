@@ -269,6 +269,8 @@ uint64_t* invoke() {
     }
 }
 }
+// Recovery takes two upright looks 3 s apart. The first never ends care.
+static void secondLook(patrol::Responders::Assignment& a){expect(a.uprightSince && !a.aided);if(a.uprightSince)a.uprightSince-=3000;}
 static void exerciseResponders() {
     using namespace patrol;
     using namespace responder_test;
@@ -435,7 +437,7 @@ static void exerciseResponders() {
         service.work(retry,Action::RequestEMS,player);
         expect(!retry.aided && retry.recoveryStep && revived==1 && recoveryResets==1 && recoverySteps==2);
         prone=false;
-        assessPatient();expect(patient.aided && revived==1 && !service.needsCare(civilian));
+        assessPatient();secondLook(patient);assessPatient();expect(patient.aided && revived==1 && !service.needsCare(civilian));
         service.unconfirmed.clear();
         // Test 23: health rose from 10 to 150 but physics remained active.
         patient={};patient.focus=civilian;patient.crew=unitDriver;patient.scene=position(civilian);
@@ -460,7 +462,7 @@ static void exerciseResponders() {
         assessPatient();expect(!patient.aided);
         rising=false;unknownPose=true;
         assessPatient();expect(!patient.aided && recoveryResets==2 && revived==2);
-        unknownPose=false;assessPatient();expect(patient.aided && recoveryResets==2);
+        unknownPose=false;assessPatient();secondLook(patient);assessPatient();expect(patient.aided && recoveryResets==2);
         // Test 27: 10 -> 150, feet flagged on the ground, still ragdolled and cuffed.
         // A prisoner must never receive the ambient step/wander or a task clear mid-carry.
         const auto oldOfficer=officer;const auto oldStage=stage;const auto oldHold=cuffedHold;
@@ -494,6 +496,8 @@ static void exerciseResponders() {
                recoverySteps==2 && recoveryWalks==1 && cuffs && !cuffedHold.check);
         ragdollActive=false;assessPatient();expect(!patient.aided && !cuffedHold.check);
         prone=false;assessPatient();
+        expect(cuffedHold.check); // held from the first look, or they could walk off
+        secondLook(patient);assessPatient();
         expect(patient.aided && cuffs && stage==Custody::Cuffed && cuffedHold.check);
         suspect={};officer=oldOfficer;stage=oldStage;cuffedHold=oldHold;cuffs=false;
         reactionBlocked=priorBlock;keepingCivilian=priorKeep;
@@ -540,6 +544,7 @@ static void exerciseResponders() {
         ragdollActive=false;prone=false;unknownPose=true;
         assessVictim();expect(!victim.aided);
         unknownPose=false;assessVictim();
+        secondLook(victim);assessVictim();
         expect(victim.aided && recoveryResets==baseResets+1 && revived==baseRevived+1);
         // Genuine re-collapse is revived again: fatal flag, then a >10% loss.
         Responders::Unit relapse;
@@ -564,7 +569,7 @@ static void exerciseResponders() {
         assessShot();assessShot();expect(patientHealth==150 && !shot.aided);
         shot.nextRevive=1;assessShot();expect(shot.ragdollSince);
         shot.ragdollSince=GetTickCount64()-7000;assessShot();expect(shot.recoveryReset && !shot.aided);
-        ragdollActive=false;prone=false;assessShot();expect(shot.aided);
+        ragdollActive=false;prone=false;assessShot();secondLook(shot);assessShot();expect(shot.aided);
         suspect=civilian;expect(!Responders::resettablePatient(civilian));suspect={};
         incidentPeds[0]=oldScenePatient;
         mission=false;expect(Responders::resettablePatient(civilian));mission=true;
@@ -627,7 +632,7 @@ static void exerciseResponders() {
             matureFled();
             expect(fledCase.recoveryReset && !fledCase.aided && recoveryResets==++fledResets);
             matureFled();expect(recoveryResets==fledResets && !fledCase.aided);
-            ragdollActive=false;prone=false;assessFled();
+            ragdollActive=false;prone=false;assessFled();secondLook(fledCase);assessFled();
             expect(fledCase.aided && stage==Custody::Fled && suspect==civilian && officer==player);
             // The scene can close around the retry target. Limp or merely prone, they get
             // one reset and never the ambient wander.
@@ -710,6 +715,10 @@ static void exerciseResponders() {
             // Off duty releases even mid-treatment.
             treatQueued();clearWithVictim();expect(heldForEms(civilian));
             releaseEmsHeld(false);expect(!heldForEms(civilian) && victimReleases==2);
+            // A clerk under treatment is kept the same way when the robbery closes.
+            treatQueued();clearScene.clerk=civilian;clearScene.finish();
+            expect(heldForEms(civilian) && victimReleases==2);
+            releaseEmsHeld(false);expect(!heldForEms(civilian) && victimReleases==3);victimReleases=2;
             // Timeout marks the focus unavailable, which ends the hold.
             treatQueued();liveUnit.focus=civilian;liveUnit.additionalPatients.clear();
             clearWithVictim();expect(heldForEms(civilian));
@@ -927,7 +936,12 @@ static void exerciseResponders() {
             expect(patientHealth==20 && revived==mcRevived+1 && !mcAgain.aided);
             mcAgain.nextRevive=1;Responders::treat(mcAgain,player,1);
             expect(patientHealth==150 && !dying && revived==mcRevived+2 && !mcAgain.aided);
-            prone=false;Responders::treat(mcAgain,player,1);expect(mcAgain.aided);
+            prone=false;Responders::treat(mcAgain,player,1);
+            // 0.8.1: hurt again between the looks, so the count starts over.
+            secondLook(mcAgain);patientHealth=140;Responders::treat(mcAgain,player,1);
+            expect(patientHealth==150 && !mcAgain.aided);
+            Responders::treat(mcAgain,player,1);expect(!mcAgain.aided); // too soon
+            secondLook(mcAgain);Responders::treat(mcAgain,player,1);expect(mcAgain.aided);
         }
         {
             // Outside any vehicle with the on-foot flag false: no reset, and no
@@ -942,7 +956,7 @@ static void exerciseResponders() {
             Responders::treat(mcGap,player,1);expect(mcGap.ragdollSince && !mcGap.recoveryReset);
             mcGap.ragdollSince=GetTickCount64()-7000;Responders::treat(mcGap,player,1);
             expect(mcGap.recoveryReset && recoveryResets==mcResets+1 && !mcGap.aided);
-            prone=ragdollActive=false;Responders::treat(mcGap,player,1);
+            prone=ragdollActive=false;Responders::treat(mcGap,player,1);secondLook(mcGap);Responders::treat(mcGap,player,1);
             expect(mcGap.aided);patientFootGap=false;
         }
         {
@@ -954,7 +968,7 @@ static void exerciseResponders() {
             unknownPose=true;
             for(int look=0;look<3;++look)Responders::treat(mcRetry,player,1);
             expect(!mcRetry.aided && !mcRetry.unavailable);
-            unknownPose=prone=false;Responders::treat(mcRetry,player,1);expect(mcRetry.aided);
+            unknownPose=prone=false;Responders::treat(mcRetry,player,1);secondLook(mcRetry);Responders::treat(mcRetry,player,1);expect(mcRetry.aided);
         }
         {
             // Medical assist: the medic's health write closed the call as a natural
@@ -980,7 +994,9 @@ static void exerciseResponders() {
             // Upright: the medic who gave aid confirms it, not the health bar.
             prone=false;medicalScene.assess();
             expect(medicalScene.outcome==MedicalScene::Outcome::Waiting);
-            Responders::treat(mcCrew,player,1);
+            Responders::treat(mcCrew,player,1);medicalScene.assess();
+            expect(medicalScene.outcome==MedicalScene::Outcome::Waiting);
+            secondLook(mcCrew);Responders::treat(mcCrew,player,1);
             expect(mcCrew.aided && medicalScene.outcome==MedicalScene::Outcome::Treated);
             // A second crew starts at full health with the patient still prone. Getting
             // them up is treatment, although their health never rises.
@@ -991,6 +1007,9 @@ static void exerciseResponders() {
             expect(mcSecondVisit.recoveryStep && !mcSecondVisit.aided &&
                    medicalScene.outcome==MedicalScene::Outcome::Waiting);
             prone=false;Responders::treat(mcSecondVisit,player,1);
+            static_cast<Responders::Assignment&>(mcCrew)=mcSecondVisit; // the call reads the live units
+            medicalScene.assess();expect(!mcSecondVisit.lastAid && medicalScene.outcome==MedicalScene::Outcome::Waiting);
+            secondLook(mcSecondVisit);Responders::treat(mcSecondVisit,player,1);
             expect(mcSecondVisit.aided && medicalScene.outcome==MedicalScene::Outcome::Treated);
             // With no crew, a patient who gets up alone still closes the call.
             mcCrew={};medicalScene.outcome=MedicalScene::Outcome::Waiting;
@@ -1016,6 +1035,39 @@ static void exerciseResponders() {
             // Bounded: the same treatment never extends it twice.
             mcSlow.tick(mcLate,Responders::types[2],player,mcNow+500);
             expect(mcLate.expires==mcLimit);
+        }
+        {
+            // The pause menu stops the script for 100 s. Every limit used to run out behind it.
+            Responders held;auto& unit=held.units[2];
+            const auto real=GetTickCount64();
+            const auto cars=carRemovals,crews=crewRemovals;
+            assign(unit);unit.kind=2;unit.car=car;unit.partner=partner;unit.markings=unit.reportedContact=true;
+            unit.phase=Responders::Phase::Working;unit.nextTask=unit.nextSirenCheck=unit.nextSupport=real+1000000;
+            unit.beforeAid=10;unit.assessment=real-105000;unit.lastAid=real-104000;unit.lastFootProgress=real-103000;
+            unit.expires=real-1000;held.lastUpdate=real-100000;
+            held.update(player,true,shift);
+            expect(unit.car.valid() && unit.phase==Responders::Phase::Working && !unit.unavailable);
+            expect(unit.expires>=real+99000 && unit.assessment>=real-5100 && unit.lastFootProgress>=real-3100);
+            expect(fleetSamples.back().find("timers held")!=std::string::npos);
+            // First upright just before the 60 s cap: the second look still gets its turn, once.
+            Responders::Assignment late;late.assessment=real-61000;late.uprightSince=real-2500;
+            expect(!held.treatmentTimeout(late,real) && held.treatmentTimeout(late,real+6000));
+            late.uprightSince=0;late.lastAid=real-2500;expect(held.treatmentTimeout(late,real));
+            // A unit sent while the script was busy must not get a start time in the future.
+            unit.assessment=unit.lastAid=unit.lastFootProgress=GetTickCount64();
+            held.lastUpdate=GetTickCount64()-5000;held.nextTick=0;held.update(player,true,shift);
+            expect(unit.lastFootProgress<=GetTickCount64() && unit.assessment<=GetTickCount64() && unit.car.valid());
+            // Without a gap the limit still ends the unit.
+            const auto notices=sceneNotices;desired.duty=true;
+            unit.expires=1;held.nextTick=0;held.update(player,true,shift);
+            expect(!unit.car.valid() && sceneNotices.back()==L"EMS could not confirm patient recovery.");
+            // An ambulance that never arrived says so, and the log shows where it was. It is not the patient's recovery.
+            assign(unit);unit.kind=2;unit.car=car;unit.partner=partner;unit.phase=Responders::Phase::EnRoute;unit.expires=1;
+            held.nextTick=0;held.update(player,true,shift);
+            expect(!unit.car.valid() && sceneNotices.back()==L"EMS could not reach the scene. Unit stood down.");
+            expect(std::any_of(fleetSamples.begin(),fleetSamples.end(),[](const std::string& s){return s.find("EMS / stood down on the way / time limit / phase 0")==0;}));
+            sceneNotices=notices;
+            carRemovals=cars;crewRemovals=crews;
         }
         responders.units[2]=mcUnit;medicalScene=mcMedical;desired=mcDispatch;
         suspect=mcSuspect;officerCar=mcVehicle;cuffs=mcCuffs;mission=mcMission;blipExists=mcBlip;
@@ -1060,11 +1112,15 @@ static void exerciseResponders() {
         // The first patient has recovered. The ambulance cannot leave until
         // the other medic's patient is treated independently and checked.
         pair.phase=Responders::Phase::Working;pair.kind=2;pair.car=car;pair.markings=true;pair.aided=true;
+        // Never treated the moment the medic arrives.
+        expect(pair.second.nextTask>=pair.second.assessment+6000);
         pair.second.nextTask=supportAt+3000;
         auto& running=service.units[2];running=pair;
         service.tick(running,Responders::types[2],player,supportAt+2000);
         expect(service.treating(other) && !service.treating(pair.focus) && running.phase==Responders::Phase::Working);
         service.tick(running,Responders::types[2],player,supportAt+3100);
+        secondLook(running.second);running.second.nextTask=0;
+        service.tick(running,Responders::types[2],player,supportAt+3200);
         expect(!running.second.focus.valid() && !service.treating(other) && running.phase==Responders::Phase::Boarding);
         expect((other==civilian?patientHealth:passengerHealth)==100 &&
                (pair.focus==civilian?patientHealth:passengerHealth)<100);
@@ -1112,14 +1168,17 @@ static void exerciseResponders() {
         expect(running.beforeAid==40 && running.second.beforeAid==10 && running.second.focus==civilian &&
                service.treating(civilian) && service.treating(crashPassenger) && service.treating(thirdPatient));
         visit(1800);
+        expect(passengerHealth==40 && patientHealth==10); // still assessing
+        visit(6200);
+        secondLook(running);visit(9300);
         expect(passengerHealth==100 && patientHealth==150 && thirdHealth==20 && running.aided &&
                !running.second.aided && running.second.nextRevive);
-        visit(2200);
+        visit(9400);
         expect(running.focus==thirdPatient && !running.aided && running.second.focus==civilian &&
                !service.treating(crashPassenger) && service.treating(civilian));
-        visit(2700);visit(4500);
+        visit(9900);visit(16000);secondLook(running);visit(19100);
         expect(thirdHealth==100 && running.aided && running.phase==Responders::Phase::Working);
-        visit(5000);
+        visit(19200);
         expect(running.phase==Responders::Phase::Working && service.treating(civilian));
         visit(31000);
         expect(running.phase==Responders::Phase::Boarding && !service.treating(civilian) && revived==1);
@@ -1148,6 +1207,7 @@ static void exerciseResponders() {
             service.work(crash,Action::RequestEMS,player);
             expect(!crash.aided && !Responders::seatedIn(p,fleeingVehicle));
             service.work(crash,Action::RequestEMS,player);
+            secondLook(crash);service.work(crash,Action::RequestEMS,player);
             expect(crash.aided);
             expect(service.nextPatient(crash,player,GetTickCount64())==(p==civilian));
         }
@@ -1168,7 +1228,8 @@ static void exerciseResponders() {
             expect(cpUnit.accidentCar==fleeingVehicle && cpUnit.additionalPatients.size()==1);
             for(auto p:{civilian,crashPassenger}){
                 expect(cpUnit.focus==p);
-                for(int visit=0;visit<3 && !cpUnit.aided;++visit)service.work(cpUnit,Action::RequestEMS,player);
+                for(int visit=0;visit<3 && !cpUnit.uprightSince;++visit)service.work(cpUnit,Action::RequestEMS,player);
+                secondLook(cpUnit);service.work(cpUnit,Action::RequestEMS,player);
                 expect(cpUnit.aided && !cpUnit.exitRequested && Responders::seatedIn(p,fleeingVehicle));
                 expect(service.nextPatient(cpUnit,player,GetTickCount64())==(p==civilian));
             }
@@ -1206,7 +1267,7 @@ static void exerciseResponders() {
                 ohSeated();
                 if(crashCar.valid())ohCrew.exitRequested=GetTickCount64()-16000; // Left the crash car earlier.
                 auto taskClears=subjectClears;
-                Responders::treat(ohCrew,player,1);
+                Responders::treat(ohCrew,player,1);secondLook(ohCrew);Responders::treat(ohCrew,player,1);
                 expect(ohCrew.aided && !ohCrew.unavailable && Responders::seatedIn(civilian,fleeingVehicle));
                 expect(revived==revives+1 && subjectClears==taskClears && ohCrew.accidentCar==crashCar);
                 // Seated between assessment and first aid: revived there, with the seat task left alone.
@@ -1214,7 +1275,7 @@ static void exerciseResponders() {
                 revives=revived;taskClears=subjectClears;
                 Responders::treat(ohCrew,player,1);
                 expect(patientHealth==100 && revived==revives+1 && subjectClears==taskClears);
-                Responders::treat(ohCrew,player,1);
+                Responders::treat(ohCrew,player,1);secondLook(ohCrew);Responders::treat(ohCrew,player,1);
                 expect(ohCrew.aided && !ohCrew.exitRequested && revived==revives+1 && subjectClears==taskClears &&
                        Responders::seatedIn(civilian,fleeingVehicle));
             }
@@ -1226,6 +1287,7 @@ static void exerciseResponders() {
             ohSeated();ohCrew.additionalPatients={civilian};
             expect(service.nextPatient(ohCrew,player,GetTickCount64()) && ohCrew.focus==civilian && !ohCrew.accidentCar.valid());
             Responders::treat(ohCrew,player,1);Responders::treat(ohCrew,player,1);
+            secondLook(ohCrew);Responders::treat(ohCrew,player,1);
             expect(patientHealth==100 && ohCrew.aided && !ohCrew.exitRequested && driverSeated);
             // A crash occupant who gets out with the on-foot flag still false.
             suspect={};officer={};stage=Custody::None;patientHealth=10;driverSeated=true;
@@ -1233,7 +1295,7 @@ static void exerciseResponders() {
             ohCrew.scene=position(civilian);ohCrew.accidentCar=fleeingVehicle;
             Responders::treat(ohCrew,player,1);Responders::treat(ohCrew,player,1);
             expect(patientHealth==100 && ohCrew.exitRequested && !driverSeated && !ohCrew.aided);
-            patientFootGap=true;Responders::treat(ohCrew,player,1);
+            patientFootGap=true;Responders::treat(ohCrew,player,1);secondLook(ohCrew);Responders::treat(ohCrew,player,1);
             expect(ohCrew.aided);patientFootGap=false;
             {
                 // A closed scene leaves its prisoners and frozen subjects as mission actors. Care continues.
@@ -1559,6 +1621,8 @@ static void exerciseResponders() {
                     aboard=false;partnerSeat=-2;boardOrders=0;
                 }
                 prone=false;unit.nextTask=0;service.nextTick=0;service.update(player,true,shift);
+                expect(unit.phase==Responders::Phase::Working && unit.nextTask>=unit.uprightSince+3000);
+                secondLook(unit);unit.nextTask=0;service.nextTick=0;service.update(player,true,shift);
                 expect(unit.aided && revived==1 && sirenOn>0 && nativeSirenStarts>0);
                 partnerPosition=padPosition;medicPosition=padPosition;medicPosition->x+=9.f;refuseSeat=true;
                 service.nextTick=0;service.update(player,true,shift);
@@ -1968,6 +2032,28 @@ static void exerciseResponders() {
                 buffaloLocator.start(civilian,fleeingVehicle,0);driverSeated=true;
                 run(unit,500,500);
                 expect(backupCombat==fights+1 && !unit.combatTarget.valid() && crewClears==clearsBefore+1 && boardOrders==boards+1);
+            }
+            {
+                // Finding 8: any shot by a backup officer is logged with its order, whoever fired first. It changes nothing.
+                Responders watched;incidentPeds[0]=civilian;suspectFiring=true;
+                watched.logShots(player,true,shift,t);expect(watched.subjectShot==t); // before any backup was called
+                watched.subjectShot=0;watched.units[0]=fresh(Responders::Phase::EnRoute,civilian);
+                auto& unit=watched.units[0];unit.pursuitCar=fleeingVehicle;incidentPeds[0]=civilian;
+                const auto fights=backupCombat,crewStops=crewClears;
+                fleetSamples.clear();suspectFiring=officerFiring=hostile=officerFighting=false;
+                watched.logShots(player,true,shift,t);expect(!combatLogged("officer shot"));
+                officerFiring=true;watched.logShots(player,false,shift,t);expect(!combatLogged("officer shot"));
+                watched.logShots(player,true,shift,t);
+                expect(combatLogged("officer shot / order chase / phase 0") && combatLogged("target unknown") &&
+                       combatLogged("subject shot -1 ms ago"));
+                fleetSamples.clear();watched.logShots(player,true,shift,t+1000);expect(fleetSamples.empty());
+                officerFiring=false;suspectFiring=true;watched.logShots(player,true,shift,t+2000);
+                unit.phase=Responders::Phase::Working;unit.fight.tasked=officerFiring=officerFighting=true;suspectFiring=false;
+                watched.logShots(player,true,shift,t+2400);
+                expect(combatLogged("officer shot / order combat / phase 2") && combatLogged("target subject") &&
+                       combatLogged("subject shot 400 ms ago"));
+                expect(backupCombat==fights && crewClears==crewStops);
+                officerFiring=officerFighting=false;
             }
             {
                 // R10: shots shorter than the 500 ms cadence, and a surrender between two ticks.

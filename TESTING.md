@@ -1,6 +1,6 @@
-# Florinida FR 0.8.0 testing
+# Florinida FR 0.8.1 testing
 
-**Status.** 0.8.0 has no clean gameplay sign-off. On the 0.8.0 candidate both launcher probes resolved 329 of 329 identifiers. The custody run stopped at the initial shoulder-selection assertion in tests/custody.cpp. Running the input suite separately also exposed an outdated wheel expectation in tests/radio-radial.inc. Both suites remain open. Rerun every check below on the exact release files. The [open checks](RELEASE-NOTES.md#known-issues-and-open-checks) list what still needs live play.
+**Status.** Test builds of the 0.8.1 changes were played on VODKA with keyboard and mouse. Both launcher probes resolve 329 of 329 identifiers and the input suite passes. The custody suite now runs to the end and reports 396 failures, all present in 0.8.0. Most come from traffic stops: the simulated world returns no ground, so every roadside spot is refused. Treat 396 as the baseline and look for anything new. Rerun every check below on the exact release files. The [open checks](RELEASE-NOTES.md#known-issues-and-open-checks) list what still needs live play.
 
 0.8.0 uses CopHolster 0.7.8 transfer and recovery logic. [Run the combined shift](PLAYTEST.md#combined-shift) after offline checks. The simulations cannot confirm real pathfinding, layout streaming, controller feel or animation quality.
 
@@ -84,7 +84,7 @@ Use Windows x64, Windows PowerShell 5.1, Visual Studio C++ x64 build tools with 
 .\build.ps1
 ```
 
-The output directory contains `Florinida FR.dll`, `FlorinidaHud.renderer`, `Florinida FR.zip` and `FlorinidaFR-Setup-0.8.0.exe`. Build the ZIP and installer together so they carry the same gameplay files. To include the VIbrant companion used by Main, pass `-VibrantZig` with the path to zig.exe to the build script.
+The output directory contains `Florinida FR.dll`, `FlorinidaHud.renderer`, `Florinida FR.zip` and `FlorinidaFR-Setup-0.8.1.exe`. Build the ZIP and installer together so they carry the same gameplay files. To include the VIbrant companion used by Main, pass `-VibrantZig` with the path to zig.exe to the build script.
 
 For a two-launcher check, prepare both test folders with the supported cached image at `cache\images\larp-image-b99f876b74d4a77f.dll` and the corresponding verified `mods\ViceHook.dll`. The setup tests use 0.3.2 for LARP and 0.3.3 for VODKA. The patrol script rebuilds the package. Run it **before** inspecting or approving final artifact hashes.
 
@@ -110,7 +110,7 @@ Check fresh install and update separately on each launcher. Confirm the displaye
 An independent reviewer should exercise the exact candidate and record the outcome plus both hashes. A rebuild requires another review. Compare the downloads after publication with those approved hashes.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath 'out\Florinida FR.zip','out\FlorinidaFR-Setup-0.8.0.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath 'out\Florinida FR.zip','out\FlorinidaFR-Setup-0.8.1.exe'
 ```
 
 ## Diagnostics
