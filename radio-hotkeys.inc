@@ -94,9 +94,15 @@ static std::optional<RowBinding> parseRow(const wchar_t* value){
     const auto pageId=wcstol(value,&separator,10);
     // Pages before Hotkeys, plus K9 (appended after Dispatch so saved page ids never move).
     if(separator==value || *separator!=L'|' || !separator[1] || pageId<0 ||
-       (pageId>=int(Page::Hotkeys) && pageId!=int(Page::K9))) return {};
+       (pageId>=int(Page::Hotkeys) && pageId!=int(Page::K9) && pageId!=int(Page::Scene))) return {};
     RowBinding row{Page(pageId),separator+1};
     if(row.page==Page::Requests && row.label==L"Rear tow (flatbed)") row.label=L"Tow truck (hook)";
+    // 0.8.2 renamed the link to the driver and vehicle page, and moved these rows to their own pages.
+    if((row.page==Page::Patrol && row.label==L"Search and evidence") || (row.page==Page::Traffic && row.label==L"Occupants and searches"))
+        row.label=L"Driver and vehicle";
+    if(row.page==Page::Patrol && (row.label==L"Search nearby vehicle" || row.label==L"Mark vehicle for tow")) row.page=Page::Occupants;
+    for(const wchar_t* moved:{L"Place cone",L"Place barrier",L"Remove cones and barriers",L"Photograph evidence",L"Collect evidence",L"Take evidence bags"})
+        if(row.label==moved) row.page=Page::Scene;
     if(row.page==Page::Workshop && row.label==L"Toggle ALPR and lidar") row.label=L"Toggle scanner hardware";
     // 0.7.0 Test #4 removed the brightness rows and Test #5 the factory pattern rows. Old binds
     // are ignored in memory so none can fire a different preset; the INI is left as is.
@@ -179,7 +185,7 @@ static void startRowEdit(){
     const auto& row=rows[selected];
     if(row.tool==Tool::EditBinding){startControlEdit(row.arg);return;}
     // Settings labels change with their value, so a label binding could never match again.
-    if(row.tool==Tool::DispatchSetting || row.tool==Tool::LightSetting){positionNote=L"Settings rows cannot be bound.";return;}
+    if(row.tool==Tool::DispatchSetting || row.tool==Tool::LightSetting || row.tool==Tool::RadarLimit){positionNote=L"Settings rows cannot be bound.";return;}
     if(row.tool==Tool::Empty || row.tool==Tool::Soon || !*row.label) {positionNote=L"Choose an action to bind.";return;}
     clearBindingInput();
     editingRow=RowBinding{menu,row.label};
@@ -273,7 +279,7 @@ static bool savePadChord(UINT chord) {
 // Data entry, discussion replies and record actions stay inside their originating menu.
 static bool isFieldPage(Page p) {
     return p==Page::Radio || p==Page::Patrol || p==Page::Custody || p==Page::Traffic || p==Page::Occupants ||
-        p==Page::Requests || p==Page::Workshop || p==Page::StationServices || p==Page::Fleet || p==Page::Armory || p==Page::Locker || p==Page::Lighting || p==Page::K9;
+        p==Page::Requests || p==Page::Workshop || p==Page::StationServices || p==Page::Fleet || p==Page::Armory || p==Page::Locker || p==Page::Lighting || p==Page::K9 || p==Page::Scene;
 }
 // Shared by key and controller shortcuts: the same page+label routing and menu rules.
 static bool queueRowShortcut(const RowBinding& binding) {

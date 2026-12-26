@@ -22,8 +22,8 @@ static void exerciseK9Radio(){
     const auto goBack=[]{require(capture(VK_LEFT,true) && capture(VK_LEFT,false));tick();};
     opened=true;ownsHold=true;phoneRequested=false;state=State::Available;menu=Page::Patrol;positionNote.clear();
 
-    // Police services: K9 Patrol appended last, so earlier row numbers and shortcuts are unchanged.
-    require(std::wstring_view(choices(state).front().label)==L"Ask for ID" && std::wstring_view(choices(state).back().label)==L"K9 Patrol");
+    // Police services: K9 Patrol appended after the older rows, so earlier row numbers and shortcuts are unchanged.
+    require(std::wstring_view(choices(state).front().label)==L"Ask for ID" && std::wstring_view(choices(state)[6].label)==L"K9 Patrol");
     pick(L"K9 Patrol");activate();
     require(menu==Page::K9 && std::wstring_view(title())==L"K9 PATROL" && std::wstring_view(detail())==L"K9 at heel. Auto ride on.");
     // Every command is its own stable row in contract order, sent once with the status on screen.

@@ -3,6 +3,7 @@ void exerciseStagedSiren() {
     using C=S::Companion;
     static Vehicle fixture{900,45};
     static bool driving,emergencyClass,law,lit,audible,muted;
+    static uint64_t model=0;static unsigned lightKit=0;
     static unsigned restores,writes,stops,factoryWrites,classReads;
     const auto original=vh::runtime.call;
     vh::runtime.call=[]()->uint64_t* {
@@ -14,6 +15,8 @@ void exerciseStagedSiren() {
             case S::lawVehicle: ret[0]=law; break;
             case S::lights: ret[0]=lit; break;
             case S::audio: ret[0]=audible; break;
+            case 0x6DEF2C9A2589560Cull: ret[0]=model; break;
+            case patrol::getPart: ret[0]=args.at(2)==::fleet::emergencySlot?lightKit:0; break;
             case 0x23E82748BCEE97B8ull: ++factoryWrites; break; // retired factory pattern selector: never used
             case S::mute: expect(args[0]==fixture.a && args[1]==fixture.b); muted=args.at(2)!=0; ++writes; break;
             case S::setLights:
@@ -67,6 +70,12 @@ void exerciseStagedSiren() {
     expect(muted && controller.stage==S::Stage::Off && restores==1);
     controller.update(false,100);
     expect(!muted);
+    // Hamlet's Stanier reads class 1 and law 0: its fitted police lights count, a civilian one stays alone.
+    emergencyClass=false;agency::selected=agency::hamlet;model=::fleet::hamlet[0].model;lit=false;
+    controller.update(true,101);expect(!muted);
+    controller.update(false,101);lightKit=::fleet::hamlet[0].lights;controller.update(true,102);expect(muted);
+    controller.update(false,103);expect(!muted);
+    agency::selected=agency::keyLento;model=0;lightKit=0;
     emergencyClass=false; law=true; lit=true; audible=true;
     controller.update(true,110); // re-enter with siren already sounding
     expect(controller.stage==S::Stage::Sound && !muted);

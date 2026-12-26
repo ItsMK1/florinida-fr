@@ -13,14 +13,15 @@ static void exerciseDispatchSettings(){
     auto pick=[](int row){selected=size_t(row);activate();};
     unit=&patrolAudio::callsigns[0];
     opened=true;state=State::Available;gpsStatus=gps::Result::Idle;positionNote.clear();
-    // Reached from Police services. Existing rows keep their positions.
+    // Reached from Police services: arrests and stops first, settings last.
     changePage(Page::Patrol);
     const auto& police=choices(state);
-    // 0.8.0: K9 Patrol is appended after Dispatch settings.
-    require(std::wstring_view(police.back().label)==L"K9 Patrol" && police.back().arg==int(Page::K9) &&
-            std::wstring_view(police[police.size()-2].label)==L"Dispatch settings" &&
-            std::wstring_view(police[police.size()-3].label)==L"Emergency lighting");
-    selected=police.size()-2;activate();
+    const auto last=police.size()-1;
+    require(std::wstring_view(police[last].label)==L"Hotkeys" && std::wstring_view(police[last-1].label)==L"Dispatch settings");
+    require(police[4].arg==int(Page::Occupants) && police[5].arg==int(Page::Scene) && police[6].arg==int(Page::K9));
+    changePage(Page::Scene);require(std::wstring_view(title())==L"SCENE AND EVIDENCE" && choices(state).size()==7);
+    tap(VK_LEFT);require(menu==Page::Patrol);
+    selected=last-1;activate();
     require(menu==Page::Dispatch && std::wstring_view(title())==L"DISPATCH SETTINGS");
     require(choices(state).size()==size_t(FirstCalloutRow)+std::size(calloutKeys));
     // Offer frequency cycles through manual only and saves in the existing key.
@@ -49,6 +50,18 @@ static void exerciseDispatchSettings(){
     pick(HoldRow);require(welfareHoldSeconds==90 && GetPrivateProfileIntW(L"Dispatch",L"WelfareHoldSeconds",0,file)==90);
     pick(HoldRow);pick(HoldRow);require(!welfareHoldSeconds && std::wstring_view(choices(state)[HoldRow].label)==L"Status check hold: Off");
     welfareHoldSeconds=60;
+    // Backup on serious calls: off until switched on, then one unit on arrival at shots fired only.
+    require(!autoBackup);pick(AutoBackupRow);
+    require(autoBackup && GetPrivateProfileIntW(L"Dispatch",L"AutoBackup",0,file)==1);
+    {const auto was=state;patrol::captureActions=true;
+    for(const char* id:{"KL-SHOTS","KL-STAB"}){
+        dispatch().choose(size_t(townStopById(id)-keyLentoCalls));state=State::EnRoute;patrol::capturedAction.reset();
+        const auto& to=stop().destination;
+        require(checkArrival({to.x,to.y,0},{L"Placed.",true,false,0,1,5}));
+        require(patrol::capturedAction.has_value()==(stop().incident==Incident::Shooting));
+    }
+    state=was;patrol::captureActions=false;patrol::capturedAction.reset();changePage(Page::Dispatch);}
+    pick(AutoBackupRow);require(!autoBackup);
     // Each call type toggles in [Callouts]. Board choices stay unfiltered.
     for(const auto& entry:calloutKeys)dispatch().setEnabled(entry.first,true);
     for(size_t i=0;i<std::size(calloutKeys);++i){
@@ -57,6 +70,12 @@ static void exerciseDispatchSettings(){
         require(!dispatch().enabled(type) && GetPrivateProfileIntW(L"Callouts",calloutKeys[i].second,9,file)==0);
     }
     require(!dispatch().anyEnabled() && !nextOffer);
+    // Settings from 0.8.1 have no line for the last two types: all off stays all off, otherwise they are offered.
+    for(size_t i=5;i<std::size(calloutKeys);++i)WritePrivateProfileStringW(L"Callouts",calloutKeys[i].second,nullptr,file);
+    loadCallouts();require(!dispatch().anyEnabled());
+    WritePrivateProfileStringW(L"Callouts",L"StolenCar",L"1",file);
+    loadCallouts();require(dispatch().enabled(Incident::Fight) && dispatch().enabled(Incident::Suspicious) && !dispatch().enabled(Incident::Stabbing));
+    WritePrivateProfileStringW(L"Callouts",L"StolenCar",L"0",file);loadCallouts();
     for(size_t i=0;i<std::size(calloutKeys);++i)pick(FirstCalloutRow+int(i));
     require(dispatch().anyEnabled() && GetPrivateProfileIntW(L"Callouts",L"Stabbing",9,file)==1);
     require(GetPrivateProfileIntW(L"Keyboard",L"MarkTow",0,file)==0x46 && GetPrivateProfileIntW(L"Lighting",L"EmergencySpill",0,file)==2);
@@ -89,6 +108,20 @@ static void exerciseDispatchSettings(){
     require(std::count(heard.begin(),heard.end(),true)>=6 && radioTraffic==traffic);
     for(const auto& line:patrolAudio::chatter)
         for(const auto& sign:patrolAudio::callsigns)require(std::wstring_view(line.text).find(sign.spoken)==std::wstring_view::npos);
+    // Another department hears only the lines that name no Key Lento place.
+    {
+        const auto was=agency::selected.load();agency::selected=agency::hamlet;
+        std::array<bool,std::size(patrolAudio::chatter)> away{};
+        for(int i=0;i<64;++i){
+            updateChatter(nextChatter,true);
+            require(lastChatter!=previousLine && patrolAudio::chatter[lastChatter].anywhere);
+            previousLine=lastChatter;away[lastChatter]=true;
+        }
+        require(std::count(away.begin(),away.end(),true)==4);
+        for(const auto& line:patrolAudio::chatter)if(line.anywhere)
+            for(const auto* place:{L"Key Lento",L"Route 1",L"marina",L"Arrow",L"ferry"})require(std::wstring_view(line.text).find(place)==std::wstring_view::npos);
+        agency::selected=was;
+    }
     const auto due=nextChatter;
     opened=true;updateChatter(due,true);require(lastChatter==previousLine && nextChatter==due+5000);opened=false;
     updateChatter(nextChatter,false);require(lastChatter==previousLine); // Not in the world.

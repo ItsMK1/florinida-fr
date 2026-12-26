@@ -262,6 +262,29 @@
         expect(!incident.exteriorBlocked && !incident.modelsMissing && !incident.modelDeadline && releases==loaded);
     }
     modelLimit=actorFloors.size();
+    {
+        // A statewide store standoff: armed robbers wait around the store and fight once the officer is close.
+        const auto& store=dispatchSites::stateShops[0].site;
+        createdActors.clear();releases=0;taskCount={};
+        officerPosition={store.point.x-150.f,store.point.y,store.z,0};
+        sync(true,"KL-ALARM",store.point,true,false,0,3);
+        incident.update(desired,shift,player);
+        expect(incident.exteriorEscape && !incident.started);
+        incident.storePlan=2;incident.retry=0;
+        officerPosition.x=store.point.x-90.f;incident.update(desired,shift,player);
+        expect(incident.started && createdActors.size()==3 && !incident.shopContact && !incident.armedMask);
+        for(size_t i=0;i<3;++i){
+            const float out=distance(actorFloors[i],{store.point.x,store.point.y,store.z,0});
+            expect(out>=5.f && out<=16.f);
+        }
+        incident.update(desired,shift,player);expect(!incident.armedMask && !incident.runnerMask);
+        officerPosition.x=store.point.x-50.f;incident.update(desired,shift,player);
+        expect(incident.shopContact && incident.armedMask==7 && !incident.runnerMask && !incident.surrenderMask);
+        expect(taskCount[0]==1 && taskCount[1]==1 && taskCount[2]==1);
+        expect(std::wstring_view(incident.instruction).find(L"24/7")==std::wstring_view::npos);
+        sync(false,nullptr,{});incident.update(desired,shift,player);
+        expect(releases==3 && !incident.exteriorEscape);
+    }
     puts("Robbery exteriors: a model that never loads cancels an empty scene or starts with the robber already placed.");
     puts("Robbery exteriors: Arrow Gas and Flip Flop House, runner, surrender, no room pin, blocked site, delayed streaming, cleanup passed.");
     officerPosition={40.f,0,0,0};
@@ -297,6 +320,49 @@
     officerPosition.x=100.f;incident.update(desired,shift,player);
     expect(incident.started && !taskCount[0] && !selectedPreset[0] && incident.surrenderMask==1);
     sync(false,nullptr,{});incident.update(desired,shift,player);
+    // A fight is the same scene with bare hands: no weapon is given, chosen or needed.
+    taskCount={};selectedPreset={};
+    officerPosition.x=100.f;startIncident("KL-FIGHT");
+    expect(incident.started && taskCount[0]==1 && !selectedPreset[0] && !incident.surrenderMask && incident.actorTarget.valid());
+    incident.update(desired,shift,player);expect(taskCount[0]==1);
+    {   // One landing on the whole street: the others stand beside the first person, and the fight still starts.
+        sync(false,nullptr,{});incident.update(desired,shift,player);
+        const auto wasPoint=std::exchange(onePoint,true);const auto wasSnap=std::exchange(snapPoint,{50.f,0,0,0});
+        taskCount={};startIncident("KL-FIGHT");
+        for(int pass=0;pass<8 && !incident.started;++pass){incident.retry=0;incident.update(desired,shift,player);}
+        expect(incident.started && createdActors.size()==3);
+        for(size_t a=1;a<createdActors.size();++a)expect(distance(actorFloors[a],actorFloors[0])<6.f && distance(actorFloors[a],actorFloors[0])>=2.f);
+        onePoint=wasPoint;snapPoint=wasSnap;sync(false,nullptr,{});incident.update(desired,shift,player);
+        taskCount={};officerPosition.x=100.f;startIncident("KL-FIGHT");
+    }
+    // Let go with a warning: they do not start on the next person.
+    releasedFromStop[0]=true;down=createdActors[1];incident.update(desired,shift,player);incident.update(desired,shift,player);
+    expect(taskCount[0]==1 && !incident.surrenderMask);down={};
+    sync(false,nullptr,{});incident.update(desired,shift,player);
+    // A reported person: nobody is armed or attacked. They wait or run once the officer is close; letting them go ends the call.
+    evidenceDesk.forced=99;taskCount={};
+    officerPosition.x=100.f;startIncident("KL-SUSP");
+    expect(incident.started && incident.actorCount==1 && !taskCount[0] && reportedPerson==incidentPeds[0] && !incident.approached);
+    officerPosition=position(incidentPeds[0]);officerPosition.x+=8.f;incident.update(desired,shift,player);
+    expect(incident.approached && !incident.flight.foot.next && !incidentStatus("KL-SUSP").finished);
+    releasedFromStop[0]=true;incident.update(desired,shift,player);
+    expect(incidentStatus("KL-SUSP").finished && !incidentStatus("KL-SUSP").detained);
+    sync(false,nullptr,{});incident.update(desired,shift,player);expect(!reportedPerson.valid());
+    evidenceDesk.forced=0;officerPosition={100.f,0,0,0};startIncident("KL-SUSP");
+    officerPosition=position(incidentPeds[0]);officerPosition.x+=8.f;incident.update(desired,shift,player);
+    expect(incident.approached && incident.flight.foot.next);
+    releasedFromStop[0]=brokeFree[0]=true;incident.update(desired,shift,player);
+    expect(!incidentStatus("KL-SUSP").finished); // broke out of the arrest, not let go
+    suspect=incidentPeds[0];stage=Custody::Stopped;incident.update(desired,shift,player);expect(!brokeFree[0]); // caught again
+    // An arrest that times out is not letting them go either; releasing them from the freeze is.
+    stage=Custody::Arresting;release(true);incident.update(desired,shift,player);
+    expect(!suspect.valid() && brokeFree[0] && !incidentStatus("KL-SUSP").finished);
+    suspect=incidentPeds[0];stage=Custody::Stopped;incident.update(desired,shift,player);stage=Custody::Arresting;release();incident.update(desired,shift,player);
+    expect(incidentStatus("KL-SUSP").finished && incident.results[0]==PriorityScene::Result::Cleared);
+    // Dying while held is not being let go.
+    releasedFromStop[0]=true;down=incidentPeds[0];incident.update(desired,shift,player);
+    expect(incident.results[0]==PriorityScene::Result::Down);down={};
+    sync(false,nullptr,{});incident.update(desired,shift,player);evidenceDesk.forced=99;
     officerPosition={};
     vh::runtime.call=actorsCall;vh::runtime.spawnPed=actorsSpawn;
     puts("Incident actors: placement retries, stale 15 clamped to 5 suspects, throttled interruption recovery, custody exemptions, 100 m civilian encounter and cleanup passed.");

@@ -13,12 +13,12 @@ try {
     }
     & .\build.ps1 -DispatchBank $DispatchBank
     # 0.8.0: 'radial' renders the action wheel through the real FlorinidaRadial export.
-    foreach($mode in 'early','photo','photo-bgra','photo-r10','photo-fp16','bar','bar-bgra','bar-r10','bar-fp16','radial'){
+    foreach($mode in 'early','photo','photo-bgra','photo-r10','photo-fp16','bar','bar-bgra','bar-r10','bar-fp16','radial','screen','points','dash'){
         & .\out\hud-test.exe $mode
         if($LASTEXITCODE){throw "HUD $mode check failed ($LASTEXITCODE)."}
     }
     $out=New-Item 'out\patrol-test' -ItemType Directory -Force
-    $code=(Get-Content -Raw 'patrol\natives.hpp','patrol.cpp','patrol\priority-scenes.inc','patrol\incident-actors.inc','patrol\vehicle-pursuit.inc','patrol\shop-bag.inc','patrol\shop-doors.inc','patrol\medical-scene.inc','patrol\responders.inc','patrol\recovery.inc','patrol\casualty-query.hpp','patrol\dialogue.inc','patrol\pickup.inc','patrol\traffic-stop.inc','patrol\traffic-spots.inc','patrol\driver-awareness.inc','patrol\fleet-service.inc','patrol\field-actions.inc') -join ' '
+    $code=(Get-Content -Raw 'patrol\natives.hpp','patrol.cpp','patrol\priority-scenes.inc','patrol\incident-actors.inc','patrol\vehicle-pursuit.inc','patrol\shop-bag.inc','patrol\shop-doors.inc','patrol\medical-scene.inc','patrol\responders.inc','patrol\recovery.inc','patrol\casualty-query.hpp','patrol\dialogue.inc','patrol\pickup.inc','patrol\traffic-stop.inc','patrol\traffic-spots.inc','patrol\driver-awareness.inc','patrol\fleet-service.inc','patrol\field-actions.inc','patrol\mdc-screen.inc','patrol\ticket.inc','patrol\evidence.inc') -join ' '
     # DriverAwareness passes these street-furniture models as arguments to the object lookup.
     $code=$code -replace '(?s)static constexpr uint64_t signals\[\]=\{[^}]*\};',''
     # 0.7.0 Test #4: emergency-spill.inc is retired (vanilla illumination); only the stock siren cycle is scanned.
@@ -29,14 +29,15 @@ try {
     if((Get-Content -Raw 'hud-menu.inc') -match 'L"Talk"|L"H"'){throw 'FR Talk overlay is drawn again.'}
     if((Get-Content -Raw 'patrol\focus-actions.inc') -notmatch '\(CuffPrompt\|FrozenPrompt\)\)==\(CuffPrompt\|FrozenPrompt\)\)add\(Action::Cuff\)'){throw 'Native Cuff row is not gated on a freeze.'}
     # The startup marker identifies the release.
-    if((Get-Content -Raw 'radio.cpp') -notmatch 'record\("Florinida FR 0\.8\.1 / OFF DUTY / D3D12 menu"\)'){throw 'Stale startup marker.'}
+    if((Get-Content -Raw 'radio.cpp') -notmatch 'record\("Florinida FR 1\.0\.0 / OFF DUTY / D3D12 menu"\)'){throw 'Stale startup marker.'}
     # 0.7.0 Test #7 native Talk trial: only XML-listed groups: 54E757F4 with 7C4E820A, then B45525E9 with F0D89AC9.
     if((Get-Content -Raw 'patrol\focus-actions.inc') -notmatch 'talkDefinitions\[\]=\{0x54E757F4u,0xB45525E9u\},talkKeys\[\]=\{0x7C4E820Au,0xF0D89AC9u\}'){throw 'Native Talk slot is not the verified 54E757F4/7C4E820A.'}
     # 0.7.0 Test #8: the Talk row (drawn on R in Test 7) is offered again for the person H would talk to.
     if((Get-Content -Raw 'patrol.cpp') -notmatch 'focusActions\.poll\(worldTarget,choices,generation,tick,promptLabel::set,talkRow\)'){throw 'Native Talk row is not offered.'}
     $code+=' '+(Get-Content -Raw 'patrol\world-interaction.inc','patrol\focus-actions.inc','patrol\native-custody.inc','patrol\frozen-subjects.inc')
     $code+=' '+((Get-Content -Raw 'patrol\transport-kit.inc') -replace 'static constexpr uint64_t (?:model|guard)=0x[0-9a-f]{16}ull;','')
-    $code+=' '+(Get-Content -Raw 'patrol\cuff-prop.inc')
+    $code+=' '+(Get-Content -Raw 'patrol\cuff-prop.inc','patrol\station-icons.inc')
+    $code+=' '+(Get-Content -Raw 'patrol\officer-calm.inc','patrol\station-doors.inc')
     # 0.7.0 Test #1: running tackle (IS_PED_RUNNING, IS_PED_SPRINTING are new here).
     $code+=' '+(Get-Content -Raw 'patrol\tackle.inc')
     $code+=' '+(Get-Content -Raw 'patrol\gas-service.inc','patrol\patrol-intel.inc')
@@ -61,6 +62,10 @@ try {
     $code=$code -replace 'static constexpr uint64_t tablet01a=0x159136a21a7045fcull,tablet02a=0x9ddfed0f1218e5feull,tabletScreen=0xe4edbf3d6edf1ec4ull;',''
     if($code -match '(?i)0x(?:811a343152ca7caf|159136a21a7045fc|9ddfed0f1218e5fe|e4edbf3d6edf1ec4)'){throw 'Unexpected handheld prop model declaration.'}
     $code=$code -replace 'static constexpr uint64_t frontModel=0x6a4fe27d79dd3e99ull;',''
+    # 0.8.2: the ticket pad, the phone, and the two cars whose laptop screens are measured.
+    $code=$code -replace 'static constexpr uint64_t padModels\[\]\{[^}]+\};','' -replace 'static constexpr uint64_t phoneModel=0xfb17b352b1f20cb8ull;',''
+    $code=$code -replace 'static constexpr uint64_t bagModel=0x2ae19e0e982fd945ull;','' -replace 'static constexpr uint64_t laptopModels\[\]\{[^}]+\};','' -replace 'static constexpr uint64_t (?:testerModel|printerModel)=0x[0-9a-f]{16}ull;',''
+    $code=$code -replace '\{0x(?:e72c86983fef4c16|bf0a70c52349c98f|1226efafee3cce80|090032e09079f6fe|006fb8715d528cae|1e4c5b339626c217|0969e976d376e60b|ab8a9425d879b1c4)ull,\{0x','{{0x'
     $nativeCode=$code -replace '(?s)constexpr uint64_t models\[\]\{[^}]+\};',''
     $nativeCode=$nativeCode -replace '(?s)static constexpr Spec types\[\]\{.*?\n\s*\};',''
     $nativeCode=$nativeCode -replace 'static constexpr uint64_t model=0xcc8b2ec5037e818dull;',''

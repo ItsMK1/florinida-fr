@@ -49,5 +49,17 @@
     liveScan.bulletin=false;
     terminal::receivePlate(liveScan);
     require(terminal::plateDetails.at(3).second==L"No active bulletin");
+    // Persons: the driver of the vehicle ahead, the same record their ID gives, without a radio check or a plate.
+    require(terminal::back());terminal::go(S::Name);terminal::refresh();
+    const auto spoken=radioTraffic.front();
+    const auto readDriver=[]{const auto& list=choices(state);selected=size_t(std::find_if(list.begin(),list.end(),[](const Choice& c){return std::wstring_view(c.label)==L"Look up driver of vehicle ahead";})-list.begin());activate();};
+    readDriver();liveScan.driver={};terminal::receivePlate(liveScan);
+    require(terminal::screen()==S::Name && positionNote.find(L"Nobody is driving")==0);
+    terminal::receivePlate(liveScan);require(terminal::screen()==S::Name); // one press, one answer
+    readDriver();liveScan.driver=Ped{8123,1};terminal::receivePlate(liveScan);
+    require(terminal::screen()==S::Person && terminal::person==terminal::identifyContact(liveScan.driver) && terminal::plate.empty() && radioTraffic.front()==spoken);
+    const auto driverRecord=terminal::person;
+    require(terminal::back() && terminal::screen()==S::Name);readDriver();terminal::receivePlate(liveScan);
+    require(terminal::person==driverRecord);
     puts("Manual radio ID stayed with the conversation. Duplicate and stale replies ignored. Live BOLO stayed with its scan.");
 }

@@ -15,7 +15,7 @@ foreach ($name in @('README.md','RELEASE-NOTES.md','LICENSE','CREDITS.md','PLAYT
     'assets/audio/cuffs-lock.pcm','assets/audio/cuffs-release.pcm',
     'Florinida FR.ini','Florinida FR-station.ini','Florinida FR-streets.ini','Install-FlorinidaFR.ps1',
     'Install-patrol-runtime.ps1','New-FlorinidaFRPackage.ps1','build.ps1','radio.cpp','gps.cpp','patrol.cpp',
-    'gps.hpp','patrol.hpp','patrol-audio.hpp','callouts.hpp','mdt.hpp','dialogue-menu.inc','hud-menu.inc','field-cards.inc',
+    'gps.hpp','patrol.hpp','patrol-audio.hpp','callouts.hpp','mdt.hpp','evidence.hpp','violations.hpp','body-cam.inc','ticket-form.inc','dialogue-menu.inc','hud-menu.inc','field-cards.inc',
     'mdt-menu.inc','radio-face.inc','radio-hotkeys.inc','radio-radial.inc','radial-direction.hpp','radial-input.inc','dispatch-settings.inc','patrol/NOTICE.md','patrol/ViceHook-LICENSE.txt',
     'renderer/LICENSE','renderer/README.md','renderer/build.cmd','renderer/api.h','renderer/bridge.cpp',
     'renderer/handset.rc','renderer/handset.png','renderer/key-lento-seal.png',

@@ -88,7 +88,7 @@ static void exerciseK9Wheel() {
     require(capture('K',true)); tick();
     require(actionWheel::k9() && !wcscmp(k9WheelShown.context,L"K9") && k9WheelShown.selected==-1 && k9WheelRestarts==restarts+1);
     require(!wcscmp(k9WheelShown.title,L"Choose a K9 command") && !wcscmp(k9WheelShown.target,L"K9 following"));
-    require(k9WheelFooter(L"K Back") && !wcscmp(k9WheelShown.slots[0].label,L"Recall K9"));
+    require(k9WheelFooter(L"K Scene") && !wcscmp(k9WheelShown.slots[0].label,L"Recall K9"));
     require(k9WheelShown.slots[0].icon==FlorinidaIconDog && (k9WheelShown.slots[0].flags&FlorinidaRadialEnabled));
     // Auto-repeat never switches back; the release is taken too.
     require(capture('K',true)); tick(); require(actionWheel::k9());
@@ -97,9 +97,23 @@ static void exerciseK9Wheel() {
     require(wheelKey(false)); tick();
     require(!actionWheel::active() && k9WheelOrders==1 && k9WheelOrder==A::K9Recall && k9WheelPinned.serial==3 && !k9WheelSends);
     tick(); require(k9WheelOrders==1);
-    // K twice returns to the context page; its own commands still go to sendWheel.
+    // The third page: scene tools, sent without a pinned target. Muted from the driver's seat.
+    {
+        static std::vector<A> sceneSent; const auto savedScene=actionWheel::sceneDispatch;
+        actionWheel::sceneDispatch=[](A a,uint64_t,Ped){sceneSent.push_back(a);};
+        const auto scene=[&]{require(wheelKey(true)); tick();for(int i=0;i<2;++i){require(capture('K',true)); tick(); require(capture('K',false));}};
+        k9WheelDirection=0; scene();
+        require(!actionWheel::k9() && !wcscmp(k9WheelShown.context,L"Scene") && k9WheelFooter(L"K Back") && !wcscmp(k9WheelShown.slots[0].label,L"Place Cone"));
+        require(wheelKey(false)); tick(); require(sceneSent==std::vector<A>{A::PlaceCone} && !k9WheelSends && k9WheelOrders==1);
+        k9WheelDirection=3; scene(); require(wheelKey(false)); tick(); require(sceneSent.back()==A::BreathTest);
+        k9WheelLive.inCar=true; scene(); require(!wcscmp(k9WheelShown.target,L"Step out on foot first"));
+        require(wheelKey(false)); tick(); require(sceneSent.size()==2); k9WheelLive.inCar=false;
+        actionWheel::sceneDispatch=savedScene;
+    }
+    // K three times returns to the context page; its own commands still go to sendWheel.
     k9WheelDirection=1;
     require(wheelKey(true)); tick();
+    require(capture('K',true)); tick(); require(capture('K',false));
     require(capture('K',true)); tick(); require(capture('K',false));
     require(capture('K',true)); tick(); require(capture('K',false));
     require(!actionWheel::k9() && !wcscmp(k9WheelShown.context,L"Traffic stop") && k9WheelFooter(L"K K9"));
@@ -152,7 +166,7 @@ static void exerciseK9Wheel() {
     // K opens the wheel: J switches, K stays the opener.
     keys[Radial]='K'; k9WheelDirection=0;
     require(capture('K',true)); tick(); require(actionWheel::active() && k9WheelFooter(L"J K9"));
-    require(capture('J',true)); tick(); require(capture('J',false)); require(actionWheel::k9() && k9WheelFooter(L"J Back"));
+    require(capture('J',true)); tick(); require(capture('J',false)); require(actionWheel::k9() && k9WheelFooter(L"J Scene"));
     require(capture('K',false)); tick(); require(!actionWheel::active() && k9WheelOrders==3 && k9WheelOrder==A::K9Recall);
     keys[Radial]=radialDefault;
 
@@ -161,12 +175,12 @@ static void exerciseK9Wheel() {
     pad(0); k9WheelDirection=0;
     pad(LB); pad(LB|LS);
     require(actionWheel::controller() && !actionWheel::k9() && k9WheelFooter(L"A K9") && k9WheelFooter(L"B to cancel"));
-    pad(LB|LS|PA); require(actionWheel::k9() && k9WheelFooter(L"A Back") && k9WheelShown.flags==FlorinidaRadialController);
+    pad(LB|LS|PA); require(actionWheel::k9() && k9WheelFooter(L"A Scene") && k9WheelShown.flags==FlorinidaRadialController);
     pad(LB|LS|PA); require(actionWheel::k9());
     pad(LB|LS); pad(LB);
     require(!actionWheel::active() && k9WheelOrders==4 && k9WheelOrder==A::K9Recall);
     pad(0);
-    pad(LB|LS); pad(LB|LS|PA); pad(LB|LS); pad(LB|LS|PA); require(actionWheel::active() && !actionWheel::k9());
+    pad(LB|LS); pad(LB|LS|PA); pad(LB|LS); pad(LB|LS|PA); pad(LB|LS); pad(LB|LS|PA); require(actionWheel::active() && !actionWheel::k9());
     pad(LB|LS|PB); require(!actionWheel::active() && k9WheelOrders==4); pad(0);
     // An opener containing A: Y switches instead, and the opening A press never switches.
     chords[Radial]=LB|PA;

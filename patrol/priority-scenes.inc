@@ -16,7 +16,7 @@ struct PriorityScene {
     unsigned shotsInRange=0;
     unsigned carIndex=0;
     const dispatchSites::Site* site=nullptr;
-    enum class Result { Pending, Cuffed, Down, Escaped };
+    enum class Result { Pending, Cuffed, Down, Escaped, Cleared };
     std::array<Result,dispatchSites::maxActors> results{};
     unsigned closeCasualties=0;
     bool nearCasualty(Ped me){
@@ -157,6 +157,12 @@ struct PriorityScene {
     }
     void establishShopContact(Ped me,Vector3 here,Vector3 anchor,ULONGLONG now=GetTickCount64()) {
         if(shopContact)return;
+        if(standoffOutside()){
+            if(std::hypot(here.x-anchor.x,here.y-anchor.y)>standoffRadius)return;
+            shopContact=true;shopMarkerUntil=now+10000;
+            reportShop(L"Armed standoff outside the store. Take cover.");
+            return;
+        }
         const bool market=atMarket(anchor);
         const bool inRoom=market && insideMarket(here);
         // Only the waiting-driver branch reacts by distance. Standoffs
@@ -366,7 +372,7 @@ struct PriorityScene {
         clerkCompliance={};clerk={}; clerkPlaced=false; nextClerkSearch=0; releasedFromStop={}; brokeFree={};
         if(exists(vehicle)) SET_VEHICLE_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&vehicle));
         vehicle={}; incidentVehicle={}; started=false; driveIssued=false;
-        resetActors(); actorCount=1; shotsContact=false; shotsInRange=0;
+        resetActors(); actorCount=1; reportedPerson={}; approached=false; shotsContact=false; shotsInRange=0;
         runnerMask=surrenderMask=armedMask=shopSightings=0; shopContactSince=0; flight={}; buffaloLocator={}; hadVisual=true; sightTime=0;
         if(pinnedRoom) vh::invoke<void>(unpinRoom,pinnedRoom);
         pinnedRoom=0; nextStream=0; retry=0; buffaloAttempts=blockedSiteChecks=0; spawnMetres=-1; walked.reset(); storeInterior=0; closeCasualties=0; results={}; nextModel={0,1};
@@ -708,9 +714,9 @@ struct PriorityScene {
             actorSetup(me,here,anchor);
             if(started){
                 insideCrew=static_cast<unsigned>(actorCount);
-                shopContact=true;
-                shopMarkerUntil=GetTickCount64()+10000;
-                instruction=L"Robbers spotted outside. Stop the runner and secure the scene.";
+                if(!standoffOutside()){shopContact=true;shopMarkerUntil=GetTickCount64()+10000;}
+                instruction=standoffOutside()?L"Armed robbers are holding outside the store. Approach with care.":
+                    L"Robbers spotted outside. Stop the runner and secure the scene.";
                 reportShop(instruction);
             }else if(modelsMissing || blockedLandings>=12){
                 const bool missing=modelsMissing; // finish() clears it.
@@ -885,14 +891,37 @@ struct PriorityScene {
             sightTime=GetTickCount64(); lastSeen=position(driver);
             driverWaiting=true; started=true;
             fleetSample("Stolen car / vehicle and driver seat confirmed");
-            startStolenAlarm();
-            instruction=blockedSiteChecks>2 ? L"Stolen car located nearby. Follow the vehicle marker."
-                                            : L"Occupied stolen car located. Approach the vehicle marker.";
+            const bool crash=isHitAndRun(call->id);
+            if(!crash)startStolenAlarm();
+            instruction=blockedSiteChecks>2 ? crash?L"Reported car located nearby. Follow the vehicle marker.":L"Stolen car located nearby. Follow the vehicle marker."
+                                            : crash?L"Reported car located. Approach the vehicle marker.":L"Occupied stolen car located. Approach the vehicle marker.";
             report(instruction);
             return;
         }
         actorSetup(me,here,anchor);
     }
+    // Someone a caller reported. They wait for the officer or run, once per call. What they carry is up to the search.
+    bool approached=false;
+    void personTick(Ped me,Ped ped){
+        const auto now=GetTickCount64();
+        if(!approached){
+            if(!closeTo(me,ped,12.f) || !IS_PED_ON_FOOT(ped))return;
+            approached=true;
+            if(evidenceDraw(100)<40){
+                flight.foot.begin(ped,me,now);
+                witnessed(ped,1u<<4);
+                instruction=L"They are running. Follow on foot.";
+            }else{
+                TASK_TURN_PED_TO_FACE_ENTITY(ped,me,4000,0.f,0.f,0.f);
+                instruction=L"They stopped for you. Freeze them, then talk or search.";
+            }
+            report(instruction);
+            return;
+        }
+        flight.foot.update(ped,me,now);
+    }
+    // One person attacking civilians: with a knife, or with bare hands in a fight.
+    bool attack()const{return call->incident==Incident::Stabbing || call->incident==Incident::Fight;}
     #include "incident-actors.inc"
     void shopWait() {
         if(lastShopWait!=instruction) { reportShop(instruction); lastShopWait=instruction; }
@@ -904,7 +933,7 @@ struct PriorityScene {
             finish(); call=next; generation=shiftId; assignment=job.assignment;
             // Reset these only on reassignment. A seat timeout rebuilds the same car and site.
             carIndex=0;site=nullptr;
-            if(call && (call->incident==Incident::Pursuit || call->incident==Incident::Shooting || call->incident==Incident::Stabbing))
+            if(call && (call->incident==Incident::Pursuit || call->incident==Incident::Shooting || call->incident==Incident::Suspicious || attack()))
                 site=dispatchSites::find(job.point);
             if(call && call->incident==Incident::Pursuit && job.carIndex<stolen::cars.size())carIndex=job.carIndex;
             if(call && call->incident==Incident::Shooting){
@@ -925,7 +954,7 @@ struct PriorityScene {
                 static unsigned previousStore=3;
                 const auto roll=std::uniform_int_distribution<unsigned>(0,9)(shopRng);
                 getawayTest=marketCrew && requireMarketCar();
-                storePlan=exteriorEscape?0:marketCrew?marketPlan(roll,getawayTest):selectStore(roll,previousStore);
+                storePlan=exteriorEscape?(dispatchSites::stateShop(job.point) && roll<3?2u:0u):marketCrew?marketPlan(roll,getawayTest):selectStore(roll,previousStore);
                 if(getawayTest)fleetSample("Shop / local test / waiting driver required");
                 if(marketCrew)fleetSample(storePlan==1?"Shop / selected waiting driver":"Shop / selected standoff");
                 wchar_t where[120];
@@ -1061,7 +1090,7 @@ struct PriorityScene {
                 const auto p=position(medicalScene.patient);
                 const auto metres=distance(here,p);
                 if(std::isfinite(metres) && metres<100000.f) nearestMetres=static_cast<int>(std::lround(metres));
-                markers[0].update("Medical patient",p,"blip_style_objective",false,nullptr,true);
+                markers[0].update("Medical patient",p,"blip_style_objective",false,"blip_plus",true);
             } else markers[0].update("",{},"blip_style_objective");
             publish(instruction,complete);return;
         }
@@ -1087,11 +1116,12 @@ struct PriorityScene {
                 if(call->incident==Incident::StoreAlarm)shopPoses[i].release();
                 releasedFromStop[i]=false; result=Result::Pending; runnerMask&=~(1u<<i);surrenderMask&=~(1u<<i);armedMask&=~(1u<<i);
                 if(marketCrew)boardingMask&=~(1u<<i);
-                if(call->incident==Incident::Shooting) {encounterChecks[i]={};encounterChecks[i].released=true;}
+                if(call->incident==Incident::Suspicious && !brokeFree[i] && exists(ped) && !IS_PED_DEAD_OR_DYING(ped,FALSE))result=Result::Cleared;
+                if(call->incident==Incident::Shooting || call->incident==Incident::Fight) {encounterChecks[i]={};encounterChecks[i].released=true;}
             }
             // A wounded actor may recover, be cuffed and enter transport after first being reported down.
             // A Shots Fired suspect can also be caught after passing the escape boundary.
-            if((result==Result::Down || (result==Result::Escaped && call->incident==Incident::Shooting)) &&
+            if((result==Result::Down || result==Result::Cleared || (result==Result::Escaped && call->incident==Incident::Shooting)) &&
                underOrder(ped) && hasCustodyRestraint(ped)) result=Result::Cuffed;
             if(result==Result::Pending) {
                 if(!exists(ped)) result=Result::Escaped;
@@ -1139,8 +1169,8 @@ struct PriorityScene {
             if((call->incident==Incident::StoreAlarm && shopMarkerExpired(GetTickCount64())) ||
                (call->incident==Incident::Pursuit && buffaloLocator.expired(ped,GetTickCount64())))
                 markers[i].update("",{},"blip_style_objective");
-            else markers[i].update(call->incident==Incident::Shooting?"Armed suspect":call->incident==Incident::Stabbing?"Stabbing suspect":
-                              call->incident==Incident::Pursuit?(driverWaiting?"Stolen car":hadVisual?"Fleeing driver":"Driver last seen"):
+            else markers[i].update(call->incident==Incident::Shooting?"Armed suspect":call->incident==Incident::Stabbing?"Stabbing suspect":call->incident==Incident::Fight?"Attacker":call->incident==Incident::Suspicious?"Reported person":
+                              call->incident==Incident::Pursuit?(driverWaiting?isHitAndRun(call->id)?"Hit and run car":"Stolen car":hadVisual?"Fleeing driver":"Driver last seen"):
                               i==insideCrew?"Getaway driver":i==2?"Store suspect 3":i?"Store suspect 2":"Store suspect 1",
                               trackedPoint,"blip_style_objective",false,nullptr,true);
             if(underOrder(ped)) {
@@ -1149,6 +1179,7 @@ struct PriorityScene {
                     sceneCompliance[i].confirmed=false;
                     if(i==runnerSlot())loot.drop();
                 }
+                if(call->incident==Incident::Suspicious)brokeFree[i]=false; // caught again: letting them go ends the call
                 continue;
             }
             // Broke out of an arrest: running on its own flee task. No scene
@@ -1162,7 +1193,7 @@ struct PriorityScene {
                     sceneCompliance[i].update(ped,me,GetTickCount64(),shopPoses[i],true);
                 else sceneCompliance[i].update(ped,me,GetTickCount64());
             }
-            const bool stabbing=call->incident==Incident::Stabbing;
+            const bool stabbing=attack();
             const auto target=stabbing?actorTarget:me;
             if(!(documentedCombat&(1u<<i)) && (stabbing || call->incident==Incident::StoreAlarm || call->incident==Incident::Shooting) &&
                (stabbing?exists(target):IS_PED_ARMED(ped,4)!=0) && vh::runtime.exists(0x9959D871B7A60E03ull) &&
@@ -1182,7 +1213,7 @@ struct PriorityScene {
                 if(!bagObserved && i==runnerSlot() && exists(loot.object) && IS_ENTITY_ATTACHED_TO_ENTITY(loot.object,ped)){
                     bagObserved=true;fleetSample(bananaShop()?"Shop / banana attachment confirmed":"Shop / bag attachment confirmed");
                 }
-                if(marketCrew){
+                if(marketCrew || standoffOutside()){
                     if(!driveIssued)prepareRobber(i,ped);
                     if(shopContact)reactAtMarket(i,me,ped);
                 }else if(shopContact)reactAtShop(i,me,ped);
@@ -1205,8 +1236,9 @@ struct PriorityScene {
                 seatMissingSince=0;
                 driverWaiting=false; driveIssued=true; buffaloLocator.start(ped,vehicle,GetTickCount64());
                 if(seated) {
-                    flight.start(ped,vehicle,me,GetTickCount64(),(1u<<3)|(1u<<4));
-                    instruction=L"Stolen car fleeing! Keep the driver in sight.";
+                    const bool crash=isHitAndRun(call->id);
+                    flight.start(ped,vehicle,me,GetTickCount64(),(1u<<(crash?11:3))|(1u<<4));
+                    instruction=crash?L"The driver is fleeing! Keep them in sight.":L"Stolen car fleeing! Keep the driver in sight.";
                     report(instruction);
                 } else if(exists(vehicle) && vh::runtime.exists(handbrake)) vh::invoke<void>(handbrake,vehicle,FALSE);
             }
@@ -1228,7 +1260,8 @@ struct PriorityScene {
             }
             if(call->incident==Incident::Pursuit && !driveIssued && !driverWaiting && !driverSurrenders)
                 flight.foot.update(ped,me,GetTickCount64());
-            if(shotsContact || call->incident==Incident::Stabbing)actorTick(i,me,ped);
+            if(shotsContact || attack())actorTick(i,me,ped);
+            if(call->incident==Incident::Suspicious)personTick(me,ped);
         }
         if(!finished) {
             if(count==2 && (results[0]==Result::Cuffed || results[1]==Result::Cuffed))
@@ -1238,7 +1271,8 @@ struct PriorityScene {
         if(call->incident==Incident::StoreAlarm)shopAlarm.stop();
         bool down=false,escaped=false;
         for(size_t i=0;i<count;++i) { down|=results[i]==Result::Down; escaped|=results[i]==Result::Escaped; }
-        if(count==1) publish(escaped?L"Suspect escaped. Dispatch issued a lookout.":down?L"Suspect down. Dispatch notified.":L"Suspect in custody.",true);
+        if(count==1 && results[0]==Result::Cleared) publish(L"No arrest made. The person was let go.",true);
+        else if(count==1) publish(escaped?L"Suspect escaped. Dispatch issued a lookout.":down?L"Suspect down. Dispatch notified.":L"Suspect in custody.",true);
         else if(call->incident==Incident::Shooting || count>2)
             publish(escaped?L"Scene cleared. Lookout issued for escaped suspects.":down?L"Suspects accounted for. Check for injuries.":L"All suspects in custody.",true);
         else if(results[0]==results[1]) publish(escaped?L"Both robbers escaped. Lookout issued.":down?L"Both robbers down. Dispatch notified.":L"Both robbers in custody.",true);

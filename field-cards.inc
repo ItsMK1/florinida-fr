@@ -10,16 +10,20 @@ constexpr float cardWidth=420, cardHeight=72, cardMargin=32, cardGap=8, cardTop=
 struct Painter {
     const HudApi& api;
     float sx;
-    void rect(float x,float y,float w,float h,uint32_t color) const {api.rect(x*sx,y/1080.f,w*sx,h/1080.f,color);}
+    // Larger cards draw around their own origin: k scales every position and size.
+    float k=1,ox=0,oy=0;
+    // The seal is Key Lento's own.
+    bool sealed() const {return api.badge && agency::selected.load()==agency::keyLento;}
+    void rect(float x,float y,float w,float h,uint32_t color) const {api.rect((ox+x*k)*sx,(oy+y*k)/1080.f,w*k*sx,h*k/1080.f,color);}
     void text(const std::wstring& value,float x,float y,float pixels,uint32_t color,int font,int align=0) const {
-        api.text(value.c_str(),x*sx,y/1080.f,pixels/(1080.f*.06f),color,align,font);
+        api.text(value.c_str(),(ox+x*k)*sx,(oy+y*k)/1080.f,pixels*k/(1080.f*.06f),color,align,font);
     }
     // Shadow, navy panel and accent rule. Returns the text inset after the optional seal.
     float frame(float x,float y,float h,uint32_t accent,bool seal) const {
         rect(x+3,y+4,cardWidth,h,cardShadow);
         rect(x,y,cardWidth,h,cardNavy);
         rect(x,y,3,h,accent);
-        if(seal && api.badge){api.badge((x+14)*sx,(y+16)/1080.f,40*sx,40/1080.f);return x+66;}
+        if(seal && sealed()){api.badge((ox+(x+14)*k)*sx,(oy+(y+16)*k)/1080.f,40*k*sx,40*k/1080.f);return x+66;}
         return x+16;
     }
     // One action: accent header, white title, ivory keycap with the real binding.
@@ -44,12 +48,14 @@ struct Painter {
         return y+cardHeight+cardGap;
     }
     // Multiline notice. With a header it carries the seal; without, it sits under an action card.
-    float notice(float x,float y,uint32_t accent,const std::wstring& header,const std::wstring& body) const {
+    // upward: y is the bottom edge, so longer text grows away from the minimap.
+    float notice(float x,float y,uint32_t accent,const std::wstring& header,const std::wstring& body,bool upward=false) const {
         const bool titled=!header.empty();
-        const float inset=titled && api.badge?x+66:x+16;
+        const float inset=titled && sealed()?x+66:x+16;
         const auto lines=wrapHud(body,x+cardWidth-16-inset,16,4);
-        const float first=titled?y+32:y+11;
-        const float h=(std::max)(titled?cardHeight:0.f,first-y+22.f*lines.size()+9);
+        const float lead=titled?32.f:11.f,h=(std::max)(titled?cardHeight:0.f,lead+22.f*lines.size()+9);
+        if(upward)y-=h;
+        const float first=y+lead;
         frame(x,y,h,accent,titled);
         if(titled)text(fitLabel(header,x+cardWidth-16-inset,12),inset,y+13,12,accent,1);
         for(size_t i=0;i<lines.size();++i)text(lines[i],inset,first+22.f*i,16,cardBody,0);
@@ -59,7 +65,7 @@ struct Painter {
 }
 // "KLPD  /  TRAFFIC  /  17B3": the unit code only when a callsign is actually assigned.
 static std::wstring cardHeader(const std::wstring& section){
-    std::wstring header=L"KLPD  /  "+section;
+    std::wstring header=agency::current().code+std::wstring(L"  /  ")+section;
     if(unit && state!=State::Off)header+=L"  /  "+std::wstring(unit->label);
     return header;
 }

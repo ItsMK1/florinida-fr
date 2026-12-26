@@ -1,3 +1,4 @@
+#include <set>
 #include <string>
 #include <cstdint>
 // Test build only: the dialogue tests stand in for the ambulance spawn when welfareStubbed is
@@ -19,9 +20,17 @@ static int vibrantStub(unsigned long long lo,unsigned long long hi,unsigned stag
     vibrantCalls.push_back({lo,hi,stage,preset});return vibrantReply;
 }
 #define FFR_VIBRANT_EXPORT() (vibrantLoaded?&vibrantStub:static_cast<int(*)(unsigned long long,unsigned long long,unsigned,unsigned)>(nullptr))
+// No keys are held in here: the tests also run while someone is playing.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+static SHORT testNoKeys(int){return 0;}
+#define GetAsyncKeyState testNoKeys
 #include "../patrol.cpp"
 #include <stdexcept>
 #include <limits>
+#include <map>
 #include <cstdio>
 
 // Exercise the patrol commands through the same typed calls as a ViceHook fiber.
@@ -120,6 +129,7 @@ bool reactionBlocked=false;
 bool streetLoaded=true;
 int closestVehicleReads=0;
 int passengerExits=0;
+bool claimedRider=false; // the passenger on the stop
 Entity fullCar{32,1};
 std::array<uint64_t,11> nearbyList{};
 int seatWrites=0,passengerHolds=0;
@@ -168,6 +178,10 @@ patrol::StoryState storyFlags{true,true,false};
 std::array<uint64_t,6> kitPresets{};
 bool acceptPreset=true,sirenMuted=true;
 unsigned setupFrames=0,presetFrame=0,presetCount=0;
+const ::fleet::Finish* paintedBy(unsigned preset){
+    for(const auto* f:{&::fleet::black,&::fleet::sage,&::fleet::chalk,&::fleet::lummox,&::fleet::leonardGreen,&::fleet::riderA,&::fleet::riderB})if(f->preset==preset)return f;
+    return nullptr;
+}
 bool rejectFirstLowline=false;
 int removedCars=0;
 bool appearanceReady(Vehicle target){return target==car;}
@@ -182,10 +196,13 @@ unsigned bagBone=0;
 const Object bagFixture{202,1};
 Ped activePlayer=player;
 struct LockerFixture {
-    lockerLook::Look before,officer,worn;
-    lockerLook::Look collections[48];
+    lockerLook::Look before,officer,worn,shop,rider; // rider: what the hidden Highway rider wears; shop: what the game has besides
+    bool clings=false;   // a vest stays on when the new look has none
+    bool dropShop=false; // takes the outfit, loses the shop pieces
+    unsigned stuckAfter=0; // after this many changes nothing goes on any more
+    lockerLook::Look collections[512];
     unsigned issued=0,released=0,removed=0,wearCalls=0,polls=0;
-    bool otherStory=false,refused=false,interrupt=false,reject=false,mismatch=false;
+    bool otherStory=false,refused=false,interrupt=false,reject=false,rejectTag=false,mismatch=false;
     // The persistent record the player currently is, and the last spawned reference model.
     unsigned story=0x072b3ff4u;
     uint64_t spawned=fleet::keyLentoOfficer;
@@ -195,7 +212,12 @@ struct LockerFixture {
     }
     bool load(unsigned id){return !refused && !collections[id].empty();}
 } lockerFixture;
-std::vector<Ped> immune;
+std::vector<Ped> immune,copsIgnore; int ignoreCalls=0;
+unsigned installedBadge=0,refusedPart=0;
+std::map<uint64_t,std::vector<Ped>> lawQuiet; // law switch, who has it on
+int lawAware=0;
+std::map<unsigned,unsigned> grangerBase; // slot, part
+Vehicle displayCar{};unsigned displayLights=0;constexpr unsigned displayDecal=0xca9210u;
 Ped aimed{},seated{};
 unsigned focusReads=0,nearCarReads=0;
 int passengers=3,occupied=-1,orders=0;
@@ -310,11 +332,12 @@ uint64_t* call(){
     if(lockerTest) {
         switch(current) {
             case patrol::modelOf:if(args[0]==civilian.a)ret[0]=lockerFixture.spawned;return ret;
-            case patrol::JasonLocker::acquire:ret[0]=++lockerFixture.issued;expect(ret[0]<48);return ret;
+            case patrol::JasonLocker::acquire:ret[0]=++lockerFixture.issued;expect(ret[0]<512);return ret;
             case patrol::JasonLocker::drop:
                 ++lockerFixture.released;lockerFixture.collections[args[0]].clear();return ret;
             case patrol::JasonLocker::copy:
-                lockerFixture.collections[args[2]]=args[0]==player.a?lockerFixture.worn:lockerFixture.officer;
+                lockerFixture.collections[args[2]]=args[0]==player.a?lockerFixture.worn:
+                    !lockerFixture.rider.empty() && lockerFixture.spawned==patrol::ridersOf(agency::highway)->male?lockerFixture.rider:lockerFixture.officer;
                 ret[0]=1;return ret;
             case patrol::JasonLocker::remove:{
                 auto& v=lockerFixture.collections[args[0]];
@@ -324,11 +347,17 @@ uint64_t* call(){
             case patrol::JasonLocker::insert:{
                 // Known pieces only, from either outfit. A new variant replaces the item.
                 auto& v=lockerFixture.collections[args[0]];
-                for(const auto* look:{&lockerFixture.before,&lockerFixture.officer})
-                    for(auto item:*look)if(!ret[0] && (item.item|(uint64_t(item.variant)<<32))==args[1] && !lockerFixture.reject){
+                for(const auto* look:{&lockerFixture.before,&lockerFixture.officer,&lockerFixture.shop})
+                    for(auto item:*look)if(!ret[0] && (item.item|(uint64_t(item.variant)<<32))==args[1] && !lockerFixture.reject &&
+                        (!lockerFixture.rejectTag || item.category!=patrol::JasonLocker::nameTag)){
                         v.erase(std::remove_if(v.begin(),v.end(),[&](const auto& piece){return piece.item==item.item;}),v.end());
                         v.push_back(item);ret[0]=1;
                     }
+                return ret;
+            }
+            case patrol::JasonLocker::takeOffPiece:{
+                auto& on=lockerFixture.worn;
+                on.erase(std::remove_if(on.begin(),on.end(),[](const auto& piece){return piece.item==args[2];}),on.end());
                 return ret;
             }
             case patrol::JasonLocker::appearance:ret[0]=args[0];ret[1]=42;return ret;
@@ -336,7 +365,13 @@ uint64_t* call(){
             case patrol::JasonLocker::putOn:{
                 ++lockerFixture.wearCalls;
                 expect(args.size()==5 && args[0]==player.a && args[1]==player.b && args[3]==42 && args[4]==FALSE);
-                if(!lockerFixture.mismatch)lockerFixture.worn=lockerFixture.collections[args[2]];
+                if(!lockerFixture.mismatch && (!lockerFixture.stuckAfter || lockerFixture.wearCalls<=lockerFixture.stuckAfter)){
+                    auto& wornNow=lockerFixture.worn;const auto last=wornNow;wornNow=lockerFixture.collections[args[2]];
+                    for(const auto& piece:last)if(lockerFixture.clings && piece.category==patrol::JasonLocker::vestSlot &&
+                        std::none_of(wornNow.begin(),wornNow.end(),[&](const auto& on){return on.item==piece.item;}))wornNow.push_back(piece);
+                    if(lockerFixture.dropShop)wornNow.erase(std::remove_if(wornNow.begin(),wornNow.end(),[](const auto& piece){
+                        return std::any_of(lockerFixture.shop.begin(),lockerFixture.shop.end(),[&](const auto& extra){return extra.item==piece.item;});}),wornNow.end());
+                }
                 ret[0]=1;
                 if(lockerFixture.interrupt)lockerFixture.otherStory=true;
                 return ret;
@@ -361,13 +396,15 @@ uint64_t* call(){
         Vector3 vec{};
         switch(current) {
             case patrol::TrafficStop::claimTraffic:
+                if(args[0]==22){claimedRider=true;return ret;}
                 expect(args[2] && !args[3] && (args[0]==civilian.a || args[0]==car.a));
                 (args[0]==civilian.a?claimedDriver:claimedCar)=true;return ret;
             case 0xB24B442EEC7E6F09ull:
             case patrol::TrafficStop::owned:
                 if(missionTraffic.valid() && args[0]==missionTraffic.a){ret[0]=1;return ret;}
-                ret[0]=args[0]==civilian.a?claimedDriver:args[0]==car.a && claimedCar;return ret;
+                ret[0]=args[0]==22?claimedRider:args[0]==civilian.a?claimedDriver:args[0]==car.a && claimedCar;return ret;
             case patrol::TrafficStop::releaseTraffic:{
+                if(reinterpret_cast<Ped*>(args.at(0))->a==22){claimedRider=false;return ret;}
                 auto& handle=*reinterpret_cast<Entity*>(args[0]);
                 bool& retained=handle.a==car.a?claimedCar:claimedDriver;
                 expect(retained && (handle.a==car.a || handle.a==civilian.a));
@@ -430,7 +467,7 @@ uint64_t* call(){
                 else if(driverOnStop && args[0]==civilian.a) memcpy(ret,&car,sizeof(car));
                 return ret;
             case patrol::TrafficStop::readLock:ret[0]=trafficDoorLock;return ret;
-            case patrol::TrafficStop::writeLock:trafficDoorLock=static_cast<int>(args[2]);return ret;
+            case 0xF8A2AA2669087595ull:trafficDoorLock=static_cast<int>(args[2]);return ret;
             case patrol::FlightDrive::indicator:
                 if(!args[3])++pursuitIndicatorsOff;
                 if(args[2])leftIndicator=args[3]!=0;
@@ -565,9 +602,11 @@ uint64_t* call(){
         case patrol::CustodyClips::playing:expect(args.size()==5 && args[4]==1);ret[0]=args[0]==player.a || secondRole;break;
         case patrol::CustodyClips::stop:expect(args.size()==5 && args[3]);++clipStops;break;
         case patrol::ArrestRole::read:
-            expect(args.size()==3 && args[0]==player.a && args[2]==13);ret[0]=canArrest;break;
+            if(args[0]!=player.a){expect(args.size()==3 && (args[2]==43 || args[2]==7));break;} // a suspect's fight settings
+            expect(args.size()==3 && args[2]==13);ret[0]=canArrest;break;
         case patrol::ArrestRole::write:
-            expect(args.size()==4 && args[0]==player.a && args[2]==13);
+            if(args[0]!=player.a){expect(args.size()==4 && (args[2]==43 || args[2]==7));break;}
+            expect(args.size()==4 && args[2]==13);
             canArrest=args[3]!=0;++roleChanges;break;
         case 0x4A74FBEAC42030DAull:ret[0]=subjectHeld && args[0]==civilian.a;break;
         case 0x9DD62CE82F48514Aull:memcpy(ret,otherOfficer?&unitDriver:&player,sizeof(player));break;
@@ -703,7 +742,9 @@ uint64_t* call(){
                 }
                 break;
             }
-            expect(args.at(0)==car.a && (args.at(2)==::fleet::marked[0].preset || args.at(2)==::fleet::alternateLowline || args.at(2)==0xb6213fb3u));
+            expect(args.at(0)==car.a && (args.at(2)==::fleet::marked[0].preset || args.at(2)==::fleet::alternateLowline || args.at(2)==0xb6213fb3u ||
+                (unitTest && spawnedModel==0x58fc7079f9a30abaull) || // the helicopter tries each of its factory versions
+                (agency::selected==agency::hamlet && args.at(2)==0xf6263ccau)));
             presetFrame=setupFrames;++presetCount;
             kitPresets={0,0,1,0,0,acceptPreset && !(rejectFirstLowline && args.at(2)==0x25a217e7u)?args.at(2):0x1234u}; break;
         case patrol::possiblePresets:
@@ -717,6 +758,7 @@ uint64_t* call(){
         case patrol::stolenFlag: expect(args.at(2)==0); break;
         case patrol::itemSlot:
             if(stationFitTest && args[0]==0xbae6a806u){ret[0]=0x8a28644cu;break;}
+            if(args[0]==0xfb76ceb1u){ret[0]=0xc22b0bd3u;break;}
             ret[0]=wheelTest?patrol::rimSlot:patrol::primaryPaintSlot; break;
         case patrol::paintRgb: {
             if(args[0]==0x07446f7bu && (factoryPaintTest || stationFitTest)){
@@ -729,7 +771,19 @@ uint64_t* call(){
             for(unsigned i=0;i<3;++i) *reinterpret_cast<unsigned*>(args[i+1])=static_cast<unsigned>(target[i]);
             ret[0]=1; break;
         }
+        case patrol::OfficerCalm::switches[0]:case patrol::OfficerCalm::switches[1]:
+        case patrol::OfficerCalm::switches[2]:case patrol::OfficerCalm::switches[3]:
+        case patrol::OfficerCalm::switches[4]:case patrol::OfficerCalm::switches[5]:case patrol::OfficerCalm::mayArrest: {
+            const Ped ped{args.at(0),args.at(1)};auto& quiet=lawQuiet[current];
+            quiet.erase(std::remove(quiet.begin(),quiet.end(),ped),quiet.end());
+            if((args.at(2)!=0)!=(current==patrol::OfficerCalm::mayArrest))quiet.push_back(ped);
+            break;
+        }
+        case patrol::OfficerCalm::aware: ret[0]=lawAware; break;
+        case patrol::OfficerCalm::trespassing: expect(args.at(2)==7); break;
+        case patrol::OfficerCalm::suspicion: break;
         case patrol::removePart:
+            for(auto& entry:grangerBase)if(entry.second==unsigned(args[2]))entry.second=0;
             if(args[2]==carPaint)carPaint=0;
             break;
         case patrol::installPart:
@@ -760,19 +814,45 @@ uint64_t* call(){
             if(args.at(2)==::fleet::marked[0].livery || (args.at(2)==0x3d690294u && acceptMontagneDecal) ||
                (stationFitTest && args.at(2)==::fleet::stationMontagneDecal))installedLivery=unsigned(args[2]);
             if(args[2]==0x7e6c0562u && acceptLightMod)installedLightMod=unsigned(args[2]);
+            if(agency::selected>agency::hamlet){
+                // The other departments' cars: any part of theirs is accepted in its own slot.
+                if(const auto* at=paintedBy(unsigned(args[2]))){if(!rejectWhite){carPaint=at->layer;installedSpecular=at->specular;}break;}
+                for(const auto* unit: ::fleet::units()){
+                    for(const auto& [slot,part]:unit->base)if(part==unsigned(args[2]) && part!=refusedPart)grangerBase[slot]=part;
+                    for(const auto decal: ::fleet::liveries(*unit))if(args[2]==decal)installedLivery=decal;
+                    if(args[2]==unit->lights && args[2]!=refusedPart)installedLightMod=unit->lights;
+                    if(args[2]==unit->rim)installedRim=unit->rim;
+                    if(args[2]==unit->bar)installedRoof=unit->bar;
+                    if(args[2]==displayDecal)grangerBase[patrol::liverySlot]=displayDecal;
+                }
+                break;
+            }
+            if(agency::selected==agency::hamlet){
+                if(args[2]==patrol::Responders::stationRadio)grangerBase[patrol::Responders::radioSlot]=patrol::Responders::stationRadio;
+                if(args[2]==0x216u)grangerBase[0x216993eau]=0x216u; // the interior it came with
+                for(const auto& unit: ::fleet::hamlet)for(const auto& [slot,part]:unit.base)if(part==unsigned(args[2]) && part!=refusedPart)grangerBase[slot]=part;
+                if(args[2]==0xdec09781u || args[2]==0xb9bb6f73u)installedLivery=unsigned(args[2]);
+                if(args[2]==0xeceabcd5u)installedLightMod=unsigned(args[2]);
+                if(args[2]==0x9f2e474bu)installedRim=unsigned(args[2]);
+                if(args[2]==0xf0e3409fu)installedBadge=unsigned(args[2]);
+            }
             if(args[2]==::fleet::roofBar && acceptRoof) installedRoof=unsigned(args[2]);
             if(args[2]==0x82a28e34 || args[2]==0xad78e3e0 || (wheelTest && args[2]==0xabb1e036)) installedRim=unsigned(args[2]);
             break;
         case patrol::PriorityScene::alarmActive:break;
         case patrol::getPart:
             if(args.at(2)==patrol::PriorityScene::alarmSlot)break;
+            if(displayCar.valid() && args[0]==displayCar.a){ret[0]=args[2]==0x2964c66au?displayLights:args[2]==patrol::liverySlot?displayDecal:0u;break;}
             if(args.at(2)==patrol::primaryPaintSlot){ret[0]=carPaint;break;}
             if(args.at(2)==0x2964c66au){ret[0]=installedLightMod;break;}
+            if(const auto entry=grangerBase.find(unsigned(args.at(2)));entry!=grangerBase.end() && args.at(2)!=patrol::rimSlot){ret[0]=entry->second;break;}
+            if(args.at(2)==0x3f7f3587u){ret[0]=installedBadge;break;}
             if(stationFitTest && args.at(2)==0x6bb95519u){ret[0]=stationSirenFit;break;}
             if(stationFitTest && args.at(2)==0x8a28644cu){ret[0]=stationScannerFit;break;}
             if(stationFitTest && args.at(2)==0xace68306u){ret[0]=installedSpecular;break;}
             if(args.at(2)==0xee6777a4u){ret[0]=lowlinePartA;break;}
             if(args.at(2)==0x07be9004u){ret[0]=lowlinePartB;break;}
+            if(agency::selected!=agency::keyLento && args.at(2)!=patrol::rimSlot && args.at(2)!=patrol::liverySlot && args.at(2)!=patrol::roofSlot)break; // nothing fitted there
             ret[0]=args.at(2)==patrol::rimSlot?installedRim:args.at(2)==patrol::liverySlot?installedLivery:installedRoof; break;
         case 0x73B58F071DF56F62:
             expect(*reinterpret_cast<Vehicle*>(args.at(0))==car); ++removedCars; break;
@@ -780,6 +860,12 @@ uint64_t* call(){
         case 0x11DC91E6D75B42D3: wantedLimit=int(args[0]); break;
         case patrol::DutyWanted::clear: expect(args.at(0)==activePlayer.a && args.at(1)==activePlayer.b); stars=0; ++clears; break;
         case patrol::DutyWanted::level: expect(args.at(0)==activePlayer.a && args.at(1)==activePlayer.b); ret[0]=stars; break;
+        case patrol::DutyWanted::policeIgnore: {
+            const Ped ped{args.at(0),args.at(1)};
+            ++ignoreCalls;copsIgnore.erase(std::remove(copsIgnore.begin(),copsIgnore.end(),ped),copsIgnore.end());
+            if(args.at(2))copsIgnore.push_back(ped);
+            break;
+        }
         case patrol::DutyWanted::disabled:
         case patrol::DutyWanted::ignoreActions: {
             Ped ped{args.at(0),args.at(1)};
@@ -832,7 +918,7 @@ uint64_t* call(){
         case 0x9DB903CF05D701C5: ++modelRequests; break;
         case 0x622A2E49ED7C4747: ret[0]=modelLoaded && (!unitTest || args[0]!=0x0e08d3b4e1d1bd35ull || crewLoaded); break;
         case patrol::modelOf:
-            if(args[0]==car.a)ret[0]=spawnedModel;
+            if(args[0]==car.a || (displayCar.valid() && args[0]==displayCar.a))ret[0]=spawnedModel;
             if(unitTest)ret[0]=args[0]==car.a?spawnedModel:args[0]==unitDriver.a?pickupGuard:0;
             break;
         case 0xD742B065B5269106: ++modelReleases; break;
@@ -950,6 +1036,7 @@ int main(){
     vh::runtime.wait=[](DWORD){};
     vh::runtime.begin=begin; vh::runtime.push=push; vh::runtime.call=call;
     vh::runtime.exists=[](uint64_t)->BOOL{return TRUE;};
+    evidenceDesk.forced=99; // searches in the older checks never find anything illegal
     try {
         cuffProbe::run();
         {
@@ -1188,6 +1275,9 @@ int main(){
             act(driverPress,player);auto nativeCard=takePresentedSubject();
             expect(nativeCard && nativeCard->ped==civilian && nativeCard->fromWorld);
             officerPosition={1.4f,1.f,0,0};act(driverPress,player);expect(!takePresentedSubject());
+            // Asked from the wheel, the full card opens too.
+            officerPosition={-1.4f,1.f,0,0};{Request fromWheel{Action::AskID,0,shift,civilian};fromWheel.fromWheel=true;act(fromWheel,player);}nativeCard=takePresentedSubject();expect(nativeCard && nativeCard->fromWorld);
+            officerPosition={1.4f,1.f,0,0};
             allowFieldInteractions(false);
             auto stale=atWindow;stale.generation=shift-1;sendField(stale);expect(!pending && result().find(L"target changed")!=std::wstring::npos);
             online=false;currentFieldHint={};officerPosition={1.4f,1.f,0,0};
@@ -1203,6 +1293,8 @@ int main(){
             testingStop=true; officerCar=fullCar;
             const auto scan=describePlate(car,L"KLTEST");
             expect(scan.make==L"Vapid" && scan.model==L"Lowline" && scan.color==L"White");
+            {const bool was=std::exchange(driverOnStop,true);expect(driverIn(car)==civilian);
+             driverOnStop=false;expect(!driverIn(car).valid());driverOnStop=was;}
             nearbyList={0,0,1,0,0,car.a,car.b};
             lastFleetCar=fullCar; padPosition={0,15.f,0,0};
             auto knownPlate=[](Vehicle target,std::wstring& plate){plate=L"KLTEST";return target==car;};
@@ -1292,6 +1384,37 @@ int main(){
             padPosition.y=40.f;
             scanTraffic(player,true,shift,[](Vehicle v,std::wstring& plate){plate=v==car?L"NORTH":L"SOUTH";return true;});
             expect(lidarReading()->front.plate==L"NORTH" && lidarReading()->rear.plate==L"SOUTH");
+            {
+                // Fast lock: the faster antenna with its plate, kept while the live window goes on, one more press frees it.
+                const Request hold{Action::LockRadar,0,shift};
+                expect(act(hold,player)==L"Locked 27 mph / front / NORTH");
+                padPosition.y=38.f;trafficSpeed=20.f;
+                scanTraffic(player,true,shift,[](Vehicle,std::wstring& plate){plate=L"OTHER";return true;});
+                const auto held=lidarReading();
+                expect(held && held->lock && !held->lock->rear && held->lock->target.mph==27 && held->lock->target.plate==L"NORTH");
+                expect(held->front.mph==45 && held->front.closing==1 && !held->rear.closing);
+                padPosition.y=40.f;scanTraffic(player,true,shift,knownPlate);expect(lidarReading()->front.closing==-1);
+                expect(act(hold,player)==L"Radar lock released." && !lidarReading()->lock);
+                trafficSpeed=0.f;scanTraffic(player,true,shift,knownPlate);
+                expect(act(hold,player)==L"No moving vehicle on the radar." && !lidarReading()->lock);
+                // Auto lock: nothing at the limit, the car above it once with its plate, and not again after a release.
+                const auto notice=[]{std::lock_guard<std::mutex> lock(gate);const auto last=sceneNotices.empty()?std::wstring{}:sceneNotices.back();sceneNotices.clear();return last;};
+                trafficSpeed=20.f;radarHad[0]=radarHad[1]={};setRadarLimit(45);scanTraffic(player,true,shift,knownPlate);
+                expect(!lidarReading()->lock && lidarReading()->limit==45);notice();
+                setRadarLimit(40);scanTraffic(player,true,shift,knownPlate);
+                expect(lidarReading()->lock && lidarReading()->lock->target.mph==45 && notice().find(L"Radar lock / 45 mph / ")==0);
+                scanTraffic(player,true,shift,knownPlate);expect(notice().empty());
+                expect(radarHad[0]==car && act(hold,player)==L"Radar lock released.");scanTraffic(player,true,shift,knownPlate);
+                expect(!lidarReading()->lock);
+                radarHad[1]=queuedCar;scanTraffic(player,true,shift,knownPlate);expect(!lidarReading()->lock); // a second speeder behind does not bring it back
+                radarHad[0]=queuedCar;scanTraffic(player,true,shift,knownPlate);expect(lidarReading()->lock && radarHad[0]==car); // another car in front had it since
+                expect(act(hold,player)==L"Radar lock released.");
+                radarHad[0]=queuedCar;radarHad[1]={};nearbyList={0,0,1,0,0,car.a,car.b};padPosition.y=-40.f;scanTraffic(player,true,shift,knownPlate); // from behind: the rear antenna's own memory
+                expect(lidarReading()->lock && lidarReading()->lock->rear && radarHad[0]==queuedCar && radarHad[1]==car);
+                expect(act(hold,player)==L"Radar lock released.");padPosition.y=40.f;
+                setRadarLimit(0);radarHad[0]=radarHad[1]={};scanTraffic(player,true,shift,knownPlate);expect(!lidarReading()->lock);notice();
+                trafficSpeed=12.f;
+            }
             nearbyList={0,0,1,0,0,car.a,car.b};queuedAt={};
             for(float y:{-43.76f,43.76f}) {
                 padPosition.y=y;scanTraffic(player,true,shift,knownPlate);
@@ -1305,7 +1428,8 @@ int main(){
             officerCar=fullCar;
             scanTraffic(player,true,shift,knownPlate);
             expect(lidarReading().has_value());
-            expect(act(radar,player)==L"ALPR and lidar off." && !lidarReading());
+            radarLock=RadarLock{};expect(act(radar,player)==L"ALPR and lidar off." && !lidarReading() && !radarLock);
+            expect(act({Action::LockRadar,0,shift},player)==L"Turn on the radar in your patrol car first.");
             scanTraffic(player,true,shift,knownPlate);
             expect(!lidarReading() && !scannerCar.valid());
             expect(act(radar,player)==L"ALPR and lidar on.");
@@ -1366,14 +1490,23 @@ int main(){
             const auto oldHolds=holdOrders;
             tryingToEnter=true;tickExit(); // Stale enter/foot flags during the exit must not cancel it.
             expect(holdOrders==oldHolds && trafficDoorLock==1);
-            driverOnStop=false;tickExit();expect(holdOrders==oldHolds+1 && trafficDoorLock==2);
-            // A stuck seated passenger receives at most one automatic retry.
-            stop.exitRetry[1]=0;tickExit();stop.exitRetry[1]=0;tickExit();
-            expect(passengerExits==beforeExit+2 && holdOrders==oldHolds+1);
-            passengerOnStop=false;tickExit();expect(holdOrders==oldHolds+2 && trafficDoorLock==2);
+            driverOnStop=false;tickExit();expect(holdOrders==oldHolds+1 && trafficDoorLock==1); // the trunk and doors stay usable
+            // Test 10: whoever is still in, or gets back in, is ordered out again each time, and is ours meanwhile.
+            stop.exitRetry[1]=0;tickExit();tickExit();expect(passengerExits==beforeExit+2);
+            stop.exitRetry[1]=0;tickExit();
+            expect(passengerExits==beforeExit+3 && holdOrders==oldHolds+1 && claimedRider && stop.holds({22,1}));
+            passengerOnStop=false;tickExit();expect(holdOrders==oldHolds+2 && trafficDoorLock==1);
             tryingToEnter=false;tickExit();tickExit();
-            expect(passengerExits==beforeExit+2 && holdOrders==oldHolds+2);
-            stop.update(player,false,5);expect(!stop.driver.valid() && !parkingBrake && trafficDoorLock==1);
+            expect(passengerExits==beforeExit+3 && holdOrders==oldHolds+2);
+            // Custody takes over: our claim ends, and they are not ordered out of the car again.
+            {
+                const Ped rider{22,1};
+                stop.handOver(rider);expect(!claimedRider && !stop.holds(rider));
+                passengerOnStop=true;stop.exitRetry[1]=0;tickExit();expect(passengerExits==beforeExit+3);
+                expect(stop.inspect(Action::PassengersOut,player).find(L"issued")!=std::wstring::npos && stop.holds(rider));
+            }
+            stop.update(player,false,5);expect(!claimedRider && !claimedDriver);passengerOnStop=false;
+            expect(!stop.driver.valid() && !parkingBrake && trafficDoorLock==1);
             driverOnStop=true;
             officerPosition={}; padPosition={0,15.f,0,0};
             {
@@ -1573,30 +1706,37 @@ int main(){
         #include "locker-visual.inc"
         #include "gear-visual.inc"
         DutyWanted wanted;
-        int callsBeforeOffDuty=nativeCalls;
-        wanted.update(false); expect(nativeCalls==callsBeforeOffDuty && wantedLimit==3 && stars==2);
-        wanted.update(true); expect(wantedLimit==0 && stars==0 && immune==std::vector<Ped>{player});
-        wanted.update(true); expect(clears==1);
-        stars=1; wantedLimit=5;
-        wanted.update(true); expect(wantedLimit==0 && stars==0 && clears==2);
-        activePlayer={11,1}; wanted.update(true); expect(immune==std::vector<Ped>{activePlayer});
-        activePlayer={}; wanted.update(false); expect(wantedLimit==5 && immune.empty());
-        stars=3; callsBeforeOffDuty=nativeCalls; wanted.update(false); expect(nativeCalls==callsBeforeOffDuty && stars==3);
-        activePlayer=player; wantedLimit=0; immune={player}; wanted.update(true); wanted.update(false);
-        expect(wantedLimit==0 && immune==std::vector<Ped>{player});
-        immune.clear(); wantedLimit=4; wanted.update(true); wantedLimit=2; wanted.update(false);
-        expect(wantedLimit==2 && immune.empty());
+        // On or off duty alike: no stars, police ignore the player, re-applied once a second.
+        const std::vector<Ped> justPlayer{player};
+        const auto quietFor=[](const std::vector<Ped>& who){
+            return lawQuiet[OfficerCalm::mayArrest]==who && std::all_of(std::begin(OfficerCalm::switches),std::end(OfficerCalm::switches),[&](uint64_t id){return lawQuiet[id]==who;});
+        };
+        const auto lawLines=[]{return std::count_if(fleetSamples.begin(),fleetSamples.end(),
+            [](const std::string& entry){return entry.rfind("Police / officers aware",0)==0;});};
+        fleetSamples.clear();
+        wanted.update(1000); expect(wantedLimit==0 && stars==0 && clears==1 && immune==justPlayer && copsIgnore==justPlayer && ignoreCalls==1);
+        expect(quietFor(justPlayer) && lawLines()==1);
+        copsIgnore.clear();lawQuiet.clear(); // a mission switched them back
+        wanted.update(1999); expect(clears==1 && copsIgnore.empty());
+        wanted.update(2000); expect(copsIgnore==justPlayer && ignoreCalls==2 && quietFor(justPlayer) && lawLines()==1);
+        stars=1; wantedLimit=5; immune.clear();
+        wanted.update(2100); expect(wantedLimit==0 && stars==0 && clears==2 && immune==justPlayer);
+        // The other story character takes over at once; the previous one goes back to normal.
+        activePlayer={11,1}; wanted.update(2200);
+        expect(immune==std::vector<Ped>{activePlayer} && copsIgnore==std::vector<Ped>{activePlayer} && quietFor({activePlayer}));
+        activePlayer={}; wanted.update(2300); expect(immune.empty() && copsIgnore.empty() && quietFor({}));
+        activePlayer=player; wanted.update(2400); expect(immune==justPlayer && copsIgnore==justPlayer && quietFor(justPlayer));
+        lawAware=1;wanted.update(3400);wanted.update(4400);expect(lawLines()==2);lawAware=0; // one line per change
         // Drive the separately registered duty fiber through two gameplay ticks and an off-duty tick.
         struct Done {};
         desired.duty=true; wantedLimit=3; stars=2;
         vh::runtime.wait=[](DWORD delay){
             static int frame=0;
             expect(delay==0);
-            if(++frame<=2) {
-                expect(stars==0 && wantedLimit==0 && !immune.empty());
-                stars=2; wantedLimit=4;
-                if(frame==2) desired.duty=false;
-            } else {expect(stars==2 && wantedLimit==4 && immune.empty());throw Done{};}
+            expect(stars==0 && wantedLimit==0 && !immune.empty() && !copsIgnore.empty());
+            stars=2; wantedLimit=4;
+            if(++frame==2) desired.duty=false;
+            else if(frame==3) throw Done{};
         };
         // Controller diagnostics on a fake clock: every pad read in the loop takes 140 ms, one line is logged.
         static ULONGLONG slowPadTick=0,slowPadMs=140;
@@ -1631,7 +1771,7 @@ int main(){
             fleetSamples.clear();
         }
         puts("Slow pad reads: over 100 ms only, result and tick, 10 s limit, unchanged sample age passed.");
-        puts("Per-frame on-duty immunity, player swaps, mission limits and untouched off-duty policing passed.");
+        puts("Police ignore the player on and off duty, through player swaps and mission changes.");
         {
             // Either script restarts after a fault or exception, three times in ten minutes.
             static int bodyStops=0;
@@ -1645,12 +1785,13 @@ int main(){
             for(bool patrolSide:{false,true}){
                 (patrolSide?patrolBody:dutyBody)=failing;
                 online=true;bodyStops=0;fleetSamples.clear();
+                mdcScreen.cam=patrolSide?77:0; // an open laptop view is closed when the script stays stopped
                 if(patrolSide)runPatrol();else runDuty();
                 const auto lines=[](const char* part){return std::count_if(fleetSamples.begin(),fleetSamples.end(),
                     [&](const std::string& entry){return entry.find(part)!=std::string::npos;});};
                 expect(bodyStops==4 && lines("fault C0000005")==1 && lines("exception / stop")==3);
                 expect(lines("script restarting")==3 && lines("script not restarted")==1);
-                expect(lines(patrolSide?"duty script":"patrol script")==0 && online==!patrolSide);
+                expect(lines(patrolSide?"duty script":"patrol script")==0 && online==!patrolSide && !mdcScreen.cam);
             }
             vh::runtime.wait=[](DWORD){};
             patrolBody=run;dutyBody=runDutyWanted;online=wasOnline;message=wasMessage;fleetSamples.clear();
@@ -1807,7 +1948,7 @@ int main(){
         custody(Action::Seat,player); expect(stage==Custody::Seated);
         bookingDb.open(L":memory:");
         auto bookingID=std::stoll(bookingDb.identify(L"intake-test",false));
-        BookingForm form{bookingID,(1u<<3)|(1u<<4),1,7};
+        BookingForm form{bookingID,(1u<<3)|(1u<<4),7};
         sites[Jail]={true,{0,0,0}};
         act({Action::Book,0,shift},player); expect(!booked);
         act({Action::Book,0,shift,fullCar,false,{},form},player); expect(!booked);
@@ -1816,7 +1957,7 @@ int main(){
         expect(stage==Custody::Seated && !takeBooking() && bookingDb.query("SELECT id FROM cases").size()==2);
         intakeAccepts=true; act(bookRequest,player); expect(booked && stage==Custody::None);
         expect(takeBooking().has_value() && !takeBooking());
-        expect(bookingDb.query("SELECT id FROM cases WHERE due-filed=420 AND evidence='Officer observation'").size()==2);
+        expect(bookingDb.query("SELECT id FROM cases WHERE due-filed=420 AND evidence='officer''s report'").size()==2);
         #include "seated-prisoner.inc"
         lastFleetCar={}; seated={};
         alive=true;booked=false;cuffs=true;arrestPlaying=true;officer=player;suspect=civilian;
@@ -2025,6 +2166,7 @@ int main(){
             expect(custodyClips.advanceHands(civilian,15767) && custodyClips.second==CustodyClips::idle);
             custodyClips.release();expect(clipLoads==clipDrops);
             puts("Cuffing placed both standing roles on the authored layout, waited for task 106 and confirmed both roles.");
+evidenceDesk.clear();
 #include "arrest-alignment.inc"
 #include "tackle.inc"
             officerPosition={};followerPosition={0,1,0,0};clipYaw[0]=clipYaw[1]=0;
@@ -2346,6 +2488,197 @@ int main(){
                 expect(carPaint==2 && paintInstalls==lowlineWrites && keyDeliveries.empty());
                 spawnedModel=::fleet::montagne.model;
                 puts("Lowline delivery stopped its paint check once the officer left.");
+            }
+            {
+                // Hamlet issues at its own two bays with the given headings, never a parked or guessed one.
+                static float spawnedAt=0;
+                const auto spawnBefore=vh::runtime.spawn;const auto officerBefore=officerPosition,padBefore=padPosition;
+                vh::runtime.spawn=[](uint64_t model,Vector3 point,float facing,Vehicle* out)->BOOL{
+                    spawnedModel=model;padPosition=point;spawnedAt=facing;*out=car;return TRUE;
+                };
+                agency::selected=agency::hamlet;
+                const auto desk=stationArrival().p;
+                officerPosition={desk.x,desk.y,desk.z,0};
+                const auto fresh=[&]{
+                    grangerBase.clear();keyDeliveries.clear();rejectWhite=false;carPaint=2;occupied=-2;seated={};installedBadge=0;
+                    installedLivery=installedRoof=installedRim=installedLightMod=stationSirenFit=installedSpecular=0;
+                };
+                expect(vehicles().size()==2 && uniforms().size()==7); // hat and vest rows
+                const Request stanier{Action::Spawn,vehicles()[0].key,shift},granger{Action::Spawn,vehicles()[1].key,shift};
+                fresh();
+                expect(act(stanier,player,appearanceReady)==L"Vehicle ready. You are in the driver seat.");
+                expect(spawnedModel==0xbf0a70c52349c98full && distance(padPosition,spotsOf(agency::hamlet)->bays[0].p)<.001f && spawnedAt==3.028789f);
+                expect(installedLivery==0xdec09781u && installedLightMod==0xeceabcd5u && installedRim==0x9f2e474bu &&
+                       installedRoof==::fleet::roofBar && carPaint==::fleet::stationPaint);
+                for(const auto& [slot,part]: ::fleet::hamlet[0].base)expect(grangerBase[slot]==part);
+                expect(grangerBase[0x7057084cu]==0xd59c6ac4u && grangerBase[0x8ac08784u]==0x9d6d6b4cu); // ram bar, rim colour
+                fresh();padBlocker=spotsOf(agency::hamlet)->bays[0].p;
+                expect(act(stanier,player,appearanceReady)==L"Vehicle ready. You are in the driver seat.");
+                expect(distance(padPosition,spotsOf(agency::hamlet)->bays[1].p)<.001f && spawnedAt==3.675466f);
+                fresh();spawnedModel=0;padBlocker={};padOccupied=true;
+                expect(act(stanier,player,appearanceReady).find(L"Vehicle pad blocked")==0 && !spawnedModel);
+                padOccupied=false;
+                // The Granger is painted and fitted part by part like the others (its preset came out black).
+                const auto based=[](unsigned missing){
+                    for(const auto& [slot,part]: ::fleet::hamlet[1].base)if(slot!=patrol::rimSlot && slot!=missing && grangerBase[slot]!=part)return false;
+                    return true;
+                };
+                fresh();kitPresets.back()=0;grangerBase[0x216993eau]=0x216u;grangerBase[0x47f5fa25u]=0x47fu; // a civilian extra: taken off
+                expect(act(granger,player,appearanceReady)==L"Vehicle ready. You are in the driver seat.");
+                expect(spawnedModel==0x1226efafee3cce80ull && kitPresets.back()!=0xf6263ccau && installedLivery==0xb9bb6f73u &&
+                       installedBadge==0xf0e3409fu && installedRim==0x9f2e474bu && installedLightMod==0xeceabcd5u && installedRoof==::fleet::roofBar &&
+                       carPaint==::fleet::stationPaint && based(0) &&
+                       grangerBase[patrol::Responders::radioSlot]==patrol::Responders::stationRadio && grangerBase[0x7057084cu]==0x1a567caeu && grangerBase[0x8ac08784u]==0x9d6d6b4cu);
+                finishFleetKeys(keyDeliveries.front().issued+1000);finishFleetKeys(keyDeliveries.front().issued+4000);
+                expect(keyDeliveries.empty() && patrol::result().empty() && installedRoof==::fleet::roofBar && installedLivery==0xb9bb6f73u);
+                expect(workshop(Action::LightBar,player,0,appearanceReady)!=L"This vehicle has no roof light bar.");
+                // The game refuses the shared roof bar: the car still arrives white and marked.
+                fresh();acceptRoof=false;refusedPart=::fleet::roofBar;grangerBase.clear();
+                expect(act(granger,player,appearanceReady)==L"Vehicle ready. You are in the driver seat.");
+                expect(!installedRoof && installedLivery==0xb9bb6f73u && carPaint==::fleet::stationPaint && based(roofSlot));
+                acceptRoof=true;refusedPart=0;
+                // The game refuses the police interior: the one it came with goes back in.
+                fresh();grangerBase.clear();grangerBase[0x216993eau]=0x216u;refusedPart=0xad3eaeb5u;
+                expect(act(granger,player,appearanceReady)==L"Vehicle ready. You are in the driver seat.");
+                expect(based(0x216993eau) && grangerBase[0x216993eau]==0x216u);
+                refusedPart=0;grangerBase.clear();
+                // A parked Hamlet Stanier beside the bays is handed out as it is; one without a police decal is not.
+                for(unsigned decal:{0xdec09781u,0x12345678u}){
+                    fresh();installedLivery=decal;carPaint=decal==0xdec09781u?0:2;padPosition=spotsOf(agency::hamlet)->bays[1].p;padPosition.y+=12.f;
+                    spawnedModel=stanier.key;nearbyList={0,0,1,0,0,car.a,car.b};
+                    const auto writesBefore=paintInstalls;
+                    const auto reply=act(stanier,player,appearanceReady);
+                    expect((reply.find(L"Station patrol vehicle ready")==0)==(decal==0xdec09781u));
+                    if(decal==0xdec09781u)expect(paintInstalls==writesBefore && seated==player && installedLivery==decal);
+                }
+                nearbyList={};
+                officerPosition={desk.x+20.f,desk.y,desk.z,0};fresh();spawnedModel=0;
+                expect(act(granger,player,appearanceReady)==L"Go to the MotorPool point." && !spawnedModel);
+                keyDeliveries.clear();agency::selected=agency::keyLento;
+                vh::runtime.spawn=spawnBefore;officerPosition=officerBefore;padPosition=padBefore;padBlocker={};
+                spawnedModel=::fleet::montagne.model;
+                puts("Hamlet motor pool: both bays and headings, Stanier and Granger kits, blocked bays and distance checked.");
+            }
+            {
+                // Every other department: its own officers, cars and markings, at its own station or Key Lento's.
+                const auto officerWas=officerPosition;
+                const auto fresh=[&]{
+                    grangerBase.clear();keyDeliveries.clear();rejectWhite=false;carPaint=2;occupied=-2;seated={};installedBadge=0;
+                    installedLivery=installedRoof=installedRim=installedLightMod=stationSirenFit=stationScannerFit=installedSpecular=0;
+                };
+                unsigned handedOut=0,withMore=0;
+                for(unsigned at=agency::viceCity;at<agency::readyCount;++at){
+                    agency::selected=at;
+                    officerPosition={sites[MotorPool].p.x,sites[MotorPool].p.y,sites[MotorPool].p.z,0};
+                    const auto& home=agency::list[at];
+                    expect(home.male && home.female && home.male!=home.female && !home.desk && *home.code && *home.mdc);
+                    expect(uniforms()[0].key==home.male && uniforms()[1].label==home.area+std::wstring(L" patrol (F)"));
+                    const auto cars=::fleet::units();
+                    expect(!cars.empty() && vehicles().size()==cars.size() && &Roadblock::unitTrim()==cars.front());
+                    for(const auto* unit:cars){
+                        std::map<unsigned,unsigned> slots(unit->base.begin(),unit->base.end());
+                        // The Coquette has two seats, no laptop and no lettering: never the department's backup or prisoner car.
+                        const bool sports=unit->model==0x96f79e5e3405b7e9ull;
+                        const bool bike=unit->bike();
+                        expect(sports==!unit->livery && (!(sports || bike) || unit!=cars.front()));
+                        expect(slots.count(::fleet::secondLivery) && !slots[::fleet::secondLivery]); // no random civilian design
+                        expect(slots.size()==unit->base.size() && slots.count(patrol::liverySlot)==size_t(sports) && (!slots.count(patrol::rimSlot) || slots[patrol::rimSlot]==unit->rim));
+                        expect(::fleet::trim(unit->model)==unit);
+                        const auto decals=::fleet::liveries(*unit);
+                        expect(decals.front()==unit->livery && std::set<unsigned>(decals.begin(),decals.end()).size()==decals.size());
+                        withMore+=decals.size()>1;
+                        // Every car but the plain old Bison has a laptop the MDC knows how to show.
+                        const auto* screen=std::find_if(std::begin(MdcScreen::layouts),std::end(MdcScreen::layouts),[&](const auto& l){return l.model==unit->model;});
+                        expect((screen==std::end(MdcScreen::layouts))==(at==agency::watsonBay || sports || bike));
+                        if(screen!=std::end(MdcScreen::layouts))
+                            expect(slots[MdcScreen::interiorSlot]==screen->interiors[0] && (screen->loose || slots[MdcScreen::laptopSlot]==0x9ccd770eu));
+                        const Request take{Action::Spawn,unit->model,shift};
+                        fresh();grangerBase[0x41842dc9u]=0x216u; // a civilian extra
+                        grangerBase[::fleet::secondLivery]=0x1550aab0u; // and a stripe
+                        if(sports)grangerBase[patrol::liverySlot]=0x51ec62afu;
+                        expect(act(take,player,appearanceReady)==L"Vehicle ready. You are in the driver seat.");
+                        if(ownStation())expect(distance(padPosition,ownStation()->bays[0].p)<.001f);
+                        expect(spawnedModel==unit->model && installedLivery==unit->livery && installedLightMod==unit->lights && installedRim==unit->rim);
+                        expect(carPaint==unit->paint() && installedSpecular==unit->finish->specular);
+                        for(const auto& [slot,part]:unit->base)expect(patrol::fittedSlot(car,slot)==part);
+                        finishFleetKeys(keyDeliveries.front().issued+1000);finishFleetKeys(keyDeliveries.front().issued+4000);
+                        expect(keyDeliveries.empty() && patrol::result().empty() && carPaint==unit->paint()); // never turned white
+                        const auto droveBefore=officerCar;officerCar=car;
+                        // The workshop goes through this department's markings only, and back to the first.
+                        for(size_t next=1;next<=decals.size() && decals.size()>1;++next){
+                            expect(workshop(Action::NextLivery,player,0,appearanceReady)==L"Equipment fitted.");
+                            expect(installedLivery==decals[next%decals.size()]);
+                        }
+                        if(decals.size()==1)expect(workshop(Action::NextLivery,player,0,appearanceReady)==L"This department has one livery for this car.");
+                        expect(workshop(Action::Livery,player,0,appearanceReady)==(unit->livery?L"Patrol livery already fitted.":L"The game has no police livery for this car."));
+                        expect(wheelKey(*unit)!=wheelKey(::fleet::hamlet[0]) && wheelKey(*unit).size()<24);
+                        officerCar=droveBefore;
+                        ++handedOut;
+                        // Its own lights refused: no factory preset exists to fall back on, so the car goes back.
+                        fresh();refusedPart=unit->lights;acceptLightMod=false;
+                        {const auto gone=removedCars;const auto presets=presetCount;
+                        expect(act(take,player,appearanceReady).find(L"Game did not confirm the factory police kit")==0 && removedCars==gone+1 && presetCount==presets);}
+                        refusedPart=0;acceptLightMod=true;
+                        if(sports){
+                            // A station car without a finish of its own, issued earlier, must not take the Coquette's.
+                            fresh();const auto seenWas=Responders::stationSeen;const auto surfaceWas=Responders::stationSurface;
+                            Responders::stationSeen=true;Responders::stationSurface={};
+                            expect(act(take,player,appearanceReady)==L"Vehicle ready. You are in the driver seat.");
+                            expect(patrol::fittedSlot(car,0xc22b0bd3u)==0xfb76ceb1u);
+                            Responders::stationSeen=seenWas;Responders::stationSurface=surfaceWas;
+                        }
+                        if(sports)for(bool police:{true,false}){
+                            // The lettering comes off the police one on show, never off somebody's own.
+                            fresh();displayCar=queuedCar;displayLights=police?unit->lights:0;nearbyList={0,0,1,0,0,queuedCar.a,queuedCar.b};
+                            expect(act(take,player,appearanceReady)==L"Vehicle ready. You are in the driver seat.");
+                            expect(patrol::fittedSlot(car,patrol::liverySlot)==(police?displayDecal:0u));
+                            displayCar={};nearbyList={};
+                        }
+                        // One without police equipment is left alone, also where there is no decal to tell it by.
+                        if(sports){fresh();padPosition=spotsOf(at)->bays[0].p;nearbyList={0,0,1,0,0,car.a,car.b};
+                            expect(!stationVehicle(player,padPosition,*unit,appearanceReady).valid());
+                            installedRoof=unit->bar;expect(stationVehicle(player,padPosition,*unit,appearanceReady)==car);nearbyList={};}
+                        if(unit->finish==&::fleet::white)continue;
+                        // Parked by its officer earlier: handed out again.
+                        fresh();installedLivery=unit->livery;installedRoof=unit->bar;
+                        {const auto kept=padPosition;const auto lot=sites[MotorPoolSpawn].p;padPosition={lot.x,lot.y+3.f,lot.z,0};nearbyList={0,0,1,0,0,car.a,car.b};
+                        // Its decal is the department's own, so it is taken in the colour it stands there in.
+                        const Vector3 spot{lot.x,lot.y,lot.z,0};
+                        carPaint=2;expect(stationVehicle(player,spot,*unit,appearanceReady)==car);
+                        expect(act(take,player,appearanceReady).find(L"Station patrol vehicle ready")==0);nearbyList={};padPosition=kept;}
+                        // The Lummox Granger's silver lettering is not the department's gold: that one stays parked.
+                        if(unit->livery==0x68d83958u){
+                            fresh();installedLivery=0x3b6b781fu;installedRoof=unit->bar;const auto lot=sites[MotorPoolSpawn].p;
+                            nearbyList={0,0,1,0,0,car.a,car.b};const auto kept=padPosition;padPosition={lot.x,lot.y+3.f,lot.z,0};
+                            expect(!stationVehicle(player,{lot.x,lot.y,lot.z,0},*unit,appearanceReady).valid());padPosition=kept;nearbyList={};
+                        }
+                        // Its colour refused: never handed out in the one it came with. A motorcycle is: its decal says enough.
+                        fresh();rejectWhite=true;const auto goneBefore=removedCars;
+                        if(bike){
+                            expect(act(take,player,appearanceReady).find(L"Vehicle ready")==0 && removedCars==goneBefore);
+                            const auto droveBike=officerCar;officerCar=car;
+                            for(auto fixed:{Action::CycleWheels,Action::SaveWheels,Action::Equipment,Action::LightBar})
+                                expect(workshop(fixed,player,0,appearanceReady).find(fixed==Action::LightBar?L"no roof light bar":L"motorcycle")!=std::wstring::npos);
+                            officerCar=droveBike;continue;
+                        }
+                        expect(act(take,player,appearanceReady).find(L"Game did not confirm patrol "+std::wstring(unit->finish->name)+L" on this ")==0);
+                        expect(removedCars==goneBefore+1 && !seated.valid());
+                    }
+                }
+                expect(withMore==9);
+                {
+                    // Vice Beach: all six of its bays are set, and each is a workshop.
+                    const auto& s=*spotsOf(agency::viceBeach);agency::selected=agency::viceBeach;
+                    officerPosition={s.pool.x,s.pool.y,s.pool.z,0};fresh();unsigned open=0;
+                    for(const auto& bay:s.bays)open+=surveyed(bay.p) && nearSite(Workshop,bay.p);
+                    expect(open==6);
+                }
+                expect(handedOut==std::size(::fleet::statewide));
+                // Any other main body leaves a motorcycle invisible.
+                for(const auto& unit: ::fleet::statewide)if(unit.bike())
+                    expect(std::find(unit.base.begin(),unit.base.end(),std::pair<unsigned,unsigned>{0xd418625eu,0x8d1271c0u})!=unit.base.end());
+                officerPosition=officerWas;fresh();agency::selected=agency::keyLento;spawnedModel=::fleet::montagne.model;
+                puts("Fifteen departments: officers, uniforms, 39 marked cars, seven motorcycles and their paint checked.");
             }
             // Leave the parts and paint as the old trainer-path case did for the blocks below.
             rejectWhite=false;stationFitTest=false;occupied=-2;seated={};carPaint=0;
@@ -2771,6 +3104,14 @@ int main(){
         expect(incidentStatus("KL-PURSUIT").finished);
         sync(false,nullptr,{}); incident.update(desired,shift,player);
         hasSight=true;
+        // Hit and run: the same scene with its own charge, label and report. The car is not a stolen one.
+        occupied=-1;for(auto& spot:actorSpots)spot={};observations.clear();while(takeUnitEvent()){}
+        officerPosition={150.f,0,0,0};startIncident("KL-HITRUN");
+        expect(incident.driverWaiting && std::wstring_view(incident.instruction).find(L"olen")==std::wstring_view::npos);
+        officerPosition={};incident.update(desired,shift,player);
+        expect(incident.driveIssued && std::wstring_view(incident.instruction).find(L"olen")==std::wstring_view::npos);
+        expect(incident.flight.pendingObservation==((1u<<11)|(1u<<4)));
+        sync(false,nullptr,{});incident.update(desired,shift,player);
         for(float z:{14.03f,7.90f})
             expect(PriorityScene::pursuitAnchor({-2151.5f,-5219.f,z,0}).z==PriorityScene::arrowForecourt.z);
         expect(PriorityScene::pursuitAnchor({0,0,8.f,0}).z==8.f);
@@ -3188,6 +3529,13 @@ int main(){
 #include "radial-targets.inc"
 #include "k9.inc"
 #include "k9-ops.inc"
+#include "escort-grip.inc"
+#include "mdc-screen.inc"
+#include "station-points.inc"
+#include "ride-talk.inc"
+#include "evidence.inc"
+#include "scene-props.inc"
+#include "backup-line.inc"
         puts("Targeted search and escort, door-side revalidation, pickup dispatch, seat handoff and intake passed.");
         puts("Priority scenes: armed combat, seated fleeing driver, escape, 24/7 interior, no obsolete KL-ARROW call and mixed outcomes passed.");
         puts("Motor pool config, car blip, pickup radius, blocked pad, exact spawn and driver seat passed.");

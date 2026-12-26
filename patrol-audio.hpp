@@ -219,8 +219,9 @@ class Radio {
     std::vector<unsigned char> chime,urgent,buffer;
     // level: civilian speech. dispatchLevel: dispatcher voice, chime and priority tone only.
     unsigned level=0,dispatchLevel=0;
-    bool rendering=false,playing=false,rendererReady=false;
+    bool rendering=false,playing=false,rendererReady=false,talking=false;
     void remember(const Message& sent) {
+        talking=false; // the last sound is dispatch again
         if(sent.kind==Traffic::Dispatch)lastDispatch=Message{sent.text,false,sent.script,false,Traffic::Replay};
     }
     void tune() {
@@ -312,6 +313,7 @@ public:
             endPlayback();due=now+180;
         }
         if(messages.empty() || now<due)return;
+        if(civilian.speaker && civilian.speaker->WaitUntilDone(0)==S_FALSE)return; // let them finish
         auto& next=messages.front();
         if(next.alert) {
             const auto& tone=next.priority && !urgent.empty()?urgent:chime;
@@ -343,7 +345,7 @@ public:
     }
     const char* dialogue(const std::wstring& line,int group=0,unsigned seed=0) {
         if(!dialogueVoice || line.empty())return "muted";
-        silence();
+        hush();talking=true;
         if(bank.civilianReply(line,group,seed,level,buffer) && play())return "local recording";
         if(group && civilian.select(group,seed)){
             civilian.speaker->SetVolume(USHORT(level));
@@ -352,12 +354,15 @@ public:
         speakAt(line,level);
         return voice?"default fallback":"unavailable";
     }
-    void silence() {
+    // Stops what is heard now. Queued dispatch messages still follow.
+    void hush() {
         civilian.silence();
-        messages.clear();renderer.cancel();rendering=false;due=0;
+        renderer.cancel();rendering=talking=false;due=0;
         endPlayback();
         if(voice)voice->Speak(nullptr,SPF_ASYNC|SPF_PURGEBEFORESPEAK,nullptr);
     }
+    void endTalk() {if(talking)hush();else civilian.silence();}
+    void silence() {messages.clear();hush();}
     void stop() {
         civilian=CivilianVoices{};
         silence();renderer.stop();rendererReady=false;chime.clear();urgent.clear();lastDispatch.reset();

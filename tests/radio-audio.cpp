@@ -22,8 +22,8 @@ static void checkBank() {
     DispatchBank bank;
     std::vector<unsigned char> wav;
     require(module && bank.open(module),"voice resource missing or invalid");
-    if(GetFileAttributesW(L"..\\dialogue-coverage.txt")!=INVALID_FILE_ATTRIBUTES) {
-        std::ifstream lines("../dialogue-coverage.txt");
+    if(GetFileAttributesW(L"tests\\dialogue-coverage.txt")!=INVALID_FILE_ATTRIBUTES) {
+        std::ifstream lines("tests/dialogue-coverage.txt");
         std::string line;
         unsigned count=0;
         while(std::getline(lines,line)) {
@@ -39,7 +39,7 @@ static void checkBank() {
             }
             ++count;
         }
-        require(count>=98 && !bank.civilianReply(L"Unrecorded test line",1,0,70,wav) &&
+        require(count>=155 && !bank.civilianReply(L"Unrecorded test line",1,0,70,wav) &&
                 !bank.civilianReply(L"A lawyer, please. I'll wait.",2,1,0,wav),"civilian coverage, fallback or mute");
         printf("Rendered %u civilian answers with four distinct voices each.\n",count);
     }
@@ -108,7 +108,7 @@ static void checkBank() {
     puts("All three callsigns rendered welcome, five acceptances, pursuit, custody, Code 4, sign-off, five service replies, on scene, traffic stop, four alternates and three status lines; eight chatter lines rendered.");
     unsigned active=0;
     for(auto call:keyLentoCalls) {
-        if(call.incident==Incident::Report)continue;
+        if(call.incident==Incident::Report || call.incident>=Incident::Fight || isHitAndRun(call.id))continue; // the newer calls have no recorded line
         ++active;
         for(auto site:{L"Arrow Gas / Route 1",L"Key Lento"}) {
             call.location=site;
@@ -121,10 +121,24 @@ static void checkBank() {
         }
     }
     require(active==5,"check coverage for new call types");
+    // 0.8.2: the newer calls, and every call type in every area and at every shop outside Key Lento.
+    unsigned awayOffers=0;
+    for(auto call:keyLentoCalls) {
+        if(call.incident==Incident::Report)continue;
+        if(call.incident>=Incident::Fight || isHitAndRun(call.id)){call.location=L"Key Lento";render(callScript(call));}
+        if(call.incident==Incident::Medical)continue;
+        if(call.incident==Incident::StoreAlarm)
+            for(const auto& shop:dispatchSites::stateShops){call.destination=shop.site.point;call.location=shop.name;render(callScript(call));++awayOffers;}
+        else for(const auto& road:dispatchSites::stateRoads){
+            call.destination=road.site.point;call.location=dispatchSites::stateAreas[road.area];
+            render(callScript(call),awayOffers==0?"out/patrol-test/away.wav":nullptr);++awayOffers;
+        }
+    }
+    printf("Rendered %u offers outside Key Lento.\n",awayOffers);
     // 0.7.0: offers at every surveyed point end with the near-street clip; the gas site names its own road.
     unsigned nearOffers=0;
     for(auto call:keyLentoCalls) {
-        if(call.incident==Incident::Report)continue;
+        if(call.incident==Incident::Report || call.incident>=Incident::Fight || isHitAndRun(call.id))continue; // the newer calls have no recorded line
         call.location=L"Key Lento";
         for(const auto& site:dispatchSites::sites) {
             call.destination=site.point;
@@ -203,6 +217,10 @@ int main(int argc,char** argv) {
         patrolAudio::Radio radio;
         require(radio.start(0,true,true,true),"silent radio failed to start");
         radio.offer(L"Dispatch");radio.tick();radio.dialogue(L"Received");radio.silence();radio.stop();
+        // Talking to someone keeps the dispatch messages that are still waiting. Leaving drops nothing either.
+        require(radio.start(1,false,true,true),"quiet radio failed to start");
+        radio.offer(L"One");radio.offer(L"Two");radio.dialogue(L"Hello");radio.endTalk();
+        require(!radio.idle(),"conversation dropped dispatch");radio.silence();require(radio.idle(),"silence kept dispatch");radio.stop();
         require(patrolAudio::phoneticPlate(L"fg4 15Q")==L"Frank, George, four, one, five, Queen","plate alphabet");
         require(patrolAudio::phoneticPlate(L"0-X09")==L"zero, X-ray, zero, nine","plate digits");
         require(patrolAudio::phoneticPlate(L"X?").empty(),"partial plate read");

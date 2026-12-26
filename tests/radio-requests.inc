@@ -19,6 +19,8 @@ static void exerciseRadioRequests() {
         require(menu==Page::Requests && patrol::capturedAction && patrol::capturedAction->action==order.second &&
                 patrol::capturedAction->key==0 && !patrol::capturedAction->target.valid());
     }
+    patrol::capturedAction.reset();pick(L"Motorcycle backup");
+    require(patrol::capturedAction && patrol::capturedAction->action==A::RequestGround && patrol::capturedAction->key==patrol::MotorcycleBackup);
     pick(L"Radio traffic");require(menu==Page::Transmissions);
     auto back=[] {require(capture(VK_LEFT,true) && capture(VK_LEFT,false));tick();};
     back();require(menu==Page::Requests);back();require(menu==Page::Radio);

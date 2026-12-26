@@ -6,7 +6,7 @@ Use this file at the repository root beside `build.ps1`. Check for more specific
 
 Florinida FR (FFR) is a Windows x64 GTA VI single-player police mod. The player goes on duty, responds to dispatch, conducts traffic stops, takes people into custody and manages cases in the mobile data terminal (MDT).
 
-This guide describes **0.8.1**. Check the current branch's [README](README.md) for controls and supported builds, [release notes](RELEASE-NOTES.md) for known limits and [contributing guide](CONTRIBUTING.md) for PR expectations. Keep shared guidance in `AGENTS.md` and `CLAUDE.md` aligned when both exist. Either file works independently.
+This guide describes **1.0.0**. Check the current branch's [README](README.md) for controls and supported builds, [release notes](RELEASE-NOTES.md) for known limits and [contributing guide](CONTRIBUTING.md) for PR expectations. Keep shared guidance in `AGENTS.md` and `CLAUDE.md` aligned when both exist. Either file works independently.
 
 ## Investigate before editing
 
@@ -16,7 +16,7 @@ This guide describes **0.8.1**. Check the current branch's [README](README.md) f
 
 ## Reuse and stabilization
 
-- For 0.8.x, follow the [stabilization order](ROADMAP-0.8.0.md#stabilization-order). Defer new features until the core workflows pass in normal play and remaining issues are triaged.
+- Follow the [stabilization order](ROADMAP-0.8.0.md#stabilization-order). Defer new features until the core workflows pass in normal play and remaining issues are triaged.
 - Before implementing a feature or fixing a regression, check the current FFR implementation and tests. Search the local Florinida Research Library for the matching game image, then look for a working community example using the same launcher, hook and actor type. Check upstream only when local evidence is missing or stale. Stop searching once a small test can settle the question.
 - Keep a short evidence note in the development handoff. Record the symptom, version, reference path or URL and revision, call order, prerequisites, ownership, cleanup and the first difference in FFR. Distinguish an observed working path from a name or hash match. Reuse compatible code when permitted and preserve credits. Otherwise adapt the documented behavior. Explain any need for a new implementation.
 - During stabilization, work through one failing flow at a time. Start from a reproducible baseline, capture the first divergence, make a focused correction and test the old and new behaviors. Cover interruption and cleanup. Use the existing scenario harness and Animation Reviewer before requesting live play. Group remaining live checks into one short shift. Report offline results and gameplay confirmation separately.
@@ -52,7 +52,7 @@ Coordinate edits to shared enums, key tables and package lists with other develo
 
 ## Runtime and saved data
 
-- 0.8.1 targets Scarlett **1.0.2.1** on LARP, LARP Frontier and VODKA. Frontier gameplay still needs live verification. Fresh installs without ViceMenu use ViceHook **0.15.0**. Upgrades preserve working hooks. Check VISE availability for VIbrant FR and VODKA's extra mods folder for duplicates.
+- 1.0.0 targets Scarlett **1.0.2.1** on LARP, LARP Frontier and VODKA. Frontier gameplay still needs live verification. Fresh installs without ViceMenu use ViceHook **0.15.0**. Upgrades preserve working hooks. Check VISE availability for VIbrant FR and VODKA's extra mods folder for duplicates.
 - Keep standalone CopHolster, VIbrant and Lightbar out of the integrated test profile. Preserve DutchxArms' CopHolster and Proper's VIbrant attribution in [credits](CREDITS.md). Original contributions use GPL-3.0-only. Check permissions and retain notices for third-party material.
 - Setup preserves user INIs, station settings and MDT records. Supply defaults in code for missing keys. Test fresh and existing configurations with custom bindings. Preserve existing database rows. For shipped files check `New-FlorinidaFRPackage.ps1`, both install scripts and `setup/` together.
 - Normal FFR work needs no RPF edits. Before any archive write, independently copy the untouched on-disk archive to a new `Game-data-backups/RPF/<timestamp>/` retaining relative paths. For nested edits back up the containing archive. Record the original absolute path, size and SHA-256 in a manifest and verify the backup hash before writing. No hard links or overwritten backups. Stop if verification fails. Prefer a working copy.

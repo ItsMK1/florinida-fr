@@ -195,7 +195,7 @@ uint64_t* invoke() {
             for(unsigned e=0;e<std::size(stationEquipment);++e)if(args[2]==stationEquipment[e][1]){
                 expect(!aboard && !playerAboard);extraFits|=1u<<e;++extraWrites;return ret;
             }
-            if(args[2]==R::stationSiren){installedSiren=unsigned(args[2]);return ret;}
+            if(args[2]==R::stationSiren || args[2]==0xdf00dd2cu){installedSiren=unsigned(args[2]);return ret;}
             if(args[2]==::fleet::keyLentoLights && blockDirectLights && !presetCount)return ret;
             if(args[2]==0xfec0d8cau){
                 expect(spawnedModel==::fleet::montagne.model);
@@ -224,7 +224,7 @@ uint64_t* invoke() {
                 return ret;
             }
             if(args[2]==R::sirenSlot){ret[0]=installedSiren;return ret;}
-            if(args[2]==0xace68306u){ret[0]=carPaint==0x07446f7bu?0xbe2ab100u:0;return ret;}
+            if(args[2]==0xace68306u){ret[0]=carPaint==0x07446f7bu?0xbe2ab100u:carPaint==::fleet::stationBlack?::fleet::blackSpecular:carPaint==::fleet::riderA.layer?::fleet::riderA.specular:0;return ret;}
             if(spawnedModel==R::types[2].model)for(unsigned i=0;i<std::size(fittings);++i)
                 if(args[2]==fittings[i][0]){if(fitted&(1u<<i))ret[0]=fittings[i][1];return ret;}
             if(args[2]==patrol::liverySlot && (spawnedModel==R::types[2].model || spawnedModel==R::types[3].model)){ret[0]=serviceLivery;return ret;}return call();
@@ -1523,6 +1523,45 @@ static void exerciseResponders() {
                 puts("Backup reported an exhausted patrol white once.");
             }
             service.units.pop_back();factoryPaintTest=false;
+            {
+                // A sage department's backup keeps its colour: no white before or after seating, no factory preset.
+                agency::selected=agency::belville;carPaint=2;presetCount=0;
+                const auto whites=preSeatWhites+paintInstalls;
+                expect(service.request(spec.action,player,shift,appearanceReady,{},roll).find(L"dispatched")!=std::wstring::npos);
+                auto& black=service.units.back();
+                expect(black.patrolKit==::fleet::units().front() && black.patrolKit->finish==&::fleet::sage && black.markings && carPaint==::fleet::sage.layer);
+                expect(!black.finishPaint.nextPaint && preSeatWhites+paintInstalls==whites && !presetCount);
+                Responders::logPatrolKit(black,false);
+                expect(fleetSamples.back().find("Backup / kit verified / Belville Buffalo")==0);
+                service.units.pop_back();
+                // Its lights refused: still no factory preset, there is none for it.
+                refusedPart=::fleet::units().front()->lights;acceptLightMod=false;installedLightMod=0;carPaint=2;
+                expect(service.request(spec.action,player,shift,appearanceReady,{},roll).find(L"dispatched")!=std::wstring::npos && !presetCount);
+                refusedPart=0;acceptLightMod=true;
+                service.units.pop_back();
+                // Motorcycle backup: its own rider and bike, never as the ordinary answer, and refused where there is none.
+                agency::selected=agency::viceCity;carPaint=2;
+                const auto before=service.units.size();
+                expect(service.request(spec.action,player,shift,appearanceReady,{},[]{return false;},true).find(L"on a motorcycle")!=std::wstring::npos);
+                auto& bike=service.units.back();
+                expect(crewModel==ridersOf(agency::viceCity)->male);
+                expect(bike.patrolKit->bike() && spawnedModel==::fleet::policeBike && bike.markings && installedLivery==0x24157728u);
+                Responders::logPatrolKit(bike,false);
+                expect(fleetSamples.back().find("Backup / kit verified / Vice City Motorcycle")==0);
+                service.units.pop_back();expect(!::fleet::units().front()->bike());
+                carPaint=2;pairSpawned=false;
+                expect(service.request(spec.action,player,shift,appearanceReady,{},[]{return true;},true).find(L"on a motorcycle")!=std::wstring::npos);
+                expect(crewModel==ridersOf(agency::viceCity)->female);service.units.pop_back();
+                // No rider in the game: the department's officer, and the helmet is asked for.
+                agency::selected=agency::leonard;carPaint=2;pairSpawned=false;fleetSamples.clear();
+                expect(service.request(spec.action,player,shift,appearanceReady,{},[]{return false;},true).find(L"on a motorcycle")!=std::wstring::npos);
+                expect(crewModel==agency::list[agency::leonard].male && service.units.back().patrolKit->livery==0x8d61f695u);
+                expect(std::count(fleetSamples.begin(),fleetSamples.end(),"Backup / motorcycle helmet not confirmed")==1); // no wardrobe in this fixture
+                service.units.pop_back();
+                agency::selected=agency::keyLento;
+                expect(service.request(spec.action,player,shift,appearanceReady,{},[]{return false;},true)==L"Key Lento has no motorcycle unit.");
+                service.units.resize(before);
+            }
             spawnedModel=unit.patrolKit->model;installedLivery=unit.patrolKit->livery;carPaint=1;
             puts("Patrol backup: independent Lowline, Lowline, Montagne choices, seated station paint, per-unit repairs and readbacks passed.");
         }

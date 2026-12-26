@@ -5,18 +5,79 @@ static void checkHostMenu(bool vodka) {
     require(keys[Toggle]=='T');
     auto tap=[](UINT key) {require(capture(key,true) && capture(key,false)); tick();};
     auto signOn=[&](size_t index) {
-        require(!unit && state==State::Off && signIn==SignIn::Departments && choices(state).size()==8);
-        require(std::wstring_view(title())==L"SELECT DEPARTMENT");
-        for(size_t i=1;i<8;++i){
-            tap(VK_DOWN);
-            require(selected==i && std::wstring_view(choices(state)[i].label).find(L"(SOON)")!=std::wstring_view::npos);
-            tap(VK_RETURN);
-            require(signIn==SignIn::Departments && state==State::Off && !unit && !nextOffer);
+        require(!unit && state==State::Off && signIn==SignIn::Groups && choices(state).size()==3);
+        require(std::wstring_view(title())==L"SELECT AGENCY");
+        // The Highway Patrol and a sheriff, each with its own name and cars.
+        selected=2;tap(VK_RETURN);
+        require(signIn==SignIn::Departments && choices(state).size()==1);
+        tap(VK_RETURN);require(agency::selected==agency::highway && signIn==SignIn::Station && choices(state)[0].tool==Tool::BeginShift);
+        require(std::wstring(cardHeader(L"DISPATCH")).rfind(L"LHP  /  ",0)==0);
+        menu=Page::Fleet;require(choices(state).size()==3 && std::wstring_view(choices(state)[0].label)==L"Highway Patrol Buffalo" &&
+            std::wstring_view(choices(state)[2].label)==L"Highway Patrol Motorcycle");
+        menu=Page::Locker;require(std::wstring_view(choices(state)[0].label)==L"Highway patrol (M)");
+        menu=Page::Radio;tap(VK_LEFT);require(signIn==SignIn::Departments);
+        tap(VK_LEFT);require(signIn==SignIn::Groups);
+        selected=1;tap(VK_RETURN);
+        require(signIn==SignIn::Departments && choices(state).size()==4);
+        tap(VK_RETURN);require(agency::selected==agency::kelly && signIn==SignIn::Station && choices(state)[0].tool==Tool::BeginShift);
+        require(std::wstring(cardHeader(L"DISPATCH")).rfind(L"KCSO  /  ",0)==0);
+        menu=Page::Fleet;require(choices(state).size()==2 && std::wstring_view(choices(state)[0].label)==L"Kelly County Montagne");
+        menu=Page::Radio;tap(VK_LEFT);require(signIn==SignIn::Departments);
+        tap(VK_LEFT);require(signIn==SignIn::Groups);
+        selected=0;tap(VK_RETURN);
+        require(signIn==SignIn::Departments && std::wstring_view(title())==L"SELECT DEPARTMENT" && choices(state).size()==12);
+        // Hamlet: duty, armory, locker and motor pool are places, not radio rows.
+        tap(VK_DOWN);tap(VK_RETURN);
+        require(agency::selected==agency::hamlet && signIn==SignIn::Station && choices(state).size()==3 && choices(state)[0].tool==Tool::Station);
+        require(std::wstring(cardHeader(L"DISPATCH")).rfind(L"HPD  /  ",0)==0);
+        menu=Page::Patrol;
+        for(const auto& row:choices(state))require(!(row.tool==Tool::Navigate && row.arg==int(Page::StationServices)));
+        require(choices(state).size()==11);
+        menu=Page::Locker;require(choices(state).size()==7 && std::wstring_view(choices(state)[0].label)==L"Hamlet patrol (M)");
+        menu=Page::Fleet;require(choices(state).size()==2 && choices(state)[0].key==0xbf0a70c52349c98full);
+        closeRadio();tick(); // the tick after closing gives the game its input back
+        // The pickup key at the duty point opens the callsign list; the other points wait for duty.
+        {
+            const auto oldKey=keys[FleetPickup];keys[FleetPickup]='E';
+            deskSite=patrol::Armory;nearPickup=true;require(!capture('E',true) && !opened);
+            capture('E',false);deskSite=patrol::Duty;tap('E');
+            require(opened && menu==Page::Radio && signIn==SignIn::Callsigns && choices(state).size()==3);
+            closeRadio();tick();state=State::Available;
+            require(!deskReady()); // already on duty
+            // Walked off with the callsign list still in memory: no shift without the duty point.
+            state=State::Off;deskSite.reset();signIn=SignIn::Callsigns;menu=Page::Radio;tap('T');require(opened);
+            selected=0;tap(VK_RETURN);require(state==State::Off && !unit && signIn==SignIn::Station);
+            closeRadio();tick();state=State::Available;
+            // A saved row shortcut never opens a station page away from its icon.
+            for(auto page_:{Page::StationServices,Page::Fleet,Page::Armory,Page::Locker,Page::Workshop}){
+                pendingShortcut=ShortcutPress{page_,state,false,L"Any row"};activateShortcut();require(!opened);
+            }
+            for(auto [at,page_]:{std::pair{patrol::Armory,Page::Armory},{patrol::Locker,Page::Locker},{patrol::MotorPool,Page::Fleet},{patrol::Workshop,Page::Workshop}}){
+                deskSite=at;nearPickup=true;tap('E');require(opened && menu==page_);
+                tap(VK_LEFT);require(!opened);
+            }
+            state=State::Off;deskSite.reset();nearPickup=false;keys[FleetPickup]=oldKey;
         }
+        signIn=SignIn::Station;tap('T');require(opened);
+        tap(VK_LEFT);require(signIn==SignIn::Departments);
+        for(size_t i=2;i<11;++i){
+            if(i==2)selected=1;
+            tap(VK_DOWN);
+            require(selected==i && std::wstring_view(choices(state)[i].label).find(L"(SOON)")==std::wstring_view::npos);
+            tap(VK_RETURN);
+            require(agency::selected==i && signIn==SignIn::Station && state==State::Off && !unit && !nextOffer);
+            tap(VK_LEFT);require(signIn==SignIn::Departments);selected=i;
+        }
+        tap(VK_DOWN);
+        require(selected==11 && std::wstring_view(choices(state)[11].label)==L"Leonida Park Rangers");
+        tap(VK_RETURN);require(agency::selected==agency::rangers && signIn==SignIn::Station);
+        menu=Page::Fleet;require(choices(state).size()==1 && std::wstring_view(choices(state)[0].label)==L"Wildlife Montagne");
+        menu=Page::Radio;tap(VK_LEFT);require(signIn==SignIn::Departments);selected=11;
         tap(VK_DOWN);
         require(selected==0 && std::wstring_view(choices(state)[0].label)==L"Key Lento Police Dept");
         tap(VK_RETURN);
         require(signIn==SignIn::Station && choices(state)[0].tool==Tool::BeginShift && choices(state)[1].tool==Tool::Station);
+        require(agency::selected==agency::keyLento);
         tap(VK_LEFT);require(signIn==SignIn::Departments);
         tap(VK_RETURN);tap(VK_RETURN);
         require(signIn==SignIn::Callsigns && !unit && state==State::Off && !nextOffer);

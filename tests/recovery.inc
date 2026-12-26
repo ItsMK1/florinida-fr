@@ -950,8 +950,8 @@ void approachRecovery(){
         setup(car);RecoveryUnit diverted;surfaceOk=true;
         diverted.request(action,me,5);
         verify(routes==1 && truckMarker && distance(markerPosition,rigAt)<.01f);
-        // 0.8.0 map: white after the car sprite (a sprite resets the colour), then the compact scale.
-        verify(markerLog=="ASCZ" && markerColour==0x41DD2EAFu && markerScale==.8f);
+        // Our units are blue; the colour goes on after the car sprite (a sprite resets it), then the compact scale.
+        verify(markerLog=="ASCZ" && markerColour==0x318069ABu && markerScale==.8f);
         verify(distance(origin,rigAt)>=35.f && distance(origin,rigAt)<=75.f && rigAt.y<origin.y);
         truckSpeed=10.f;rigAt.y-=19.f;const auto moving=rigAt;diverted.routeIssued-=4000;
         tick(diverted);verify(routes==2 && markerMoves==1 && distance(markerPosition,moving)<.01f && distance(rigAt,moving)<.01f);
@@ -968,7 +968,7 @@ void approachRecovery(){
         recreated.request(action,me,5);verify(truckMarker && markerLog=="ASCZ");
         truckSpeed=10.f;rigAt.y-=19.f;recreated.routeIssued-=4000;markerLog.clear();markerColour=0;markerScale=0;
         tick(recreated);
-        verify(truckMarker && markerLog=="RASCZ" && !markerMoves && markerColour==0x41DD2EAFu && markerScale==.8f &&
+        verify(truckMarker && markerLog=="RASCZ" && !markerMoves && markerColour==0x318069ABu && markerScale==.8f &&
                distance(markerPosition,rigAt)<.01f);
         recreated.cancel();verify(!truckMarker);
         // A road node on the lip of a parking lot is a staging point.

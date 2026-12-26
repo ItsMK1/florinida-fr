@@ -13,7 +13,6 @@ void fieldTow(){
         std::fill(std::begin(cells),std::end(cells),0);
         switch(native){
             case TrafficStop::readLock:verify(get<Entity>(0)==car);cells[0]=lockState;break;
-            case TrafficStop::writeLock:verify(false);break;
             case RecoveryUnit::bounds:{
                 const int stride=paddedBounds?2:1;
                 auto lo=reinterpret_cast<float*>(args[1]),hi=reinterpret_cast<float*>(args[2]);

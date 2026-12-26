@@ -714,8 +714,9 @@ bool arrestActive(Ped arresting,Ped subject){
         taskRunning(arresting,12);
 }
 
-// FR only assigns a walking escort. The game's own pickup prompt owns
+// FR walks a standing prisoner only. The game's own pickup prompt owns
 // lifting, carrying and setting down an injured person.
+static bool escortBlocked(Vector3 from,Vector3 to); // Map, objects and vehicles: TrafficStop::solidBetween, wrapped in patrol.cpp.
 struct Escort {
     static constexpr uint64_t follow=0xCA847381CFB51BD1ull;
     static constexpr uint64_t carryState=0x3C9102249E6EBDF6ull,clearNow=0x834CDF67555CB075ull,
@@ -727,13 +728,14 @@ struct Escort {
     static bool falling(Ped p){return vh::runtime.exists(ragdoll) && vh::invoke<bool>(ragdoll,p);}
     static constexpr uint64_t carrier=0x3720BA1186BBC2A9ull,forceMotion=0x0010E854B0FA91E5ull,
         approach=0x14F2E77D95F8EDBAull;
-    static constexpr Vector3 offset{-.65f,-.32f,0,0},playerOffset{-1.f,-1.f,0,0};
+    static constexpr Vector3 offset{-.65f,-.32f,0,0},playerOffset{.7f,-.8f,0,0};
     Vector3 priorGoal{},priorPosition{};
     bool sampled=false;
     // 80b5a349:00a6e3 checks the actual entity held by the player.
     static Entity heldBy(Ped who){
         constexpr uint64_t firstCarried=0xB0D3D66927F932D5ull;
-        return vh::runtime.exists(firstCarried)?vh::invoke<Entity>(firstCarried,who):Entity{};
+        const Entity held=vh::runtime.exists(firstCarried)?vh::invoke<Entity>(firstCarried,who):Entity{};
+        return gripped(held)?Entity{}:held;
     }
     // 0fa08ab5:019add compares the character carrying the injured actor
     // with the expected carrier. A nonzero state alone gives no identity.
@@ -757,13 +759,184 @@ struct Escort {
         return head.z<root.z-.2f && distance(head,root)<1.8f;
     }
     static bool busy(Ped p){
+        if(gripped(p))return grappled(p); // our own attachment is not somebody else's hold
         return occupiedElsewhere(p) || grappled(p) || stateOf(p)!=0 || carrierOf(p).valid();
+    }
+    // The player's escort: a hand on the arm. The prisoner is attached a step ahead on the officer's right and plays the
+    // game's own cuffed idle, walk or run. The officer's right arm holds one frame of the arrest clip through the ready
+    // stance's walking filter, so the legs stay the player's. Until it takes hold, or if it can't, they follow as before.
+    // gripPhase and gripOffset are one measurement: the palm in stand_arrest_v1_att at 2.80 s, on the left elbow of the
+    // cuffed walk. Change both together.
+    static constexpr float gripPhase=.4641f,gripReach=2.6f; // reach: a follower 1.6 m straight behind is 2.2 m from the grip
+    static constexpr Vector3 gripOffset{.61f,.50f,0,0};
+    // Animation-clips.csv: gameplay@locomotion@male_type@arrest@handcuffs@back @idle@stance_left, @walk and
+    // @run@stance_neutral. The walk covers 1.81 m/s and the run 4.50 m/s.
+    static constexpr unsigned cuffedIdle=0xf672de2bu,cuffedWalk=0x7378d35eu,cuffedRun=0xf9459591u,
+        idleClip=0x71c21326u,moveClip=0xe61dc582u,armFilter=0x72bc0f25u;
+    static constexpr float walkCovers=1.81f,runCovers=4.5f;
+    static constexpr int gripTriesMax=3,poseTriesMax=5;
+    static constexpr ULONGLONG gripBlendMs=350,gripConfirmMs=900,gripAgainMs=1500;
+    static constexpr uint64_t clipPhase=0x61D7758C9D8ADFC7ull;
+    struct Grip {
+        Ped person{},leader{};
+        unsigned steps=0; // the cuffed dictionary the prisoner is playing
+        float rate=0.f,turn=0.f;
+        Vector3 from{};   // where they stood in the officer's frame, blended to gripOffset
+        bool settled=false,posed=false,logged=false;
+        int poseTries=0;
+        ULONGLONG since=0,stepAt=0,poseAt=0,wallAt=0;
+    };
+    static inline Grip grip;
+    bool gripLoaded=false;
+    int gripTries=0;
+    ULONGLONG gripAt=0;
+    static bool gripped(Entity p){return grip.person.valid() && p==grip.person;}
+    static unsigned clipFor(unsigned dict){return dict==cuffedIdle?idleClip:moveClip;}
+    static bool clipOn(Ped p,unsigned dict,unsigned clip){return vh::invoke<bool>(CustodyClips::playing,p,dict,clip,1);}
+    static void playLoop(Ped p,unsigned dict,unsigned clip,float phase,float speed,bool arm){
+        CustodyClips::Params params;
+        params.dict=dict;params.clip=clip;
+        std::memcpy(&params.field10,&phase,sizeof(phase));
+        params.field14=speed; // the playback speed: the holster draw's 1.25 logs phase .14 after 375 ms of 3.4 s
+        params.fadeIn=params.fadeOut=.2f;
+        if(arm){params.flags=49;params.secondary=1;params.field1c=armFilter;}
+        else params.flags=1;
+        vh::invoke<void>(CustodyClips::play,p,&params);
+    }
+    // Safe on every exit, also when nobody is held.
+    static void letGo(){
+        const Grip held=std::exchange(grip,{});
+        if(!held.person.valid())return;
+        if(held.posed && exists(held.leader) && !IS_ENTITY_DEAD(held.leader))
+            vh::invoke<void>(CustodyClips::stop,held.leader,CustodyClips::pair,CustodyClips::officerClip,.2f);
+        if(!exists(held.person))return;
+        if(held.steps && !IS_ENTITY_DEAD(held.person))
+            vh::invoke<void>(CustodyClips::stop,held.person,held.steps,clipFor(held.steps),.2f);
+        if(IS_ENTITY_ATTACHED_TO_ENTITY(held.person,held.leader))DETACH_ENTITY(held.person,TRUE,TRUE);
+    }
+    bool gripReady(){
+        if(!gripLoaded){
+            for(auto id:{CustodyClips::valid,CustodyClips::load,CustodyClips::ready,CustodyClips::play,CustodyClips::playing,
+                         CustodyClips::stop,CustodyClips::drop,CustodyClips::atPoint,clipPhase,0x54F86920946442C7ull,
+                         0x4071352C9B321629ull,0x6B68FAC1EAB5C3ADull})
+                if(!vh::runtime.exists(id)){gripTries=gripTriesMax;return false;}
+            for(unsigned dict:{cuffedIdle,cuffedWalk,cuffedRun,CustodyClips::pair})
+                if(!vh::invoke<bool>(CustodyClips::valid,dict)){gripTries=gripTriesMax;return false;}
+            for(unsigned dict:{cuffedIdle,cuffedWalk,cuffedRun,CustodyClips::pair})vh::invoke<void>(CustodyClips::load,dict);
+            gripLoaded=true;
+        }
+        for(unsigned dict:{cuffedIdle,cuffedWalk,cuffedRun,CustodyClips::pair})
+            if(!vh::invoke<bool>(CustodyClips::ready,dict))return false;
+        return true;
+    }
+    // From the officer's waist (a car's bonnet counts) to a point in their own frame.
+    bool blockedTo(float x,float y) const {
+        return escortBlocked(position(leader),GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(leader,{x,y,0,0}));
+    }
+    // Past the prisoner's far shoulder, so they never end up inside a wall, door frame or car.
+    bool gripBlocked() const {return blockedTo(gripOffset.x*1.4f,gripOffset.y*1.4f);}
+    // Back to the follow order. A blocked prisoner is put behind the officer, or where the officer stands if that is blocked too.
+    void loseGrip(const char* why,bool behind,ULONGLONG now){
+        letGo();
+        if(behind)vh::invoke<void>(CustodyClips::atPoint,person,blockedTo(.4f,-1.1f)?position(leader):
+                                   GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(leader,{.3f,-.8f,0,0}),TRUE,TRUE,FALSE,0.f);
+        gripAt=now+gripAgainMs;sampled=false;stalledSince=0;catchingUp=false;
+        walk();
+        char line[112];
+        sprintf_s(line,"Escort / hand off the arm / %s / following",why);
+        fleetSample(line);
+    }
+    void gripAttach(ULONGLONG now){
+        const float t=(std::min)(1.f,float(now-grip.since)/float(gripBlendMs));
+        // turn is in radians, as the tow winch passes it. The unit is unproven: if it is degrees they turn at once.
+        ATTACH_ENTITY_TO_ENTITY(person,leader,-1,{grip.from.x+(gripOffset.x-grip.from.x)*t,
+            grip.from.y+(gripOffset.y-grip.from.y)*t,0,0},{0,0,grip.turn*(1.f-t),0},FALSE,FALSE,FALSE,TRUE,2);
+        grip.settled=t>=1.f;
+    }
+    void gripSteps(ULONGLONG now){
+        const float speed=GET_ENTITY_SPEED(leader);
+        const unsigned dict=!(speed>.25f)?cuffedIdle:speed<2.6f?cuffedWalk:cuffedRun;
+        const float rate=dict==cuffedIdle?1.f:std::clamp(speed/(dict==cuffedWalk?walkCovers:runCovers),.5f,1.5f);
+        if(grip.steps && now<grip.stepAt+300)return;
+        const bool on=grip.steps && clipOn(person,grip.steps,clipFor(grip.steps));
+        if(on && dict==grip.steps && std::abs(rate-grip.rate)<.2f)return;
+        // Keep the stride when only the speed changes.
+        const float phase=on && dict==grip.steps?vh::invoke<float>(clipPhase,person,dict,clipFor(dict)):0.f;
+        playLoop(person,dict,clipFor(dict),phase>=0.f && phase<1.f?phase:0.f,rate,false);
+        grip.steps=dict;grip.rate=rate;grip.stepAt=now;
+    }
+    void gripPose(ULONGLONG now){
+        if(IS_PED_ARMED(leader,4)){ // a weapon needs that arm
+            if(std::exchange(grip.posed,false))
+                vh::invoke<void>(CustodyClips::stop,leader,CustodyClips::pair,CustodyClips::officerClip,.2f);
+            grip.poseTries=0;
+            return;
+        }
+        if(now<grip.poseAt+700)return;
+        if(grip.posed && clipOn(leader,CustodyClips::pair,CustodyClips::officerClip)){
+            if(now>=grip.poseAt+3000)grip.poseTries=0; // it stayed on: a later interruption starts a new count
+            return;
+        }
+        if(grip.poseTries>=poseTriesMax)return;
+        playLoop(leader,CustodyClips::pair,CustodyClips::officerClip,gripPhase,0.f,true);
+        grip.posed=true;grip.poseAt=now;++grip.poseTries;
+    }
+    // True while the prisoner is held. Every tick, since the first steps blend them into place.
+    bool hold(ULONGLONG now){
+        const bool unsteady=falling(leader) || GET_VEHICLE_PED_IS_USING(leader,FALSE).valid();
+        if(!grip.person.valid()){
+            if(gripTries>=gripTriesMax || now<gripAt || unsteady || !gripReady())return false;
+            const auto here=position(person),origin=position(leader);
+            if(distance(here,GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(leader,gripOffset))>gripReach || gripBlocked()){
+                gripAt=now+250;
+                return false;
+            }
+            const float yaw=GET_ENTITY_HEADING(leader),dx=here.x-origin.x,dy=here.y-origin.y;
+            grip.person=person;grip.leader=leader;grip.since=now;
+            grip.from={dx*std::cos(yaw)+dy*std::sin(yaw),dy*std::cos(yaw)-dx*std::sin(yaw),0,0};
+            grip.turn=std::remainder(GET_ENTITY_HEADING(person)-yaw,6.283185307f);
+            catchingUp=false;stalledSince=0;
+            gripAttach(now);
+            fleetSample("Escort / hand on the arm");
+        }else if(unsteady){
+            loseGrip("officer unsteady or entering a vehicle",false,now);
+            return false;
+        }else if(now>=grip.wallAt){
+            grip.wallAt=now+100;
+            if(gripBlocked()){loseGrip("no room beside the officer",true,now);return false;}
+        }
+        if(!grip.settled)gripAttach(now);
+        else if(now>=grip.since+gripConfirmMs && !IS_ENTITY_ATTACHED_TO_ENTITY(person,leader)){
+            ++gripTries;
+            loseGrip("attachment not confirmed",false,now);
+            return false;
+        }
+        gripSteps(now);
+        gripPose(now);
+        if(!grip.logged && now>=grip.since+2000){
+            grip.logged=true;
+            char line[176];
+            sprintf_s(line,"Escort / held / arm clip %d phase %.3f of %.3f / steps %08x %d / officer %.1f m/s / apart %.2f m",
+                      int(clipOn(leader,CustodyClips::pair,CustodyClips::officerClip)),
+                      double(vh::invoke<float>(clipPhase,leader,CustodyClips::pair,CustodyClips::officerClip)),double(gripPhase),
+                      grip.steps,int(clipOn(person,grip.steps,clipFor(grip.steps))),double(GET_ENTITY_SPEED(leader)),
+                      double(distance(position(person),position(leader))));
+            fleetSample(line);
+        }
+        return true;
+    }
+    // Ends the hold and forgets the escort without touching anyone's tasks.
+    void forget(){
+        if(grip.person==person)letGo(); // never the player's hold from the transport guard's escort
+        if(gripLoaded)for(unsigned dict:{cuffedIdle,cuffedWalk,cuffedRun,CustodyClips::pair})
+            vh::invoke<void>(CustodyClips::drop,dict);
+        *this={};
     }
     Ped leader{},person{};
     bool walking=false,walkingWithPlayer=false,catchingUp=false;
     ULONGLONG sampleAt=0,stalledSince=0,catchUntil=0;
     unsigned retries=0;
-    // R29: 4 of the 5 logged player escorts stalled. The place asked for is 1.41 m behind the officer, and a follower
+    // R29: 4 of the 5 logged player escorts stalled. The place asked for was 1.41 m behind the officer, and a follower
     // standing there was called stalled from 1.5 m (one catch-up timed out at 1.58 m). The order was also always a slow
     // walk of .8. Close is now 2.1 m, and the pace follows the officer's own speed and the gap.
     static constexpr float closeGap=2.1f;
@@ -778,7 +951,7 @@ struct Escort {
     }
     bool active(Ped who,Ped p) const {return person.valid() && leader==who && person==p;}
     static bool occupiedElsewhere(Ped p){
-        return vh::runtime.exists(attachedAny) && vh::invoke<bool>(attachedAny,p);
+        return !gripped(p) && vh::runtime.exists(attachedAny) && vh::invoke<bool>(attachedAny,p);
     }
     static constexpr char lyingReason[]="DD4463DDB0170BA1";
     static const char* injuryReason(Ped p){
@@ -833,6 +1006,7 @@ struct Escort {
         return true;
     }
     void stop(){
+        if(grip.person==person)letGo();
         if(exists(person) && !IS_ENTITY_DEAD(person) && !downed(person) && !busy(person) &&
            (walkingWithPlayer?outsideVehicle(person):IS_PED_ON_FOOT(person)) &&
            !detained(person) && !taskRunning(person,106) &&
@@ -840,7 +1014,7 @@ struct Escort {
             if(walkingWithPlayer)Surrender::retain(person,false);
             CLEAR_PED_TASKS(person,TRUE,FALSE);
         }
-        *this={};
+        forget();
     }
     bool tick(ULONGLONG now){
         if(!exists(person) || !exists(leader) || !IS_PED_ON_FOOT(leader) || IS_ENTITY_DEAD(person))return false;
@@ -850,7 +1024,8 @@ struct Escort {
         const auto gap=distance(position(leader),current);
         if(!(gap<(walkingWithPlayer?15.f:9.f)) || busy(person) || downed(person) ||
            !(walkingWithPlayer?outsideVehicle(person):IS_PED_ON_FOOT(person)))return false;
-        // The follow task owns locomotion. Repeated short IK targets snap the officer arm.
+        if(walkingWithPlayer && hold(now))return true;
+        // Until then the follow task owns locomotion.
         if(now<sampleAt)return true;
         sampleAt=now+500;
         const bool steps=vh::runtime.exists(0xD464F8E521B3E7B4ull) && vh::invoke<bool>(0xD464F8E521B3E7B4ull,person);
@@ -948,6 +1123,7 @@ struct CustodyCarry {
         fleetSample(sample);
     }
     Result update(Ped who,Ped p,ULONGLONG now,bool& flag=cuffFlagSet,bool allowRecovery=true){
+        if(Escort::gripped(p))return Result::Idle; // walked by the arm, not carried
         if((person.valid() || released.valid()) && (leader!=who || (person!=p && released!=p)))*this={};
         const auto holder=Escort::carrierOf(p);
         const auto held=Escort::heldBy(who);

@@ -1,3 +1,8 @@
+// Whoever is at the wheel and could have a record.
+static Ped driverIn(Vehicle car) {
+    const auto p=GET_PED_IN_VEHICLE_SEAT(car,-1);
+    return exists(p) && !IS_PED_A_PLAYER(p) && IS_PED_HUMAN(p) && !IS_PED_DEAD_OR_DYING(p,FALSE)?p:Ped{};
+}
 static PlateScan describePlate(Vehicle car,const std::wstring& plateText) {
     PlateScan result{plateText,{},{},{}};
     struct Chassis {uint64_t key; const wchar_t* make; const wchar_t* model;};

@@ -31,7 +31,7 @@ struct PatrolSiren {
     bool emergency=false;
     ULONGLONG classifyAt=0;
     int seenClass=0;
-    bool seenLaw=false,classified=false; // last classification logged for driverCar
+    bool seenLaw=false,seenEquipped=false,classified=false; // last classification logged for driverCar
     ULONGLONG confirmBy=0;
     Companion companion=Companion::Absent;
     unsigned preset=1,mask=0; // selection (1 = W Split) and the presets confirmed for driverCar
@@ -123,18 +123,21 @@ struct PatrolSiren {
     bool classify(Vehicle car){
         const int type=vh::invoke<int>(vehicleClass,car);
         const bool law=vh::invoke<bool>(lawVehicle,car);
-        if(!classified || type!=seenClass || law!=seenLaw){
-            unsigned long long model=0;unsigned part=0;
-            // Outside supported(): a missing read must not end the duty script.
-            try{model=GET_ENTITY_MODEL(car);part=fittedSlot(car,::fleet::emergencySlot);}catch(const vh::Missing&){}
+        unsigned long long model=0;unsigned part=0;
+        // Outside supported(): a missing read must not end the duty script. The full 64-bit model key.
+        try{model=vh::invoke<uint64_t>(0x6DEF2C9A2589560Cull,car);part=fittedSlot(car,::fleet::emergencySlot);}catch(const vh::Missing&){}
+        // 0.8.2 test 3: the Stanier G2 reads class 1, law 0 even with its police lights fitted.
+        const auto* patrolCar=::fleet::trim(model);
+        const bool equipped=patrolCar && part==patrolCar->lights;
+        if(!classified || type!=seenClass || law!=seenLaw || equipped!=seenEquipped){
             char line[200];
             sprintf_s(line,"Lighting / driver car %llX:%llX / %s / model %016llX / class %d / law %d / emergency part %08X",
                 static_cast<unsigned long long>(car.a),static_cast<unsigned long long>(car.b),classified?"changed":"first read",
                 model,type,int(law),part);
             fleetSample(line);
-            classified=true;seenClass=type;seenLaw=law;
+            classified=true;seenClass=type;seenLaw=law;seenEquipped=equipped;
         }
-        return type==18 || law;
+        return type==18 || law || equipped;
     }
     void updateStage(bool duty,ULONGLONG now) {
         Vehicle current{};

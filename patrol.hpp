@@ -1,10 +1,13 @@
 #pragma once
+#include "renderer/api.h"
 #include "gps.hpp"
+#include "patrol/agency.hpp"
 #include <array>
 #include <string>
 #include <vector>
 
 namespace patrol {
+inline constexpr uint64_t MotorcycleBackup=1; // Request::key with RequestGround
 enum class Action { Freeze, Cuff, Drag, Seat, Release, Book, Spawn, Issue, Wear, Livery, LightBar, NextLivery, Search, Pickup, TrafficStop, EndTrafficStop, SearchVehicle, SearchOccupants, DriverOut, PassengersOut, ReadPlate,
     Paint, Equipment, SaveWheels, CycleWheels, AskID, RequestGround, RequestAir, RequestEMS, RequestFire,
     DismissResponders, Tow, Flatbed, Coroner, CancelRecovery, Talk, TalkChoice, MarkTowVehicle, RadioPlate, ToggleRadar, FlashPattern, CyclePattern, GasService,
@@ -21,13 +24,23 @@ enum class Action { Freeze, Cuff, Drag, Seat, Release, Book, Spawn, Issue, Wear,
     K9Enter,K9Exit,K9Auto,K9Distance,K9Dismiss,
     // 0.8.0 R13: move the stopped driver to another roadside spot. Appended likewise; not a K9 action.
     // Send only through sendWheel, which pins the stop that was shown (wheel and radio menu alike).
-    FindNewSpot };
+    FindNewSpot,
+    // 0.8.2: hand over the printed ticket. Appended likewise.
+    ServeTicket,
+    // 0.8.2: evidence. Bags come from the patrol car's trunk.
+    TakeBags, CollectEvidence, Photograph,
+    // 0.8.2: cones and barriers at a scene. Appended likewise.
+    PlaceCone, PlaceBarrier, ClearSceneProps,
+    // 0.8.2: breath test for the stopped driver, without going through Talk. Appended likewise.
+    BreathTest,
+    // 0.8.2: hold the fastest car on the radar, with its plate. Appended likewise.
+    LockRadar };
 // 0.7.0 Test #5: VIbrant FR presets, key n = presets36[n-1] in vibrant/preset_pack.hpp.
 inline constexpr const wchar_t* lightPresets[]{L"W Split",L"Crossfire",L"W Double",L"W SigAlert",L"W Comet",L"W Action",
     L"FS Double 80",L"FS Double120",L"FS Triple90",L"FS Quad75",L"FS Legend",L"Amber Sweep",L"DVI Sync",L"DVI Ultra 12",L"DVI Ultra"};
 inline constexpr unsigned lightPresetCount=15;
 bool issuedDriver();
-enum Site { Jail, MotorPool, Armory, Locker, MotorPoolSpawn, Workshop, SiteCount };
+enum Site { Jail, MotorPool, Armory, Locker, MotorPoolSpawn, Workshop, Duty, SiteCount };
 struct Location { bool set=false; gps::Position p{}; };
 struct Entry { std::wstring label; uint64_t key; };
 struct Conversation { unsigned epoch=1; Ped subject{}; std::wstring heading,line; std::vector<Entry> options; int voiceGroup=0; };
@@ -44,8 +57,11 @@ void sync(bool onDuty,const char* incident,gps::Point scene,bool accepted=false,
 void send(Action action,uint64_t key=0,Ped expected={});
 std::wstring result();
 bool atMotorPool(gps::Position p);
+// A department whose services are physical points: the one the player stands at (Duty, Armory, Locker, MotorPool, Workshop).
+std::optional<Site> deskPoint(gps::Position p,bool duty);
+bool ownPoints(); // the department has a station with its own points
 bool gasServiceAvailable();
-Location motorPoolLocation();
+Location stationArrival();
 const std::vector<Entry>& vehicles();
 const std::vector<Entry>& weapons();
 const std::vector<Entry>& uniforms();
@@ -68,7 +84,22 @@ FieldHint fieldHint();
 FieldHint talkFocus();
 void sendField(FieldHint shown);
 Ped recordsSubject();
-struct BookingForm { long long person=0; unsigned charges=0,proof=0,hearingMinutes=5; bool individual=false; };
+struct BookingForm { long long person=0; uint64_t charges=0; unsigned hearingMinutes=5; };
+// A ticket printed in the MDC, then what happened when it was handed over.
+struct TicketOrder { uint64_t id=0; Ped driver{}; bool warning=false,court=false; };
+struct TicketEvent { enum class Step { Printed, Asked, Signed, Refused, Void } step=Step::Void; uint64_t id=0; std::wstring street,plate; };
+std::wstring printTicket(TicketOrder order); // empty, or why not
+std::optional<TicketEvent> takeTicketEvent();
+// Something found, photographed or bagged. The same token again updates the record.
+struct EvidenceEvent { std::wstring token; Ped person{}; unsigned kind=0; std::wstring what,place; bool collected=false,photo=false,lawful=true,witness=false; };
+std::optional<EvidenceEvent> takeEvidence();
+struct RideLine { Ped person; const wchar_t* text; int voiceGroup; };
+std::optional<RideLine> takeRideLine(); // a prisoner speaking in the player's car
+uint64_t photoTaken(); // tick of the last evidence photo
+// The breath tester on screen: blowing since `since`, then the reading from `done` on.
+struct BreathView { uint64_t since=0,done=0; int bac=0; };
+inline constexpr unsigned breathRaiseMs=5000,breathBlowMs=5000,breathReadMs=4000,printMs=3000;
+BreathView breathTester();
 unsigned observedCharges(Ped subject);
 Ped bookingSubject();
 std::wstring submitBooking(Action action,Ped subject,BookingForm form);
@@ -89,15 +120,29 @@ struct IntelReport {
     std::vector<std::string> clips{};
 };
 std::optional<IntelReport> takeIntel();
-struct PlateScan {std::wstring plate,make,model,color;bool radioOnly=false,reportedStolen=false,bulletin=false;};
-struct RadarTarget { bool hasTarget=false; std::wstring plate; std::optional<int> mph; };
-struct LidarReading { RadarTarget front,rear; std::optional<int> patrolMph; };
+struct PlateScan {std::wstring plate,make,model,color;bool radioOnly=false,reportedStolen=false,bulletin=false;Ped driver{};};
+struct RadarTarget { bool hasTarget=false; std::wstring plate; std::optional<int> mph; int closing=0; }; // 1 coming closer, -1 leaving
+struct RadarLock { bool rear=false; RadarTarget target; };
+struct LidarReading { RadarTarget front,rear; std::optional<int> patrolMph; std::optional<RadarLock> lock; int limit=0; };
+void setRadarLimit(int mph); // the first car above it is locked by itself; 0 is off
 bool canToggleRadar();
 std::optional<LidarReading> lidarReading();
 std::optional<PlateScan> takePlate();
 struct PresentedSubject {Ped ped{}; bool male=false; uint64_t token=0; bool fromWorld=false; bool portrait=false;};
 using PortraitCapture=uint64_t (*)(uint64_t);
 void configurePortrait(PortraitCapture capture);
+// The MDC on a parked Lowline's laptop. Opening: the camera is on its way, draw nothing yet.
+enum class MdcView { Tablet, Opening, Laptop };
+using ScreenProjector=void (*)(const float*);
+void configureScreen(ScreenProjector projector);
+// Icons floating over the station points (renderer/api.h).
+using PointDrawer=void (*)(const FlorinidaPoint*,int);
+void configurePoints(PointDrawer drawer);
+void wantMdc(bool open);
+MdcView mdcView();
+bool printerShown(); // the camera is on the ticket printer and its paper is projected
+// In the front seat of a police car or near the officer's own motorcycle, on duty: the only places the MDC opens.
+bool mdcInReach();
 std::optional<PresentedSubject> takePresentedSubject();
 struct IncidentStatus { const wchar_t* detail=L"Approach the assigned location."; bool started=false,finished=false; unsigned detained=0,outstanding=0; int nearestMetres=-1,spawnMetres=-1; };
 IncidentStatus incidentStatus(const char* id);
@@ -123,6 +168,8 @@ struct WheelContext {
     Ped driver{}; Vehicle car{};        // active stop or pursued vehicle
     Vehicle plate{},tow{};              // RadioPlate target, marked tow vehicle
     FieldHint talk{};                   // Talk: the person H would talk to. The radio opens the conversation.
+    bool mdc=true;                      // the MDC is in reach: front seat of a police car
+    Action job=Action::Release;         // on foot, the paperwork or evidence step to take here; Release: none
     bool inCar=false;                   // TrafficStop: the officer is in a driver's seat
     int slot(Action a) const { for(unsigned i=0;i<count && i<sectors.size();++i) if(sectors[i]==a) return int(i); return -1; }
     bool can(Action a) const { const int i=slot(a); return i>=0 && ((enabled>>i)&1u)!=0; }

@@ -18,7 +18,8 @@ struct Roadblock {
     static constexpr uint64_t deleteVehicle=0x73B58F071DF56F62ull;
     // Roadblock::request's only success. serviceDispatched matches this prefix.
     static constexpr wchar_t accepted[]=L"Roadblock requested. Units are setting up ahead.";
-    static uint64_t unitModel(){return ::fleet::marked[0].model;}
+    static const ::fleet::Trim& unitTrim(){const auto own=::fleet::units();return own.empty()?::fleet::marked[0]:*own.front();}
+    static uint64_t unitModel(){return unitTrim().model;}
     // sense: which way the lane node at the site points, along (+) or against (-) the suspect's travel. moved: how many
     // times the walk was put back on the suspect's side of a median.
     struct Site { Vector3 at{},forward{},right{}; float side=0; float sense=0; int moved=0; } site;
@@ -302,9 +303,7 @@ struct Roadblock {
         clear();
     }
     std::wstring request(unsigned id,ULONGLONG now,bool (*ready)(Vehicle)=nullptr){
-        // A finished site is only on display. A new request replaces it.
-        if(resolved)release("replaced by new request");
-        if(car.valid())return L"A spike roadblock is already assigned.";
+        if(car.valid() && !resolved)return L"A spike roadblock is already assigned.";
         const auto& c=patrolIntel.chase;
         if(id!=patrolIntel.generation || !exists(c.car) || !exists(c.person) ||
            GET_PED_IN_VEHICLE_SEAT(c.car,-1)!=c.person)return L"Spikes require an active vehicle pursuit.";
@@ -321,6 +320,8 @@ struct Roadblock {
             if(!vh::runtime.exists(idNeeded))return L"Roadblock unavailable on this build.";
         if(!vh::invoke<bool>(CuffProp::objectCheck,stripModel) || !vh::invoke<bool>(CuffProp::objectCheck,barrierModel))
             return L"Roadblock models unavailable.";
+        // A finished site is only on display. An accepted request replaces it.
+        if(resolved)release("replaced by new request");
         car=c.car;driver=c.person;generation=id;deadline=now+90000;appearanceReady=ready;
         heading=dir;last=headingAt=position(car);sampled=now;
         // Stream the parked units while the pursuit closes in. Released in clear().
@@ -699,9 +700,10 @@ struct Roadblock {
     bool fitLivery(Vehicle unit)const{
         if(!appearanceReady || !appearanceReady(unit))return false;
         const auto paint=installedPaint(unit);
-        if(paint && paint!=primaryPaintSlot && paint!=::fleet::stationPaint)applyPrimaryPaint(unit,::fleet::stationPaint,paint);
-        const bool trim=Responders::serviceTrim(unit,Action::RequestGround,&::fleet::marked[0]);
-        return trim && installedPaint(unit)==::fleet::stationPaint;
+        if(paint && paint!=primaryPaintSlot && paint!=unitTrim().paint())applyPrimaryPaint(unit,unitTrim().paint(),paint);
+        for(const auto& [slot,part]:unitTrim().base)fitBasePart(unit,slot,part);
+        const bool trim=Responders::serviceTrim(unit,Action::RequestGround,&unitTrim());
+        return trim && installedPaint(unit)==unitTrim().paint();
     }
     // Motor pool pattern: appearance and presets can finish streaming late. Refit
     // every 2.5 s until every unit reads back plus one recheck, at most five checks.
@@ -763,7 +765,7 @@ struct Roadblock {
         const char* why=unconfirmed();
         if(!why){
             announced=true;
-            marker.update("Spike roadblock",site.at,"blip_style_mission");
+            marker.update("Spike roadblock",site.at,"blip_style_friendly",false,"blip_attention",false,colorFriendly);
             reportUnit(L"Spike roadblock in position.");
             return true;
         }

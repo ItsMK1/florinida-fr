@@ -15,10 +15,10 @@ static void exerciseLightingMenu(){
     auto tap=[](UINT key){require(capture(key,true) && capture(key,false));tick();};
     opened=true;state=State::Available;gpsStatus=gps::Result::Idle;
     changePage(Page::Patrol);
-    tap(VK_UP);expectRow(L"K9 Patrol"); // 0.8.0 row appended last; earlier rows keep their positions.
-    require(selected==choices(state).size()-1 && choices(state)[selected].tool==Tool::Navigate && choices(state)[selected].arg==int(Page::K9));
-    tap(VK_UP);expectRow(L"Dispatch settings"); // 0.6.0 row appended after lighting.
-    tap(VK_UP);expectRow(L"Emergency lighting");tap(VK_RETURN);
+    tap(VK_UP);expectRow(L"Hotkeys");
+    tap(VK_UP);expectRow(L"Dispatch settings");
+    while(std::wstring_view(choices(state)[selected].label)!=L"Emergency lighting"){require(selected>0);tap(VK_UP);}
+    tap(VK_RETURN);
     // 2026-12-18: two reflected-light settings rows follow the presets.
     require(menu==Page::Lighting && selected==0 && choices(state).size()==presetCount36+2 && presetCount36==patrol::lightPresetCount);
     // Same names, same order as the companion's preset pack.

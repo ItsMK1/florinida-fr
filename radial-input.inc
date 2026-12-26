@@ -111,7 +111,7 @@ static bool wheelTick(HWND game,const menuInput::PadSample& s,ULONGLONG now) {
             }
             return true;
         }
-        if(wheel.pad?k9Pad:k9Key) actionWheel::toggleK9();
+        if(wheel.pad?k9Pad:k9Key) actionWheel::nextPage();
         menuInput::wheelHold(now);
         actionWheel::update(wheel.pad?s.pad:XINPUT_GAMEPAD{});
         return true;

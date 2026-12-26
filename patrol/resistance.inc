@@ -16,11 +16,12 @@ struct Resistance {
     static unsigned outcome(unsigned chance,unsigned draw){
         return draw<(std::min)(chance,100u)*3?2+draw%3:0;
     }
-    unsigned roll(){
+    // extra: more reason to fight. ResistancePercent 0 still means never.
+    unsigned roll(unsigned extra=0){
         ++rolls;escaped=false;
         const unsigned draw=forced?*forced:std::uniform_int_distribution<unsigned>(0,draws-1)(rng);
         forced.reset();
-        variant=outcome(percent,draw);
+        variant=outcome(percent?percent+extra:0,draw);
         return variant;
     }
     void clear(){variant=0;escaped=false;}

@@ -9,7 +9,7 @@ static void exerciseLicenseDatabase() {
         legacy.query("DROP TABLE license_cards"); legacy.query("DROP TABLE license_registry");
         holder=legacy.identify(L"existing driver",false);
         legacy.query("UPDATE people SET name='Taylor de la Cruz' WHERE id=?",{holder});
-        legacy.file(holder,L"",0,0,1000,10);
+        legacy.query("INSERT INTO cases(person,offense,fine,evidence,filed,due,threshold) VALUES(?,'Speeding',150,'Officer observation',1000,1600,65)",{holder});
     }
     {
         mdt::Database first,second; first.open(path); second.open(path);

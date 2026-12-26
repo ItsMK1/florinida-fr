@@ -266,10 +266,11 @@
                 auto& parts=rbParts[args[0]-741];
                 const unsigned part=unsigned(args[2]);
                 if(part==0xec172ba9u)parts[0]=::fleet::stationPaint; // The white preset expands to its primary layer.
-                else if(part==::fleet::stationDecal(::fleet::marked[0]))parts[1]=part;
-                else if(part==::fleet::marked[0].bar)parts[2]=part;
-                else if(part==::fleet::stationRim)parts[3]=part;
-                else if(part==::fleet::keyLentoLights)parts[4]=part;
+                else if(const auto* f=paintedBy(part))parts[0]=f->layer;
+                else if(part==::fleet::stationDecal(Roadblock::unitTrim()))parts[1]=part;
+                else if(part==Roadblock::unitTrim().bar)parts[2]=part;
+                else if(part==Roadblock::unitTrim().rim)parts[3]=part;
+                else if(part==Roadblock::unitTrim().lights)parts[4]=part;
                 else if(part==Responders::stationSiren)parts[5]=part;
                 return ret;
             }break;
@@ -519,6 +520,8 @@
         expect(logged("Roadblock / missed / lateral / offset -19.20 m of cover -5.40..7.72 / height -0.03 / step 11.0 m / dt 150 ms"));
         expect(result()==L"Spike roadblock in position." &&
                result()==L"Suspect missed the spikes. Strip stays out until you leave the area.");
+        // A refused request leaves the finished site alone.
+        expect(roadblock.request(patrolIntel.generation+1,t)==L"Spikes require an active vehicle pursuit." && roadblock.resolved && roadblock.car.valid());
         const auto again=GetTickCount64();
         expect(requestBlock(1.8f,700.f,again)==Roadblock::accepted && oneReply());
         expect(logged("Roadblock / site cleared / replaced by new request") && rbCleared==rbCreated && rbCarsDeleted==5);
@@ -865,6 +868,12 @@
         roadblock.tick(true,shift,pursuitScene,t+4*Roadblock::liveryPeriod);
         expect(count("Roadblock / livery")==1); // Bounded: no further checks.
         expect(result()==L"Spike roadblock in position.");
+        {
+            // A black department's car: its own markings, never white.
+            const auto was=rbParts[0];agency::selected=agency::lummox;rbParts[0]={0x11111111u,0,0,0,0,0};
+            expect(roadblock.fitLivery(Vehicle{741,1}) && rbParts[0][0]==::fleet::lummox.layer && rbParts[0][1]==::fleet::units().front()->livery);
+            agency::selected=agency::keyLento;rbParts[0]=was;
+        }
         rbCarGone=0x1f; // all units despawn after the livery checks have ended
         roadblock.tick(true,shift,pursuitScene,t+5*Roadblock::liveryPeriod);
         expect(!roadblock.car.valid() && rbCleared==rbCreated && !rbCarsDeleted);

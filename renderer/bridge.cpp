@@ -20,6 +20,18 @@ extern "C" __declspec(dllexport) uint64_t FlorinidaLampMask(unsigned char* pixel
 extern "C" __declspec(dllexport) void FlorinidaTablet(float x,float y,float w,float h){
     draw::List().AddArt(draw::Item::Kind::Tablet,x,y,w,h);
 }
+// 0.8.2: the MDC on a car's laptop. FlorinidaScreen is called by the script with fresh corners each frame (null: none).
+extern "C" __declspec(dllexport) void FlorinidaScreen(const float* corners){
+    overlay::ProjectScreen(corners);
+}
+// On the HudApi thread around the items that belong on that screen; w 0 ends the group.
+extern "C" __declspec(dllexport) void FlorinidaScreenItems(float x,float y,float w,float h){
+    draw::List().AddArt(w>0 && h>0?draw::Item::Kind::ScreenBegin:draw::Item::Kind::ScreenEnd,x,y,w,h);
+}
+// Icons over places in the world, called by the script each frame with the whole list.
+extern "C" __declspec(dllexport) void FlorinidaPoints(const FlorinidaPoint* points,int count){
+    overlay::ProjectPoints(points,count);
+}
 static void text(const wchar_t* value,float x,float y,float scale,uint32_t color,int align,int font) {
     if (!value || !*value) return;
     int count=WideCharToMultiByte(CP_UTF8,0,value,-1,nullptr,0,nullptr,nullptr);
@@ -57,6 +69,22 @@ extern "C" __declspec(dllexport) int FlorinidaRadial(const FlorinidaRadialPayloa
     }
     draw::List().AddRadial(std::move(wheel));
     return 1;
+}
+// The radar and plate reader on the dash (api.h).
+extern "C" __declspec(dllexport) int FlorinidaDashUnits(const FlorinidaDashPayload* p) {
+    if(!p || p->size<sizeof(FlorinidaDashPayload)) return 0;
+    draw::Units u;
+    u.x=p->x;u.y=p->y;u.w=p->w;u.readerY=p->readerY;
+    for(int i=0;i<2;++i){u.target[i]=p->target[i];u.closing[i]=p->closing[i];u.plate[i]=utf8(p->plate[i],std::size(p->plate[i]));}
+    u.patrol=p->patrol;u.locked=p->locked;u.lockedRow=p->lockedRow;u.lockedClosing=p->lockedClosing;u.limit=p->limit;
+    u.lockedPlate=utf8(p->lockedPlate,std::size(p->lockedPlate));
+    draw::List().AddUnits(std::move(u));
+    return 1;
+}
+static_assert(std::is_same<decltype(&FlorinidaDashUnits),FlorinidaDashFn>::value,"GetProcAddress type");
+// The yellow mark beside the body camera's text.
+extern "C" __declspec(dllexport) void FlorinidaCameraMark(float x,float y,float w,float h){
+    draw::List().AddArt(draw::Item::Kind::CameraMark,x,y,w,h);
 }
 static_assert(std::is_same<decltype(&FlorinidaRadial),FlorinidaRadialFn>::value,"GetProcAddress type");
 extern "C" __declspec(dllexport) const HudApi* StartFlorinidaHudV3(const wchar_t* path) {

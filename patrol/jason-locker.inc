@@ -3,6 +3,7 @@
 constexpr uint64_t jasonChoice=0x072b3ff4u;
 constexpr uint64_t luciaChoice=0xd058819fu;
 unsigned style(const char* text);
+#include "uniform-options.inc"
 // One story character at a time wears a merged locker outfit. Jason keeps the
 // original name, Lucia uses the same flow with a female KLPD reference.
 struct JasonLocker {
@@ -53,6 +54,7 @@ struct JasonLocker {
     bool halted=false;
     ULONGLONG retryAt=0;
     bool restoring=false;
+    bool bike=false; // Motorcycle uniform: a repair brings the helmet back.
     // Test 19: four KLPD pieces (shirt, pants, badge, patch) vanished within a
     // second of deleting the hidden reference officer, on Jason and Lucia alike.
     // Keep that officer hidden while the uniform is worn, release it on restore.
@@ -64,9 +66,15 @@ struct JasonLocker {
     bool sourceHeld()const{
         return source.valid() && exists(source) && vh::invoke<uint64_t>(modelOf,source)==sourceModel;
     }
+    // Only a real rider brings the motorcycle helmet: added to Lummox's patrol officer by item key alone, the game
+    // refused it (25 Dec 23:38). One stands by hidden, like the source.
+    Ped helmetRider{};
+    uint64_t helmetModel=0;
     void releaseSource(){
         if(sourceHeld())discardUniform(source);
         source={};sourceModel=0;
+        if(helmetRider.valid() && exists(helmetRider) && vh::invoke<uint64_t>(modelOf,helmetRider)==helmetModel)discardUniform(helmetRider);
+        helmetRider={};helmetModel=0;
     }
     static bool body(unsigned slot){
         static const auto categories=[]{
@@ -92,6 +100,7 @@ struct JasonLocker {
     static bool in(const std::vector<unsigned>& keys,unsigned slot){
         return std::find(keys.begin(),keys.end(),slot)!=keys.end();
     }
+    static constexpr unsigned nameTag=0xf964bfb7u,vestSlot=0xf8bb65beu; // armortorso
     // Named clothing and gear slots. Anything else is body or unknown. Kerosene
     // kParts: Lucia's skirts, dresses, swimsuits, lingerie and bras are clothing too.
     // R11: beltattachments (cb9390d3) is the catalog slot of the KLPD duty belt 03b49e0f (wardrobe metadata
@@ -103,7 +112,8 @@ struct JasonLocker {
             "gloves","armortorso","armorleg","armorarm","neckwear","watches","bracelets","rings",
             "belts","belt","beltattachments","holsters","holster","badges","badge","radios","ties","patches","utilitybelts",
             "bras","swimsuit","lingerie","dress","skirts","cycling"});
-        return in(clothing,slot);
+        // The officer's name tag has a slot without a known name. 25 Dec 11:37:58: Jason was dressed without it.
+        return slot==nameTag || in(clothing,slot);
     }
     // The cap the player can take off or put back on.
     static bool headwear(unsigned slot){
@@ -118,13 +128,41 @@ struct JasonLocker {
     }
     // The exact KLPD duty belt of each uniform (Uniform-items.csv, Key Lento patrol M/F).
     static constexpr unsigned dutyBelt(unsigned record){return record==unsigned(luciaChoice)?0x1cd3b40fu:0x03b49e0fu;}
-    // KLPD pieces by item key (Key Lento patrol rows of Uniform-items.csv; female also service-wardrobe
+    // Each department's shirt, trousers and badge, female then male, in agency::list order (Agencies - peds uniforms cars.json).
+    static constexpr unsigned uniformItems[agency::readyCount][6]={
+        {0xc6ce2dd2u,0x93cb929bu,0x48fe568au,0x573649afu,0x1a8eda4au,0x8d2b1dc5u}, // Key Lento
+        {0xc6af5a78u,0xd38e676bu,0xeab03433u,0xb7d60ab9u,0x831304acu,0x4c3dadd3u}, // Hamlet
+        {0xd91f5274u,0x858900adu,0x68125c25u,0x128f4032u,0x831304acu,0xc20b4f33u}, // Vice City
+        {0xe35313bfu,0xd38e676bu,0xb5cbfcc0u,0xc5242555u,0x831304acu,0xca781b2au}, // Vice Beach
+        {0x62f4395au,0x934452c8u,0xb6954bfeu,0x68164645u,0x5d908c8eu,0x676a642cu}, // Vice-Dale
+        {0xebf7a50cu,0xd38e676bu,0xa3982608u,0xfd84964du,0x831304acu,0x2ee324b7u}, // Port Gellhorn
+        {0xdfe76000u,0xcb64a58cu,0xaad61a44u,0x69feef40u,0x382275afu,0xd514e60au}, // Ambrosia
+        {0x711e6a92u,0xa1fd8425u,0x58c1c070u,0xa13c2e7au,0x9db36d18u,0xc2b4dda2u}, // Belville
+        {0xc9b6ebfeu,0x0c33f511u,0x35b4aff7u,0xdbf9b0b9u,0x9f3f7545u,0x67cf530eu}, // Capri
+        {0xf0b9e9cbu,0xa1fd8425u,0x77916505u,0xabf543ecu,0x9db36d18u,0x2f808dafu}, // Waning Sands
+        {0xb314bd34u,0xc1fe8780u,0x7ef34273u,0x4eaf6de9u,0xb2348fd4u,0x9d84be78u}, // Watson Bay
+        {0x4b4f24a9u,0x4b1f6885u,0x016fbb99u,0x3fb5641du,0xcf130210u,0xd50a1a4fu}, // Kelly County
+        {0xe40df490u,0x598512d6u,0x11a95c0cu,0xc6258497u,0x4c7e4796u,0xe6fabe30u}, // Leonard County
+        {0x4cbfd37eu,0x4b1f6885u,0xe5f784a9u,0x2df7c0a2u,0xcf130210u,0xc3b1f79fu}, // Mariana County
+        {0x68610a2cu,0xf0e78631u,0xcdce5a3eu,0x15c04bafu,0x65ae6a98u,0x9a7c4618u}, // Lummox County
+        {0x34a2bf28u,0x69f9e8c2u,0xb370ca62u,0x4cedf052u,0x95d42982u,0x18ab3bd3u}, // Highway Patrol (Highway Patrol.json)
+        {0xbe70fc2bu,0xc779d0e5u,0x6efb7834u,0x23714743u,0x738b47f3u,0u}}; // Park Rangers (Uniform-items.csv): the men wear no badge
+    // Police pieces by item key (Key Lento patrol rows of Uniform-items.csv; female also service-wardrobe
     // ped_0xe4863df9 parts.json). Used only when slot and tags are unknown. Male: the duty belt only.
     // shortcut: assumes the library item column is the collection item key, check the Lucia log.
     static unsigned klpdPiece(unsigned item){
-        static const std::pair<unsigned,const char*> pieces[]={{0xc6ce2dd2u,"shirts"},{0x93cb929bu,"pants"},
-            {0xe5783f10u,"boots"},{0x0430cb46u,"hats"},{0x48fe568au,"badges"},{0x1cd3b40fu,"belts"},{0xe9bf656du,"patches"},
-            {0x03b49e0fu,"belts"}};
+        static const std::pair<unsigned,const char*> pieces[]={{0xe5783f10u,"boots"},{0x346b5cf5u,"boots"},{0x1cd3b40fu,"belts"},
+            {0xe9bf656du,"patches"},{0x03b49e0fu,"belts"}};
+        static constexpr unsigned hats[]={0x0430cb46u,0x2bc4ec7du,0x1afc5ee0u,0x6c8377b5u,0x37fe8eacu,0x5193a3ecu,0x295ffb9bu,0xd11617b2u,0x7bcd98e4u,
+            0x1b0d5ef6u,0x55f76ed6u,0x1ad4265cu,0xa7f9a1afu,0xba74b7cfu,0x79d7b620u,0x449a4ba6u,0x6a075b20u,0xaeade46cu,
+            0xb27f68b0u,0x8813244du,0x4cff4427u,0x37afc76eu,0x85ff9757u,0x0cb79a3fu, // trooper campaign hats
+            0x206dfdc1u,0x79ceb105u,0xe63a40b3u,0x79b7ed01u}; // park ranger hats and cap
+        for(const auto& row:uniformItems){
+            if(item==row[0])return style("shirts");
+            if(item==row[1])return style("pants");
+            if(item==row[2])return style("badges");
+        }
+        for(const auto hat:hats)if(item==hat)return style("hats");
         for(const auto& [code,named]:pieces)if(code==item)return style(named);
         return 0;
     }
@@ -164,8 +202,8 @@ struct JasonLocker {
     // the game reports. A matching variant cannot establish texture quality.
     static void logKit(unsigned record,const char* event,const Look& look){
         const bool female=record==unsigned(luciaChoice);
-        const unsigned codes[]={female?0xc6ce2dd2u:0x573649afu,female?0x93cb929bu:0x1a8eda4au,
-                                female?0x48fe568au:0x8d2b1dc5u,female?0x1cd3b40fu:0x03b49e0fu};
+        const auto* row=uniformItems[agency::selected.load()]+(female?0:3);
+        const unsigned codes[]={row[0],row[1],row[2],dutyBelt(record)};
         unsigned variants[]{none,none,none,none};
         for(const auto& piece:look)for(unsigned i=0;i<4;++i)if(piece.item==codes[i])variants[i]=piece.variant;
         char detail[208];
@@ -215,7 +253,8 @@ struct JasonLocker {
     // seen: the last outfit actually read from the ped, whether or not it matched.
     template<class Engine>
     bool verify(Engine& engine,Ped p,const Look& expected,bool undo,unsigned record,Look* seen=nullptr) const {
-        bool sawBelt=false,requested=false;
+        bool sawBelt=false;
+        unsigned requested=0;
         for(int pass=0;pass<5;++pass){
             vh::runtime.wait(120);
             if(!current(p,undo,record))break;
@@ -225,17 +264,19 @@ struct JasonLocker {
             if(seen)*seen=actual;
             if(!std::all_of(expected.begin(),expected.end(),[&](const Piece& item){return has(actual,item);}))continue;
             if(!undo || p!=owner || record!=who)return true;
-            // A successful story restore can include an extra belt. Only
-            // remove this session's exact KLPD item after verifying the
-            // entire saved look. A belt already owned in any variant stays.
-            const unsigned belt=dutyBelt(record);
-            const auto issued=std::find_if(dutyPieces.begin(),dutyPieces.end(),[&](const Piece& item){return item.item==belt;});
-            if(issued==dutyPieces.end() || wears(expected,*issued) || !has(actual,*issued))return true;
+            // A successful story restore can include an extra belt, vest or helmet. Only
+            // remove this session's exact item after verifying the
+            // entire saved look. One already owned in any variant stays.
+            const auto issued=std::find_if(dutyPieces.begin(),dutyPieces.end(),[&](const Piece& item){
+                return (item.item==dutyBelt(record) || item.category==vestSlot || item.item==riderHelmet(record==unsigned(luciaChoice))) &&
+                       !wears(expected,item) && has(actual,item);
+            });
+            if(issued==dutyPieces.end())return true;
             if(!sawBelt){sawBelt=true;continue;} // Let an in-flight change finish.
-            if(!requested && pass<4 && vh::runtime.exists(takeOffPiece)){
+            if(requested!=issued->item && pass<4 && vh::runtime.exists(takeOffPiece)){
                 fleetSample("Locker / verified original plus issued belt / removing belt and checking again");
-                vh::invoke<void>(takeOffPiece,p,belt);
-                requested=true;
+                vh::invoke<void>(takeOffPiece,p,issued->item);
+                requested=issued->item;
             }
         }
         if(sawBelt)fleetSample("Locker / original outfit and removal of issued belt not confirmed");
@@ -321,7 +362,7 @@ struct JasonLocker {
         for(auto& item:dutyPieces){
             if(headwear(item.category)){capOn|=has(worn,item);continue;}
             if(has(worn,item))continue;
-            if(!lucia && (item.item==0x573649afu || item.item==0x8d2b1dc5u || item.item==dutyBelt(who)))wrongInsignia=true;
+            if(!lucia && (item.item==0x573649afu || item.item==0x8d2b1dc5u || item.item==0xb7d60ab9u || item.item==0x4c3dadd3u || item.item==dutyBelt(who)))wrongInsignia=true;
             if(wears(worn,item)){++drift;continue;}
             if(missing<3)first[missing]=item.category;
             ++missing;roles[role(item.category)]=1;
@@ -359,7 +400,7 @@ struct JasonLocker {
                 restoring=true;retryAt=0;return;
             }
             ++repairAttempts;++episodeRepairs;
-            const bool full=repairAttempts==2;
+            const bool full=repairAttempts==2 || bike;
             sprintf_s(detail,"Locker / Cop Lucia / %u missing, %u variant / first slots %08x %08x %08x / fresh %s / cap %u",
                 missing,drift,first[0],first[1],first[2],full?"complete kit":"keep headwear",unsigned(capOn));
             fleetSample(detail);
@@ -452,6 +493,77 @@ struct JasonLocker {
                                                     "Locker / Jason / original collection released");
         return true;
     }
+    // A capless copy, so a repair keeps a voluntarily removed cap off.
+    template<class Engine>
+    void copyBare(Engine& engine,Ped p){
+        if(bareLook!=none){vh::invoke<void>(drop,bareLook);bareLook=none;}
+        if(bike || std::none_of(dutyPieces.begin(),dutyPieces.end(),[](const Piece& item){return headwear(item.category);}))return;
+        Collection bare;
+        bool ok=bare.capture(p);
+        for(const auto& item:dutyPieces)if(ok && headwear(item.category))ok=vh::invoke<bool>(remove,bare.id,item.item);
+        // Copied from the ped, so confirm it still holds the whole uniform (belt included) before repairs rely on it.
+        Look bareWorn;
+        ok=ok && engine.describe(bare.id,bareWorn) && std::all_of(dutyPieces.begin(),dutyPieces.end(),[&](const Piece& kitPiece){
+            return headwear(kitPiece.category) || has(bareWorn,kitPiece);
+        });
+        if(ok){bareLook=bare.id;bare.id=none;}
+        else fleetSample("Locker / capless duty copy unavailable / repairs restore the cap");
+    }
+    // The look is on, and none of the pieces it replaced stayed behind: the game can keep one, as with the belt.
+    template<class Engine>
+    bool settled(Engine& engine,Ped p,const Look& expected,const Look& gone) const {
+        Look worn;
+        if(!verify(engine,p,expected,false,who,&worn))return false;
+        const auto left=[&](const Piece& item){return wears(worn,item) && !wears(expected,item);};
+        if(std::none_of(gone.begin(),gone.end(),left))return true;
+        if(!vh::runtime.exists(takeOffPiece))return false;
+        for(const auto& item:gone)if(left(item))vh::invoke<void>(takeOffPiece,p,item.item);
+        return verify(engine,p,expected,false,who,&worn) && std::none_of(gone.begin(),gone.end(),left);
+    }
+    enum class Refit { Refused,Undone,Lost,Done };
+    // Swaps pieces of the uniform he wears now. Refused: the pieces do not fit, nothing was worn. Undone: the old look is back. Lost: it is not, so his own clothes were asked for.
+    template<class Engine>
+    Refit refit(Engine& engine,Ped p,const Look& out,const Look& in){
+        Collection before,work;
+        Look was,merged;
+        const auto refused=[](const char* step,unsigned item){
+            char note[96];
+            sprintf_s(note,"Locker / piece refused / %s / item %08x",step,item);
+            fleetSample(note);
+            return Refit::Refused;
+        };
+        if(!before.capture(p) || !engine.describe(before.id,was) || !work.capture(p))return refused("read",0);
+        for(const auto& item:out)if(!vh::invoke<bool>(remove,work.id,item.item))return refused("remove",item.item);
+        Look rest;
+        for(const auto& item:dutyPieces)if(!wears(out,item))rest.push_back(item);
+        for(const auto& item:in)if(!vh::invoke<bool>(insert,work.id,(uint64_t(item.variant)<<32)|item.item))return refused("add",item.item);
+        // Taking a shirt off can take its badge along.
+        if(!engine.describe(work.id,merged))return refused("read back",0);
+        for(const auto& item:rest)if(!headwear(item.category) && !has(merged,item))
+            vh::invoke<bool>(insert,work.id,(uint64_t(item.variant)<<32)|item.item);
+        if(!engine.describe(work.id,merged))return refused("read back",0);
+        for(const auto& item:in)if(!has(merged,item))return refused("new piece missing",item.item);
+        for(const auto& item:rest)if(!headwear(item.category) && !has(merged,item))return refused("uniform piece lost",item.item);
+        for(const auto& item:out)if(wears(merged,item))return refused("old piece left",item.item);
+        if(!wear(engine,p,work.id,false,who))return Refit::Undone; // nothing was put on
+        if(!settled(engine,p,merged,out)){
+            fleetSample("Locker / uniform option not confirmed / previous look requested");
+            if(wear(engine,p,before.id,false,who) && settled(engine,p,was,in))return Refit::Undone;
+            fleetSample("Locker / previous look not confirmed / own clothes requested");
+            dutyPieces.insert(dutyPieces.end(),in.begin(),in.end()); // so the restore takes a vest or helmet off too
+            restore(engine);
+            return Refit::Lost;
+        }
+        releaseRepair();
+        loadUntil=intactSince=0;lossChecks=0;
+        vh::invoke<void>(drop,dutyLook);
+        dutyLook=work.id;work.id=none;
+        rest.insert(rest.end(),in.begin(),in.end());
+        dutyPieces=rest;
+        if(who==unsigned(luciaChoice)){classify(merged);verifiedLook=merged;}
+        copyBare(engine,p);
+        return Refit::Done;
+    }
     template<class Engine>
     std::wstring dress(Engine& engine,Ped p,Ped officer,unsigned record=unsigned(jasonChoice)){
         const auto actor=label(record);
@@ -479,6 +591,8 @@ struct JasonLocker {
         for(const auto& item:uniform){
             copHead|=head(item.category);
             if(gear(item.category)){
+                // The male trooper lists two campaign hats for the one slot (Highway Patrol.md). One is enough.
+                if(headwear(item.category) && std::any_of(dutyKit.begin(),dutyKit.end(),[&](const Piece& p){return p.category==item.category;}))continue;
                 dutyKit.push_back(item);roles[role(item.category)]=1;
             }else if(!body(item.category) && donorOther++<4)skipped[donorOther-1]=item.category;
         }
@@ -493,7 +607,7 @@ struct JasonLocker {
             donorOther,skipped[0],skipped[1],skipped[2],skipped[3]);
         fleetSample(detail);
         if(!ownHead || !copHead || clothes<3)return L"Cannot verify the uniform or face. Clothes unchanged.";
-        if(!roles[1] || !roles[2] || !roles[3])return lucia?L"Female Key Lento uniform is incomplete. Clothes unchanged.":L"Key Lento uniform is incomplete. Clothes unchanged.";
+        if(!roles[1] || !roles[2] || !roles[3])return (lucia?L"Female ":L"")+std::wstring(agency::current().area)+L" uniform is incomplete. Clothes unchanged.";
         Collection work;
         Collection& outfit=work;
         if(!work.capture(p))return L"Cannot read both outfits. Clothes unchanged.";
@@ -501,13 +615,16 @@ struct JasonLocker {
             if(!vh::invoke<bool>(remove,work.id,item.item))return L"Cannot prepare the uniform. Clothes unchanged.";
         for(unsigned rank=0;rank<3;++rank)for(const auto& item:dutyKit){
             if(insertRank(item.category)!=rank)continue;
-            if(!vh::invoke<bool>(insert,work.id,(uint64_t(item.variant)<<32)|item.item))
+            if(!vh::invoke<bool>(insert,work.id,(uint64_t(item.variant)<<32)|item.item) && item.category!=nameTag)
                 return L"Cannot fit the uniform to "+actor+L". Clothes unchanged.";
             ++parts;
         }
         Look merged;
         if(!engine.describe(outfit.id,merged))return L"Uniform check failed. Clothes unchanged.";
         logKit(record,"merged outfit, not worn yet",merged);
+        // Never lose the whole uniform over a name tag this character cannot wear.
+        dutyKit.erase(std::remove_if(dutyKit.begin(),dutyKit.end(),[&](const Piece& item){
+            return item.category==nameTag && !has(merged,item);}),dutyKit.end());
         // Checked against the raw reference, not the filtered kit: a belt the filter dropped can never pass as success.
         // verify() then requires every merged piece, this belt included, on the ped itself.
         const auto belt=std::find_if(uniform.begin(),uniform.end(),[&](const Piece& item){return item.item==dutyBelt(record);});
@@ -534,23 +651,11 @@ struct JasonLocker {
             if(lucia){classify(merged);verifiedLook=merged;}
             logKit(record,"verified worn outfit",worn);
             beltSeen=beltVariant(record,worn);beltTracked=true;
-            // A capless copy, so a repair keeps a voluntarily removed cap off.
-            if(std::any_of(dutyKit.begin(),dutyKit.end(),[](const Piece& item){return headwear(item.category);})){
-                Collection bare;
-                bool ok=bare.capture(p);
-                for(const auto& item:dutyKit)if(ok && headwear(item.category))ok=vh::invoke<bool>(remove,bare.id,item.item);
-                // Copied from the ped, so confirm it still holds the whole uniform (belt included) before repairs rely on it.
-                Look bareWorn;
-                ok=ok && engine.describe(bare.id,bareWorn) && std::all_of(dutyKit.begin(),dutyKit.end(),[&](const Piece& kitPiece){
-                    return headwear(kitPiece.category) || has(bareWorn,kitPiece);
-                });
-                if(ok){bareLook=bare.id;bare.id=none;}
-                else fleetSample("Locker / capless duty copy unavailable / repairs restore the cap");
-            }
+            copyBare(engine,p);
             sprintf_s(detail,"Locker / Cop %s / worn outfit and identity confirmed / duty belt %s",name(record),
                 belt==uniform.end()?"not in reference":"worn");
             fleetSample(detail);
-            return actor+L" equipped the Key Lento uniform.";
+            return actor+L" equipped the "+agency::current().area+L" uniform.";
         }
         if(!worn.empty())logKit(record,"unconfirmed worn outfit",worn);
         sprintf_s(detail,"Locker / Cop %s / worn outfit mismatch / restoring original",name(record));
@@ -573,7 +678,7 @@ bool storyJasonDressed(Ped ped){
 // The same story wardrobe flow for both characters. Only the active story
 // actor can dress, and only from that character's own KLPD reference.
 template<class Engine>
-std::wstring dressStory(Ped me,Engine& engine,unsigned record){
+std::wstring dressStory(Ped me,Engine& engine,unsigned record,const Riders* riders=nullptr){
     const auto actor=JasonLocker::label(record);
     if(jasonLocker.owner.valid())
         return jasonLocker.who==record?L"Use Restore story character before dressing "+actor+L" again.":
@@ -592,12 +697,12 @@ std::wstring dressStory(Ped me,Engine& engine,unsigned record){
         ~Reference(){if(ped.valid())discardUniform(ped);}
     } ref;
     const bool lucia=record==unsigned(luciaChoice);
-    const uint64_t source=lucia ? ::fleet::keyLentoFemaleOfficer : ::fleet::keyLentoOfficer;
+    const uint64_t source=riders?(lucia?riders->female:riders->male):lucia?agency::current().female:agency::current().male;
     auto pos=position(me);pos.z-=3.f;
     if(!vh::runtime.spawnPed(source,pos,GET_ENTITY_HEADING(me),&ref.ped) ||
        !exists(ref.ped) || ref.ped==story || vh::invoke<uint64_t>(modelOf,ref.ped)!=source){
         fleetSample(lucia?"Locker / Cop Lucia / female KLPD reference unavailable":"Locker / Cop Jason / KLPD reference unavailable");
-        return lucia?L"Female Key Lento uniform could not load.":L"Key Lento uniform could not load.";
+        return (lucia?L"Female ":L"")+std::wstring(agency::current().area)+L" uniform could not load.";
     }
     applyStoryState(ref.ped,{false,false,true});
     // Leave a police model only once the uniform reference exists.
@@ -606,7 +711,9 @@ std::wstring dressStory(Ped me,Engine& engine,unsigned record){
         if(uniformPed.valid() || PLAYER_PED_ID()!=story)return restored;
         if(!JasonLocker::current(story,false,record))return L"Stand at the locker as "+actor+L".";
     }
+    jasonLocker.bike=riders!=nullptr;
     auto result=jasonLocker.dress(engine,story,ref.ped,record);
+    if(!jasonLocker.owner.valid())jasonLocker.bike=false;
     // Verified uniform: the locker keeps the hidden reference until restore.
     // Any failure still removes it here.
     if(jasonLocker.dutyLook!=JasonLocker::none && jasonLocker.owner==story){
@@ -620,6 +727,132 @@ template<class Engine>
 std::wstring dressJason(Ped me,Engine& engine){return dressStory(me,engine,unsigned(jasonChoice));}
 template<class Engine>
 std::wstring dressLucia(Ped me,Engine& engine){return dressStory(me,engine,unsigned(luciaChoice));}
+
+// Which story character the player is, also under a police model. 0: neither.
+unsigned storyOf(Ped me){
+    if(uniformPed.valid())return me==uniformPed?storyRecord:0u;
+    for(auto id:{unsigned(jasonChoice),unsigned(luciaChoice)})if(persistentPed(id)==me)return id;
+    return 0;
+}
+// Next hat (none after the last), next shirt, vest on or off.
+template<class Engine>
+std::wstring fitOption(Ped me,Engine& engine,uint64_t option){
+    using Look=JasonLocker::Look;
+    auto& locker=jasonLocker;
+    if(locker.dutyLook==JasonLocker::none || locker.owner!=me || locker.restoring)return L"Put on Cop Jason or Cop Lucia first.";
+    if(!JasonLocker::current(me,false,locker.who))return L"Stand at the locker on foot.";
+    const bool female=locker.who==unsigned(luciaChoice);
+    const auto& extras=uniformExtras(agency::selected.load(),female);
+    JasonLocker::Collection check;
+    Look worn;
+    if(!check.capture(me) || !engine.describe(check.id,worn))return L"Cannot read the uniform. Nothing changed.";
+    JasonLocker::classify(worn);
+    const bool hat=option==HatOption,shirt=option==ShirtOption;
+    std::vector<unsigned> choices=hat?(locker.bike?std::vector<unsigned>{riderHelmet(female)}:extras.hats):shirt?extras.shirts:std::vector<unsigned>{extras.vest};
+    if(hat && choices.empty())return L"This uniform has no hat in the game.";
+    if(shirt && choices.size()<2)return L"This uniform has one shirt in the game.";
+    Look out;
+    for(const auto& item:worn)
+        if(hat?JasonLocker::headwear(item.category):shirt?std::find(choices.begin(),choices.end(),item.item)!=choices.end():lockerVest(item.item))
+            out.push_back(item);
+    if(shirt && out.empty())return L"This shirt cannot be changed.";
+    if(!choices.front())return L"This department has no vest.";
+    if(!shirt)choices.push_back(0); // nothing
+    const auto now=std::find(choices.begin(),choices.end(),out.empty()?0u:out.front().item);
+    const size_t at=now==choices.end()?choices.size()-1:size_t(now-choices.begin());
+    const unsigned slot=hat?style(locker.bike?"helmets":"hats"):shirt?style("shirts"):JasonLocker::vestSlot;
+    for(size_t step=1;step<choices.size();++step){
+        const unsigned item=choices[(at+step)%choices.size()];
+        Look in;
+        if(item){
+            JasonLocker::Piece piece;
+            piece.item=item;piece.variant=plainVariant;piece.category=slot;
+            for(const auto& known:locker.dutyPieces)if(known.item==item)piece.variant=known.variant;
+            if(item==0x128f4032u || item==0xc5242555u || item==0x68164645u) // the regular shirts these three change back to
+                piece.variant=locker.bike && item!=0x68164645u?0xe1fc3200u:0x2b21d9ebu;
+            in.push_back(piece);
+        }
+        const auto done=locker.refit(engine,me,out,in);
+        char note[110];
+        sprintf_s(note,"Locker / Cop %s / option %u / item %08x / %s",JasonLocker::name(unsigned(female?luciaChoice:jasonChoice)),unsigned(option),item,
+            done==JasonLocker::Refit::Done?"worn":done==JasonLocker::Refit::Undone?"undone":done==JasonLocker::Refit::Lost?"lost":"refused");
+        fleetSample(note);
+        if(done==JasonLocker::Refit::Undone)return L"That piece did not hold. Previous look restored.";
+        if(done==JasonLocker::Refit::Lost)return L"The uniform did not hold. Your own clothes were requested back.";
+        if(done==JasonLocker::Refit::Done)
+            return hat?(locker.bike?(item?L"Helmet on.":L"Helmet off."):item?L"Hat changed.":L"Hat off."):shirt?L"Shirt changed.":item?L"Vest on.":L"Vest off.";
+    }
+    return hat?L"The game refused the other hats.":shirt?L"The game refused the other shirt.":L"The game refused the vest.";
+}
+// The helmet as a hidden Highway rider wears it. Without the rider: the plain key.
+template<class Engine>
+JasonLocker::Piece borrowHelmet(Engine& engine,Ped by,bool female,Ped& rider,uint64_t& model){
+    JasonLocker::Piece piece;
+    piece.item=riderHelmet(female);piece.variant=plainVariant;piece.category=style("helmets");
+    const auto* highway=ridersOf(agency::highway);
+    model=female?highway->female:highway->male;
+    auto pos=position(by);pos.z-=10.f; // deeper than the 3 m in which pull-overs look for pedestrians
+    if(!vh::runtime.spawnPed || !vh::runtime.spawnPed(model,pos,GET_ENTITY_HEADING(by),&rider) || !exists(rider) || rider==by ||
+       vh::invoke<uint64_t>(modelOf,rider)!=model){
+        if(rider.valid() && rider!=by)discardUniform(rider);
+        rider={};fleetSample("Locker / helmet / no rider to take it from");return piece;
+    }
+    applyStoryState(rider,{false,false,true});
+    JasonLocker::Collection look;
+    JasonLocker::Look worn;
+    if(look.capture(rider) && engine.describe(look.id,worn))for(const auto& item:worn)if(item.item==piece.item)piece.variant=item.variant;
+    char note[96];
+    sprintf_s(note,"Locker / helmet / item %08x variant %08x / rider wears %u items",piece.item,piece.variant,unsigned(worn.size()));
+    fleetSample(note);
+    return piece;
+}
+template<class Engine>
+std::wstring dressRider(Ped me,Engine& engine){
+    const auto* riders=ridersOf(agency::selected.load());
+    if(!riders)return std::wstring(agency::current().area)+L" has no motorcycle unit.";
+    const auto record=storyOf(me);
+    if(!record)return L"Switch to Jason or Lucia in free roam first.";
+    const bool female=record==unsigned(luciaChoice);
+    if(jasonLocker.owner.valid() && !jasonLocker.restore(engine))return L"Your own clothes are not back yet. Try again.";
+    auto answer=dressStory(me,engine,record,riders);
+    if(jasonLocker.dutyLook==JasonLocker::none)return answer;
+    JasonLocker::Look caps;
+    bool helmet=false;
+    for(const auto& item:jasonLocker.dutyPieces)if(JasonLocker::headwear(item.category)){
+        if(item.item==riderHelmet(female))helmet=true;else caps.push_back(item);
+    }
+    if(!helmet){
+        const auto piece=borrowHelmet(engine,jasonLocker.owner,female,jasonLocker.helmetRider,jasonLocker.helmetModel);
+        if(jasonLocker.refit(engine,jasonLocker.owner,caps,{piece})!=JasonLocker::Refit::Done){
+            jasonLocker.restore(engine);
+            return L"The motorcycle helmet did not fit. Your own clothes were requested back.";
+        }
+    }
+    return JasonLocker::label(record)+L" equipped the "+agency::current().area+L" motorcycle uniform.";
+}
+
+// The backup rider's helmet, in place of a cap. The caller keeps the lender as long as the officer.
+template<class Engine>
+bool fitRiderHelmet(Engine& engine,Ped p,bool female,Ped& lender){
+    if(!engine.ready() || !JasonLocker::supported())return false;
+    JasonLocker::Collection work;
+    JasonLocker::Look look;
+    const auto helmet=riderHelmet(female);
+    if(!work.capture(p) || !engine.describe(work.id,look))return false;
+    if(std::any_of(look.begin(),look.end(),[&](const auto& item){return item.item==helmet;}))return true;
+    JasonLocker::classify(look);
+    for(const auto& item:look)if(JasonLocker::headwear(item.category) && !vh::invoke<bool>(JasonLocker::remove,work.id,item.item))return false;
+    uint64_t model=0;
+    const auto piece=borrowHelmet(engine,p,female,lender,model);
+    if(!vh::invoke<bool>(JasonLocker::insert,work.id,(uint64_t(piece.variant)<<32)|helmet) || !engine.load(work.id))return false;
+    for(unsigned i=0;i<40;++i){
+        vh::runtime.wait(50);
+        if(!exists(p))return false;
+        const auto req=vh::invoke<Entity>(JasonLocker::appearance,work.id);
+        if(req.valid() && vh::invoke<bool>(JasonLocker::loaded,req))return vh::invoke<bool>(JasonLocker::putOn,p,req,FALSE);
+    }
+    return false;
+}
 
 template<class Engine>
 std::wstring restoreLocker(Engine& engine){
