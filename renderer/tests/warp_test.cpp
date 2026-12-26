@@ -33,6 +33,8 @@
 
 extern "C" void FlorinidaBar(float x1,float y1,float x2,float y2,float radius,unsigned level);
 extern "C" int FlorinidaRadial(const FlorinidaRadialPayload* p);
+extern "C" int FlorinidaDashUnits(const FlorinidaDashPayload* p);
+extern "C" void FlorinidaCameraMark(float x,float y,float w,float h);
 static_assert(std::is_same<decltype(&FlorinidaRadial),FlorinidaRadialFn>::value,"GetProcAddress type");
 
 namespace {
@@ -251,6 +253,7 @@ BarPattern barPattern=BarPattern::RedBlue;
 bool radialScene=false, radialFoot=false, radialK9=false, radialRest=false;
 int radialSelected=-1, radialDisabled=-1;
 const char* g_bmp=nullptr;
+bool SaveBmp(const char* path);
 const char* g_bmpFoot=nullptr;
 const char* g_bmpK9=nullptr;
 const char* g_bmpRest=nullptr;
@@ -274,8 +277,8 @@ FlorinidaRadialPayload RadialExample() {
         {FlorinidaIconDogStay,L"Stay"},{FlorinidaIconDogSit,L"Sit"}};
     // Whatever the other three do not show, so every drawing is on one of the screenshots.
     static const Row rest[8]{{FlorinidaIconPullOver,L"Pull Over"},{FlorinidaIconTalk,L"Talk"},{FlorinidaIconNewSpot,L"Find a new spot"},
-        {FlorinidaIconRoadblock,L"Roadblock"},{FlorinidaIconSeat,L"Seat"},{FlorinidaIconTablet,L"Open MDT"},
-        {FlorinidaIconCuffs,L"Book at Jail"},{FlorinidaIconDogLeap,L"Tackle"}};
+        {FlorinidaIconTicket,L"Serve"},{FlorinidaIconEvidence,L"Collect"},{FlorinidaIconTablet,L"Open MDT"},
+        {FlorinidaIconCamera,L"Photo"},{FlorinidaIconDogLeap,L"Tackle"}};
     wcsncpy_s(p.context,radialK9?L"K9":radialFoot?L"On foot":L"Traffic stop",_TRUNCATE);
     wcsncpy_s(p.target,radialK9?L"Call the dog to heel":radialFoot?L"Pedestrian":L"Driver",_TRUNCATE);
     if(radialK9) wcsncpy_s(p.footer,L"Release to select   K Back   Esc to cancel",_TRUNCATE);
@@ -714,6 +717,93 @@ int ExtraMode(const std::string& mode) {
         CHECK(ov::GetStatus().frames == before + 3);
         return -1;
     }
+    if (mode == "screen") {  // items on a quad in the world: a trapezoid, right side farther away
+        const float quad[8] = {.25f, .25f, .75f, .375f, .75f, .625f, .25f, .75f};
+        g_ticking = false;
+        auto show = [&](const float* corners) {
+            ov::ProjectScreen(corners);
+            g_list->AddArt(shvi::draw::Item::Kind::ScreenBegin, .1f, .1f, .8f, .8f);
+            g_list->AddRect(.1f, .1f, .8f, .8f, 0x00FF00FF);
+            g_list->AddRect(.5f, .1f, .4f, .8f, 0xFF0000FF);  // right half of the source
+            g_list->AddArt(shvi::draw::Item::Kind::ScreenEnd, 0, 0, 0, 0);
+            g_list->AddRect(0, 0, .05f, .05f, 0xFF0000FF);    // outside the group: unchanged
+            g_list->Publish();
+            return Frames(3);
+        };
+        if (int rc = show(quad)) return rc;
+        CHECK(IsColor(ReadPixel(170, 180), 0, 255, 0, 255));  // left edge of the quad
+        CHECK(IsColor(ReadPixel(130, 180), 0, 0, 255, 255));  // the plain rectangle would reach here
+        CHECK(IsColor(ReadPixel(470, 180), 255, 0, 0, 255));
+        CHECK(IsColor(ReadPixel(470, 120), 0, 0, 255, 255));  // above the shorter right side
+        CHECK(IsColor(ReadPixel(200, 120), 0, 255, 0, 255));  // inside the taller left side
+        // Perspective: the halfway line sits at 2/3 of the width, not at the middle.
+        CHECK(IsColor(ReadPixel(360, 180), 0, 255, 0, 255));
+        CHECK(IsColor(ReadPixel(385, 180), 255, 0, 0, 255));
+        CHECK(IsColor(ReadPixel(8, 5), 255, 0, 0, 255));
+        const float behind[8] = {.75f, .25f, .25f, .25f, .25f, .75f, .75f, .75f};
+        for (const float* bad : {static_cast<const float*>(nullptr), behind}) {
+            if (int rc = show(bad)) return rc;
+            CHECK(IsColor(ReadPixel(320, 180), 0, 0, 255, 255));  // no corners: nothing, never a flat copy
+            CHECK(IsColor(ReadPixel(8, 5), 255, 0, 0, 255));
+        }
+        if (int rc = show(quad)) return rc;
+        Sleep(200);
+        if (int rc = Frames(2)) return rc;
+        CHECK(IsColor(ReadPixel(320, 180), 0, 0, 255, 255));  // the script stopped sending corners
+        g_ticking = true;
+        return -1;
+    }
+    if (mode == "dash") {  // the radar, the plate reader and the body camera's mark
+        g_ticking = false;
+        CHECK(SUCCEEDED(g.swapChain->ResizeBuffers(0,1600,900,DXGI_FORMAT_UNKNOWN,0)));
+        FlorinidaDashPayload unit{sizeof(unit),.05f,.45f,.775f,.15f,{47,-1},{1,0},35,88,0,-1,{L"KLX 4821",L"9ABC027"},L"KLX 4821",60};
+        const auto show=[&]{CHECK(FlorinidaDashUnits(&unit)==1);
+            constexpr float dx=1/1920.f,dy=1/1080.f; // placed as in body-cam.inc
+            FlorinidaCameraMark(1-153*dx,12*dy,117*dx,105*dy);
+            g_list->AddText("2026-12-26 02:48:26 +0300",1-715*dx,27*dy,41*dy/.06f,0xffffffff,0,shvi::draw::kFontMono);
+            g_list->AddText("AXON BODY 4 X60A17082",1-715*dx,65*dy,41*dy/.06f,0xffffffff,0,shvi::draw::kFontMono);
+            g_list->Publish();return Frames(4);};
+        if (int rc = show()) return rc;
+        if (g_bmp) CHECK(SaveBmp(g_bmp));
+        // Radar units to pixels: 2 px each from (80,405). Windows: front target, rear target, front and rear lock, patrol.
+        const auto lit=[](int l,int t,int r,int b,int channel){ // whether a lit segment shows in this part of the unit
+            int n=0;
+            for(int y=t;y<b;y+=3)for(int x=l;x<r;x+=3){
+                const auto c=ReadPixel(UINT(80+(x-18)*2),UINT(405+(y-8)*2));
+                const float v[]{float(c.r),float(c.g),float(c.b)};n+=v[channel]>200;
+            }
+            return n>3;
+        };
+        CHECK(lit(166,47,242,93,0) && !lit(166,113,242,160,0) && lit(322,47,400,93,0) && !lit(322,113,400,160,0) && lit(440,79,517,126,1));
+        unit.locked=-1;
+        if (int rc = show()) return rc;
+        CHECK(!lit(322,47,400,93,0) && lit(166,47,242,93,0));
+        CHECK(!FlorinidaDashUnits(nullptr));unit.size=4;CHECK(!FlorinidaDashUnits(&unit));
+        g_ticking = true;
+        return -1;
+    }
+    if (mode == "points") {  // icons over places in the world, sent by the script every frame
+        g_ticking = false;
+        g_list->Publish();  // an empty HUD
+        const FlorinidaPoint icons[] = {{.15f, .5f, .3f, 1.f, FlorinidaPointClock}, {.33f, .5f, .3f, 1.f, FlorinidaPointPistol},
+            {.5f, .5f, .3f, 1.f, FlorinidaPointShirt}, {.5f, .15f, .2f, 1.f, FlorinidaPointEvidence}, {.67f, .5f, .3f, 1.f, FlorinidaPointCar}, {.85f, .5f, .3f, 1.f, FlorinidaPointWrench},
+            {NAN, .5f, .3f, 1.f, FlorinidaPointClock}};
+        ov::ProjectPoints(icons, 7);
+        if (int rc = Frames(1)) return rc;
+        if (g_bmp) CHECK(SaveBmp(g_bmp));
+        CHECK(IsColor(ReadPixel(320, 190), 244, 242, 236, 255));  // the shirt
+        CHECK(IsColor(ReadPixel(320, 135), 16, 29, 54, 255));     // its disc
+        CHECK(IsColor(ReadPixel(265, 60), 0, 0, 255, 255));
+        ov::ProjectPoints(nullptr, 0);
+        if (int rc = Frames(1)) return rc;
+        CHECK(IsColor(ReadPixel(320, 190), 0, 0, 255, 255));
+        ov::ProjectPoints(icons, 5);
+        Sleep(200);
+        if (int rc = Frames(1)) return rc;
+        CHECK(IsColor(ReadPixel(320, 190), 0, 0, 255, 255));  // the script stopped sending them
+        g_ticking = true;
+        return -1;
+    }
     if (mode == "stale") {  // ticks stop: the last frame must not stay on screen
         g_ticking = false;
         Sleep(static_cast<DWORD>(ov::kStaleFrameMs) + 200);
@@ -961,7 +1051,7 @@ int RadialPixels() {
 int Run(const std::string& mode) {
     // The radial mode goes through the real export, which feeds the process draw list.
     shvi::draw::DrawList local;
-    shvi::draw::DrawList& list = mode == "radial" ? shvi::draw::List() : local;
+    shvi::draw::DrawList& list = mode == "radial" || mode == "dash" ? shvi::draw::List() : local;
     const bool late = mode == "late";
     if (mode == "fp16" || mode=="photo-fp16" || mode=="bar-fp16") g.format = DXGI_FORMAT_R16G16B16A16_FLOAT;
     if(mode=="photo-r10" || mode=="bar-r10") g.format=DXGI_FORMAT_R10G10B10A2_UNORM;
@@ -1102,14 +1192,14 @@ int main(int argc, char** argv) {
     std::string mode = argc > 1 ? argv[1] : "early";
     static const char* modes[] = {"early", "late", "fp16", "fault", "drawfault", "closefault", "disable", "stale",
                                   "recreate","photo","photo-bgra","photo-fp16","photo-r10",
-                                  "bar","bar-bgra","bar-r10","bar-fp16","radial"};
+                                  "bar","bar-bgra","bar-r10","bar-fp16","radial","screen","points","dash"};
     if (std::find(std::begin(modes), std::end(modes), mode) == std::end(modes)) {
         std::printf("usage: shvi_overlay_warp");
         for(auto choice:modes)std::printf(" %s",choice);
         std::printf("\n");
         return 2;
     }
-    if (mode == "radial" && argc > 2) g_bmp = argv[2];      // test only: optional screenshots
+    if ((mode == "radial" || mode == "points" || mode == "dash") && argc > 2) g_bmp = argv[2];      // test only: optional screenshots
     if (mode == "radial" && argc > 3) g_bmpFoot = argv[3];
     if (mode == "radial" && argc > 4) g_bmpK9 = argv[4];
     if (mode == "radial" && argc > 5) g_bmpRest = argv[5];

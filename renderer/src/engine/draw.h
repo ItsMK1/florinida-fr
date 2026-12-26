@@ -26,7 +26,7 @@
 namespace shvi::draw {
 
 // UI_DRAW_TEXT's font argument. Anything else draws with the regular face.
-inline constexpr int kFontRegular = 0, kFontBold = 1, kFontDisplay = 2, kFontCount = 3;
+inline constexpr int kFontRegular = 0, kFontBold = 1, kFontDisplay = 2, kFontMono = 3, kFontCount = 4;
 
 // 0.8.0 radial wheel, an immutable value snapshot (UTF-8). Slot 0 at 12 o'clock, then clockwise.
 struct Radial {
@@ -38,8 +38,16 @@ struct Radial {
     Slot slots[kSlots];
 };
 
+// 0.8.2 dash units: radar and plate reader values (api.h FlorinidaDashPayload), copied.
+struct Units {
+    float x = 0, y = 0, w = 0, readerY = 0;
+    int target[2]{-1, -1}, closing[2]{}, patrol = -1, locked = -1, lockedRow = 0, lockedClosing = 0, limit = 0;
+    std::string plate[2], lockedPlate;
+};
+
 struct Item {
-    enum class Kind : std::uint8_t { Rect, Text, Handset, Badge, Portrait, LicensePaper, Tablet, Radial } kind = Kind::Rect;
+    enum class Kind : std::uint8_t { Rect, Text, Handset, Badge, Portrait, LicensePaper, Tablet, Radial,
+                                    ScreenBegin, ScreenEnd, Units, CameraMark } kind = Kind::Rect;
     float x = 0, y = 0, w = 0, h = 0;  // normalised 0..1, top-left (text: anchor per align, top of line)
     std::uint32_t rgba = 0;            // 0xRRGGBBAA
     float scale = 0.35f;
@@ -49,6 +57,7 @@ struct Item {
     std::uint64_t token = 0;
     float cropX = 0, cropY = 0, cropW = 0, cropH = 0;
     std::shared_ptr<const Radial> radial;  // Kind::Radial only; shared read-only with the consumer
+    std::shared_ptr<const draw::Units> units;  // Kind::Units only, likewise
 };
 using Frame = std::vector<Item>;
 
@@ -59,6 +68,7 @@ public:
     void AddRect(float x, float y, float w, float h, std::uint32_t rgba);
     void AddArt(Item::Kind kind, float x, float y, float w, float h);
     void AddPortrait(std::uint64_t token,float x,float y,float w,float h,float cx,float cy,float cw,float ch);
+    void AddUnits(Units units);
     void AddRadial(Radial wheel);  // the snapshot is frozen here; later producer changes never reach it
     // align is clamped to 0..2; a font outside 0..kFontCount-1 becomes kFontRegular; the text is copied.
     void AddText(std::string_view text, float x, float y, float scale, std::uint32_t rgba, int align,

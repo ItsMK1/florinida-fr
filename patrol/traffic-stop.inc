@@ -57,9 +57,20 @@ struct TrafficStop {
     std::vector<Ped> orderedOut;
     std::vector<Ped> waitingOutside;
     std::vector<ULONGLONG> exitRetry;
-    std::vector<bool> retriedExit;
-    int originalLock=-1;
-    static constexpr uint64_t readLock=0xB0DB962C379802EBull,writeLock=0xF8A2AA2669087595ull;
+    std::vector<bool> staysOut; // ordered again whenever they get back in, until custody or a medic takes over
+    std::vector<Ped> claimed; // Test 10: a street driver kept climbing back in; claimed people stay where they are told
+    bool holds(Ped p) const {return p.valid() && std::find(claimed.begin(),claimed.end(),p)!=claimed.end();}
+    void letGo(Ped p){
+        const auto held=std::find(claimed.begin(),claimed.end(),p);
+        if(held==claimed.end())return;
+        bool mine=true;releaseRunner(p,mine);
+        claimed.erase(held);
+    }
+    void handOver(Ped p){
+        for(size_t i=0;i<orderedOut.size();++i)if(orderedOut[i]==p)staysOut[i]=false;
+        letGo(p);
+    }
+    static constexpr uint64_t readLock=0xB0DB962C379802EBull;
     static constexpr uint64_t handbrake=0x3B1668EF6E41AE51ull;
     static constexpr uint64_t roadSide=0x737FF61BE90B904Eull,driveTo=0x9A6288581D5D55D0ull,
         cruiseSpeed=0x82CE26F7A3647B42ull,
@@ -1780,7 +1791,7 @@ struct TrafficStop {
         refusedSpots=retry?timedOut.refused:std::vector<Vector3>{};
         failedEntrance=retry && timedOut.missedEntrance;
         timedOut={};
-        const bool flee=!retry && roll();
+        const bool flee=!retry && (roll() || (roll==fleeRoll && stolenRisk(target)));
         std::wstring plate;
         if(readPlate(target,plate)) {
             const auto details=describePlate(target,plate);
@@ -1828,23 +1839,10 @@ struct TrafficStop {
         scriptedApproach(speed,lastProgress);
         return hasShoulder?L"Pull-over signal sent. Follow the vehicle to the roadside.":L"Driver signaled. Follow to the next clear shoulder.";
     }
-    void unlockAfterExit() {
-        if(originalLock>=0 && exists(vehicle) && vh::invoke<int>(readLock,vehicle)==2)
-            vh::invoke<void>(writeLock,vehicle,originalLock);
-        originalLock=-1;
-    }
-    void lockAfterExit() {
-        if(originalLock>=0 || !vh::runtime.exists(readLock) || !vh::runtime.exists(writeLock)) return;
-        const int value=vh::invoke<int>(readLock,vehicle);
-        if(value==0 || value==1) {
-            vh::invoke<void>(writeLock,vehicle,2);
-            originalLock=value;
-        }
-    }
     std::wstring end(const wchar_t* outcome=L"Traffic pursuit stood down.") {
         if(!driver.valid()) return L"No active traffic stop.";
         clearPathHalt();stopIndicating();
-        unlockAfterExit();
+        while(!claimed.empty())letGo(Ped(claimed.back()));
         if(haltIssued && exists(vehicle) && vh::runtime.exists(stopHalt))vh::invoke<void>(stopHalt,vehicle);
         if(brakeHeld && exists(vehicle))vh::invoke<void>(handbrake,vehicle,FALSE);
         auto unblock=[](Ped ped){
@@ -2282,7 +2280,9 @@ struct TrafficStop {
                 if(!announced){announced=true;queueUnitEvent(UnitEvent::TrafficStop);}
             } else if(now>=deadline) {giveUp(at,now);return;}
         }
-        if(parked && now>=nextBrake) {
+        // On a tow truck the brake would fight the tow.
+        constexpr uint64_t attached=0x40A63F48119529C5ull;
+        if(parked && now>=nextBrake && !(vh::runtime.exists(attached) && vh::invoke<bool>(attached,vehicle))) {
             nextBrake=now+1500;
             if(vh::runtime.exists(handbrake)){vh::invoke<void>(handbrake,vehicle,TRUE);brakeHeld=true;}
             if(GET_ENTITY_SPEED(vehicle)>stoppedSpeed)BRING_VEHICLE_TO_HALT(vehicle,2.f,4000,FALSE,FALSE);
@@ -2297,7 +2297,8 @@ struct TrafficStop {
                 occupants[seat+1]=GET_PED_IN_VEHICLE_SEAT(vehicle,seat);
             for(size_t i=0;i<orderedOut.size();++i) {
                 const auto ped=orderedOut[i];
-                if(!exists(ped) || underOrder(ped) || IS_PED_CUFFED(ped) || IS_PED_DEAD_OR_DYING(ped,FALSE)) continue;
+                if(!exists(ped) || underOrder(ped) || IS_PED_CUFFED(ped) || IS_PED_DEAD_OR_DYING(ped,FALSE) || Escort::downed(ped)){handOver(ped);continue;}
+                if(!staysOut[i])continue;
                 if(seats<0 || seats>64) continue;
                 auto waiting=std::find(waitingOutside.begin(),waitingOutside.end(),ped);
                 const auto endSeats=occupants.begin()+seats+1;
@@ -2308,10 +2309,9 @@ struct TrafficStop {
                     allOutside=false;
                     // The seat/enter flags overlap while a ped opens the door. Clearing
                     // tasks in this phase interrupts the exit and restores ambient driving.
-                    if(seated && now>=exitRetry[i] && !retriedExit[i]) {
+                    if(seated && now>=exitRetry[i]) {
                         if(waiting!=waitingOutside.end())waitingOutside.erase(waiting);
                         TASK_LEAVE_VEHICLE(ped,vehicle,0,{},0,0);
-                        retriedExit[i]=true;
                         exitRetry[i]=now+6000;
                     }
                     continue;
@@ -2324,10 +2324,8 @@ struct TrafficStop {
                     FlightDrive::keep(ped,true);
                     if(waiting==waitingOutside.end()) waitingOutside.push_back(ped);
                     exitRetry[i]=now+500;
-                    if(ped==driver)lockAfterExit();
                 }
             }
-            if(allOutside && !waitingOutside.empty())lockAfterExit();
         }
         contact=parked && GET_ENTITY_SPEED(vehicle)<=stoppedSpeed && closeTo(me,driver,6.f)?driver:Ped{};
     }
@@ -2335,22 +2333,12 @@ struct TrafficStop {
         return parked && !pursuit && exists(vehicle) && IS_PED_ON_FOOT(me) && closeTo(me,vehicle,range) &&
             GET_ENTITY_SPEED(vehicle)<=stoppedSpeed;
     }
-    static std::wstring searchCar(Vehicle item) {
-        // Stable roleplay contents for this vehicle, independent of an occupant's actual equipment.
-        static constexpr const wchar_t* contents[]{L"Registration and insurance papers.",L"Groceries and a receipt.",
-            L"Empty cabin and trunk.",L"A sealed parcel with a torn shipping label.",L"Loose cash and a counterfeit parking permit."};
-        const size_t entry=static_cast<size_t>((item.a^(item.b>>17))%std::size(contents));
-        std::wstring finding=std::wstring(L"Vehicle search: ")+contents[entry];
-        constexpr uint64_t isStolen=0x14E9193CDDCCA2CFull;
-        if(vh::runtime.exists(isStolen) && vh::invoke<bool>(isStolen,item)) finding+=L" Vehicle is flagged stolen.";
-        return finding;
-    }
     std::wstring inspect(Action action,Ped me) {
 
         if(!parked || pursuit || !exists(vehicle)) return L"Wait for an active traffic stop to park.";
         if(!canInspectVehicle(me))
             return L"Stand beside the stopped vehicle.";
-        if(action==Action::SearchVehicle)return searchCar(vehicle);
+        if(action==Action::SearchVehicle)return searchVehicle(me,vehicle);
         const int count=GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(vehicle);
         if(count<0 || count>64) return L"Seat layout unavailable.";
         std::vector<Ped> people;
@@ -2366,24 +2354,21 @@ struct TrafficStop {
                 std::find(people.begin(),people.end(),ped)==people.end()) people.push_back(ped);
             if(people.empty()) return L"No occupants in reach.";
             std::wstring found;
-            for(const auto& item:kit) for(auto ped:people) if(HAS_PED_GOT_WEAPON(ped,static_cast<unsigned>(item.key),0,FALSE)) {
-                if(!found.empty()) found+=L", ";
-                found+=item.label; break;
-            }
-            return L"Searched "+std::to_wstring(people.size())+L" occupant(s). "+(found.empty()?L"No listed weapons.":found);
+            for(auto ped:people)found+=std::wstring(found.empty()?L"":L" ")+(ped==driver?L"Driver: ":L"Passenger: ")+searchPerson(ped);
+            return L"Searched "+std::to_wstring(people.size())+L" occupant(s). "+found;
         }
         unsigned issued=0;
         for(auto ped:people) {
-            if(IS_ENTITY_A_MISSION_ENTITY(ped) || underOrder(ped) || IS_PED_CUFFED(ped)) continue;
+            if((IS_ENTITY_A_MISSION_ENTITY(ped) && !holds(ped)) || underOrder(ped) || IS_PED_CUFFED(ped)) continue;
             const auto previous=std::find(orderedOut.begin(),orderedOut.end(),ped);
             if(previous!=orderedOut.end()){
                 const auto i=static_cast<size_t>(previous-orderedOut.begin());
-                if(!retriedExit[i] || stopClock()<exitRetry[i])continue;
-                retriedExit[i]=false; exitRetry[i]=stopClock()+6000;
+                if(stopClock()<exitRetry[i])continue;
+                staysOut[i]=true; exitRetry[i]=stopClock()+6000;
             } else {
-                orderedOut.push_back(ped); exitRetry.push_back(stopClock()+6000);retriedExit.push_back(false);
+                orderedOut.push_back(ped); exitRetry.push_back(stopClock()+6000);staysOut.push_back(true);
             }
-            unlockAfterExit();
+            if(!holds(ped) && retainRunner(ped))claimed.push_back(ped);
             vh::invoke<void>(blockAmbientEvents,ped,TRUE);
             // Clear the old pause while still seated. Do not keep a completed exit
             // as the ambient driver's permanent task.

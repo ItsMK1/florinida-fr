@@ -121,6 +121,13 @@
         // The held seat itself is never offered. From its door the other rear seat is, if the car has one.
         expect(nearestDoor(player,{car}).seat==2);
         passengers=2;expect(!nearestDoor(player,{car}).car.valid());passengers=3;
+        {
+            // The one passenger place of a two-seat car is offered, a police motorcycle's never.
+            const auto spModel=spawnedModel;const auto spSide=officerPosition;officerPosition={1,.8f,0,0};passengers=1;
+            const bool spOffered=nearestDoor(player,{car}).car.valid();
+            spawnedModel=::fleet::policeBike;expect(spOffered && !nearestDoor(player,{car}).car.valid());
+            spawnedModel=spModel;officerPosition=spSide;passengers=3;
+        }
         officerPosition=spStood;
         const auto spHeldWrites=seatWrites;
         passengers=2; // the held seat is the only rear seat

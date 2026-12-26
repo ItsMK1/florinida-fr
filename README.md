@@ -1,20 +1,20 @@
-# Florinida FR 0.8.1
+# Florinida FR 1.0.0
 
-**This guide describes 0.8.1.** Check the version next to the download links. Older versions have different controls. Some workflows still need in-game confirmation. See [known issues](RELEASE-NOTES.md#known-issues-and-open-checks).
+**This guide describes 1.0.0.** Check the version next to the download links. Older versions have different controls. Some workflows still need in-game confirmation. See [known issues](RELEASE-NOTES.md#known-issues-and-open-checks).
 
 ![Florinida FR white Key Lento Police SUV on a coastal causeway](https://raw.githubusercontent.com/ItsMK1/florinida-fr/cdfb4a3d1e08cb885b78b76312fa372124e2bbd7/assets/branding/florinida-fr-banner.png)
 
-Patrol Key Lento in GTA VI single-player. Take dispatch calls, stop drivers, call backup, transport prisoners and follow your cases through the court docket.
+Patrol Leonida in GTA VI single-player for any of 17 police, sheriff and highway patrol departments. Take dispatch calls, stop drivers, call backup, transport prisoners and follow your cases through the court docket.
 
 FFR adapts [CopHolster 0.7.8](https://github.com/dutchxarms/GTA6-Copholster) and K9 Patrol 0.8.20 with permission from **DutchxArms** and uses [VIbrant 0.15.5](https://github.com/properrrr/VIbrant) by **Proper** for emergency lighting. [Full credits](CREDITS.md)
 
 **LARP + LARP Frontier + VODKA** · [Release notes and known issues](RELEASE-NOTES.md) · [Public releases](https://github.com/ItsMK1/florinida-fr/releases)
 
-[First shift](#your-first-shift) · [Controls](#controls) · [Dispatch](#dispatch) · [Traffic stops](#traffic-stops) · [Custody](#custody-and-booking) · [MDT](#mobile-data-terminal) · [Support](#troubleshooting)
+[First shift](#your-first-shift) · [Controls](#controls) · [Dispatch](#dispatch) · [Traffic stops](#traffic-stops) · [Evidence](#searches-and-evidence) · [Custody](#custody-and-booking) · [MDT](#mobile-data-terminal) · [Support](#troubleshooting)
 
 ## Install or update
 
-**[Windows Setup 0.8.1](https://github.com/ItsMK1/florinida-fr/releases/download/v0.8.1/FlorinidaFR-Setup-0.8.1.exe)** · [Full ZIP](https://github.com/ItsMK1/florinida-fr/releases/download/v0.8.1/Florinida-FR-0.8.1.zip)
+**[Windows Setup 1.0.0](https://github.com/ItsMK1/florinida-fr/releases/download/v1.0.0/FlorinidaFR-Setup-1.0.0.exe)** · [Full ZIP](https://github.com/ItsMK1/florinida-fr/releases/download/v1.0.0/Florinida-FR-1.0.0.zip)
 
 Use Windows x64 with Scarlett **1.0.2.1**. Both downloads include VIbrant FR and the integrated holster controls. Disable standalone CopHolster, VIbrant and Lightbar to avoid duplicate controls. Frontier still needs in-game verification.
 
@@ -43,12 +43,12 @@ Run Setup once per installation. Each folder keeps its own records and controls.
 
 Press **T** to open the radio. Use **Up/Down** to highlight a row, **Enter** to choose and **Left** to go back. On a controller, click **both sticks** together and navigate with the D-pad.
 
-- Choose **Key Lento Police Dept**. Departments labeled **SOON** are unavailable. **Go on duty** and **Teleport to Station** are separate choices. You can start your shift anywhere.
+- Choose **Police**, **Sheriff** or **Highway**, then your department. You can change it whenever you are off duty. Your officers, uniforms, cars, backup and MDC follow the choice. **Go on duty** and **Teleport to Station** are separate choices. At most departments you can start your shift anywhere. At **Hamlet**, walk to the floating clock inside the station instead: duty, armory, locker, motor pool and workshop are at their own icons there and not on the radio.
 - Choose **Go on duty**, then **17B3** (Seventeen Bravo Three), **17D2** (Seventeen Delta Two) or **17S1** (Seventeen Sierra One). Dispatch confirms the unit and the radio switches to **Available**. Your callsign appears at the top of the radio until you go off duty.
 - Choose **Set busy** if you want time to get ready without incoming calls. Dispatch uses your callsign when you accept a call, start a vehicle pursuit, confirm an arrest, clear a call or end the shift. When patrol, air support, EMS, fire or prisoner transport accepts your request, listen for your callsign and the responding service.
-- Select **Teleport to Station** or travel to the Police Motor Pool pin. At the locker, open **T → Police services → Station services → Locker** and choose a uniform. Each station service requires you to be near its own map pin.
+- Select **Teleport to Station** or travel to your department's marker. At the locker, open **T → Police services → Station services → Locker** and choose a uniform. Each station service requires you to be near its own map pin.
 - For a story character, start free roam as Jason or Lucia, then choose the matching **Cop Jason** or **Cop Lucia** option at the locker. Choose **Restore story character** or go off duty to return to the original outfit. Both outfits are experimental. Hat changes can reset Lucia’s clothes. Jason’s badge or shoulder patches may render incorrectly.
-- On foot at the motor pool, press **E** or open **Station services → Vehicle motor pool**. Choose a **Key Lento Police Lowline** or **Police Montagne**. Leave the vehicle pad clear. If you went busy, choose **Set available**.
+- On foot at the motor pool, press **E** or open **Station services → Vehicle motor pool**. Choose one of your department's marked cars, or a motorcycle where it has a motorcycle unit. Leave the vehicle pad clear. If you went busy, choose **Set available**.
 
 ### 2. Complete a first call
 
@@ -60,13 +60,13 @@ Approach the marked patient. Use the displayed **Call EMS** action or **T → Re
 
 Follow a civilian in the same lane within 35 metres. Press **Numpad +** or choose **T → Traffic stop → Pull over vehicle ahead**. Leave the driver room to park. If they flee, keep visual contact after the initial pink marker disappears.
 
-Once the vehicle is stationary, walk to the driver's window. Use the displayed license prompt or **T → Ask for ID**, then **Verify in MDT**. Open the driver's record, select **Issue a ticket**, choose the offense and evidence, and review the fine before confirming. Select **End traffic stop** to dismiss a compliant driver.
+Once the vehicle is stationary, walk to the driver's window. Use the displayed license prompt or **T → Ask for ID**, then **Verify in MDT**. Back in your car, open the driver's record in the MDC, select **Issue a ticket**, pick the violation and choose **Print**. Walk to the window and choose **Serve ticket** on the wheel. Select **End traffic stop** to dismiss a compliant driver.
 
 ### 4. Book a suspect or request pickup
 
 For a suspect you intend to arrest, use the person prompts or **Numpad 1** to freeze and **Numpad 2** to cuff. Stand close behind them and wait for **Handcuffs confirmed**. Use **Numpad 3** to escort them to a free passenger door and **Numpad 4** to seat them.
 
-Drive to **Jail intake**. Open **T → Police services → Custody and transport → Book at jail intake**. Choose the charges, select evidence for each and confirm. For a roadside transfer, choose **Request prisoner pickup** instead and wait for **Prisoner aboard**. If another suspect remains, return to the call before filing its outcome.
+Drive to **Jail intake**. Open **T → Police services → Custody and transport → Book at jail intake**. Choose the charges, read how strong each case is and confirm. For a roadside transfer, choose **Request prisoner pickup** instead and wait for **Prisoner aboard**. If another suspect remains, return to the call before filing its outcome.
 
 ### 5. End your shift
 
@@ -96,13 +96,14 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | H | Also starts Talk with a person who can answer, unless you have bound H to something else |
 | Numpad 0 | Take the displayed field action |
 | Numpad 1 / 2 / 3 / 4 | Freeze or release, cuff or uncuff, toggle walking escort, seat |
-| Numpad 5 / Tab in MDT | Toggle the mobile data terminal / switch desks |
+| Numpad 5 / Tab in MDT | Toggle the mobile data terminal from the front seat of a police car, or on or near your motorcycle / switch desks |
 | N | Tackle while running on foot or use the horn and siren controls in a vehicle |
 | Z | Rest a hand on the holster while on foot in a duty outfit. Press again to relax. Use the normal draw control while ready for a quick draw. |
 | Numpad + / Numpad 9 | Start or manage a stop / toggle patrol radar while driving |
+| Numpad 7 | Lock the radar speed with its plate, or release it |
 | F on foot / RB + right-stick click | Mark an empty vehicle for tow when prompted |
 | Period / LB + right-stick click | Open coordinate and travel tools |
-| T → Police services (or Traffic stop) → K9 Patrol | Command your K9 on duty. Bind any K9 row with F3 or controller Y to use it with the radio closed. In the action wheel, tap K or controller A for the K9 page. |
+| T → Police services (or Traffic stop) → K9 Patrol | Command your K9 on duty. Bind any K9 row with F3 or controller Y to use it with the radio closed. In the action wheel, tap K or controller A for the K9 page, and again for the Scene page: cones, barriers, vehicle search, breath test and evidence. |
 
 F7 and F8 are available for other mods. When patrolling as Jason, Florinida FR restores changes to his starting honor score and condition during the shift. You may still see a notification.
 
@@ -119,20 +120,29 @@ Open **Police services → Dispatch settings** to replay the previous transmissi
 | Call | What to expect |
 | --- | --- |
 | Stolen car | The briefing names one of 16 equally likely cars. Streaming begins at 225 m and placement starts at 150 m. If the assigned spot stays occupied, dispatch searches nearby lanes. Once the driver is seated, FR checks for an installed alarm and lets the game run it for its normal duration. Approach within 80 m of the car to start the pursuit. |
+| Hit and run | Works like Stolen car, but the driver left a crash and the car is their own. The charge is Hit and run. There is no crash scene or injured person to visit. |
 | Shots fired | Streaming starts at 300 m. Placement starts at 200 m and the encounter activates at 150 m. Dispatch requests 1–5 suspects. The radio tracks the people actually placed. Limited space can reduce the count. The scene rechecks a fleeing suspect who dropped out of the encounter. Resolve each marked suspect. |
 | Stabbing | Placement begins within 100 metres, with arrival at 40 metres. Look for one suspect and up to two civilians. Check the civilians for injuries. Only the suspect counts toward resolution. |
-| Store alarm | Offers rotate between the 24/7 interior, the Arrow Gas forecourt and the roadside outside Flip Flop House. The two exterior scenes start during the getaway on foot. One, two and three robbers are equally likely. In 90% of 24/7 calls, the game starts loading the scene at 325 m, tries to place a car and driver in one of three bays at 250 m and places the crew inside at 175 m. The crew heads for the car at 110 m, even if you’re still driving. Loading or blocked spaces can delay the getaway. The other 10% start as standoffs. A blocked getaway can also turn into a standoff. Pink suspect markers disappear after 10 seconds. The shop can still stay closed. |
+| Street fight | Same placement as Stabbing, but nobody is armed. Stop the attacker and check the civilians. |
+| Suspicious person | One marked person who waits for you or runs. Freeze them, then talk or search. Letting them go also ends the call. |
+| Store alarm | In Key Lento, offers rotate between the 24/7 interior, the Arrow Gas forecourt and the roadside outside Flip Flop House. The two exterior scenes start during the getaway on foot. One, two and three robbers are equally likely. In 90% of 24/7 calls, the game starts loading the scene at 325 m, tries to place a car and driver in one of three bays at 250 m and places the crew inside at 175 m. The crew heads for the car at 110 m, even if you’re still driving. Loading or blocked spaces can delay the getaway. The other 10% start as standoffs. A blocked getaway can also turn into a standoff. Pink suspect markers disappear after 10 seconds. The shop can still stay closed. |
 | Medical assist | Meet the patient at Arrow Gas and request EMS. |
 
-Stolen car, Shots fired and Stabbing each shuffle 17 locations independently. Most calls begin placement within 100 metres. The radio shows the distance to the scene, outstanding suspects and the outcome. Follow the latest sighting during a pursuit. The pink marker normally lasts five seconds after flight begins. Losing sight for 30 seconds can end the pursuit. A driver may continue on foot or surrender.
+Calls appear 200 m to 1.25 km from you, anywhere on the map. In Key Lento, Stolen car, Shots fired and Stabbing each shuffle 17 locations. Elsewhere, calls use 945 street points and 177 businesses, and store alarms play out outside the shop. Most calls begin placement within 100 metres. The radio shows the distance to the scene, outstanding suspects and the outcome. Follow the latest sighting during a pursuit. The pink marker normally lasts five seconds after flight begins. Losing sight for 30 seconds can end the pursuit. A driver may continue on foot or surrender.
 
 ## Traffic stops
 
-Use **Occupants and searches** to order occupants out, search them or inspect the cabin and trunk. Vehicle contents are simulated. Use **Talk to person**, the wheel or the Talk prompt for interviews. Choices appear in a list beside the person and replies appear as subtitles. The conversation changes with the person's role. **End traffic stop** releases a compliant driver.
+Use **Driver and vehicle** to order occupants out, search them or inspect the cabin and trunk. Vehicle contents are simulated. Use **Talk to person**, the wheel or the Talk prompt for interviews. Choices appear in a list beside the person and replies appear as subtitles. The conversation changes with the person's role. **End traffic stop** releases a compliant driver.
 
 With emergency lights on, starting a stop gives two short siren bursts and turns off a constant siren. If the parked car is in a bad place, choose **Find a new spot** on the Traffic stop page, or on the wheel from the driver's seat. To choose the place yourself, set a waypoint ahead of the driver and select **Use GPS pin for stop**. Both rows appear only while the stop can be moved.
 
-Each new stop has a 30% flight chance. Retrying the same driver and vehicle within a minute preserves the previous decision. **ALPR and lidar** show patrol speed and front and rear readings. Scanning starts off. Plate checks can be sent over the radio or opened in the MDT.
+Each new stop has a 30% flight chance. Retrying the same driver and vehicle within a minute preserves the previous decision. **ALPR and lidar** show patrol speed and front and rear readings. Scanning starts off. Plate checks can be sent over the radio or opened in the MDT. Set **Radar auto lock** on the Traffic stop page to a limit, and the first car above it is locked with its plate.
+
+**Breath Test** is on the wheel's Scene page while you stand beside a stopped driver. A driver may refuse to sign a ticket, and minor violations can be a written warning instead.
+
+## Searches and evidence
+
+Take evidence bags at the trunk of your own patrol car. Photograph or collect what you find on people, in cars, in trunks and on the ground, then store the filled bag in your trunk. **Body camera on / off** under **Police services → Scene and evidence** shows a camera overlay on your normal view, and evidence found while it is on counts as filmed. The same page places cones and barriers, 12 at most.
 
 ## Custody and booking
 
@@ -144,17 +154,18 @@ Use a free rear door on a four-seater or the front passenger door on a two-seate
 
 ## Mobile data terminal
 
-- **People** — Request a photo ID and verify it against the fictional registry. A mismatch stays consistent on repeat checks. The person page shows registered vehicles, prior convictions, citations, pending charges and warrant history.
+- **On the laptop** — In a parked patrol car the camera leans in and the records show on the car's own laptop. A motorcycle and cars without a laptop use a tablet.
+- **People** — **Look up driver of vehicle ahead** opens the record of the person driving in front of you. Request a photo ID and verify it against the fictional registry. A mismatch stays consistent on repeat checks. The person page shows registered vehicles, prior convictions, citations, pending charges and warrant history.
 - **Plates** — Scan the vehicle ahead or type a plate. Check the model, colour, registration, tags, insurance, BOLO and owner. Verify the driver separately. A filing opened through registration includes the plate.
-- **Cases** — Choose from **12 criminal charges and 15 tickets**. Review evidence and fines before filing. Open a pending criminal case to request a warrant. Reopen the docket after the hearing to see the verdict. The default hearing delay is five real minutes, including time outside the game. Change `HearingDelayMinutes` under `[MDT]` for future cases.
+- **Cases** — Choose from **18 criminal charges and 39 violations**. The court weighs the evidence you collected: bagged items, photos, a witness statement and what you saw. Open a pending criminal case to request a warrant. Reopen the docket after the hearing to see the verdict. The default hearing delay is five real minutes, including time outside the game. Change `HearingDelayMinutes` under `[MDT]` for future cases.
 
 ## Assistance, fleet and lighting
 
-**T → Request assistance** offers ground backup, air support with a spotlight, EMS, fire, hook towing, flatbed recovery and a coroner. Backup selects the marked Lowline or Montagne with equal probability. **Dismiss responding units** releases patrol, air, EMS and fire. **Cancel recovery** recalls a recovery job before departure. **Radio traffic** keeps the latest 24 transmissions.
+**T → Request assistance** offers ground backup, air support with a spotlight, EMS, fire, hook towing, flatbed recovery and a coroner. Backup comes in your department's own cars. In a pursuit, one car chases and the others follow it. **Motorcycle backup** is available where the department has riders. **Dismiss responding units** releases patrol, air, EMS and fire. **Cancel recovery** recalls a recovery job before departure. **Radio traffic** keeps the latest 24 transmissions.
 
 To recover a car, stand near its hood or side and mark it while stationary and empty. The trunk is reserved for searches. Request **Load onto flatbed** for the most reliable pickup. A previous installation may still bind marking to **Numpad 9** on foot. At an unlocked door, F can enter the car instead.
 
-Station services include the motor pool, locker, armory and vehicle workshop. Supported vehicles have options for paint, livery, equipment and saved wheels. The locker offers seven police models and **Restore story character**. Station positions and vehicle lists are configurable in `mods/Florinida FR-station.ini`. Restart after editing the file. The map shows one department marker from afar and the individual service icons up close; on duty with a prisoner, the jail marker takes priority.
+Station services include the motor pool, locker, armory and vehicle workshop. Supported vehicles have options for paint, livery, equipment and saved wheels. The locker offers your department's uniform for Jason and Lucia, a hat, shirt or vest where the game has one, and **Restore story character**. Key Lento's station positions and vehicle list are configurable in `mods/Florinida FR-station.ini`. Restart after editing the file. The map shows one department marker from afar and the individual service icons up close; on duty with a prisoner, the jail marker takes priority.
 
 In a patrol vehicle, press **N** or the controller's siren button to cycle through **Code 2** (lights only), **Code 3** (lights and siren) and **Code 1** (off). On foot, **N** still tackles.
 
@@ -171,7 +182,7 @@ The installer includes dispatcher and civilian voice clips and a street table. U
 ## Troubleshooting
 
 - **`getPatterns` missing in `ViceMenu.asi`** — Close the game and run Setup again. If Repair is unavailable, check VODKA’s extra mods folder for duplicate loaders. Reinstall a matching ViceHook and ViceMenu pair or temporarily move the original `ViceMenu.asi` out of the active mods folder. The copy under `Temp` is recreated. A custom DLL stays untouched. Keep ZombieMode and its required runtime separate from ViceMenu.
-- **Radio won't open** — Put the game phone away, tap its back binding and try T again in free roam. Check the latest lines in `mods/Florinida FR.log` for **Florinida FR 0.8.1** and `Input / VODKA` or `Input / LARP`. Check `mods/ViceHook.log` for runtime errors.
+- **Radio won't open** — Put the game phone away, tap its back binding and try T again in free roam. Check the latest lines in `mods/Florinida FR.log` for **Florinida FR 1.0.0** and `Input / VODKA` or `Input / LARP`. Check `mods/ViceHook.log` for runtime errors.
 - **LARP trainer message on VODKA** — Check that Setup updated the folder containing the `vodka.exe` you actually run. In **Mods**, check the optional extra folder for duplicate plugins. Keep a single copy of the updated DLL and matching renderer. Restart the game.
 - **Stalled call** — If all nearby lanes are occupied, leave room for dispatch to retry. You can also stand down and request another call. The 24/7 can remain locked. See [known issues and next fixes](RELEASE-NOTES.md).
 - **Update or uninstall** — Use the same Setup executable. Uninstall keeps your records, settings, logs and the shared ViceHook runtime. The [developer guide](TESTING.md) covers package checks and building from source.

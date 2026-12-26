@@ -25,6 +25,7 @@
 // GTA's usual menu scale 0.35 at ~15 px on 720p, ~23 px on 1080p.
 #pragma once
 #include "engine/draw.h"
+#include "../../api.h"
 
 #include <cstdint>
 
@@ -55,6 +56,11 @@ Status GetStatus();
 std::uint64_t RequestPortrait(std::uint64_t token);
 // Normalized roof-bar endpoints. Radius is 20 cm projected as a fraction of screen height.
 void ProjectBar(float x1,float y1,float x2,float y2,float radius,unsigned level);
+// Four normalized corners (top left, top right, bottom right, bottom left) of a screen in the world, or null.
+// Items between ScreenBegin and ScreenEnd are drawn onto it in perspective, and not at all without fresh corners.
+void ProjectScreen(const float* corners);
+// Icons over places in the world (api.h FlorinidaPoints).
+void ProjectPoints(const FlorinidaPoint* points,int count);
 uint64_t ReadLampMask(unsigned char* pixels,unsigned size);
 
 struct PresentContext {

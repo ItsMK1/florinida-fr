@@ -6,6 +6,7 @@
 #pragma comment(lib,"ole32.lib")
 #pragma comment(lib,"xaudio2.lib")
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <algorithm>
@@ -13,6 +14,14 @@
 #include <string>
 #pragma comment(lib,"winmm.lib")
 
+// The game sounds on while another window is in front; only a minimised one is quiet.
+inline bool gameShown(){
+    static std::atomic<HWND> game{nullptr};
+    DWORD process=0;const HWND front=GetForegroundWindow();
+    GetWindowThreadProcessId(front,&process);
+    if(process==GetCurrentProcessId())game=front;
+    return game.load() && !IsIconic(game);
+}
 // Play a short, original two-tone pulse. The script must refresh it while the unit
 // is within earshot, so a suspended script cannot leave a looping alarm behind.
 class StoreAlarm {
@@ -37,10 +46,8 @@ public:
         nextPulse=0;
     }
     void update(float metres,bool active) {
-        DWORD windowProcess=0;
-        GetWindowThreadProcessId(GetForegroundWindow(),&windowProcess);
         const float radius=ambulance?110.f:70.f;
-        if(!volume || !active || !(metres<radius) || windowProcess!=GetCurrentProcessId()) { stop(); return; }
+        if(!volume || !active || !(metres<radius) || !gameShown()) { stop(); return; }
         const auto now=GetTickCount64();
         if(now<nextPulse) return;
         nextPulse=now+(ambulance?500:900);
@@ -161,10 +168,8 @@ public:
     void update(float metres,float side,bool active){
         if(recording.empty()){fallback.update(metres,active);return;}
         if(!active){stop();return;}
-        DWORD windowProcess=0;
-        GetWindowThreadProcessId(GetForegroundWindow(),&windowProcess);
         const auto gain=mix(metres,side,StoreAlarm::volume);
-        if(!(gain.left+gain.right>0.f) || windowProcess!=GetCurrentProcessId()){
+        if(!(gain.left+gain.right>0.f) || !gameShown()){
             if(voice && !paused){voice->Stop();paused=true;}
             return;
         }

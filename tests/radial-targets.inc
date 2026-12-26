@@ -56,7 +56,7 @@
     currentFieldHint={Action::AskID,whPerson,{},L"Ask this person for ID",whOn};
     idShift=whOn;aimOptions=FreezePrompt|CuffPrompt;highlighted=whPerson;highlightedCar={};
     const auto whFoot=wheelContext();
-    expect(whFoot.mode==WheelMode::OnFoot && whFoot.generation==whOn && whFoot.count==8);
+    expect(whFoot.mode==WheelMode::OnFoot && whFoot.generation==whOn && whFoot.count==9); // Talk is the last one
     expect(whFoot.slot(Action::AskID)==0 && whFoot.slot(Action::RequestEMS)==7 && whFoot.slot(Action::TrafficStop)<0);
     expect(whFoot.can(Action::AskID) && whFoot.can(Action::Freeze) && whFoot.can(Action::RequestGround));
     // CuffPrompt alone means no freeze yet: no wheel Cuff.
@@ -111,7 +111,11 @@
     busy=true;expect(!wheelContext().can(Action::Book));whIdle();
     intakeSubject=whOther;expect(!wheelContext().can(Action::Book));
     intakeSubject=whPerson;wheelState={whOn,true};aimOptions=BookPrompt|EscortPrompt|SearchPrompt;
-    expect(wheelContext().can(Action::Book) && wheelContext().can(Action::Drag) && wheelContext().can(Action::Search));
+    expect(wheelContext().can(Action::Book) && wheelContext().can(Action::Drag) && wheelContext().can(Action::Search) && !wheelContext().can(Action::AskID));
+    // Away from the jail desk a cuffed prisoner can be asked for ID. The request pins them.
+    aimOptions=EscortPrompt|SearchPrompt;
+    const auto whAsk=wheelContext();
+    expect(whAsk.can(Action::AskID) && sendWheel(Action::AskID,whAsk) && pending && pending->target==whPerson && pending->fromWheel && !pending->fromField);whIdle();
     aimOptions=StopEscortPrompt|RearLeftPrompt;highlightedCar=whCar;
     expect(wheelContext().mode==WheelMode::Custody && wheelContext().can(Action::Seat) && !wheelContext().can(Action::Book));
     // Steering the wheel also turns the camera, so the prisoner's prompt can come or go before release.
@@ -132,7 +136,7 @@
     wheelState={whOn,false,true};wheelState.plateCar=whCar;
     currentFieldHint={Action::TrafficStop,whPerson,whCar,L"Pull over vehicle ahead",whOn};
     const auto whDrive=wheelContext();
-    expect(whDrive.mode==WheelMode::Driving && whDrive.count==4 && whDrive.enabled==0xFu && whDrive.slot(Action::Freeze)<0);
+    expect(whDrive.mode==WheelMode::Driving && whDrive.count==6 && (whDrive.enabled&0xFu)==0xFu && whDrive.slot(Action::Freeze)<0);
     currentFieldHint.car=whElse;
     expect(!sendWheel(Action::TrafficStop,whDrive) && !pending);
     currentFieldHint.car=whCar;
@@ -155,7 +159,7 @@
     confirmedTowMark=whTow;
     currentFieldHint={Action::AskID,whPerson,whCar,L"Request driver's license",whOn,true};
     const auto whStop=wheelContext();
-    expect(whStop.mode==WheelMode::TrafficStop && whStop.count==7 && whStop.enabled==0x7Fu && whStop.plate==whCar);
+    expect(whStop.mode==WheelMode::TrafficStop && whStop.count==8 && (whStop.enabled&0x7Fu)==0x7Fu && whStop.plate==whCar);
     expect(sendWheel(Action::AskID,whStop) && pending->doorCar==whCar && pending->target==whPerson && pending->fromField);
     // Execution: AskID for a stop that is not the one running now.
     expect(trafficStop.vehicle!=whCar && act(*pending,player)==L"Traffic stop changed. Open the wheel again.");
@@ -165,6 +169,16 @@
     expect(!wheelContext().can(Action::AskID));
     currentFieldHint={Action::AskID,whOther,{},L"Ask this person for ID",whOn};
     expect(!wheelContext().can(Action::AskID) && !sendWheel(Action::AskID,whStop) && !pending);
+    currentFieldHint={Action::AskID,whPerson,whCar,L"Request driver's license",whOn,true};
+    // Out of the car and cuffed beside the officer, the driver can still be asked; another prisoner cannot.
+    currentFieldHint={};wheelState.held=whPerson;
+    {const auto whAimed=std::exchange(highlighted,Ped{});
+    const auto cuffed=wheelContext();
+    expect(cuffed.mode==WheelMode::TrafficStop && cuffed.can(Action::AskID) && cuffed.person.ped==whPerson);
+    expect(sendWheel(Action::AskID,cuffed) && pending->target==whPerson && !pending->doorCar.valid() && !wheelStale(*pending));
+    whIdle();
+    wheelState.held=whOther;expect(!wheelContext().can(Action::AskID) && !sendWheel(Action::AskID,cuffed) && !pending);highlighted=whAimed;}
+    wheelState.held={};
     currentFieldHint={Action::AskID,whPerson,whCar,L"Request driver's license",whOn,true};
     // Run Plate reads the stop car, not the car ahead, and only while the stop car is in reach.
     expect(sendWheel(Action::RadioPlate,whStop) && pending->doorCar==whCar && pending->target==whPerson);

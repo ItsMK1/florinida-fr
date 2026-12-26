@@ -1,6 +1,6 @@
 {
     using namespace patrol;
-    checkingID=true; insideStop=false; officerPosition={};
+    checkingID=true; insideStop=false; officerPosition={};forcedMood=Mood::Easy;
     sync(true,nullptr,{});
     const Ped passenger{22,1};
     static auto previousDialogueNative=vh::runtime.call;
@@ -62,6 +62,34 @@
     expect(!conversation().subject.valid() && !quietPerson);
     officerPosition={};aimed={};
     {
+        // 0.8.2 moods: the answer follows the mood, the same question later is noticed, and calming them changes both.
+        auto say=[&](Topic topic){act(ask(topic),player);return takeDialogueSpeech().value_or(L"");};
+        auto offers=[&](Topic topic){for(const auto& row:conversation().options)if(row.key==unsigned(topic))return true;return false;};
+        forcedMood=Mood::Nervous;view=beginTalk(civilian);
+        expect(view.heading==L"Pedestrian / nervous" && offers(Topic::Reassure) && evidenceDesk.jumpy==civilian);
+        const auto nervous=say(Topic::Business);
+        expect(nervous==L"Nothing. Just waiting. Is that okay?" && say(Topic::Business)==nervous); // repeated at once
+        say(Topic::Main);expect(say(Topic::Business)==L"I already told you. Why are you asking again?");
+        expect(say(Topic::Reassure).find(L"Okay.")==0 && conversation().heading==L"Pedestrian" && !offers(Topic::Reassure));
+        const auto easy=say(Topic::Business);
+        expect(easy!=nervous && easy.find(L"already")==std::wstring::npos);
+        forcedMood=Mood::Annoyed;view=beginTalk(civilian);
+        speaking.variant=1;expect(say(Topic::Reassure)==L"Don't tell me to relax. Just do your job." && speaking.mood==Mood::Annoyed && !offers(Topic::Reassure));
+        // What is in the trunk decides the driver's answer, and the answer settles the search.
+        TalkSession hider;hider.role=TalkRole::Driver;hider.hiding=true;
+        expect(talkReply(hider,Topic::Contraband).find(L"There's something in the trunk")==0);
+        hider.mood=Mood::Nervous;expect(talkReply(hider,Topic::Contraband)==L"No. Why? What did you hear?");
+        hider.bac=8;expect(talkReply(hider,Topic::Drinking).find(L"swear")==std::wstring::npos); // drink shows whatever the mood
+        const Vehicle asked{77,1};
+        evidenceDesk.allow(asked,false);evidenceDesk.allow(asked,true);
+        expect(evidenceDesk.consents.back().car==asked && !evidenceDesk.consents.back().agreed && !evidenceDesk.consents.back().told);
+        evidenceDesk.consents.pop_back();evidenceDesk.jumpy={};
+        unsigned moods[3]{};for(uint64_t n=1;n<=300;++n){forcedMood={};++moods[int(moodOf({n*8192,1},true))];}
+        expect(moods[1]>150 && moods[0] && moods[2]);
+        forcedMood=Mood::Easy;endConversation();monitorTalk(player,desired,shift,{});
+        puts("Moods: nervous and annoyed answers, repeated questions, reassurance, honest drivers and spoken consent passed.");
+    }
+    {
         // 0.6.0 welfare check: one opener, a reply from the person's actual state,
         // follow-ups that branch on it, and no service request from any answer.
         auto keys=[](){
@@ -70,7 +98,7 @@
         auto offers=[&](Topic topic){const auto k=keys();return std::find(k.begin(),k.end(),unsigned(topic))!=k.end();};
         auto welfareLine=[&](){act(ask(Topic::Welfare),player);return takeDialogueSpeech();};
         view=beginTalk(civilian);
-        expect(offers(Topic::Local) && offers(Topic::Welfare) && view.options.size()==2);
+        expect(offers(Topic::Local) && offers(Topic::Welfare) && offers(Topic::Business) && offers(Topic::Carrying) && !offers(Topic::Reassure) && view.options.size()==4);
         auto fine=welfareLine();
         expect(fine && (fine->find(L"I'm fine")==0 || fine->find(L"I'm doing alright")==0));
         expect(offers(Topic::WelfareHelp) && offers(Topic::Saw) && !offers(Topic::WelfareEMS) && !offers(Topic::WelfareCause));

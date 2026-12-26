@@ -32,7 +32,7 @@
     static Ped gearActive{}; // PLAYER_PED_ID; empty = gearOwner
     gearOwner=player;
     vh::runtime.spawnObject=[](uint64_t key,Vector3,Object* out)->BOOL{
-        expect(key==GearVisual::walkieModel);
+        expect(key==GearVisual::modelFor(gearVisual.item));
         if(gearSpawnYield==1)gearInCar=true;
         if(gearSpawnYield==2)setHandheld(0);
         if(gearSpawnYield==3)gearActive=gearSwapPed;
@@ -78,14 +78,14 @@
             case 0x6C660BB25792A0F9ull: // GET_ENTITY_COORDS: the swapped-in ped stands where the player stood
                 if(args[0]==gearSwapPed.a){memcpy(ret,&officerPosition,sizeof(officerPosition));return ret;}
                 return originalGearCall();
-            case CuffProp::objectCheck:expect(args[0]==GearVisual::walkieModel);ret[0]=1;return ret;
+            case CuffProp::objectCheck:expect(args[0]==GearVisual::walkieModel || args[0]==GearVisual::modelFor(GearVisual::PadWalk) || args[0]==GearVisual::testerModel);ret[0]=1;return ret;
             case GearVisual::startScenario:{
                 // (ped, 671519d0, 0, FALSE, 0, -1.f, FALSE) as in 3c80c1e9 and a65f57a9.
                 float wait=0;memcpy(&wait,&args.at(6),sizeof(wait));
-                expect(args.size()==8 && args[0]==player.a && args[2]==0x671519d0u && !args[3] && !args[4] && !args[5] && wait==-1.f && !args[7]);
+                expect(args.size()==8 && args[0]==player.a && args[2]==(padWanted?0x34609dacu:0x671519d0u) && !args[3] && !args[4] && !args[5] && wait==-1.f && !args[7]);
                 ++gearScenarioRequests;if(gearScenarioStarts)gearScenario=true;return ret;
             }
-            case GearVisual::usingScenarioHash:expect(args[0]==player.a && args[2]==0x671519d0u);ret[0]=gearScenario;return ret;
+            case GearVisual::usingScenarioHash:expect(args[0]==player.a && args[2]==GearVisual::scenarioOf(gearVisual.item));ret[0]=gearScenario;return ret;
             case GearVisual::anyScenario:if(args[0]==player.a){ret[0]=gearScenario || gearOtherScenario;return ret;}return originalGearCall();
             case 0xE9500D321E10C3EDull:
                 if(args[0]==player.a){++gearClears;gearScenario=false;return ret;}
@@ -250,6 +250,29 @@
     expect(gearLoads==4 && gearSpawns==4);
     gearVisual.update(player,false,g+10);
     expect(gearErased==4 && gearDrops==4 && !gearVisual.item);
+    // The ticket pad: its own stock scenario, ended once when the officer steps away.
+    setHandheld(0);g+=20;gearVisual.update(player,true,g);
+    {
+        const auto padRequests=gearScenarioRequests,padClears=gearClears;
+        padWanted=GearVisual::Pad;g+=10;gearVisual.update(player,true,g);g+=10;gearVisual.update(player,true,g);
+        expect(gearScenarioRequests==padRequests+1 && gearVisual.item==GearVisual::Pad && lastIs("Gear / ticket pad / scenario confirmed"));
+        padWanted=0;g+=10;gearVisual.update(player,true,g);
+        expect(gearClears==padClears+1 && !gearScenario && !gearVisual.item);
+        g+=6000;gearVisual.update(player,true,g);gearScenarioRequests=padRequests;gearClears=padClears;
+        // Walking: a pad in the left hand once the standing pose is gone. A stall frees the hands for this ticket.
+        const auto was=std::make_tuple(gearLoads,gearDrops,gearStops,gearSpawns,gearErased,gearAttaches,gearDetaches,gearPlays,gearSpeed,gearMove);
+        const unsigned loads=gearLoads;
+        gearOtherScenario=true;padWanted=GearVisual::PadWalk;g+=10;gearVisual.update(player,true,g);expect(!gearVisual.item && gearLoads==loads);
+        gearOtherScenario=false;gearMove=1.f;gearSpeed=1.6f;g+=10;gearVisual.update(player,true,g);g+=10;gearVisual.update(player,true,g);
+        expect(gearVisual.item==GearVisual::PadWalk && gearVisual.step==GearVisual::Step::Loop && gearModel==GearVisual::padModels[4] && gearBoneName==style("PH_L_Hand"));
+        gearSpeed=0.f;g+=10;gearVisual.update(player,true,g);g+=GearVisual::stallMs;gearVisual.update(player,true,g);expect(padWalkOff);
+        padWalkOff=false;padWanted=0;gearMove=0.f;g+=10;gearVisual.update(player,true,g);expect(!gearVisual.item && !gearPropAlive);
+        testerWanted=true;g+=10;gearVisual.update(player,true,g);g+=10;gearVisual.update(player,true,g);
+        expect(gearVisual.item==GearVisual::Tester && gearModel==GearVisual::testerModel && gearBoneName==style("PH_R_Hand") &&
+            gearVisual.clip==style("action_ped_00") && gearVisual.dict!=style("ambient@iteminteraction@clothing@rh@from_hip@walkietalkie"));
+        testerWanted=false;g+=10;gearVisual.update(player,true,g);expect(!gearVisual.item && !gearPropAlive);
+        std::tie(gearLoads,gearDrops,gearStops,gearSpawns,gearErased,gearAttaches,gearDetaches,gearPlays,gearSpeed,gearMove)=was;
+    }
     // Off duty with the MDT open ends our verified scenario once.
     setHandheld(2);g+=20;gearVisual.update(player,true,g);g+=10;gearVisual.update(player,true,g);
     expect(gearScenarioRequests==2 && gearScenario && gearVisual.item==GearVisual::Tablet);

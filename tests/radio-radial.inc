@@ -47,7 +47,7 @@ static void exerciseRadioRadial() {
     auto stopCase=wheelTestContext(M::TrafficStop,{A::AskID,A::DriverOut,A::SearchVehicle,A::Tow,A::EndTrafficStop,A::RequestGround,A::RadioPlate},0x7Fu);
     stopCase.tow={90,1}; // without a marked vehicle this direction offers Talk
     auto footCase=wheelTestContext(M::OnFoot,{A::AskID,A::Freeze,A::Cuff,A::Search,A::Drag,A::Seat,A::RequestGround,A::RequestEMS},0xFBu); // Cuff off
-    const auto drivingCase=wheelTestContext(M::Driving,{A::TrafficStop,A::RadioPlate,A::RequestGround,A::RequestAir},0xFu);
+    const auto drivingCase=wheelTestContext(M::Driving,{A::TrafficStop,A::RadioPlate,A::RequestGround,A::RequestAir,A::ToggleRadar,A::LockRadar},0x1Fu); // no reading to lock yet
     const auto pursuitCase=wheelTestContext(M::Pursuit,{A::Roadblock,A::RequestGround,A::RequestAir},0x6u); // no roadblock target
 
     // Traffic stop: exact eight slots, neutral hub, keyboard footer.
@@ -108,6 +108,14 @@ static void exerciseRadioRadial() {
     footCase.enabled=0xFFu; footCase.person.mask|=patrol::FrozenPrompt|patrol::StopEscortPrompt;
     require(wheelTestOpen(footCase,1) && wheelTestSlot(1,L"Cuff",FlorinidaIconCuffs,true) && wheelTestSlot(3,L"Stop Escort",FlorinidaIconEscort,true));
     require(!actionWheel::release() && wheelTestSends==3 && wheelTestAction==A::Cuff);
+    // The job at hand takes the MDC's place on foot, and only while there is one.
+    const std::tuple<A,const wchar_t*,FlorinidaRadialIcon> jobs[]{{A::ServeTicket,L"Serve",FlorinidaIconTicket},{A::Photograph,L"Photo",FlorinidaIconCamera},
+        {A::CollectEvidence,L"Collect",FlorinidaIconEvidence},{A::TakeBags,L"Bags",FlorinidaIconEvidence}};
+    for(const auto& [job,label,icon]:jobs) {
+        auto jobCase=wheelTestContext(M::OnFoot,{job},1u);jobCase.mdc=false;jobCase.job=job;
+        require(wheelTestOpen(jobCase,5) && wheelTestSlot(5,label,icon,true));
+        jobCase.mdc=true;require(wheelTestOpen(jobCase,5) && wheelTestSlot(5,L"Open MDT",FlorinidaIconTablet,true));
+    }
     footCase.enabled=0x40u; // only Backup: Freeze muted, EMS muted
     require(wheelTestOpen(footCase,7) && wheelTestSlot(1,L"Freeze",FlorinidaIconFreeze,false) && wheelTestSlot(7,L"EMS",FlorinidaIconMedical,false));
     require(!actionWheel::release() && wheelTestSends==3);
@@ -118,7 +126,8 @@ static void exerciseRadioRadial() {
     require(wheelTestSlot(0,L"Pull Over",FlorinidaIconPullOver,true) && wheelTestSlot(2,L"Air Support",FlorinidaIconHelicopter,true));
     require(wheelTestSlot(5,L"Open MDT",FlorinidaIconTablet,true) && wheelTestSlot(6,L"Backup",FlorinidaIconPatrolCar,true));
     require(wheelTestSlot(7,L"Run Plate",FlorinidaIconPlate,true));
-    for(unsigned i:{1u,3u,4u}) require(wheelTestSlot(i,L"",FlorinidaIconNone,false));
+    require(wheelTestSlot(1,L"Radar",FlorinidaIconRadar,true) && wheelTestSlot(4,L"Lock Speed",FlorinidaIconLock,false));
+    require(wheelTestSlot(3,L"",FlorinidaIconNone,false));
     wheelTestDirection=3; actionWheel::update(XINPUT_GAMEPAD{});
     require(actionWheel::paint() && wheelTestShown.selected==-1 && !actionWheel::release() && wheelTestSends==3);
     require(wheelTestOpen(drivingCase,2,true) && !actionWheel::release() && wheelTestSends==4 && wheelTestAction==A::RequestAir);

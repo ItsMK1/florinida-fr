@@ -750,6 +750,149 @@
     expect(activePlayer==player && !uniformPed.valid() && jasonLocker.owner==player);
     expect(jasonLocker.restore(f) && f.issued==f.released);
     puts("Failed police model or uniform reference spawn left the current uniform and player in place.");
+    // Every officer's name tag is part of the uniform, police (1f3f0430, e9bf656d) and sheriff (509d38fd, 43544cfc).
+    for(unsigned tag:{0x1f3f0430u,0xe9bf656du,0x509d38fdu,0x43544cfcu}){
+        JasonLocker::Look look(1);look[0].item=tag;look[0].category=0xf964bfb7u;
+        JasonLocker::classify(look);
+        expect(JasonLocker::gear(look[0].category) && !JasonLocker::body(look[0].category) && !JasonLocker::headwear(look[0].category));
+    }
+    // Fitted when the game takes it; refused, the rest of the uniform still goes on.
+    {
+        const auto fullOfficer=f.officer;
+        f.officer.push_back({0x1f3f0430u,1,JasonLocker::nameTag});
+        for(const bool tagOff:{false,true}){
+            f.rejectTag=tagOff;f.worn=f.before;
+            expect(dressStory(player,f,f.story).find(L"equipped the")!=std::wstring::npos);
+            expect(JasonLocker::has(f.worn,f.officer.back())==!tagOff && JasonLocker::has(f.worn,f.officer[1]));
+            expect(jasonLocker.restore(f) && f.issued==f.released);
+        }
+        f.rejectTag=false;f.officer=fullOfficer;
+    }
+    // Two hats listed for one slot, as on the male trooper: the first is worn, the other is never asked for.
+    {
+        const auto fullOfficer=f.officer;
+        f.officer.erase(std::remove_if(f.officer.begin(),f.officer.end(),[](const auto& p){return JasonLocker::headwear(p.category);}),f.officer.end());
+        const JasonLocker::Piece first{0x37afc76eu,0x44e21c90u,style("hats")},second{0x85ff9757u,0x44e21c90u,style("hats")};
+        f.officer.push_back(first);f.officer.push_back(second);f.worn=f.before;
+        expect(dressStory(player,f,f.story).find(L"equipped the")!=std::wstring::npos);
+        expect(JasonLocker::has(f.worn,first) && !JasonLocker::has(f.worn,second));
+        expect(jasonLocker.restore(f) && f.issued==f.released);
+        f.officer=fullOfficer;f.worn=f.before;
+    }
+    // Hat, shirt and vest options: only that department's pieces, kept through a repair, off again before his own clothes return.
+    {
+        const auto fullOfficer=f.officer;const auto fullShop=f.shop;
+        const auto hats=style("hats"),shirts=style("shirts"),vest=JasonLocker::vestSlot;
+        agency::selected=agency::viceBeach;f.story=unsigned(jasonChoice);f.worn=f.before;
+        expect(fitOption(player,f,VestOption)==L"Put on Cop Jason or Cop Lucia first.");
+        for(auto& item:f.officer)if(JasonLocker::role(item.category)==1){item.item=0xc5242555u;item.variant=0x2b21d9ebu;}
+        f.shop={{0x61a0f160u,plainVariant,hats},{0x0a994352u,plainVariant,hats},{0x994e63efu,plainVariant,shirts},{sharedVest,plainVariant,vest}};
+        expect(dressStory(player,f,f.story).find(L"equipped the")!=std::wstring::npos);
+        const auto wearing=[&](unsigned item){return std::any_of(f.worn.begin(),f.worn.end(),[&](const auto& p){return p.item==item;});};
+        const auto hatsOn=[&]{return std::count_if(f.worn.begin(),f.worn.end(),[](const auto& p){return JasonLocker::headwear(p.category);});};
+        for(int guard=0;hatsOn() && guard<8;++guard)fitOption(player,f,HatOption);
+        expect(!hatsOn());
+        expect(fitOption(player,f,HatOption)==L"Hat changed." && wearing(0x61a0f160u) && hatsOn()==1 && jasonLocker.bareLook!=JasonLocker::none);
+        // cdf30e8a is refused by the game here: the next one is tried.
+        expect(fitOption(player,f,HatOption)==L"Hat changed." && wearing(0x0a994352u) && hatsOn()==1);
+        expect(fitOption(player,f,HatOption)==L"Hat off." && !hatsOn());
+        expect(fitOption(player,f,ShirtOption)==L"Shirt changed." && wearing(0x994e63efu) && !wearing(0xc5242555u));
+        expect(fitOption(player,f,ShirtOption)==L"Shirt changed." && wearing(0xc5242555u) && !wearing(0x994e63efu));
+        // The new shirt falls off after the change: the old one is really put back.
+        f.dropShop=true;
+        expect(fitOption(player,f,ShirtOption)==L"That piece did not hold. Previous look restored." && wearing(0xc5242555u) && !wearing(0x994e63efu));
+        f.dropShop=false;
+        expect(fitOption(player,f,VestOption)==L"Vest on." && wearing(sharedVest));
+        const auto dressed=f.worn;
+        f.worn=f.before; // the game rebuilt his clothes
+        jasonLocker.inspectAt=0;
+        for(ULONGLONG now=100000;now<106000 && !wearing(sharedVest);now+=800)jasonLocker.maintain(f,player,now);
+        expect(wearing(sharedVest) && f.worn.size()==dressed.size());
+        // One that does not hold: the look from before is asked back and nothing is recorded.
+        f.mismatch=true;const auto issuedLook=jasonLocker.dutyLook;
+        expect(fitOption(player,f,ShirtOption)==L"That piece did not hold. Previous look restored." && jasonLocker.dutyLook==issuedLook && wearing(sharedVest));
+        f.mismatch=false;
+        // The game leaves the vest on under the new look: it is taken off by itself.
+        f.clings=true;
+        expect(fitOption(player,f,VestOption)==L"Vest off." && !wearing(sharedVest));
+        f.clings=false;
+        // Nothing could be put on: the uniform he wears is left alone.
+        f.refused=true;const auto kept=f.worn.size();
+        expect(fitOption(player,f,VestOption)==L"That piece did not hold. Previous look restored." && f.worn.size()==kept && jasonLocker.owner==player && !jasonLocker.restoring);
+        f.refused=false;
+        // Neither the new shirt nor the old look goes on: never left half dressed under a "restored" message.
+        f.dropShop=true;f.stuckAfter=f.wearCalls+1;
+        expect(fitOption(player,f,ShirtOption)==L"The uniform did not hold. Your own clothes were requested back." && !wearing(0xc5242555u));
+        f.dropShop=false;f.stuckAfter=0;
+        expect(jasonLocker.restore(f) && f.issued==f.released && f.worn.size()==f.before.size());
+        // A department without a rider, then one that puts a helmet on its patrol officer, for both characters.
+        agency::selected=agency::hamlet;
+        expect(dressRider(player,f)==L"Hamlet has no motorcycle unit." && !jasonLocker.owner.valid());
+        agency::selected=agency::leonard;
+        for(const unsigned record:{unsigned(jasonChoice),unsigned(luciaChoice)}){
+            const auto helmet=riderHelmet(record==unsigned(luciaChoice));
+            f.story=record;f.worn=f.before;f.shop.clear();
+            expect(dressRider(player,f).find(L"helmet did not fit")!=std::wstring::npos && !jasonLocker.owner.valid() && f.issued==f.released);
+            f.shop={{helmet,plainVariant,style("helmets")}};f.worn=f.before;
+            expect(dressRider(player,f)==JasonLocker::label(record)+L" equipped the Leonard County motorcycle uniform.");
+            expect(wearing(helmet) && hatsOn()==1 && jasonLocker.bike && jasonLocker.bareLook==JasonLocker::none);
+            // From uniform to uniform: his own clothes stay the saved ones.
+            expect(dressRider(player,f).find(L"motorcycle uniform")!=std::wstring::npos && wearing(helmet));
+            expect(jasonLocker.restore(f) && f.issued==f.released && f.worn.size()==f.before.size() && !jasonLocker.bike);
+        }
+        // The game takes only the version its own rider wears: that one is asked for, and the rider stays until the uniform is off.
+        f.story=unsigned(jasonChoice);f.worn=f.before;
+        f.rider=f.shop={{riderHelmet(false),0x1234u,style("helmets")}};
+        expect(dressRider(player,f).find(L"motorcycle uniform")!=std::wstring::npos && wearing(riderHelmet(false)) && jasonLocker.helmetRider==civilian);
+        {const auto gone=f.removed;expect(jasonLocker.restore(f) && f.removed==gone+1 && !jasonLocker.helmetRider.valid());}
+        f.rider.clear();
+        // The backup officer's helmet: refused, their look stays; fitted, it takes the cap's place.
+        f.shop.clear();f.worn=f.officer;const auto crewLook=f.worn.size();
+        Ped lender{};
+        expect(!fitRiderHelmet(f,player,false,lender) && lender==civilian && f.worn.size()==crewLook && f.issued==f.released);
+        f.shop={{riderHelmet(false),plainVariant,style("helmets")}};
+        expect(fitRiderHelmet(f,player,false,lender) && lender==civilian && wearing(riderHelmet(false)) && hatsOn()==1 && f.issued==f.released);
+        f.officer=fullOfficer;f.shop=fullShop;f.worn=f.before;agency::selected=agency::keyLento;f.story=unsigned(jasonChoice);
+        for(unsigned at=0;at<agency::readyCount;++at)for(bool female:{false,true}){
+            const auto& extras=uniformExtras(at,female);
+            const bool sheriff=at==11 || at==12 || at==13 || at==14;
+            expect(extras.vest==(at==15?0u:sheriff?(female?0xc6c3585du:0x0ee1c578u):female?0x9e268724u:0x95abba1eu));
+            expect(extras.shirts.size()!=1);
+            if(!extras.shirts.empty())expect(extras.shirts.front()==JasonLocker::uniformItems[at][female?0:3]);
+        }
+        // Highway Patrol has no vest: not offered, and nothing changes if it is asked for. Then a sheriff's own one.
+        for(const bool female:{false,true}){
+            agency::selected=agency::highway;f.story=unsigned(female?luciaChoice:jasonChoice);f.worn=f.before;f.shop.clear();
+            expect(dressStory(player,f,f.story).find(L"equipped the")!=std::wstring::npos);
+            const auto plain=f.worn.size();
+            expect(fitOption(player,f,VestOption)==L"This department has no vest." && f.worn.size()==plain);
+            expect(jasonLocker.restore(f) && f.issued==f.released);
+            agency::selected=agency::mariana;const unsigned next=female?0xc6c3585du:0x0ee1c578u;f.shop={{next,plainVariant,vest}};
+            expect(dressStory(player,f,f.story).find(L"equipped the")!=std::wstring::npos);
+            expect(fitOption(player,f,VestOption)==L"Vest on." && wearing(next));
+            expect(fitOption(player,f,VestOption)==L"Vest off." && !wearing(next));
+            expect(jasonLocker.restore(f) && f.worn.size()==f.before.size());
+        }
+        for(unsigned at=0;at<agency::readyCount;++at){
+            std::vector<Entry> rows;addOptions(rows,at);
+            expect(std::any_of(rows.begin(),rows.end(),[](const Entry& row){return row.key==VestOption;})==(at!=agency::highway));
+        }
+        f.shop=fullShop;f.worn=f.before;agency::selected=agency::keyLento;f.story=unsigned(jasonChoice);
+        puts("Uniform options: hats, shirts and vest cycle, survive a repair and come off; the motorcycle uniform needs its helmet.");
+    }
+    // The uniform, backup crew and roadblock cars follow the chosen department.
+    for(const unsigned at:{agency::rangers,agency::highway,agency::lummox,agency::viceCity,agency::hamlet})for(const unsigned record:{unsigned(jasonChoice),unsigned(luciaChoice)}){
+        agency::selected=at;
+        f.story=record;f.worn=f.before;f.spawned=0;
+        expect(dressStory(player,f,record)==JasonLocker::label(record)+L" equipped the "+agency::list[at].area+L" uniform.");
+        expect(f.spawned==(record==unsigned(luciaChoice)?agency::list[at].female:agency::list[at].male));
+        expect(jasonLocker.restore(f));
+    }
+    f.story=unsigned(jasonChoice);
+    expect(Responders::crewOf(Responders::types[0])==0x14d45c85ef35f23eull && Responders::crewOf(Responders::types[1])==Responders::types[1].crew);
+    expect(Roadblock::unitModel()==::fleet::hamlet[0].model);
+    agency::selected=agency::keyLento;
+    expect(Responders::crewOf(Responders::types[0])==::fleet::keyLentoOfficer && Roadblock::unitModel()==::fleet::marked[0].model);
 }
 {
     // The game moves the player from a police model to Lucia, who then picks a

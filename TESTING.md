@@ -1,8 +1,8 @@
-# Florinida FR 0.8.1 testing
+# Florinida FR 1.0.0 testing
 
-**Status.** Test builds of the 0.8.1 changes were played on VODKA with keyboard and mouse. Both launcher probes resolve 329 of 329 identifiers and the input suite passes. The custody suite now runs to the end and reports 396 failures, all present in 0.8.0. Most come from traffic stops: the simulated world returns no ground, so every roadside spot is refused. Treat 396 as the baseline and look for anything new. Rerun every check below on the exact release files. The [open checks](RELEASE-NOTES.md#known-issues-and-open-checks) list what still needs live play.
+**Status.** Test builds of the 1.0.0 changes were played on VODKA with keyboard and mouse. Both launcher probes resolve 357 of 357 identifiers and the input suite passes. The custody suite runs to the end and reports 360 failures, all present in 0.8.1. Most come from traffic stops: the simulated world returns no ground, so every roadside spot is refused. Parking is only checked in game.
 
-0.8.0 uses CopHolster 0.7.8 transfer and recovery logic. [Run the combined shift](PLAYTEST.md#combined-shift) after offline checks. The simulations cannot confirm real pathfinding, layout streaming, controller feel or animation quality.
+FFR uses CopHolster 0.7.8 transfer and recovery logic. [Run the combined shift](PLAYTEST.md#combined-shift) after offline checks. The simulations cannot confirm real pathfinding, layout streaming, controller feel or animation quality.
 
 For controls, call descriptions and player workarounds, see the [field guide](PLAYTEST.md). For changes in the public package, see the [release notes](RELEASE-NOTES.md).
 
@@ -70,7 +70,7 @@ Use a separate save and identify the profile, launcher version, game version, mo
 2. **Station and vehicle.** Go on duty and set busy. Collect one Lowline and one Montagne in turn. Check markings, roof equipment and wheel choice after driving away. Request backup several times and compare both types to the motor pool. A 50/50 draw allows repeats.
 3. **Emergency lighting.** Check the Lowline and Montagne separately. Compare the profile result in VIbrantFR.log with the mask in Florinida FR.log. Check F2 and direct radio selection in Code 2 and Code 3. Verify visible front and rear changes, N returning to Code 1 and stock lighting after exit. A preset request alone does not confirm lamp direction. Verify no second panel, custom wash or brightness shortcut appears.
 4. **Traffic and records.** Stop a vehicle, check a driver's ID and run the plate. Compare driver and registered owner. Check the portrait at a window and on foot. Issue a ticket and reopen it. End the stop, confirm the driver moves and try another stop. Compare a fleeing driver with the Stolen car pursuit.
-5. **Dispatch.** Set available and check the five entries on the dispatch board. Run the three variable calls using the field checks above. For Store alarm, record store hours, door access, indoor actors, alarm direction and cleanup. For Medical assist, check patient recovery at Arrow Gas. Clear one scene normally and stand down on another. Look for lingering markers, sounds or tasks.
+5. **Dispatch.** Set available and check the eight entries on the dispatch board. Run the three variable calls using the field checks above. For Store alarm, record store hours, door access, indoor actors, alarm direction and cleanup. For Medical assist, check patient recovery at Arrow Gas. Clear one scene normally and stand down on another. Look for lingering markers, sounds or tasks.
 6. **Custody and handoff.** Try two people, approaching from behind and at an angle. Record raised hands, alignment, paired playback, wrist props and custody state separately. Walk around a corner. Request transport for one and watch the guard load the prisoner and drive away. Book the other at intake with separate evidence for each charge.
 7. **Services.** Check that EMS reaches each patient and that anyone reported recovered visibly gets up. Check a coroner collection, fire response and air support. Mark an empty car at the hood or side, then verify the trunk prompt stays clear. Try a hook truck with an obstructed front and a flatbed at an angle. Record arrival, actual attachment and departure separately.
 8. **K9 (joint check with DutchxArms).** Disable the standalone K9 Patrol script first. On duty, spawn a dog on foot. Check for the police vest and the outfit confirmation in the log, then dismiss it and adopt a dressed Malinois. The adopted dog should retain its appearance. Check follow, stay, sit, lie down, recall to heel, both follow distances and auto ride. Injure the dog and use Heal K9; confirm its health is restored. Load the dog, exit it, and check that a prisoner and the dog never share a seat. Aim with the radio open, then track, contain and tackle one suspect through cuffing. Use the lethal attack row once on a target. Repeat with closed-radio shortcuts, controller Y bindings and the wheel's K9 page (K or A). Then go off duty and confirm the dog is gone. Record the first failed step, the dog's status line and any refusal reply.
@@ -84,7 +84,7 @@ Use Windows x64, Windows PowerShell 5.1, Visual Studio C++ x64 build tools with 
 .\build.ps1
 ```
 
-The output directory contains `Florinida FR.dll`, `FlorinidaHud.renderer`, `Florinida FR.zip` and `FlorinidaFR-Setup-0.8.1.exe`. Build the ZIP and installer together so they carry the same gameplay files. To include the VIbrant companion used by Main, pass `-VibrantZig` with the path to zig.exe to the build script.
+The output directory contains `Florinida FR.dll`, `FlorinidaHud.renderer`, `Florinida FR.zip` and `FlorinidaFR-Setup-1.0.0.exe`. Build the ZIP and installer together so they carry the same gameplay files. To include the VIbrant companion used by Main, pass `-VibrantZig` with the path to zig.exe to the build script.
 
 For a two-launcher check, prepare both test folders with the supported cached image at `cache\images\larp-image-b99f876b74d4a77f.dll` and the corresponding verified `mods\ViceHook.dll`. The setup tests use 0.3.2 for LARP and 0.3.3 for VODKA. The patrol script rebuilds the package. Run it **before** inspecting or approving final artifact hashes.
 
@@ -110,7 +110,7 @@ Check fresh install and update separately on each launcher. Confirm the displaye
 An independent reviewer should exercise the exact candidate and record the outcome plus both hashes. A rebuild requires another review. Compare the downloads after publication with those approved hashes.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath 'out\Florinida FR.zip','out\FlorinidaFR-Setup-0.8.1.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath 'out\Florinida FR.zip','out\FlorinidaFR-Setup-1.0.0.exe'
 ```
 
 ## Diagnostics

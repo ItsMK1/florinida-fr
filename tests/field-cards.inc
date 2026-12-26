@@ -126,8 +126,11 @@ static void exerciseFieldCards(){
             require(cardTexts(cmds,L"KLPD  /  DISPATCH  /  17D2")==1 && cardRects(cmds,fieldCards::accentDispatch)==1);
             std::wstring joined;size_t lines=0;
             for(const auto& c:cmds) if(!strcmp(c.kind,"text") && c.font==0 && c.scale>0 && c.value!=L"KLPD  /  DISPATCH  /  17D2" &&
-                std::abs(c.scale-16.f/(1080.f*.06f))<1e-4f){joined+=(joined.empty()?L"":L" ")+c.value;++lines;}
+                std::abs(c.scale-1.3f*16.f/(1080.f*.06f))<1e-4f){joined+=(joined.empty()?L"":L" ")+c.value;++lines;}
             require(lines>=2 && joined==notice);
+            // Above the status strip and minimap, on the left, growing upward.
+            for(const auto& c:cmds) if(!strcmp(c.kind,"rect") && c.rgba==fieldCards::cardNavy)
+                require(std::abs(c.x-.024f)<1e-4f && std::abs(c.y+c.h-673.f/1080.f)<1e-4f && c.h>1.3f*72.f/1080.f);
             requireCardBounds(cmds);
         }
         notice=L"Arrow Gas | Vehicle repaired and refueled.";
@@ -136,6 +139,11 @@ static void exerciseFieldCards(){
             require(cardTexts(cmds,L"KLPD  /  ARROW GAS  /  17D2")==1 && cardTexts(cmds,L"Vehicle repaired and refueled.")==1);
             require(!cardTextContains(cmds,L"Arrow Gas |"));
         }
+        // Search results stay long enough to read, and a passive plate scan does not replace them.
+        inform(L"Vehicle search: Cabin: Phone.");
+        require(noticeUntil>=GetTickCount64()+5500);
+        inform(L"Plate scanner / AB12CD");require(notice.find(L"Cabin: Phone")!=std::wstring::npos);
+        noticeUntil=GetTickCount64()+60000;searchReadUntil=0;
         // Feedback during a call offer: the card still shows how to answer, and the feedback.
         state=State::Offer;notice=L"Dispatch | Y Accept / N Decline | Test";
         inform(L"Wheel target changed. Open the wheel again.");

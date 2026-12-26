@@ -73,7 +73,7 @@ void resetActors() {
 }
 
 void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
-    const bool stabbing=call->incident==Incident::Stabbing;
+    const bool stabbing=attack();
     const size_t total=stabbing?1+incidentCivilians.size():actorCount;
     if(std::hypot(anchor.x-arrowForecourt.x,anchor.y-arrowForecourt.y)<25.f)
         anchor=arrowForecourt;
@@ -96,7 +96,7 @@ void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
         return !nearSurvivor(filled,point,2.f) && !vehicleAtPoint(point,2.5f);
     };
     unsigned probes=0;
-    const unsigned limit=total==1?5:64;
+    const unsigned limit=total==1 && !standoffOutside()?5:64;
     const float heading=GET_ENTITY_HEADING(me);
     ++placementPass;
     // Distant collision can expose only one landing. Passes made before the
@@ -136,12 +136,13 @@ void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
         // One shared probe budget per pass, varying the search on retries.
         while(!found && probes<limit) {
             const unsigned n=probes++;
-            const float radius=total==1?(n?7.f:0.f):2.6f*std::sqrt(float(n));
-            const float angle=total==1?1.57079633f*float(n):2.39996323f*float(n)+.61f*float(placementPass-1);
+            // A standoff crew spreads out around the store.
+            const float radius=standoffOutside()?5.f+1.25f*std::sqrt(float(n)):total==1?(n?7.f:0.f):2.6f*std::sqrt(float(n));
+            const float angle=total==1 && !standoffOutside()?1.57079633f*float(n):2.39996323f*float(n)+.61f*float(placementPass-1);
             const Vector3 sample{anchor.x+radius*std::cos(angle),anchor.y+radius*std::sin(angle),anchor.z,0};
             found=safeFloor(sample,spot,0) && clearSpot(spot);
             if(found && exteriorEscape)
-                found=distance(spot,anchor)<=10.f && std::abs(spot.z-anchor.z)<1.5f && !GET_INTERIOR_AT_COORDS(spot);
+                found=distance(spot,anchor)<=(standoffOutside()?16.f:10.f) && std::abs(spot.z-anchor.z)<1.5f && !GET_INTERIOR_AT_COORDS(spot);
         }
         if(!found && !i && !exteriorEscape) {
             float roadHeading=0;
@@ -153,8 +154,21 @@ void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
             spot=*walked; found=clearSpot(spot);
             if(!found && distance(here,spot)>=3.f) walked=here;
         }
+        // The map can offer a single landing. Stand the others beside someone already there: spawn() checks the ground.
+        // Without this a fight or stabbing waited forever for its second person, and the call looked empty.
+        for(unsigned n=0;!found && stabbing && filled && n<8;++n) {
+            const auto& beside=placed[n%filled];
+            const float angle=.7853982f*float(n)+.39f*float(placementPass-1);
+            spot={beside.x+2.3f*std::cos(angle),beside.y+2.3f*std::sin(angle),beside.z,0};
+            found=!GET_INTERIOR_AT_COORDS(spot) && clearSpot(spot);
+        }
         if(!found) {
             if(onScene)++blockedLandings;
+            if(placementPass==5) {
+                char note[96];
+                sprintf_s(note,"Incident / %s / no room for person %u of %u",call->id,unsigned(i+1),unsigned(total));
+                fleetSample(note);
+            }
             const bool settled=exteriorEscape?blockedLandings>=5:nearby && nearbyPasses>=5;
             if(settled && startWithPlaced(i,"limited floor space"))break;
             instruction=filled?L"Finding clear pedestrian space near the scene.":L"Walk a few metres near the marker, clear of parked cars.";
@@ -189,21 +203,22 @@ void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
         if(i<actorCount && vh::runtime.exists(blockAmbientEvents)) vh::invoke<void>(blockAmbientEvents,person,TRUE);
     }
     started=true;
+    if(call->incident==Incident::Suspicious)reportedPerson=incidentPeds[0];
     if(exteriorEscape)return; // Exterior roles use the robbery reaction and custody path.
-    instruction=stabbing?L"Knife incident located. Protect the civilians.":
+    instruction=call->incident==Incident::Suspicious?L"Reported person located.":call->incident==Incident::Fight?L"Fight located. Stop the attacker.":stabbing?L"Knife incident located. Protect the civilians.":
         actorCount>1?L"Multiple suspects located. Account for each suspect.":L"Shots fired suspect located.";
     report(instruction);
 }
 
 void actorTick(size_t i,Ped me,Ped ped) {
-    const bool stabbing=call->incident==Incident::Stabbing;
+    const bool stabbing=attack(),fists=call->incident==Incident::Fight;
     if(!stabbing && call->incident!=Incident::Shooting)return;
     const unsigned bit=1u<<i;
     if((surrenderMask&bit) || ped==pickupPassenger || !exists(ped) || IS_PED_DEAD_OR_DYING(ped,FALSE) ||
        hasCustodyRestraint(ped) || underOrder(ped)){fightRoles[i].restore();return;}
     const auto now=GetTickCount64();
     // Holds even when the release came before this person was armed.
-    if(!stabbing && encounterChecks[i].released){fightRoles[i].restore();return;}
+    if(encounterChecks[i].released){fightRoles[i].restore();return;}
     if(!stabbing && (combatIssued&bit)) {
         // A submitted task can be displaced by native flight. Only recover a
         // confirmed interruption. Moving or taking cover can be normal AI.
@@ -255,6 +270,13 @@ void actorTick(size_t i,Ped me,Ped ped) {
         }
         if(!target.valid()){standDown();return;}
         if(target==actorTarget)return;
+    }
+    if(fists) {
+        TASK_COMBAT_PED(ped,target,0,0,0,0);
+        actorTarget=target;
+        if(!combatIssued) {instruction=L"Fight in progress. Stop the attacker.";report(instruction);}
+        combatIssued|=bit;
+        return;
     }
     auto& inventory=actorInventory[i];
     auto owns=[&](unsigned item){return item && HAS_PED_GOT_WEAPON(ped,item,0,FALSE)!=0;};

@@ -9,14 +9,25 @@
 // a65f57a9:0250e8 with TASK_START_SCENARIO_IN_PLACE_HASH and checked with
 // IS_PED_USING_SCENARIO_HASH (both corroborated in Native-reference.csv).
 std::atomic<unsigned> handheldWanted{0};
+// 0.8.2: a printed ticket is out (ticket.inc). Standing, the stock Write Notebook scenario (stand.zmt #78, 34609dac)
+// brings its own pad and pose. It cannot walk, so walking plays that scenario's own clip with a pad in the left hand.
+unsigned padWanted=0; // GearVisual::Pad or PadWalk
+bool testerWanted=false; // a breath test is running, or its reading is still up
+bool padWalkOff=false; // the walking clip held the officer in place: hands free while walking for the rest of this ticket
 struct GearVisual {
-    enum Item : unsigned { None=0, Radio=1, Tablet=2 };
+    enum Item : unsigned { None=0, Radio=1, Tablet=2, Pad=3, PadWalk=4, Tester=5 };
+    static bool staged(unsigned i){return i==Tablet || i==Pad;} // posed by a stock scenario
+    static unsigned wantedItem(){const unsigned hand=handheldWanted.load();return hand?hand:testerWanted?unsigned(Tester):padWanted;}
     enum class Step { Idle, Loading, Intro, Loop, Outro };
     static constexpr uint64_t walkieModel=0x811a343152ca7cafull;
     static constexpr float walkieTurn=180.f;
+    static constexpr uint64_t testerModel=0x1d6a46e6dad581d1ull; // prop_am_breathalyser_01a, its display on the -y side
     static constexpr uint64_t startScenario=0xEDD6EAB0ADB4ABC9ull,usingScenarioHash=0xA837DD93CB2953EEull,
         anyScenario=0x7F07AEBCA854B5CFull; // IS_PED_USING_ANY_SCENARIO, already used by custody
-    static constexpr unsigned tabletScenario=0x671519d0u;
+    static constexpr unsigned tabletScenario=0x671519d0u,padScenario=0x34609dacu;
+    static unsigned scenarioOf(unsigned i){return i==Pad?padScenario:tabletScenario;}
+    // Police notepad 01a, notebook 01a/02b/03a, notepad 01a, ped notepad and its paper (Asset-list-names.csv).
+    static constexpr uint64_t padModels[]{0x5b104c577539cac5ull,0x823c48442a7513dcull,0xf4479af978399d65ull,0x977a9dba88fe8874ull,0x3d31aa2fe8919ca0ull,0xf4a287c2b19a9f0cull,0xf5b0a76ccb505066ull};
     static constexpr ULONGLONG scenarioStartMs=1500,scenarioEndMs=1500;
     // 0.7.0 Test #4: the scenario's own tablet stayed in hand after close (DROP prompt), and
     // tablets littered after reopening. Its carried object is recorded once it appears and
@@ -31,7 +42,7 @@ struct GearVisual {
         if(!e.valid() || !exists(e) || !vh::runtime.exists(CuffProp::objectType) || !vh::runtime.exists(CuffProp::model) ||
            !vh::invoke<bool>(CuffProp::objectType,e))return false;
         const auto key=vh::invoke<uint64_t>(CuffProp::model,e);
-        return key==tablet01a || key==tablet02a || key==tabletScreen;
+        return key==tablet01a || key==tablet02a || key==tabletScreen || std::find(std::begin(padModels),std::end(padModels),key)!=std::end(padModels);
     }
     // Record only a new carried tablet, and only while our scenario is verifiably running: a
     // tablet picked up while it never started, or after another scenario replaced it, is not ours.
@@ -41,7 +52,7 @@ struct GearVisual {
         const Entity held=Escort::heldBy(owner);
         if(!held.valid() || held==heldBefore)return;
         if(tabletObject(held)){
-            if(usingTablet()){tabletProp=held;note("tablet prop recorded",Tablet);}
+            if(usingTablet()){tabletProp=held;note("tablet prop recorded",item);}
             return;
         }
         if(heldLogged)return;
@@ -49,7 +60,7 @@ struct GearVisual {
         char line[96];
         sprintf_s(line,"held object %016llx is not a tablet / left alone",
             static_cast<unsigned long long>(exists(held) && vh::runtime.exists(CuffProp::model)?vh::invoke<uint64_t>(CuffProp::model,held):0ull));
-        note(line,Tablet);
+        note(line,item);
     }
     // SET_ENTITY_AS_MISSION_ENTITY (corroborated; stock DELETE_ENTITY sites pair it 28 times).
     static constexpr uint64_t claimEntity=0xF7D1A79123E63D77ull;
@@ -182,6 +193,7 @@ struct GearVisual {
         // Stop even if playback isn't confirmed yet: a just-submitted clip would start and lock walking.
         if(clip && exists(owner) && !IS_ENTITY_DEAD(owner))vh::invoke<void>(CustodyClips::stop,owner,dict,clip,.125f);
         clip=0;lowered=true;
+        if(item==PadWalk)padWalkOff=true;
         showProp(false);
         note(why,item);
     }
@@ -224,19 +236,24 @@ struct GearVisual {
     Step step=Step::Idle;
     ULONGLONG deadline=0,checkAt=0;
 
-    static unsigned dictFor(unsigned){return style("ambient@iteminteraction@clothing@rh@from_hip@walkietalkie");}
-    static uint64_t modelFor(unsigned){return walkieModel;}
+    static unsigned dictFor(unsigned i,Ped me){
+        // The game's own roadside breath test, officer's part: the arm goes out to the driver at 4.6 s, the display is read at 11.7 s.
+        if(i==Tester)return style("scripted@non_interactive_events@vehicle@police_pulled_over@sobriety_test@breathalyzer_sober_g");
+        if(i!=PadWalk)return style("ambient@iteminteraction@clothing@rh@from_hip@walkietalkie");
+        return vh::invoke<bool>(0x8B7745B99260A055ull,me)?0xbdfe9e43u:0xd89ad6bfu; // stand@write@notebook, male and female
+    }
+    static uint64_t modelFor(unsigned i){return i==PadWalk?padModels[4]:i==Tester?testerModel:walkieModel;}
     bool usingTablet() const {
-        return exists(owner) && !IS_PED_DEAD_OR_DYING(owner,FALSE) && vh::invoke<bool>(usingScenarioHash,owner,tabletScenario);
+        return exists(owner) && !IS_PED_DEAD_OR_DYING(owner,FALSE) && vh::invoke<bool>(usingScenarioHash,owner,scenarioOf(item));
     }
     // Ends only our own scenario, and only while it is verifiably the one running.
     bool endTablet(){
-        if(item==Tablet && usingTablet()){CLEAR_PED_TASKS(owner,TRUE,FALSE);note("scenario ended",Tablet);return true;}
+        if(staged(item) && usingTablet()){CLEAR_PED_TASKS(owner,TRUE,FALSE);note("scenario ended",item);return true;}
         return false;
     }
-    void beginTablet(Ped me,ULONGLONG now){
+    void beginTablet(Ped me,unsigned wanted,ULONGLONG now){
         for(auto id:{startScenario,usingScenarioHash,anyScenario})
-            if(!vh::runtime.exists(id)){suppressedFor=Tablet;note("scenario natives unavailable",Tablet);return;}
+            if(!vh::runtime.exists(id)){suppressedFor=wanted;note("scenario natives unavailable",wanted);return;}
         // Someone else's scenario (a bench, a lean) is never replaced or ended.
         if(vh::invoke<bool>(anyScenario,me,FALSE)){
             // Our previous scenario is still exiting: wait (no suppression), so its tablet can't leak into this open.
@@ -244,13 +261,14 @@ struct GearVisual {
                 if(!lateWaitLogged){lateWaitLogged=true;note("reopen waits / previous scenario exiting",Tablet);}
                 return;
             }
-            suppressedFor=Tablet;note("blocked / scenario already running",Tablet);return;
+            if(wanted==Pad)return; // a step away and back: our last one may still be ending, so try again
+            suppressedFor=wanted;note("blocked / scenario already running",wanted);return;
         }
         if(lateUntil)note("late watch ended / reopened",Tablet);
         const Entity before=Escort::heldBy(me); // anything already in hand is never ours
-        vh::invoke<void>(startScenario,me,tabletScenario,0,FALSE,0u,-1.f,FALSE);
-        owner=me;item=Tablet;step=Step::Loading;deadline=now+scenarioStartMs;heldBefore=before;lateUntil=0;tabletConfirmed=false;
-        note("scenario 671519d0 requested",Tablet);
+        vh::invoke<void>(startScenario,me,scenarioOf(wanted),0,FALSE,0u,-1.f,FALSE);
+        owner=me;item=wanted;step=Step::Loading;deadline=now+scenarioStartMs;heldBefore=before;lateUntil=0;tabletConfirmed=false;
+        note(wanted==Pad?"scenario 34609dac requested":"scenario 671519d0 requested",wanted);
     }
     void advanceTablet(unsigned wanted,ULONGLONG now){
         watchHeld();
@@ -284,7 +302,7 @@ struct GearVisual {
     }
     static void note(const char* what,unsigned wanted){
         char line[120];
-        sprintf_s(line,"Gear / %s / %s",wanted==Tablet?"tablet":"radio",what);
+        sprintf_s(line,"Gear / %s / %s",wanted==Tablet?"tablet":wanted==Pad?"ticket pad":wanted==PadWalk?"ticket pad walking":wanted==Tester?"breath tester":"radio",what);
         fleetSample(line);
     }
     static bool available(){
@@ -335,9 +353,9 @@ struct GearVisual {
     }
     void cleanup(const char* why){
         if(!item)return;
-        if(item==Tablet)watchHeld(); // before ending: a late start may have just handed it over
+        if(staged(item))watchHeld(); // before ending: a late start may have just handed it over
         const bool ended=endTablet(); // our verified scenario only; nothing else is cleared
-        if(item==Tablet){
+        if(staged(item)){
             if(tabletProp.valid()){
                 if(removeTablet(owner,tabletProp)){leftover=tabletProp;leftoverOwner=owner;leftoverLeft=leftoverReads;note("tablet prop released",Tablet);}
                 else note("tablet prop changed / left alone",Tablet);
@@ -370,9 +388,10 @@ struct GearVisual {
         suppressedFor=wanted;suppressedOwner=wanted==Radio?lostOn:Ped{};
     }
     void begin(Ped me,unsigned wanted,ULONGLONG now){
-        if(wanted==Tablet){beginTablet(me,now);return;}
+        if(staged(wanted)){beginTablet(me,wanted,now);return;}
         if(!available()){suppressedFor=wanted;note("natives unavailable",wanted);return;}
-        const unsigned key=dictFor(wanted);
+        if(wanted==PadWalk && vh::runtime.exists(anyScenario) && vh::invoke<bool>(anyScenario,me,FALSE))return; // the standing pose is still ending
+        const unsigned key=dictFor(wanted,me);
         if(!vh::invoke<bool>(CustodyClips::valid,key)){suppressedFor=wanted;note("dictionary unavailable",wanted);return;}
         if(!vh::invoke<bool>(CuffProp::objectCheck,modelFor(wanted))){suppressedFor=wanted;note("model unrecognized",wanted);return;}
         vh::invoke<void>(CustodyClips::load,key);
@@ -381,9 +400,10 @@ struct GearVisual {
     // False with item still set: no confirmed prop. False with item cleared: ended here, already cleaned up.
     bool equip(unsigned wanted,ULONGLONG now){
         // Prop-handle bones hold props at a zero offset. Fall back to the hand.
-        int bone=GET_ENTITY_BONE_INDEX_BY_NAME(owner,static_cast<int>(style("PH_R_Hand")));
+        const bool pad=wanted==PadWalk; // the pen hand is the right one
+        int bone=GET_ENTITY_BONE_INDEX_BY_NAME(owner,static_cast<int>(style(pad?"PH_L_Hand":"PH_R_Hand")));
         const bool handle=bone>0 && bone<1024;
-        if(!handle)bone=GET_ENTITY_BONE_INDEX_BY_NAME(owner,static_cast<int>(style("SKEL_R_Hand")));
+        if(!handle)bone=GET_ENTITY_BONE_INDEX_BY_NAME(owner,static_cast<int>(style(pad?"SKEL_L_Hand":"SKEL_R_Hand")));
         if(bone<=0 || bone>=1024)return false;
         const auto at=GET_WORLD_POSITION_OF_ENTITY_BONE(owner,bone);
         if(!(distance(at,position(owner))<2.3f))return false;
@@ -391,18 +411,18 @@ struct GearVisual {
         // The spawn can yield frames (as LockerVisual::makeCopy): never attach or play on what changed meanwhile.
         if(PLAYER_PED_ID()!=owner){cleanup("player changed during spawn");return false;}
         if(!eligible(owner,true)){abandon("interrupted during spawn",wanted);return false;}
-        if(handheldWanted.load()!=wanted){cleanup("closed during spawn");return false;}
+        if(wantedItem()!=wanted){cleanup("closed during spawn");return false;}
         vh::invoke<void>(CuffProp::collision,prop,FALSE,FALSE,FALSE);
         vh::invoke<void>(CuffProp::show,prop,TRUE);
         // Test 6 photo: the speaker faced outward. Turned 180 degrees about the prop's long (Z) axis;
         // assumes the model's antenna runs along Z, unverified for this model.
-        ATTACH_ENTITY_TO_ENTITY(prop,owner,bone,{0,0,0,0},{0,0,walkieTurn,0},FALSE,FALSE,FALSE,FALSE,2);
+        ATTACH_ENTITY_TO_ENTITY(prop,owner,bone,{0,0,0,0},{0,0,pad || wanted==Tester?0.f:walkieTurn,0},FALSE,FALSE,FALSE,FALSE,2);
         note(handle?"attached / prop handle bone":"attached / hand bone fallback",item);
         checkAt=now+checkMs;
         return true;
     }
     void advance(unsigned wanted,ULONGLONG now){
-        if(item==Tablet){advanceTablet(wanted,now);return;}
+        if(staged(item)){advanceTablet(wanted,now);return;}
         switch(step){
         case Step::Loading:
             if(wanted!=item){cleanup("closed before streaming");return;}
@@ -412,7 +432,7 @@ struct GearVisual {
             // Opened while moving: straight to the held loop (no intro); the watchdog checks the pace.
             if(item==Radio && walkingNow()){play(style("base"),-1,true);step=Step::Loop;note("moving / hold started",item);}
             else if(item==Radio){play(style("intro"),introMs,false);step=Step::Intro;deadline=now+introMs;}
-            else{play(style("base"),-1,true);step=Step::Loop;}
+            else{play(style(item==Tester?"action_ped_00":"base"),-1,true);step=Step::Loop;}
             return;
         case Step::Intro:
         case Step::Loop:
@@ -431,7 +451,7 @@ struct GearVisual {
                 play(style("base"),-1,true);step=Step::Loop;checkAt=now+checkMs;
                 note("walking / intro to raised hold",item);
             }
-            if(item==Radio && !lowered && watchWalk(now))return;
+            if(!lowered && watchWalk(now))return;
             if(step==Step::Intro && !lowered && now>=deadline){play(style("base"),-1,true);step=Step::Loop;checkAt=now+checkMs;return;}
             break;
         case Step::Outro:
@@ -455,7 +475,7 @@ struct GearVisual {
         if(!ownsProp() || !vh::invoke<bool>(attachedTo,prop,owner))abandon("prop lost",wanted);
     }
     void update(Ped me,bool duty,ULONGLONG now){
-        const unsigned wanted=handheldWanted.load();
+        const unsigned wanted=wantedItem();
         tickNow=now;
         checkLeftover(now);
         checkLate(now);
@@ -467,9 +487,9 @@ struct GearVisual {
         if(item){
             advance(wanted,now);
             // A spawn in there can yield: with another player or page by now, start over from fresh values next tick.
-            if(item || handheldWanted.load()!=wanted || PLAYER_PED_ID()!=me)return;
+            if(item || wantedItem()!=wanted || PLAYER_PED_ID()!=me)return;
         }
-        if(!wanted || wanted>Tablet){blockedFor=None;return;}
+        if(!wanted || wanted>Tester){blockedFor=None;return;}
         if(suppressedFor)return;
         if(const char* why=blocked(me,duty)){
             // Once per open/item, so a blocked open is visible in the log without per-tick spam.

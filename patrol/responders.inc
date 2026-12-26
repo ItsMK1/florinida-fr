@@ -10,6 +10,15 @@ struct Responders {
         {Action::RequestEMS,L"EMS","Ambulance",0x3b0670bea7102573ull,0x903978ed51a7b94aull},
         {Action::RequestFire,L"Fire crew","Fire engine",0x9f174535f0776a5bull,0xa2102bf0222cbd53ull}
     };
+    // Patrol backup comes from the player's own department.
+    static uint64_t crewOf(const Spec& s){return s.action==Action::RequestGround?agency::current().male:s.crew;}
+    static const char* icon(Action a){
+        return a==Action::RequestAir?"blip_heli":a==Action::RequestEMS?"blip_plus":a==Action::RequestFire?"blip_attention":"blip_law";
+    }
+    static std::string unitName(const ::fleet::Trim* car){
+        if(car->agency){std::string name;for(const wchar_t* c=car->label;*c;++c)name+=static_cast<char>(*c);return name;}
+        return car==&::fleet::montagne?"Montagne":car==&::fleet::marked[0]?"Lowline":car==&::fleet::hamlet[0]?"Hamlet Stanier":"Hamlet Granger";
+    }
     static constexpr uint64_t chase=0xC72F525F537C4E24ull,engine=0x3465D18749B305EBull,
         followVehicle=0xF9D91C4903ABA560ull,groundChase=0xFC9C4CACC3F7571Cull,
         chaseGap=0x5341B1229C649BD0ull,
@@ -53,11 +62,15 @@ struct Responders {
         const ::fleet::Trim* patrolKit=nullptr;
         Vehicle car{};
         Vehicle pursuitCar{};
+        Vehicle ahead{}; // the backup car this one follows in a pursuit; empty for the first
+        ULONGLONG lineCheck=0,lineAfter=0;
+        ULONGLONG movedAt=0; // last real movement in this pursuit; lastProgress is also reset by every order
         bool followingVehicle=false,needsCurb=false;
         PatrolUnitPaint finishPaint{};
         bool triedLayerRepair=false;
         ULONGLONG chaseCheck=0;
         Ped partner{};
+        Ped helmetLender{}; // hidden Highway rider whose helmet a motorcycle officer wears
         Marker marker,contactMarker;
         Vector3 curb{};
         ULONGLONG expires=0,nextBrake=0;
@@ -168,6 +181,7 @@ struct Responders {
         u.contactMarker.update("",{},"blip_style_objective");
         if(exists(u.partner) && u.partner!=u.crew)vh::invoke<void>(removePed,&u.partner);
         if(exists(u.crew)) vh::invoke<void>(removePed,&u.crew);
+        if(exists(u.helmetLender))vh::invoke<void>(removePed,&u.helmetLender);
         if(exists(u.car)) {
             const int seats=GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(u.car);
             bool occupied=seats<0 || seats>64;
@@ -426,6 +440,8 @@ struct Responders {
     // All three trainer bases (25A217E7, F8C7DE61, B6213FB3) use the same
     // Siren SFX part. The light module alone does not establish siren audio.
     static constexpr unsigned sirenSlot=0x6bb95519u,stationSiren=0xe98f6ca0u;
+    // Global-vehicle-parts.csv, "radio playback style": the part every police version carries. Without it the car plays music.
+    static constexpr unsigned radioSlot=0x6e24e5b7u,stationRadio=0x4fd248b1u;
     // Police Maverick identification. The model was always right (read back at spawn), but
     // polmav has eleven factory versions and the game picks one: Vehicle-options.csv gives 0, 1 and 5-7 no police
     // decal, 3 a decal shared with the APC and Rhino, and 2, 4, 9 and 10 decal 196EFD32. Livery-options.csv ties that
@@ -494,7 +510,7 @@ struct Responders {
         stationSeen=true;
         logSurface("officer's station car",lastFleetCar,0);
     }
-    static void matchSurface(Vehicle car,const char* who){
+    static void matchSurface(Vehicle car,const char* who,const ::fleet::Trim& trim){
         noteStationSurface();
         if(!stationSeen){
             static unsigned told=0;
@@ -503,7 +519,8 @@ struct Responders {
         if(!stationSeen || !vh::runtime.exists(itemSlot) || !vh::runtime.exists(installPart) || installedPaint(car)!=::fleet::stationPaint)return;
         unsigned changed=0;
         for(size_t i=0;i<std::size(surfaces);++i){
-            if(!surfaces[i].match)continue;
+            // A finish of the car's own recipe stays.
+            if(!surfaces[i].match || std::any_of(trim.base.begin(),trim.base.end(),[&](const auto& own){return own.first==surfaces[i].slot;}))continue;
             const unsigned want=stationSurface[i],has=surfaceOf(car,i);
             if(want==has)continue;
             if(want){
@@ -558,12 +575,13 @@ struct Responders {
         if(a==Action::RequestFire)return fit(liverySlot,0xcdd37f04u);
         if(!patrolKit || vh::invoke<uint64_t>(modelOf,car)!=patrolKit->model)return false;
         // A late kit change must never put the sedan's decal on the SUV.
-        const bool decal=fit(liverySlot,::fleet::stationDecal(*patrolKit));
-        const bool bar=fit(roofSlot,patrolKit->bar);
-        const bool wheels=fit(rimSlot,::fleet::stationRim);
-        const bool lights=fit(::fleet::emergencySlot,::fleet::keyLentoLights);
-        const bool siren=fit(sirenSlot,stationSiren);
-        matchSurface(car,"patrol unit");
+        const bool decal=!patrolKit->livery || fit(liverySlot,::fleet::stationDecal(*patrolKit));
+        const bool bar=!patrolKit->bar || fit(roofSlot,patrolKit->bar);
+        const bool wheels=!patrolKit->rim || fit(rimSlot,patrolKit->rim);
+        const bool lights=fit(::fleet::emergencySlot,patrolKit->lights);
+        const bool siren=fit(sirenSlot,patrolKit->siren());
+        fit(radioSlot,stationRadio);
+        matchSurface(car,"patrol unit",*patrolKit);
         return decal && bar && wheels && lights && siren;
     }
     static bool readyForKit(Vehicle car,const ::fleet::Trim& trim,unsigned generation){
@@ -584,13 +602,17 @@ struct Responders {
         for(int frame=0;frame<30 && exists(car) && !appearanceReady(car);++frame)vh::runtime.wait(0);
         if(!readyForKit(car,trim,generation) || !appearanceReady(car))return false;
         const auto primary=installedPaint(car);
-        if(!primary || primary==primaryPaintSlot){
+        if(!trim.bike() && (!primary || primary==primaryPaintSlot)){
             fleetSample("Backup / no original paint / trying factory base");
             return false;
         }
-        const auto white=[&]{return installedPaint(car)==::fleet::stationPaint &&
-            fittedSlot(car,0xace68306u)==::fleet::stationSpecular;};
-        if(!white())applyPrimaryPaint(car,::fleet::stationPaint,primary);
+        const auto painted=[&]{return installedPaint(car)==trim.paint() && (!trim.finish->specular || fittedSlot(car,0xace68306u)==trim.finish->specular);};
+        if(!painted())applyPrimaryPaint(car,trim.paint(),primary);
+        std::vector<std::pair<unsigned,unsigned>> removed;
+        for(const auto& [slot,part]:trim.base){
+            const auto old=fitBasePart(car,slot,part);
+            if(old && part)removed.push_back({slot,old});
+        }
         serviceTrim(car,Action::RequestGround,&trim);
         // Check the station trim and the title's slot before fitting each.
         if(vh::runtime.exists(itemSlot))for(const auto& [slot,part]:stationExtras){
@@ -603,14 +625,20 @@ struct Responders {
             if(!sameShift(generation) || !exists(car) || vh::invoke<uint64_t>(modelOf,car)!=trim.model)return false;
             if(frame<3 || !appearanceReady(car))continue;
             const bool equipped=stationKitMatches(car,trim.model,trim) &&
-                fittedSlot(car,liverySlot)==::fleet::stationDecal(trim) && fittedSlot(car,rimSlot)==::fleet::stationRim &&
-                fittedSlot(car,::fleet::emergencySlot)==::fleet::keyLentoLights && fittedSlot(car,sirenSlot)==stationSiren;
+                (!trim.livery || fittedSlot(car,liverySlot)==::fleet::stationDecal(trim)) && (!trim.rim || fittedSlot(car,rimSlot)==trim.rim) &&
+                fittedSlot(car,::fleet::emergencySlot)==trim.lights && fittedSlot(car,sirenSlot)==trim.siren();
             if(!equipped)continue;
-            const bool confirmed=white();
+            const bool confirmed=painted();
             if(!confirmed && frame<15)continue;
+            // A refused part leaves its slot empty: give back what the car came with. A late one gets until the last frame.
+            const auto empty=[&](const auto& was){const auto part=fittedSlot(car,was.first);return !part || part==was.first;};
+            if(frame<15 && std::any_of(removed.begin(),removed.end(),empty))continue;
+            for(const auto& was:removed)if(empty(was))vh::invoke<void>(installPart,car,was.second,FALSE);
             // A late paint alone is no reason to strip confirmed police hardware.
-            fleetSample(confirmed?"Backup / station equipment and white confirmed / base retained":
-                                  "Backup / station equipment confirmed / base retained / white pending");
+            char done[128];
+            sprintf_s(done,confirmed?"Backup / station equipment and %ls confirmed / base retained":
+                                     "Backup / station equipment confirmed / base retained / %ls pending",trim.finish->name);
+            fleetSample(done);
             return true;
         }
         char detail[200];
@@ -649,27 +677,26 @@ struct Responders {
             reportUnit(L"Patrol backup vehicle white could not be confirmed.");
     }
     static void logPatrolKit(const Unit& u,bool dispatched){
-        const bool suv=u.patrolKit==&::fleet::montagne;
         const bool readable=vh::runtime.exists(getPart) && exists(u.car);
         const auto part=[&](unsigned slot){return readable?fittedSlot(u.car,slot):0u;};
         const auto paint=readable?installedPaint(u.car):0u;
         const auto decal=part(liverySlot),rim=part(rimSlot),bar=part(roofSlot);
         const auto lights=part(::fleet::emergencySlot),siren=part(sirenSlot);
         const auto specular=part(0xace68306u);
-        const bool verified=u.markings && decal==::fleet::stationDecal(*u.patrolKit) && rim==::fleet::stationRim &&
-            bar==u.patrolKit->bar && lights==::fleet::keyLentoLights && siren==stationSiren &&
-            paint==::fleet::stationPaint && specular==::fleet::stationSpecular;
+        const bool verified=u.markings && decal==::fleet::stationDecal(*u.patrolKit) && (!u.patrolKit->rim || rim==u.patrolKit->rim) &&
+            (!u.patrolKit->bar || bar==u.patrolKit->bar) && lights==u.patrolKit->lights && siren==u.patrolKit->siren() &&
+            paint==u.patrolKit->paint() && (!u.patrolKit->finish->specular || specular==u.patrolKit->finish->specular);
         char detail[210];
         sprintf_s(detail,"Backup / %s%s / paint %08X / decal %08X / wheels %08X / bar %08X / emergency %08X / specular %08X / siren %08X",
             dispatched?"dispatched ":verified?"kit verified / ":"kit unconfirmed / ",
-            suv?"Montagne":"Lowline",paint,decal,rim,bar,lights,specular,siren);
+            unitName(u.patrolKit).c_str(),paint,decal,rim,bar,lights,specular,siren);
         fleetSample(detail);
     }
     static bool companion(Unit& u,const Spec& spec,int seat,float heading){
         if(!IS_VEHICLE_SEAT_FREE(u.car,seat))return false;
         const auto spot=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(u.car,{2.8f,0.f,0.f,0});
-        if(!vh::runtime.spawnPed(spec.crew,spot,heading,&u.partner) || !exists(u.partner) || u.partner==u.crew ||
-           vh::invoke<uint64_t>(modelOf,u.partner)!=spec.crew)return false;
+        if(!vh::runtime.spawnPed(crewOf(spec),spot,heading,&u.partner) || !exists(u.partner) || u.partner==u.crew ||
+           vh::invoke<uint64_t>(modelOf,u.partner)!=crewOf(spec))return false;
         if(vh::runtime.exists(blockAmbientEvents))vh::invoke<void>(blockAmbientEvents,u.partner,TRUE);
         SET_PED_INTO_VEHICLE(u.partner,u.car,seat);
         for(int tick=0;tick<20 && exists(u.partner) && GET_PED_IN_VEHICLE_SEAT(u.car,seat)!=u.partner;++tick)vh::runtime.wait(0);
@@ -818,7 +845,37 @@ struct Responders {
         for(auto p:incidentPeds) if(exists(p) && !IS_PED_DEAD_OR_DYING(p,FALSE) && !hasCustodyRestraint(p)) return p;
         return me;
     }
-    static bool pursueDriver(Unit& u,Ped me,ULONGLONG now) {
+    // Pursuit line: the first car chases the suspect, each other car follows the one in front of it. A car that drops
+    // out, falls behind or stands still is skipped, so the next one takes over.
+    Vehicle lineAhead(const Unit& u,Vehicle target,ULONGLONG now){
+        const auto gap=[&](Vehicle c){return distance(position(c),position(target));};
+        const auto inLine=[&](const Unit& o){
+            return &o!=&u && types[o.kind].action==Action::RequestGround && o.phase==Phase::EnRoute && o.pursuitCar==target &&
+                exists(o.car) && GET_PED_IN_VEHICLE_SEAT(o.car,-1)==o.crew && now-o.movedAt<4000;
+        };
+        // Following somebody who already follows us, directly or through others, would leave nobody in front.
+        const auto behindUs=[&](const Unit& o){
+            Vehicle next=o.ahead;
+            for(size_t step=0;next.valid() && step<units.size();++step){
+                if(next==u.car)return true;
+                Vehicle after{};
+                for(const auto& other:units)if(other.car==next){after=other.ahead;break;}
+                next=after;
+            }
+            return false;
+        };
+        const float mine=gap(u.car);
+        Vehicle best{},kept{};float closest=-1.f,keptGap=0;
+        for(const auto& o:units){
+            if(!inLine(o) || behindUs(o))continue;
+            const float its=gap(o.car);
+            if(o.car==u.ahead && its<mine+15.f){kept=o.car;keptGap=its;}
+            if(its<mine-8.f && its>closest){best=o.car;closest=its;}
+        }
+        // No swapping back and forth: only a car that is clearly in between replaces the one we follow.
+        return kept.valid() && !(closest>keptGap+8.f)?kept:best;
+    }
+    bool pursueDriver(Unit& u,Ped me,ULONGLONG now) {
         const bool native=vh::runtime.exists(groundChase);
         if(!native && !vh::runtime.exists(followVehicle))return false;
         const auto pursuit=groundPursuit(me);
@@ -826,7 +883,8 @@ struct Responders {
             const auto driver=pursuit.driver;
             const auto target=pursuit.vehicle;
             const bool changed=u.pursuitCar!=target || u.focus!=driver;
-            if(!changed && GET_ENTITY_SPEED(u.car)>2.f) u.lastProgress=now;
+            if(changed)u.movedAt=now;
+            else if(GET_ENTITY_SPEED(u.car)>2.f)u.lastProgress=u.movedAt=now;
             const bool stuck=now-u.lastProgress>=5000 && !closeTo(u.car,target,35.f);
             // Five script sites guard TASK_VEHICLE_CHASE with task 203. Give the
             // native task time to acquire the driver before considering follow.
@@ -835,9 +893,17 @@ struct Responders {
                 u.chaseCheck=now+2500;
                 lost=vh::runtime.exists(0x79CD772A880E4147ull) && !taskRunning(u.crew,203);
             }
-            if(changed || lost || stuck) {
+            if(changed)u.ahead={};
+            const auto before=u.ahead;
+            if(stuck && u.ahead.valid()){u.ahead={};u.lineAfter=now+10000;}
+            else if(changed || now>=u.lineCheck){
+                u.lineCheck=now+1000;
+                u.ahead=now>=u.lineAfter && vh::runtime.exists(followVehicle)?lineAhead(u,target,now):Vehicle{};
+            }
+            const bool moved=u.ahead!=before;
+            if(changed || lost || stuck || moved) {
                 vh::invoke<void>(FlightDrive::ability,u.crew,1.f);
-                u.followingVehicle=!native || (!changed && vh::runtime.exists(followVehicle));
+                u.followingVehicle=u.ahead.valid() || !native || (!changed && !moved && vh::runtime.exists(followVehicle));
                 if(!u.followingVehicle){
                     vh::invoke<void>(groundChase,u.crew,driver,0);
                     if(vh::runtime.exists(chaseGap))vh::invoke<void>(chaseGap,u.crew,15.f);
@@ -846,8 +912,8 @@ struct Responders {
                 }else{
                     const auto top=vh::invoke<float>(FlightDrive::estimatedTopSpeed,u.car);
                     const float cruise=std::isfinite(top) && top>0.f?top:55.f;
-                    vh::invoke<void>(followVehicle,u.crew,u.car,target,cruise,FlightDrive::avoidTraffic,20,FALSE);
-                    fleetSample("Backup / chase unavailable or stalled / follow suspect vehicle");
+                    vh::invoke<void>(followVehicle,u.crew,u.car,u.ahead.valid()?u.ahead:target,cruise,FlightDrive::avoidTraffic,20,FALSE);
+                    fleetSample(u.ahead.valid()?"Backup / in line / follow the unit ahead":"Backup / chase unavailable or stalled / follow suspect vehicle");
                 }
                 u.pursuitCar=target;u.focus=driver;u.lastProgress=now;u.needsCurb=false;
             }
@@ -878,7 +944,7 @@ struct Responders {
         }
     }
     std::wstring request(Action action,Ped me,unsigned generation,bool (*appearanceReady)(Vehicle),Ped pinned={},
-                         bool (*chooseMontagne)()=rollMontagne) {
+                         bool (*chooseMontagne)()=rollMontagne,bool motorcycle=false) {
         if(action==Action::DismissResponders) {
             bool any=false,returning=false;
             const auto now=GetTickCount64();
@@ -907,6 +973,9 @@ struct Responders {
         if(!sameShift(generation) || !exists(me)) return L"Go on duty to request a unit.";
         if(!vh::runtime.spawn || !vh::runtime.spawnPed || !hasInterfaces(action))
             return std::wstring(s.name)+L" response interfaces unavailable on this build.";
+        const auto* riders=motorcycle?ridersOf(agency::selected.load()):nullptr;
+        if(motorcycle && !riders)return std::wstring(agency::current().area)+L" has no motorcycle unit.";
+        const bool womanRiding=riders && chooseMontagne(); // the same coin
         Vector3 start{};float heading=GET_ENTITY_HEADING(me);bool parkedMedical=false;u.scene=position(me);
         if(action==Action::RequestEMS) {
             std::vector<Ped> roster;
@@ -948,9 +1017,12 @@ struct Responders {
             if(!ambulanceApproach(me,u.scene,u.curb,start,heading))return L"No clear service road near the patient.";
         } else if(action!=Action::RequestGround && !roadApproach(me,u.curb,start,heading)) return L"No clear service road nearby. Request the unit from a curb.";
         try {
-            if(action==Action::RequestGround)u.patrolKit=chooseMontagne()?&::fleet::montagne:&::fleet::marked[0];
+            const auto own=::fleet::units();
+            if(action==Action::RequestGround)u.patrolKit=!own.empty()?own.front():chooseMontagne()?&::fleet::montagne:&::fleet::marked[0];
+            if(riders)u.patrolKit=*std::find_if(own.begin(),own.end(),[](const auto* unit){return unit->bike();}); // each of these seven has one
             const auto model=u.patrolKit?u.patrolKit->model:s.model;
-            FleetModel vehicleModel(model),crewModel(s.crew);
+            const auto crew=riders?(womanRiding?riders->female:riders->male):crewOf(s);
+            FleetModel vehicleModel(model),crewModel(crew);
             if(!vehicleModel.wait(generation) || !crewModel.wait(generation))
                 return std::wstring(s.name)+L" vehicle or crew model could not be loaded.";
             if(!sameShift(generation) || PLAYER_PED_ID()!=me) return L"Service request cancelled.";
@@ -975,7 +1047,7 @@ struct Responders {
                 // Match the motor-pool unit without taking a parked car or copying workshop changes.
                 try{
                     u.markings=fitStationUnit(u.car,*u.patrolKit,generation,appearanceReady);
-                    if(!u.markings && readyForKit(u.car,*u.patrolKit,generation))
+                    if(!u.markings && !u.patrolKit->agency && readyForKit(u.car,*u.patrolKit,generation)) // those have no factory preset
                         u.markings=fitMarkedTrim(u.car,*u.patrolKit,appearanceReady,stationPreset,true);
                 }
                 catch(const vh::Missing&){u.markings=false;}
@@ -1012,8 +1084,8 @@ struct Responders {
                     if(distance(foot,position(me))<3.f || distance(foot,u.scene)<3.f || !clearSpawn(foot,1.f))continue;
                     auto above=foot;above.z+=2.f;float floor=0;
                     if(gps::collisionFloor({above.x,above.y,above.z},floor) && std::abs(floor-foot.z)<2.f)foot.z=floor+.10f;
-                    if(vh::runtime.spawnPed(s.crew,foot,heading,&u.crew) && exists(u.crew) &&
-                       vh::invoke<uint64_t>(modelOf,u.crew)==s.crew && IS_PED_ON_FOOT(u.crew) &&
+                    if(vh::runtime.spawnPed(crew,foot,heading,&u.crew) && exists(u.crew) &&
+                       vh::invoke<uint64_t>(modelOf,u.crew)==crew && IS_PED_ON_FOOT(u.crew) &&
                        distance(position(u.crew),center)<=10.f){staged=true;break;}
                     if(exists(u.crew))vh::invoke<void>(removePed,&u.crew);
                     u.crew={};
@@ -1026,7 +1098,7 @@ struct Responders {
                     if(vh::runtime.exists(blockAmbientEvents))vh::invoke<void>(blockAmbientEvents,u.crew,TRUE);
                     u.returnPoint=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(u.car,{0.f,35.f,0.f,0});
                     u.shiftId=generation;u.phase=Phase::Working;u.driverIsPartner=true;u.expires=GetTickCount64()+120000;
-                    u.marker.update(s.marker,center,"blip_style_mission",false,nullptr,true);
+                    u.marker.update(s.marker,center,"blip_style_friendly",false,icon(s.action),true,colorFriendly);
                     work(u,action,me);
                     return L"EMS dispatched. Route 1 approach unavailable. Ambulance parked near Arrow Gas. Paramedic approaching on foot.";
                 }
@@ -1035,22 +1107,24 @@ struct Responders {
             }
             auto seatPoint=action==Action::RequestAir?position(u.car):
                 GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(u.car,{-2.4f,0,0,0});
-            if(!IS_VEHICLE_SEAT_FREE(u.car,-1) || !vh::runtime.spawnPed(s.crew,seatPoint,heading,&u.crew) || !exists(u.crew)) {
+            if(!IS_VEHICLE_SEAT_FREE(u.car,-1) || !vh::runtime.spawnPed(crew,seatPoint,heading,&u.crew) || !exists(u.crew)) {
                 finish(u); return std::wstring(s.name)+L" could not assign a driver.";
             }
             SET_PED_INTO_VEHICLE(u.crew,u.car,-1);
             for(int tick=0;tick<24 && sameShift(generation) && exists(u.car) && GET_PED_IN_VEHICLE_SEAT(u.car,-1)!=u.crew;++tick)
                 vh::runtime.wait(0);
             if(!exists(u.car) || !exists(u.crew) || !sameShift(generation) || GET_PED_IN_VEHICLE_SEAT(u.car,-1)!=u.crew ||
-               vh::invoke<uint64_t>(modelOf,u.crew)!=s.crew) {
+               vh::invoke<uint64_t>(modelOf,u.crew)!=crew) {
                 finish(u); return L"Responder seat assignment failed.";
             }
             if(!showCrew(u.crew) || (twoPerson(action) && !companion(u,s,0,heading))){
                 finish(u);return std::wstring(s.name)+L" crew visibility or passenger seat could not be confirmed. Request again.";
             }
+            // Capri, Leonard and Lummox send a patrol officer: the helmet makes the rider.
+            if(riders && !fitRiderHelmet(wardrobe,u.crew,womanRiding,u.helmetLender))fleetSample("Backup / motorcycle helmet not confirmed");
             if(u.patrolKit){
                 // As in the motor pool, let seating complete before asking for factory white.
-                u.finishPaint.begin(u.car);
+                if(u.patrolKit->finish==&::fleet::white)u.finishPaint.begin(u.car);
                 if(!sameShift(generation) || !exists(u.car) || !exists(u.crew) || GET_PED_IN_VEHICLE_SEAT(u.car,-1)!=u.crew){
                     finish(u);return L"Patrol assignment changed. Request backup again.";
                 }
@@ -1073,7 +1147,7 @@ struct Responders {
             }
             if(u.forecourtRoute)return L"EMS dispatched. Ambulance approaching Arrow Gas on Route 1.";
             if(u.patrolKit)logPatrolKit(u,true);
-            if(u.patrolNumber)return std::wstring(s.name)+L" dispatched. 17A"+std::to_wstring(u.patrolNumber)+L" en route.";
+            if(u.patrolNumber)return std::wstring(s.name)+L" dispatched. 17A"+std::to_wstring(u.patrolNumber)+(riders?L" en route on a motorcycle.":L" en route.");
             return std::wstring(s.name)+L" dispatched. Follow the unit marker.";
         } catch(const vh::Missing&) { finish(u); return std::wstring(s.name)+L" response interface unavailable."; }
     }
@@ -1113,12 +1187,12 @@ struct Responders {
         if(p==me) return true;
         if(p==storyPed || IS_PED_A_PLAYER(p)) return false;
         if(!IS_ENTITY_A_MISSION_ENTITY(p)) return true;
-        return p==medicalScene.patient || isIncidentCivilian(p) || heldForEms(p) || isIncidentPed(p) || underOrder(p) || p==trafficStop.driver || p==trafficStop.contact;
+        return p==medicalScene.patient || isIncidentCivilian(p) || heldForEms(p) || isIncidentPed(p) || underOrder(p) || heldAtStop(p) || p==trafficStop.driver || p==trafficStop.contact;
     }
     // Our own scene victims stay mission entities until the scene clears.
     // Any other mission actor belongs to another script and is never reset.
     static bool resettablePatient(Ped p){
-        return !IS_ENTITY_A_MISSION_ENTITY(p) || (!hasCustodyRestraint(p) && (fledScenePatient(p) ||
+        return !IS_ENTITY_A_MISSION_ENTITY(p) || (!hasCustodyRestraint(p) && (fledScenePatient(p) || heldAtStop(p) ||
             (p!=suspect && (isIncidentCivilian(p) || heldForEms(p) || isIncidentPed(p) || p==medicalScene.patient))));
     }
     // A failed tackle or arrest keeps our own scene actor as an uncuffed retry target
@@ -1867,6 +1941,7 @@ struct Responders {
         if(vh::runtime.exists(blockAmbientEvents))vh::invoke<void>(blockAmbientEvents,u.crew,FALSE);
         vh::invoke<void>(0xC9AB631CDA6A22BDull,&u.crew);
         SET_VEHICLE_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&u.car));
+        if(exists(u.helmetLender))vh::invoke<void>(0xC9AB631CDA6A22BDull,&u.helmetLender); // deleting it could take the helmet off in view
         u={};fleetSample("Backup / departed / released to traffic");
         reportUnit(L"Patrol backup departed.");return true;
     }
@@ -1953,7 +2028,7 @@ struct Responders {
             const auto fights=[&](Ped p){return exists(p) && vh::runtime.exists(pedInCombat) && vh::invoke<bool>(pedInCombat,u.crew,p);};
             const auto target=std::find_if(people.begin(),people.end(),fights);
             const char* order=u.fight.tasked?"combat":u.phase==Phase::EnRoute?
-                (!u.pursuitCar.valid()?"drive":u.followingVehicle?"follow":"chase"):u.approachTarget.valid()?"approach":"none";
+                (!u.pursuitCar.valid()?"drive":u.ahead.valid()?"line":u.followingVehicle?"follow":"chase"):u.approachTarget.valid()?"approach":"none";
             const auto ago=[&](ULONGLONG at){return at?static_cast<long long>(now-at):-1ll;};
             char line[200];
             sprintf_s(line,"Backup / officer shot / order %s / phase %d / on foot %d / target %s / gap %.1f m / subject shot %lld ms ago / player shot %lld ms ago",
@@ -2039,7 +2114,7 @@ struct Responders {
         auto point=position(u.car);
         auto markerName=std::string(s.marker);
         if(u.patrolNumber)markerName+=" 17A"+std::to_string(u.patrolNumber);
-        u.marker.update(markerName.c_str(),point,"blip_style_mission",false,nullptr,true);
+        u.marker.update(markerName.c_str(),point,"blip_style_friendly",false,icon(s.action),true,colorFriendly);
         if(s.action==Action::RequestAir) {
             if(GET_PED_IN_VEHICLE_SEAT(u.car,-1)!=u.crew) {finish(u);reportUnit(L"Air support lost the pilot.");return;}
             const auto subject=airTarget(me);
@@ -2216,7 +2291,7 @@ struct Responders {
         auto limit=[&](ULONGLONG& at){if(at)at+=gap;};
         auto since=[&](ULONGLONG& at){if(at)at=(std::min)(at+gap,now);}; // a unit sent during the gap started later
         limit(u.expires);limit(u.fight.armBy);limit(u.fight.fireBy);
-        for(auto* at:{&u.lastProgress,&u.boardSince,&u.footProgress,&u.footGain,&u.stoppedSince})since(*at);
+        for(auto* at:{&u.lastProgress,&u.movedAt,&u.boardSince,&u.footProgress,&u.footGain,&u.stoppedSince})since(*at);
         for(Assignment* task:{static_cast<Assignment*>(&u),&u.second}){
             limit(task->nextRevive);limit(task->recoveryCheck);
             for(auto* at:{&task->lastFootProgress,&task->assessment,&task->lastAid,&task->ragdollSince,

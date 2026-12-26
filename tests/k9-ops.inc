@@ -685,6 +685,8 @@
         // Contain holds without a bite; cuffs end it with no further suspect writes.
         expect(koHunt.start(Action::K9Contain,koDog,koSus,40000));
         expect(koHunt.step(koMe,koDog,40010) && koHunt.mode==K9Hunt::Mode::Hold && koBites==2);
+        // Holding has no time limit. Only a chase runs out.
+        {auto koLong=koHunt;expect(koLong.step(koMe,koDog,41000) && koLong.step(koMe,koDog,141000) && koLong.step(koMe,koDog,241000) && koLong.mode==K9Hunt::Mode::Hold);}
         koCuffed=true;
         const int koBeforeCuffs=koSusWrites;
         expect(!koHunt.step(koMe,koDog,40100) && koSusWrites==koBeforeCuffs && koHunt.status==L"Suspect cuffed");

@@ -32,7 +32,7 @@ bool k9TargetEligible(Ped me,Ped p){
     if((!fled && underOrder(p)) || serviceCrew(p) || isIncidentCivilian(p) || heldForEms(p) ||
        hasCustodyRestraint(p) || IS_PED_CUFFED(p) || p==pickupSubject || p==pickupPassenger ||
        transportEscort().person==p || playerEscort.person==p || custodyCarry.owns(p))return false;
-    if(IS_ENTITY_A_MISSION_ENTITY(p) && !isIncidentPed(p) && p!=trafficStop.driver &&
+    if(IS_ENTITY_A_MISSION_ENTITY(p) && !isIncidentPed(p) && p!=trafficStop.driver && !heldAtStop(p) &&
        !(fled && p==releasedWithCustody))return false;
     if(GET_VEHICLE_PED_IS_USING(p,FALSE).valid() || !closeTo(me,p,100.f))return false;
     if(underTreatment(p) && Escort::downed(p))return false;
@@ -314,7 +314,9 @@ struct K9Unit {
             target=seen;
             // Abort a stale order: the person left, was taken into custody or an arrest began.
             if(hunt.target.valid() && !k9TargetEligible(me,hunt.target)){
-                hunt.clear(dog);mode=Mode::Follow;nextTask=0;say(L"Target ended | Following");
+                const char* why=hunt.lostReason(me,dog,now);
+                const std::wstring told=why?std::wstring(why,why+std::strlen(why)):L"Target ended";
+                hunt.clear(dog);mode=Mode::Follow;nextTask=0;say((told+L" | Following").c_str());
             }
         }
         if(hunt.target.valid()){

@@ -10,6 +10,7 @@ struct WheelState {
     Ped stopDriver{},chasePerson{};
     bool stopPursuit=false,stopInspect=false;
     Ped held{}; // wheelPrisoner: the sole cuffed prisoner in reach with nobody else focused
+    Action job=Action::Release; // the ticket or evidence step within reach on foot
     bool stopMove=false; // TrafficStop::canFindNewSpot: the parked driver can be sent to another spot
 };
 WheelState wheelState; // under gate
@@ -36,6 +37,7 @@ WheelState wheelSnapshot(Ped me,unsigned generation,std::optional<Vehicle> plate
     // Roadblock::request's own target.
     if(patrolIntel.generation==generation){w.chaseCar=patrolIntel.chase.car;w.chasePerson=patrolIntel.chase.person;}
     if(w.onFoot)w.held=wheelPrisoner(me);
+    if(w.onFoot)w.job=fieldJob(me);
     return w;
 }
 
@@ -45,6 +47,7 @@ WheelContext wheelContextLocked(){
     const auto& w=wheelState;
     if(!online || !desired.duty || w.generation!=shift)return c;
     c.generation=shift;
+    c.mdc=mdcSeat.load();
     const bool idle=!busy; // assistance may queue; anything else waits for the current action
     auto add=[&](Action a,bool ok){if(ok)c.enabled|=1u<<c.count;c.sectors[c.count++]=a;};
     const FieldHint field=currentFieldHint.generation==shift && currentFieldHint.label?currentFieldHint:FieldHint{};
@@ -65,6 +68,7 @@ WheelContext wheelContextLocked(){
         c.mode=WheelMode::Custody;
         c.person={custodyMask,highlighted,highlightedCar};
         add(Action::Book,idle && atIntake);
+        add(Action::AskID,idle && w.onFoot && !atIntake);
         add(Action::Search,idle && (custodyMask&SearchPrompt));
         add(Action::Drag,idle && (custodyMask&flagsFor(Action::Drag)));
         add(Action::Seat,idle && (custodyMask&flagsFor(Action::Seat)));
@@ -80,8 +84,12 @@ WheelContext wheelContextLocked(){
         c.mode=WheelMode::TrafficStop;c.car=w.stopCar;c.driver=w.stopDriver;c.plate=w.stopPlate;c.tow=confirmedTowMark;
         c.inCar=w.driving;
         // The "Driver" sector: only this stop's driver at this stop's car, never a passenger or bystander.
-        const bool ask=field.ped==w.stopDriver && field.car==w.stopCar && pin(Action::AskID);
-        add(Action::AskID,idle && ask);
+        // Out of the car too: standing, frozen or cuffed beside the officer.
+        const bool ask=field.ped==w.stopDriver && (field.car==w.stopCar || !field.car.valid()) && pin(Action::AskID);
+        const bool beside=!ask && w.onFoot && (!field.ped.valid() || field.ped==w.stopDriver) && ((w.held.valid() && w.held==w.stopDriver) ||
+            ((custodyMask&CuffPrompt) && highlighted==w.stopDriver && !highlightedCar.valid()));
+        if(beside)c.person={custodyMask,w.stopDriver,{}};
+        add(Action::AskID,idle && (ask || beside));
         add(Action::DriverOut,idle && w.stopInspect);
         add(Action::SearchVehicle,idle && w.stopInspect);
         add(Action::Tow,c.tow.valid());
@@ -97,6 +105,8 @@ WheelContext wheelContextLocked(){
         add(Action::RadioPlate,idle && c.plate.valid());
         add(Action::RequestGround,true);
         add(Action::RequestAir,true);
+        add(Action::ToggleRadar,idle && radarDriver.valid());
+        add(Action::LockRadar,idle && currentLidar.has_value());
     }else if(w.onFoot){
         c.mode=WheelMode::OnFoot;
         if(idShift==shift)c.person={aimOptions,highlighted,highlightedCar};
@@ -113,6 +123,7 @@ WheelContext wheelContextLocked(){
         add(Action::RequestEMS,ems);
         addTalk();
     }
+    if(c.mode!=WheelMode::None && w.onFoot && w.job!=Action::Release){c.job=w.job;c.mdc=false;add(w.job,idle);} // beside a motorcycle too: the step at hand first
     return c;
 }
 
@@ -133,6 +144,11 @@ std::optional<Request> wheelRequestLocked(Action action,const WheelContext& show
         case Action::Talk:return std::nullopt; // the radio opens the conversation itself, as H does.
         case Action::Book:return std::nullopt; // MDT form only. Never queue an empty booking from the wheel.
         case Action::AskID: case Action::TrafficStop: case Action::RequestEMS: {
+            if(action==Action::AskID && (live.mode==WheelMode::Custody || (live.mode==WheelMode::TrafficStop && live.person.ped.valid()))){ // the person shown; askID() checks reach
+                if(shown.person.ped!=live.person.ped)return std::nullopt;
+                r.target=live.person.ped;
+                break;
+            }
             const auto& a=shown.field;const auto& b=live.field;
             if(a.action!=b.action || a.ped!=b.ped || a.car!=b.car || a.generation!=b.generation)return std::nullopt;
             // sendField's request: act() resolves the field again and compares both handles.
@@ -156,6 +172,9 @@ std::optional<Request> wheelRequestLocked(Action action,const WheelContext& show
             if(shown.plate!=live.plate)return std::nullopt;
             r.doorCar=live.plate; // act() compares its own target
             if(stopPinned)r.target=live.driver; // marks a stop read for act() and wheelStale
+            break;
+        case Action::ToggleRadar:
+            r.doorCar=radarDriver;
             break;
         case Action::Tow:
             if(shown.tow!=live.tow)return std::nullopt;

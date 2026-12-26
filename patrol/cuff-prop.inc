@@ -232,3 +232,21 @@ struct CuffProp {
         if(stable)pinBoth(holder,now,false);
     }
 } cuffProp;
+// Objects around a point, through the title's own item set (proven in game by the trunk search).
+std::vector<Entity> objectsNear(Vector3 at,float radius,int most=64){
+    constexpr uint64_t create=0xCCDFF9A55E50E9F7ull,valid=0xAC10A3892CF89A2Eull,near_=0xF9ACE1E1A64A83B4ull,size=0x539FE756AA0D1C8Aull,
+        item=0xF05489EDD8A5D1D3ull,entity=0x2B1050F111FB3F50ull,destroy=0xEFAB646D8ED43960ull;
+    constexpr int objects=3;
+    std::vector<Entity> out;
+    for(const auto call:{create,valid,near_,size,item,entity,destroy})if(!vh::runtime.exists(call))return out;
+    const int set=vh::invoke<int>(create,TRUE);
+    if(!vh::invoke<bool>(valid,set))return out;
+    vh::invoke<int>(near_,at,radius,set,objects);
+    const int count=(std::min)(vh::invoke<int>(size,set),most);
+    for(int i=0;i<count;++i){
+        const auto thing=vh::invoke<Entity>(entity,vh::invoke<int>(item,i,set));
+        if(exists(thing) && vh::invoke<bool>(CuffProp::objectType,thing))out.push_back(thing);
+    }
+    vh::invoke<void>(destroy,set);
+    return out;
+}

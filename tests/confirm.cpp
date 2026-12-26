@@ -47,12 +47,19 @@ static std::optional<bool> mockTakeBooking(){
 }
 static unsigned lastHandheld=99;
 static void captureHandheld(unsigned wanted){lastHandheld=wanted;setHandheld(wanted);}
+static bool lastMdc=false;
+static bool simulatedMdcSeat=true;
+static bool testMdcInReach(){return simulatedMdcSeat;}
+static std::optional<TicketOrder> printedOrder;
+static std::wstring mockPrintTicket(TicketOrder order){printedOrder=order;return {};}
+static void captureMdc(bool open){lastMdc=open;wantMdc(open);}
 }
 
 // Drive the radio callbacks with foreground focus and physical keys initially up.
 // No desktop input, game session or controller is needed for this regression check.
 static HWND testForeground() { return reinterpret_cast<HWND>(1); }
-static DWORD testWindowPid(HWND,DWORD* pid) { *pid=GetCurrentProcessId(); return 1; }
+static bool testElsewhere=false; // another program's window is in front
+static DWORD testWindowPid(HWND,DWORD* pid) { *pid=testElsewhere?0:GetCurrentProcessId(); return 1; }
 static bool testMinimized=false; // the game loses focus while set
 static BOOL testIconic(HWND) { return testMinimized?TRUE:FALSE; }
 static int heldPhysical=0; // a key physically held for polling tests
@@ -81,12 +88,18 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #define talkFocus mockTalkFocus
 #define takeNativeTalk mockTakeNativeTalk
 #define setHandheld captureHandheld
+#define wantMdc captureMdc
+#define mdcInReach testMdcInReach
+#define printTicket mockPrintTicket
 #define k9Status mockK9Status
 #define sendK9 mockSendK9
 #define takeBooking mockTakeBooking
 #include "../radio.cpp"
 #undef takeBooking
 #undef setHandheld
+#undef wantMdc
+#undef mdcInReach
+#undef printTicket
 #undef sendK9
 #undef k9Status
 #undef takeNativeTalk
@@ -169,9 +182,16 @@ static void exerciseHandheld() {
     require(page!=nullptr && !ownsHold && InterlockedCompareExchange(&page->open,0,0)==0);
     toggle(Page::Radio);require(opened && ownsHold && InterlockedCompareExchange(&page->open,0,0)==1);
     tick();require(patrol::lastHandheld==1);
-    changePage(Page::MDT);tick();require(patrol::lastHandheld==2);
+    changePage(Page::MDT);tick();require(patrol::lastHandheld==2 && patrol::lastMdc);
+    testMinimized=true;tick();require(!patrol::lastMdc && !opened); // alt-tab gives the camera back
+    testMinimized=false;tick();toggle(Page::MDT);tick();require(patrol::lastHandheld==2 && patrol::lastMdc);
     closeRadio();tick();tick();require(patrol::lastHandheld==0 && !ownsHold && InterlockedCompareExchange(&page->open,0,0)==0);
     toggle(Page::MDT);tick();require(ownsHold && patrol::lastHandheld==2);
+    // Out of the car: the records close, the page and its key refuse, and a handed-over license stays.
+    changePage(Page::MDT);patrol::simulatedMdcSeat=false;tick();require(!opened);
+    toggle(Page::Radio);changePage(Page::MDT);require(menu==Page::Radio && positionNote==mdcElsewhere);
+    menu=Page::MDT;terminal::pages={{terminal::Screen::PresentedLicense,{}}};tick();require(opened && menu==Page::MDT);
+    patrol::simulatedMdcSeat=true;menu=Page::Radio;changePage(Page::MDT);
     closeRadio();tick();tick();require(patrol::lastHandheld==0 && !ownsHold);
     // Another trainer menu owning the page: our toggle is refused and no prop is requested.
     InterlockedExchange(&page->open,1);toggle(Page::Radio);require(!opened && !ownsHold);
@@ -222,11 +242,15 @@ static void exerciseTerminal() {
     pick(L"Run entered plate"); require(terminal::plate==L"AB12");
     require(radioTraffic.front().find(L"Plate AB12.")!=std::wstring::npos);
     pick(L"View registered owner"); auto owner=terminal::person;
-    pick(L"Issue a ticket"); pick(L"Speeding  $150"); pick(L"Officer observation");
-    pick(L"Confirm and schedule hearing"); expectRow(L"Refresh case status");
-    require(terminal::summary.find(L"Pending")!=std::wstring::npos);
+    // A registered owner is not the stopped driver: only a parked car's ticket can be written from here.
+    pick(L"Issue a ticket"); pick(L"Speeding"); pick(L"Speeding 10-19 mph over  $150"); pick(L"Print");
+    require(positionNote.find(L"not the person you stopped")!=positionNote.npos);
+    require(terminal::back() && terminal::back()); pick(L"Parking"); pick(L"Blocking traffic  $100"); pick(L"Print");
+    expectRow(L"Refresh case status");
+    require(terminal::summary.find(L"Fine issued")!=std::wstring::npos);
     require(terminal::back()); require(terminal::screen()==terminal::Screen::Person);
-    pick(L"File a criminal charge"); pick(L"Vehicle theft"); pick(L"Corroborated evidence"); pick(L"Confirm and schedule hearing");
+    terminal::db.query("UPDATE cases SET verdict='Pending'");
+    pick(L"File a criminal charge"); pick(L"Vehicle theft"); pick(L"Confirm and schedule hearing");
     auto cases=terminal::db.query("SELECT due,plate FROM cases ORDER BY id");
     require(cases.size()==2 && cases[0][1]==L"AB12");
     terminal::db.query("UPDATE cases SET threshold=CASE id WHEN 1 THEN 100 ELSE 0 END");
@@ -242,29 +266,36 @@ static void exerciseTerminal() {
     changePage(Page::MDT); pick(L"Run a plate"); pick(L"AB12"); pick(L"View registered owner");
     require(terminal::person==owner && terminal::db.query("SELECT id FROM people").size()==1);
     changePage(Page::MDT); pick(L"Court docket"); require(terminal::items.size()==2);
-    terminal::booking={std::stoll(owner),0,0,5};
+    terminal::booking={std::stoll(owner),0,5};
     terminal::bookingName=L"Selected subject #"+owner;
     terminal::bookingTarget={};
     terminal::pages={{terminal::Screen::Booking,{}}}; terminal::refresh();
     require(!terminal::atSectionHome());
-    pick(L"Continue to evidence"); require(positionNote==L"Select at least one charge.");
+    pick(L"Continue to review"); require(positionNote==L"Select at least one charge.");
     pick(L"[ ] Assault"); pick(L"[x] Assault"); pick(L"[ ] Armed robbery"); pick(L"[ ] Assault");
-    pick(L"Continue to evidence"); pick(L"Officer observation");
-    require(terminal::screen()==terminal::Screen::BookingEvidence && terminal::summary.find(L"Assault")!=std::wstring::npos);
-    pick(L"Witness statement");
-    require(terminal::plateDetails.size()==2 && terminal::plateDetails[0].second==L"Officer observation" && terminal::plateDetails[1].second==L"Witness statement");
+    terminal::db.addEvidence({L"t-gun",owner,evidence::Gun,L"pistol",L"on the person",L"KLPD",true},900);
+    pick(L"Continue to review");
+    require(terminal::plateDetails.size()==2 && terminal::plateDetails[0].second.find(L"Fair")==0 && terminal::plateDetails[1].second.find(L"Weak")==0);
     pick(L"Confirm jail booking"); require(!positionNote.empty() && terminal::screen()==terminal::Screen::BookingReview);
-    require(terminal::back() && terminal::back() && terminal::back() && !terminal::back());
+    require(terminal::back() && !terminal::back());
     require(terminal::db.query("SELECT id FROM cases").size()==2);
     terminal::db.query("CREATE TEMP TRIGGER reject_assault BEFORE INSERT ON cases WHEN NEW.offense='Assault' BEGIN SELECT RAISE(ABORT,'test failure'); END");
     bool rolledBack=false;
-    try {terminal::db.fileBooking(owner,terminal::booking.charges,1,1000,5);}
+    try {terminal::db.fileBooking(owner,terminal::booking.charges,1u<<6,1000,5);}
     catch(const std::exception&) {rolledBack=true;}
     require(rolledBack && terminal::db.query("SELECT id FROM cases").size()==2);
     terminal::db.query("DROP TRIGGER reject_assault");
-    terminal::db.fileBooking(owner,terminal::booking.charges,terminal::booking.proof,1001,5,true);
+    terminal::db.query("DROP TRIGGER IF EXISTS reject_assault");
+    terminal::db.fileBooking(owner,terminal::booking.charges,1u<<6,1001,5);
     const auto attached=terminal::db.query("SELECT offense,evidence FROM cases WHERE filed=1001 ORDER BY id");
-    require(attached==mdt::Rows{{L"Armed robbery",L"Officer observation"},{L"Assault",L"Witness statement"}});
+    require(attached==mdt::Rows{{L"Armed robbery",L"officer's report, a gun"},{L"Assault",L"officer's report, officer saw it"}});
+    // That gun belongs to this arrest. The next one needs its own.
+    require(terminal::db.proofFor(owner,5,0).bagged==0);
+    // Nothing from an unlawful search counts, its photo included.
+    terminal::db.addEvidence({L"t-drugs",owner,evidence::Drugs,L"bag",L"in the cabin",L"KLPD",true,true,false},1100);
+    const auto tainted=terminal::db.proofFor(owner,27,0);
+    require(!tainted.bagged && !tainted.photo && tainted.barred==evidence::bit(evidence::Drugs));
+    terminal::db.query("DELETE FROM evidence WHERE token='t-drugs'");
     exerciseCatalog(owner,pick);
     menu=Page::Radio; opened=false;
 
@@ -277,9 +308,14 @@ static void exerciseTerminal() {
         auto plateOwner=second.identify(L"KL123",true); require(plateOwner!=person);
         auto card=second.registration(L"KL123",L"Vapid",L"Lowline",L"White");
         require(first.registration(L"KL123")==card);
-        first.file(person,L"KL123",0,1,1000,5);
-        first.file(person,L"KL123",26,1,1000,5);
-        first.fileBooking(person,1u<<14,2,1000,5);
+        mdt::Citation ticket{L"KLPD-000001",person,L"KL123",L"Reckless driving",L"M-211",L"Palm Street",L"KEY LENTO POLICE",L"None",L"Signed",false,true};
+        ticket.fine=500;
+        first.fileCitation(ticket,1000,5);
+        ticket.number=L"KLPD-000002";ticket.violation=L"Expired tags";ticket.court=false;ticket.fine=85;
+        first.fileCitation(ticket,1000,5);
+        ticket.number=L"KLPD-000003";ticket.warning=true;
+        require(first.fileCitation(ticket,1000,5).empty()); // a warning is no court case
+        first.fileBooking(person,1u<<14,0,1000,5);
     }
     {
         mdt::Database reopened; reopened.open(path);
@@ -287,15 +323,107 @@ static void exerciseTerminal() {
         require(previous[4]==L"Vapid" && previous[5]==L"Lowline" && previous[6]==L"White");
         auto repainted=reopened.registration(L"KL123",{},{},L"Navy");
         require(std::equal(previous.begin(),previous.end()-1,repainted.begin()) && repainted[6]==L"Navy");
-        auto saved=reopened.query("SELECT due,plate,verdict FROM cases WHERE offense='Speeding'").at(0);
+        auto saved=reopened.query("SELECT due,plate,verdict FROM cases WHERE offense='Reckless driving'").at(0);
         require(saved==mdt::Row{L"1300",L"KL123",L"Pending"});
         require(reopened.query("SELECT offense,fine,evidence FROM cases WHERE id>1 ORDER BY id")==mdt::Rows{
-            {L"Illegal parking",L"65",L"Officer observation"},{L"Property damage",L"0",L"Corroborated evidence"}});
+            {L"Expired tags",L"85",L"Citation KLPD-000002"},{L"Property damage",L"0",L"officer's report"}});
+        require(reopened.query("SELECT warning,fine,status FROM citations ORDER BY id")==mdt::Rows{{L"0",L"500",L"Signed"},{L"0",L"85",L"Signed"},{L"1",L"0",L"Signed"}});
+        require(reopened.query("SELECT verdict FROM cases WHERE offense='Expired tags'")==mdt::Rows{{L"Fine issued"}});
         reopened.resolve(1300);
         require(reopened.query("SELECT id FROM cases WHERE verdict='Pending'").empty());
     }
     require(DeleteFileW(path));
     puts("MDT lookup, controller entry, tickets, charges, hearings, finality and database reopen passed.");
+}
+// The court: clear proof convicts, no proof does not, and an unlawful search is worth nothing.
+static void exerciseCourt() {
+    using namespace evidence;
+    Proof none,seen,gun,left,barred,cash;
+    seen.seen=true;gun.bagged=bit(Gun);left.left=bit(Drugs);barred.barred=bit(Drugs);cash.bagged=bit(Cash);
+    require(weigh(4,none).threshold()==0 && weigh(4,seen).threshold()==100);
+    require(weigh(29,gun).threshold()==100 && weigh(5,gun).threshold()==60);
+    require(weigh(27,left).threshold()==0 && weigh(27,left).missing.find(L"not collected")!=std::wstring::npos);
+    require(weigh(27,barred).threshold()==0 && weigh(27,barred).missing.find(L"thrown out")!=std::wstring::npos);
+    Proof shot=seen;shot.seen=false;shot.photo=bit(Drugs);
+    require(weigh(4,shot).score==weigh(4,none).score && weigh(5,shot).score==weigh(5,none).score); // a photo of drugs proves no assault
+    Proof bottle,breath;bottle.bagged=bit(Alcohol);breath.bagged=bit(Breath);
+    require(weigh(32,bottle).threshold()==0 && weigh(32,breath).threshold()==100);
+    require(weigh(28,cash).threshold()==0); // cash without drugs
+    for(size_t i=0;i<std::size(mdt::offenses);++i)require((ruleFor(i)!=nullptr)==(mdt::offenses[i].fine==0));
+    Proof old=seen;old.priors=2;
+    require(sentenceDays(12,old,50)>sentenceDays(12,seen,50) && sentenceDays(5,gun,50)>sentenceDays(5,seen,50));
+    require(sentenceText(20,0)==L"6 months probation" && sentenceText(20,1)==L"20 days in jail" &&
+            sentenceText(90,0)==L"3 months in jail" && sentenceText(1825,0)==L"5 years in prison");
+    for(const auto place:{Person,Cabin,Trunk}) {
+        unsigned n=0;
+        auto draw=[&](unsigned size){return (n+=7)%size;};
+        for(int i=0;i<50;++i) {
+            const auto found=pack(place,i%2?100:0,draw);
+            unsigned bad=0;
+            for(auto item:found){require(items[item].places&place);bad+=items[item].kind!=None;}
+            require(!found.empty() && found.size()<=5 && (i%2?bad>0:bad==0));
+        }
+    }
+    puts("Court strength, sentences and search contents passed.");
+}
+// Print from the driver's own record, serve, and only then does the ticket count.
+static void exerciseTicket() {
+    using S=terminal::Screen;using Step=patrol::TicketEvent::Step;
+    terminal::db.open(L":memory:"); // still the earlier exercises' database
+    terminal::db.query("DELETE FROM citations");terminal::db.query("DELETE FROM cases");
+    terminal::knownContacts.clear();terminal::paper.reset();
+    state=State::Available;opened=true;cuffAudio.volume=0;
+    const auto roll=patrolAudio::printerSamples(70),breath=patrolAudio::blowSamples(70);
+    require(breath.size()==16*patrol::breathBlowMs+4800 && *std::max_element(breath.begin(),breath.end())>1000);
+    require(roll.size()==16*patrolAudio::printLines*patrolAudio::printLineMs+4000 && *std::max_element(roll.begin(),roll.end())>1000);
+    const auto holder=terminal::identifyContact(Ped{77,1});
+    auto write=[&](bool warning){
+        changePage(Page::MDT);terminal::go(S::Person,holder);terminal::refresh();
+        auto pick=[](const wchar_t* label){
+            const auto& options=choices(state);
+            auto it=std::find_if(options.begin(),options.end(),[&](const Choice& c){return std::wstring_view(c.label)==label;});
+            require(it!=options.end());selected=size_t(it-options.begin());activate();
+        };
+        pick(warning?L"Give a written warning":L"Issue a ticket");
+        pick(L"Speeding");
+        if(warning)for(const auto& row:terminal::items)require(row.label.find(L"30 mph")==mdt::Text::npos); // too serious for a warning
+        pick(warning?L"Speeding 10-19 mph over":L"Speeding 10-19 mph over  $150");
+        expectRow(L"Speed: 45 mph");pick(L"Posted limit: 35 mph");expectRow(L"Speed: 55 mph");
+        pick(L"Speed: 55 mph");pick(L"Crash: No");
+        // The form beside the choices already shows them, the driver and today's date.
+        require(terminal::preview.when.tm_year>120 && !terminal::preview.card.last.empty());
+        minX=minY=1;maxX=maxY=0;
+        expectRow(warning?L"LEONIDA UNIFORM TRAFFIC WARNING":L"LEONIDA UNIFORM TRAFFIC CITATION");
+        for(const auto* typed:{L"56",L"45",L"S-102",L"KEY LENTO POLICE"})require(std::find(drawn.begin(),drawn.end(),typed)!=drawn.end());
+        require(minX>=0 && maxX<=1 && minY>=0 && maxY<=1);
+        pick(L"Print");
+        require(patrol::printedOrder && patrol::printedOrder->driver==Ped{77,1} && patrol::printedOrder->warning==warning);
+        require(terminal::paper && !opened);opened=true;
+    };
+    const auto saved=[&]{return terminal::db.query("SELECT id FROM citations").size();};
+    write(false);
+    terminal::receiveTicket({Step::Printed,terminal::paper->id,L"Palm Street",L"AB 12"});
+    terminal::receiveTicket({Step::Asked,terminal::paper->id});
+    require(terminal::paper->form.plate==L"AB12" && terminal::paper->until && !saved());
+    // A second ticket would take the same number and cost the first one its record.
+    {const auto servedTo=terminal::person;const auto kept=terminal::draft;
+    terminal::person=terminal::db.identify(L"parked owner",false);terminal::plate=L"ZZ99";terminal::draft={};
+    while(terminal::ticketed().group!=violations::Group::Parking)++terminal::draft.violation;
+    terminal::writeTicket();require(positionNote.find(L"Serve the ticket")==0 && !saved());
+    terminal::person=servedTo;terminal::plate.clear();terminal::draft=kept;}
+    terminal::receiveTicket({Step::Signed,terminal::paper->id+1});require(!saved()); // another ticket's answer
+    terminal::receiveTicket({Step::Refused,terminal::paper->id});
+    terminal::receiveTicket({Step::Refused,terminal::paper->id});
+    require(terminal::db.query("SELECT status,speed,posted,crash,street,plate FROM citations")==
+            mdt::Rows{{L"Refused to sign",L"56",L"45",L"1",L"Palm Street",L"AB12"}});
+    require(terminal::db.query("SELECT fine,verdict FROM cases")==mdt::Rows{{L"150",L"Fine issued"}});
+    write(true);
+    terminal::receiveTicket({Step::Void,terminal::paper->id});require(!terminal::paper && saved()==1);
+    write(true);
+    terminal::receiveTicket({Step::Signed,terminal::paper->id});
+    require(saved()==2 && terminal::db.query("SELECT id FROM cases").size()==1);
+    terminal::knownContacts.clear();terminal::paper.reset();opened=false;menu=Page::Radio;state=State::Off;
+    puts("Tickets and warnings print, serve and count only once served.");
 }
 static void exerciseLicenseWorkflow() {
     using S=terminal::Screen;
@@ -426,7 +554,7 @@ static void exerciseCalls() {
     for(int round=0; round<8; ++round) {
         // One draw of each active call per dispatch rotation.
         std::array<bool,std::size(keyLentoCalls)> seen{};
-        for(int offer=0; offer<5; ++offer) {
+        for(int offer=0; offer<8; ++offer) {
             const auto& next=rotation.offer();
             const auto* definition=townStopById(next.id);
             require(definition);
@@ -434,14 +562,14 @@ static void exerciseCalls() {
             require(next.incident!=Incident::Report && !seen[index]);
             seen[index]=true;
         }
-        require(seen[2] && seen[13]);
+        require(seen[2] && seen[13] && seen[14] && seen[15] && seen[16]);
     }
     {
         // 0.6.0 callout preferences: random offers skip disabled types, a full rotation
         // still visits every enabled type once, board choices are never filtered, and
         // all-off is a safe manual-only state.
         TownDispatch prefs(7);
-        prefs.setEnabled(Incident::Pursuit,false);prefs.setEnabled(Incident::Medical,false);
+        prefs.setEnabled(Incident::Pursuit,false);prefs.setEnabled(Incident::Medical,false);prefs.setEnabled(Incident::Fight,false);prefs.setEnabled(Incident::Suspicious,false);
         for(int round=0;round<6;++round){
             std::array<bool,std::size(keyLentoCalls)> seen{};
             for(int offer=0;offer<3;++offer){
@@ -488,6 +616,67 @@ static void exerciseCalls() {
         offerSeconds=interval;nextOffer=0;positionNote.clear();
         puts("Callout preferences filter random offers, keep the shuffle and board choices, and all-off is manual only.");
     }
+    {
+        // 0.8.2: away from Key Lento every offer is a statewide point 200 m to 1.25 km from the officer.
+        namespace ds=dispatchSites;
+        const gps::Point hamlet{-2568.2f,-3616.9f},beach{1723.6f,-148.7f},sea{20000.f,20000.f};
+        require(!ds::inTown(hamlet) && !ds::inTown(beach) && ds::inTown(ds::sites[3].point) && ds::inTown(ds::shopExits[0].point));
+        TownDispatch wide(11);
+        const size_t shop=size_t(townStopById("KL-ALARM")-keyLentoCalls);
+        for(auto here:{hamlet,beach})for(size_t index:{size_t(0),size_t(1),size_t(13),shop}){
+            gps::Point last{};
+            for(int roll=0;roll<2000;++roll){
+                require(wide.choose(index,here));
+                const auto& call=wide.active();
+                const float m=ds::metres(call.destination,here);
+                require(m>=200.f && m<=1250.f && ds::metres(call.destination,last)>=150.f && *call.location);
+                if(index!=shop && index!=1) require(std::any_of(std::begin(ds::stateRoads),std::end(ds::stateRoads),
+                    [&](const ds::Road& r){return r.busy && ds::same(r.site.point,call.destination);})); // people calls: busy streets
+                const auto script=patrolAudio::callScript(call); // a recorded line that names the area, never Key Lento
+                require(script.size()==1 && script[0].size()>=2 && script[0].back().key==patrolAudio::areaKey(call.location) && !ds::offerStreet(call));
+                last=call.destination;
+                if(index==shop) require(ds::stateShop(last) && ds::exteriorShop(last) && !ds::find(last) &&
+                    std::wstring_view(call.report).find(L"24/7")==std::wstring_view::npos && call.actorCount>=1 && call.actorCount<=3);
+                else require(ds::find(last) && !ds::exteriorShop(last));
+            }
+        }
+        // Recorded from the air: over the sea and a mountain, where the game places nobody, and on two towers and two roofs.
+        for(gps::Point high:{gps::Point{2452.518f,-587.944f},{-6765.878f,9944.188f},{1955.475f,-311.183f},{9.548f,-921.709f},
+            {-7495.459f,3260.263f},{-4231.870f,-92.988f}}) require(!ds::find(high));
+        {
+            // The only busy street in range was just used: the next people call goes to another road.
+            const gps::Point spot{-6218.f,6705.f},lone{-5761.984f,6636.701f};
+            require(wide.choose(0,sea) && wide.choose(0,spot) && ds::same(wide.active().destination,lone));
+            require(wide.choose(0,spot) && !ds::same(wide.active().destination,lone));
+        }
+        // In town the surveyed points and scenes in range come first; from the far end, another Key Lento shop.
+        for(const auto& at:ds::sites)for(size_t index:{size_t(0),size_t(1),size_t(13),shop})for(int roll=0;roll<60;++roll){
+            require(wide.choose(index,at.point) && ds::inRange(wide.active().destination,at.point));
+            require(index==shop || !ds::away(wide.active()));
+        }
+        require(ds::inTown({-3400.f,-7000.f}) && wide.choose(shop,gps::Point{-3400.f,-7000.f}) && ds::away(wide.active()) && ds::exteriorShop(wide.active().destination));
+        // A spot with nothing in range still gets the closest destination.
+        for(size_t index:{size_t(0),shop}){
+            require(wide.choose(index,ds::sites[3].point) && !ds::away(wide.active()));
+            require(wide.choose(index,sea) && ds::away(wide.active()));
+        }
+        // The medical scene exists only in Key Lento: it waits while anything else is enabled.
+        for(int n=0;n<40;++n) require(wide.offer(hamlet).incident!=Incident::Medical && ds::away(wide.active()));
+        for(int n=0;n<40;++n) require(wide.offer(sea).incident!=Incident::StoreAlarm);
+        // Nor is it offered from the forecourt itself, or from the far end of town.
+        for(auto at:{ds::shopExits[0].point,ds::sites.back().point})
+            for(int n=0;n<40;++n) require(wide.offer(at).incident!=Incident::Medical && ds::inRange(wide.active().destination,at));
+        // Back in town the next few offers include the types that waited, whatever was left of the old deck.
+        for(int n=0;n<40;++n){
+            wide.offer(hamlet);
+            bool medical=false;
+            for(int i=0;i<8;++i) medical|=wide.offer(ds::sites[3].point).incident==Incident::Medical;
+            require(medical);
+        }
+        for(auto type:{Incident::Shooting,Incident::Pursuit,Incident::StoreAlarm,Incident::Stabbing,Incident::Fight,Incident::Suspicious}) wide.setEnabled(type,false);
+        require(wide.offer(hamlet).incident==Incident::Medical);
+        printf("Statewide calls: %zu road points and %zu businesses, all offers within 200 m to 1.25 km.\n",std::size(ds::stateRoads),std::size(ds::stateShops));
+    }
     dispatch()=TownDispatch{};
     state=State::Available; menu=Page::Radio; selected=0;
     {
@@ -529,7 +718,7 @@ static void exerciseCalls() {
         const auto& assistRows=choices(state);
         const wchar_t* assistLabels[]{L"Patrol backup",L"Airship",L"EMS",L"Fire department",L"Mark vehicle for tow",
             L"Tow truck (hook)",L"Load onto flatbed",L"Coroner",L"Radio traffic",L"Dismiss responding units",L"Cancel recovery",
-            L"Roadblock with spikes"};
+            L"Motorcycle backup",L"Roadblock with spikes"};
         require(assistRows.size()==std::size(assistLabels));
         for(size_t rbIndex=0;rbIndex<std::size(assistLabels);++rbIndex)
             require(std::wstring_view(assistRows[rbIndex].label)==assistLabels[rbIndex]);
@@ -540,7 +729,18 @@ static void exerciseCalls() {
         settingsPath=rbFile;
         const auto rbSaved=std::to_wstring(int(Page::Requests))+L"|Roadblock with spikes";
         require(WritePrivateProfileStringW(L"RadioActions",std::to_wstring(VK_F9).c_str(),rbSaved.c_str(),rbFile));
+        // Shortcuts saved before 0.8.2 follow their rows to the new pages.
+        const auto movedSearch=std::to_wstring(int(Page::Patrol))+L"|Search nearby vehicle",movedCone=std::to_wstring(int(Page::Requests))+L"|Place cone";
+        require(WritePrivateProfileStringW(L"RadioActions",std::to_wstring(VK_F10).c_str(),movedSearch.c_str(),rbFile));
+        require(WritePrivateProfileStringW(L"RadioActions",std::to_wstring(VK_F11).c_str(),movedCone.c_str(),rbFile));
         loadRowBindings();
+        const auto renamed=parseRow((std::to_wstring(int(Page::Traffic))+L"|Occupants and searches").c_str());
+        require(renamed && renamed->page==Page::Traffic && renamed->label==L"Driver and vehicle");
+        for(const auto& [moved,to]:{std::pair{VK_F10,Page::Occupants},std::pair{VK_F11,Page::Scene}}){
+            menu=to;const auto& now=choices(state);
+            require(rowBindings[moved] && rowBindings[moved]->page==to && isFieldPage(to) &&
+                    std::any_of(now.begin(),now.end(),[&](const Choice& c){return c.label==rowBindings[moved]->label;}));
+        }
         require(rowBindings[VK_F9] && rowBindings[VK_F9]->page==Page::Requests &&
                 rowBindings[VK_F9]->label==L"Roadblock with spikes");
         menu=Page::Hotkeys;
@@ -555,6 +755,7 @@ static void exerciseCalls() {
         menu=Page::Radio;selected=0;
         puts("Roadblock restored: last assistance row, other services in order, saved hotkey reloads.");
     }
+#include "body-cam.inc"
     {
         // 0.7.0 Test #4: Tackle hotkey defaults to N, rebinds, persists, clears, and
         // gives way to an older binding that already uses its key.
@@ -633,7 +834,7 @@ static void exerciseCalls() {
         for(size_t index=0;index<std::size(keyLentoCalls);++index) {
             changePage(Page::Board);
             auto row=std::find_if(boardRows.begin(),boardRows.end(),[&](const Choice& c){return size_t(c.arg)==index;});
-            require(boardRows.size()==5);
+            require(boardRows.size()==8);
             if(keyLentoCalls[index].incident==Incident::Report) {
                 require(row==boardRows.end() && !dispatch().choose(index));
                 continue;
@@ -642,11 +843,13 @@ static void exerciseCalls() {
             if(index==2)require(std::wstring_view(row->label)==L"Store alarm");
             if(index==13)require(std::wstring_view(row->label)==L"Stabbing");
             if(index==1)require(std::wstring_view(row->label)==L"Stolen car");
+            if(index==16)require(std::wstring_view(row->label)==L"Hit and run");
             selected=size_t(row-boardRows.begin()); activate();
             require(state==State::Offer && townStopById(stop().id)==&keyLentoCalls[index] && menu==Page::Radio);
             activate(); require(state==State::EnRoute);
             const auto acceptedLine=radioTraffic.front();
-            require(acceptedLine.find(patrolAudio::accepted(stop().incident).text(unit->label))!=std::wstring::npos);
+            if(index==16)require(acceptedLine.find(L"stolen")==std::wstring::npos && patrolAudio::callScript(stop()).at(0).at(0).key=="hitrun");
+            else require(acceptedLine.find(patrolAudio::accepted(stop().incident).text(unit->label))!=std::wstring::npos);
             completeDispatchGps(gps::Result::Set);
             const auto logBefore=radioTraffic;
             activate();completeDispatchGps(gps::Result::Set);
@@ -725,8 +928,8 @@ static void exerciseCalls() {
     offerCall(false); activate(); completeDispatchGps(gps::Result::Set);
     selected=choices(state).size()-1; activate();
     require(state==State::Off && !assignedWaypoint && notebook.front().subject==L"End-of-shift report" && notebook.front().outcome.find(L"3 ID checks")!=std::wstring::npos);
-    require(!unit && signIn==SignIn::Departments && radioTraffic.front().find(L"17B3, ten-seven")!=std::wstring::npos);
-    selected=0;activate();activate();selected=2;activate();
+    require(!unit && signIn==SignIn::Groups && radioTraffic.front().find(L"17B3, ten-seven")!=std::wstring::npos);
+    selected=0;activate();activate();activate();selected=2;activate();
     require(state==State::Available && notebook.empty() && unit==&patrolAudio::callsigns[2]);
     offerCall(false); activate(); completeDispatchGps(gps::Result::Set);
     fileReport(L"Subjects booked."); clearingBookedCall=true;
@@ -953,6 +1156,15 @@ int main(int argc,char** argv) {
             }));
         }
         displayedField={};
+        {   // Alt-tab: the radio stays on screen and open but takes no keys. Minimised, it closes.
+            const bool was=opened;const auto wasPage=menu;
+            changePage(Page::Radio);opened=true;tick();
+            hud=&captureHud;testElsewhere=true;drawn.clear();tick();
+            require(opened && !drawn.empty() && !capture(keys[Down],true) && keyEvents.empty());
+            drawn.clear();testMinimized=true;tick();
+            require(!opened && drawn.empty());
+            testMinimized=testElsewhere=false;hud=nullptr;menu=wasPage;opened=was;tick();
+        }
         require(!capture(VK_NUMPAD9,true));
         patrol::radarSeat=true;patrol::captureActions=true;patrol::capturedAction.reset();
         require(capture(VK_NUMPAD9,true) && capture(VK_NUMPAD9,true) && keyEvents.size()==1 && keyEvents.front()==QuickRadar);
@@ -1152,7 +1364,7 @@ int main(int argc,char** argv) {
         require(!capture('E',true));
         nearPickup=true; phoneRequested=true; require(!capture('E',true));
         phoneRequested=false; state=State::Off; require(!capture('E',true));
-        changePage(Page::Radio); activate(); require(signIn==SignIn::Station);
+        changePage(Page::Radio); activate(); activate(); require(signIn==SignIn::Station);
         gps::stationRequest.reset();
         selectStationTeleport();
         require(!gps::stationRequest && state==State::Off && positionNote.find(L"Set MotorPool")!=positionNote.npos);
@@ -1161,17 +1373,18 @@ int main(int argc,char** argv) {
             menu=Page::Locker;
             const auto& options=choices(State::Available);
             require(options.size()>=4 && !wcscmp(options.front().label,L"Key Lento patrol (M)"));
-            const auto& jason=options[options.size()-3];
+            const auto& jason=options[options.size()-5];
             require(!wcscmp(jason.label,L"Cop Jason") && jason.tool==Tool::PatrolAction &&
                     jason.arg==int(patrol::Action::Wear) && jason.key==0x072b3ff4u);
-            const auto& lucia=options[options.size()-2];
+            const auto& lucia=options[options.size()-4];
             require(!wcscmp(lucia.label,L"Cop Lucia") && lucia.tool==Tool::PatrolAction &&
                     lucia.arg==int(patrol::Action::Wear) && lucia.key==0xd058819fu);
+            require(!wcscmp(options[options.size()-3].label,L"Change hat") && !wcscmp(options[options.size()-2].label,L"Vest on / off")); // one shirt, no motorcycles
             require(!wcscmp(options.back().label,L"Restore story character") && !options.back().key);
             menu=Page::Radio;
             puts("Radio locker retained the configured patrol entries and added Jason and Lucia before Restore story character.");
         }
-        auto station=patrol::motorPoolLocation();
+        auto station=patrol::stationArrival();
         require(station.set && patrol::atMotorPool(station.p));
         for(auto status:{State::Off,State::Available,State::Busy,State::Offer,State::EnRoute,State::Scene,State::Reported}) {
             state=status;
@@ -1205,6 +1418,8 @@ int main(int argc,char** argv) {
 
         exerciseLicenseDatabase();
         exerciseLicenseWorkflow();
+        exerciseCourt();
+        exerciseTicket();
         exerciseRadioHotkeys();
         exerciseControllerBindings();
         exerciseRadialDirection();

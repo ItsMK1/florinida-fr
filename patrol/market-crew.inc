@@ -14,6 +14,9 @@ static constexpr float getawayStreamRadius=325.f, getawaySpawnRadius=250.f,
     getawayCrewRadius=175.f, getawayRunRadius=110.f;
 static_assert(getawayStreamRadius>getawaySpawnRadius && getawaySpawnRadius>getawayCrewRadius &&
               getawayCrewRadius>getawayRunRadius);
+// Robbers hold their ground around a store with no known interior.
+bool standoffOutside() const {return exteriorEscape && storePlan==2;}
+static constexpr float standoffRadius=60.f;
 bool waitingDriverPlan() const {return marketCrew && storePlan==1;}
 float shopStreamRadius() const {return waitingDriverPlan()?getawayStreamRadius:sceneStreamingRadius;}
 float shopPlacementRadius() const {return waitingDriverPlan()?getawayCrewRadius:suspectSpawnRadius;}
@@ -290,11 +293,12 @@ void reactAtMarket(size_t i,Ped me,Ped ped){
         // Give native AI space to take cover inside the sales room.
         constexpr auto area=0x8C68B7FB62CEAE5Cull,movement=0x65042FA8B2635EFFull;
         // A crew that bailed out down the road must not be pulled back to the shop.
-        const bool atShop=distance(position(ped),marketCenter)<=40.f;
-        if(atShop && vh::runtime.exists(area))vh::invoke<void>(area,ped,marketCenter,7.f,FALSE,FALSE,FALSE);
+        const Vector3 center=standoffOutside()?Vector3{site->point.x,site->point.y,site->z,0}:marketCenter;
+        const bool atShop=distance(position(ped),center)<=40.f;
+        if(atShop && vh::runtime.exists(area))vh::invoke<void>(area,ped,center,standoffOutside()?15.f:7.f,FALSE,FALSE,FALSE);
         if(vh::runtime.exists(movement))vh::invoke<void>(movement,ped,1);
         TASK_COMBAT_PED(ped,me,0,0,0,0);
         armedMask|=bit;
-        if(!driveIssued && atShop)instruction=L"Armed standoff at the 24/7.";
+        if(!driveIssued && atShop)instruction=standoffOutside()?L"Armed standoff outside the store.":L"Armed standoff at the 24/7.";
     }
 }

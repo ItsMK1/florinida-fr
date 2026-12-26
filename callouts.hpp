@@ -6,11 +6,12 @@
 #include <array>
 #include <cmath>
 #include <numeric>
+#include <optional>
 #include <random>
 #include <string_view>
 
-// Every dispatch destination is relative to the starter town, independent of player position.
-enum class Incident { Report, Shooting, Pursuit, StoreAlarm, Medical, Stabbing };
+// In Key Lento every destination is a surveyed town point. Elsewhere calls are drawn from state-sites.hpp near the officer.
+enum class Incident { Report, Shooting, Pursuit, StoreAlarm, Medical, Stabbing, Fight, Suspicious };
 
 namespace dispatchSites {
 inline constexpr unsigned maxActors=15;
@@ -41,14 +42,49 @@ inline constexpr std::array<Site,17> sites{{
 // Arrow Gas medical forecourt and the roadside 18 m north of Flip Flop House.
 inline constexpr Site forecourtEscape{{-2143.64f,-5226.41f},3.51f,0.f};
 inline constexpr std::array<Site,2> shopExits{{forecourtEscape,sites[7]}};
-inline const Site* exteriorShop(gps::Point where){
-    for(const auto& exitSite:shopExits)
-        if(exitSite.point.x==where.x && exitSite.point.y==where.y)return &exitSite;
+} // namespace dispatchSites
+#include "patrol/state-sites.hpp"
+namespace dispatchSites {
+inline bool same(gps::Point a,gps::Point b){return a.x==b.x && a.y==b.y;}
+inline const Shop* stateShop(gps::Point where){
+    for(const auto& shop:stateShops) if(same(shop.site.point,where)) return &shop;
     return nullptr;
 }
+inline const Site* exteriorShop(gps::Point where){
+    for(const auto& exitSite:shopExits) if(same(exitSite.point,where)) return &exitSite;
+    const auto* shop=stateShop(where);
+    return shop?&shop->site:nullptr;
+}
 inline const Site* find(gps::Point point){
-    for(const auto& site:sites) if(point.x==site.point.x && point.y==site.point.y) return &site;
+    for(const auto& site:sites) if(same(point,site.point)) return &site;
+    for(const auto& road:stateRoads) if(same(point,road.site.point)) return &road.site;
     return nullptr;
+}
+inline float metres(gps::Point a,gps::Point b){return std::hypot(a.x-b.x,a.y-b.y);}
+inline constexpr float callNear=200.f,callFar=1250.f,townRadius=800.f;
+inline bool inRange(gps::Point a,gps::Point here){const auto m=metres(a,here);return m>=callNear && m<=callFar;}
+inline bool inTown(gps::Point here){
+    return std::any_of(sites.begin(),sites.end(),[&](const Site& s){return metres(s.point,here)<townRadius;});
+}
+template<class T,size_t N> bool anyInRange(const T (&list)[N],gps::Point here){
+    return std::any_of(list,list+N,[&](const T& t){return inRange(t.site.point,here);});
+}
+// Consecutive calls don't share a corner.
+template<class T> bool fresh(const T& entry,const T* last){return !last || metres(entry.site.point,last->site.point)>=150.f;}
+// A random entry 200 m to 1.25 km away, not within 150 m of the last one if there is a choice. With none in
+// range, the closest beyond 200 m, so an offer always has a destination.
+template<class T,size_t N,class Fits> const T& drawNear(const T (&list)[N],gps::Point here,const T*& last,std::mt19937& rng,Fits fits){
+    std::array<const T*,N> pool{};
+    size_t count=0;
+    const T* closest=nullptr;
+    for(const auto& entry:list){
+        const auto m=metres(entry.site.point,here);
+        if(m<callNear || !fits(entry)) continue;
+        if(!closest || m<metres(closest->site.point,here)) closest=&entry;
+        if(m<=callFar && fresh(entry,last)) pool[count++]=&entry;
+    }
+    last=count?pool[std::uniform_int_distribution<size_t>(0,count-1)(rng)]:closest;
+    return *last;
 }
 
 struct Rotation {
@@ -106,6 +142,10 @@ inline const NearStreet* nearStreet(gps::Point point){
     return nullptr;
 }
 // "Arrow Gas / Route 1" already names its road; don't announce a second one.
+inline bool away(const TownCall& call){
+    return stateShop(call.destination) || std::any_of(std::begin(stateRoads),std::end(stateRoads),
+        [&](const Road& r){return same(r.site.point,call.destination);});
+}
 inline const NearStreet* offerStreet(const TownCall& call){
     return std::wstring_view(call.location)==L"Arrow Gas / Route 1"?nullptr:nearStreet(call.destination);
 }
@@ -178,10 +218,23 @@ inline constexpr TownCall keyLentoCalls[]{
     {"KL-STAB","Dispatch - stabbing",dispatchSites::sites.front().point,L"Key Lento",
      L"Caller reports a person attacking pedestrians with a knife.",L"Find the marked suspect and check on injured civilians.",
      L"Resolve the incident and request EMS for casualties.",L"Transmit disposition",L"Stabbing response concluded.",
-     nullptr,nullptr,nullptr,nullptr,Incident::Stabbing}
+     nullptr,nullptr,nullptr,nullptr,Incident::Stabbing},
+    {"KL-FIGHT","Dispatch - fight",dispatchSites::sites.front().point,L"Key Lento",
+     L"Caller reports a fight in the street. No weapons seen.",L"Find the marked person and stop the fight.",
+     L"Freeze the attacker, check on the others and ask who saw it.",L"Transmit disposition",L"Fight call concluded.",
+     nullptr,nullptr,nullptr,nullptr,Incident::Fight},
+    {"KL-SUSP","Dispatch - suspicious person",dispatchSites::sites.front().point,L"Key Lento",
+     L"Caller reports a person looking into parked cars.",L"Find the marked person and find out what they are doing.",
+     L"Freeze them, then talk or search. Let them go if you find nothing.",L"Transmit disposition",L"Suspicious person call concluded.",
+     nullptr,nullptr,nullptr,nullptr,Incident::Suspicious},
+    // The stolen car scene with another report and charge.
+    {"KL-HITRUN","Dispatch - hit and run",dispatchSites::sites.front().point,L"Key Lento",
+     L"Hit and run reported.",L"Locate the reported car. Keep visual contact if it flees.",
+     L"Stop the driver who left the crash.",L"Transmit disposition",L"Hit and run response concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Pursuit}
 };
 
 inline constexpr bool isShopRobbery(std::string_view id){return id=="KL-ALARM";}
+inline constexpr bool isHitAndRun(std::string_view id){return id=="KL-HITRUN";}
 
 inline const TownCall* townStopById(std::string_view id) {
     for(const auto& call:keyLentoCalls) {
@@ -195,10 +248,23 @@ class TownDispatch {
 public:
     explicit TownDispatch(unsigned seed=std::random_device{}()):rng(seed){}
     // Random offers draw only enabled types. Callers check anyEnabled() first;
-    // with none enabled this returns the unchanged active() call.
-    const TownCall& offer() {
+    // with none enabled this returns the unchanged active() call. Away from Key Lento, types with no
+    // scene near the officer wait, unless they are the only ones enabled.
+    const TownCall& offer(std::optional<gps::Point> here={}) {
         if(!anyEnabled()) return active();
-        auto allowed=[&](size_t index){return enabled(keyLentoCalls[index].incident);};
+        const bool away=here && !dispatchSites::inTown(*here);
+        auto reachable=[&](Incident type){
+            if(type==Incident::Medical) return !here || dispatchSites::inRange(townStopById("KL-MED")->destination,*here);
+            return !away || type!=Incident::StoreAlarm || dispatchSites::anyInRange(dispatchSites::stateShops,*here);
+        };
+        const bool nearby=std::any_of(std::begin(keyLentoCalls),std::end(keyLentoCalls),
+            [&](const TownCall& call){return enabled(call.incident) && reachable(call.incident);});
+        auto allowed=[&](size_t index){
+            const auto type=keyLentoCalls[index].incident;
+            return enabled(type) && (!nearby || reachable(type));
+        };
+        // A deck shuffled out of town lacks the types that waited, and the other way around.
+        if(std::exchange(deckAway,away)!=away) cursor=count;
         // Skip entries disabled after this deck was shuffled; rebuild when it runs out.
         while(cursor<count && !allowed(order[cursor])) ++cursor;
         if(cursor==count) {
@@ -211,7 +277,7 @@ public:
         if(order[cursor]==current)
             for(size_t next=cursor+1;next<count;++next)
                 if(allowed(order[next])){std::swap(order[cursor],order[next]);break;}
-        choose(order[cursor++]);
+        choose(order[cursor++],here);
         return active();
     }
     // Automatic and random offers only. An explicit choose() is never filtered.
@@ -221,30 +287,59 @@ public:
         for(const auto& call:keyLentoCalls) if(enabled(call.incident)) return true;
         return false;
     }
-    bool choose(size_t index) {
+    bool choose(size_t index,std::optional<gps::Point> here={}) {
         if(index>=std::size(keyLentoCalls) || keyLentoCalls[index].incident==Incident::Report) return false;
         current=index;
         chosen=keyLentoCalls[index];
         auto type=chosen.incident;
-        if(type==Incident::Pursuit || type==Incident::Shooting || type==Incident::Stabbing){
-            auto& rotation=type==Incident::Pursuit?cars:type==Incident::Shooting?shots:stabbings;
-            const auto site=rotation.draw(rng);
+        const bool away=here && !dispatchSites::inTown(*here);
+        // Key Lento's own three shop scenes come first. From the far end of town none may be in range.
+        auto scenePoint=[&](size_t s){return s?dispatchSites::shopExits[s-1].point:keyLentoCalls[index].destination;};
+        auto sceneInRange=[&](size_t s){return !here || dispatchSites::inRange(scenePoint(s),*here);};
+        const bool otherShop=away || (!sceneInRange(0) && !sceneInRange(1) && !sceneInRange(2) &&
+            dispatchSites::anyInRange(dispatchSites::stateShops,*here));
+        if(away && (type==Incident::Pursuit || type==Incident::Shooting || type==Incident::Stabbing || type==Incident::Fight || type==Incident::Suspicious)){
+            // People gather on busy streets. A stolen car can be on any road.
+            const bool busy=type!=Incident::Pursuit && std::any_of(std::begin(dispatchSites::stateRoads),std::end(dispatchSites::stateRoads),
+                [&](const dispatchSites::Road& r){return r.busy && dispatchSites::inRange(r.site.point,*here) && dispatchSites::fresh(r,lastRoad);});
+            const auto& road=dispatchSites::drawNear(dispatchSites::stateRoads,*here,lastRoad,rng,
+                [busy](const dispatchSites::Road& r){return !busy || r.busy;});
+            chosen.destination=road.site.point;
+            chosen.location=dispatchSites::stateAreas[road.area];
+        } else if(type==Incident::Pursuit || type==Incident::Shooting || type==Incident::Stabbing || type==Incident::Fight || type==Incident::Suspicious){
+            auto& rotation=type==Incident::Pursuit?cars:type==Incident::Shooting?shots:type==Incident::Fight?fights:type==Incident::Suspicious?persons:stabbings;
+            auto site=rotation.draw(rng);
+            // Keep the rotation, skipping points out of range. With none in range, any will do.
+            for(size_t skip=1;here && skip<2*dispatchSites::sites.size() && !dispatchSites::inRange(dispatchSites::sites[site].point,*here);++skip)
+                site=rotation.draw(rng);
             chosen.destination=dispatchSites::sites[site].point;
             chosen.location=site==0?L"Arrow Gas / Route 1":L"Key Lento";
         }
         // Roll once per offer. Reopening the radio or retrying a spawn must never reroll it.
         if(type==Incident::Pursuit){
             chosen.carIndex=std::uniform_int_distribution<unsigned>(0,unsigned(stolen::cars.size()-1))(rng);
-            static const auto reports=[]{
+            auto name=[](const wchar_t* what){
                 std::array<std::wstring,stolen::cars.size()> text;
                 for(size_t i=0;i<text.size();++i)
-                    text[i]=std::wstring(L"Stolen car reported. Look for the ")+stolen::cars[i].name+L".";
+                    text[i]=std::wstring(what)+L" reported. Look for the "+stolen::cars[i].name+L".";
                 return text;
-            }();
-            chosen.report=reports[chosen.carIndex].c_str();
+            };
+            static const auto thefts=name(L"Stolen car"),crashes=name(L"Hit and run");
+            chosen.report=(isHitAndRun(chosen.id)?crashes:thefts)[chosen.carIndex].c_str();
+        } else if(type==Incident::StoreAlarm && otherShop){
+            const auto& shop=dispatchSites::drawNear(dispatchSites::stateShops,*here,lastShop,rng,[](const auto&){return true;});
+            chosen.destination=shop.site.point;
+            chosen.location=shop.name;
+            chosen.report=shop.kind==dispatchSites::ShopKind::Gas?L"Armed robbery at a gas station. Suspects seen outside.":
+                shop.kind==dispatchSites::ShopKind::Food?L"Armed robbery at a restaurant or bar. Suspects seen outside.":
+                L"Armed robbery at a store. Suspects seen outside.";
+            chosen.approach=L"Suspects are outside. Watch for a runner or an armed standoff.";
+            chosen.actorCount=std::uniform_int_distribution<unsigned>(1,3)(rng);
         } else if(type==Incident::StoreAlarm){
-            const auto scene=nextShop;
-            nextShop=(nextShop+1)%(dispatchSites::shopExits.size()+1);
+            const auto scenes=dispatchSites::shopExits.size()+1;
+            auto scene=nextShop;
+            for(size_t skip=1;skip<scenes && !sceneInRange(scene);++skip) scene=(scene+1)%scenes;
+            nextShop=(scene+1)%scenes;
             if(scene){
                 chosen.destination=dispatchSites::shopExits[scene-1].point;
                 // offerStreet() adds the surveyed road to both. Don't name a second one here.
@@ -263,12 +358,15 @@ public:
 private:
     std::array<size_t,std::size(keyLentoCalls)> order{};
     size_t count=0,cursor=0;
+    bool deckAway=false;
     size_t current=std::size(keyLentoCalls);
     // Menu previews can ask for active() before the first offer.
     TownCall chosen=keyLentoCalls[0];
-    dispatchSites::Rotation cars,shots,stabbings;
-    std::array<bool,size_t(Incident::Stabbing)+1> enabledTypes{true,true,true,true,true,true};
+    dispatchSites::Rotation cars,shots,stabbings,fights,persons;
+    std::array<bool,size_t(Incident::Suspicious)+1> enabledTypes{true,true,true,true,true,true,true,true};
     size_t nextShop=0;
+    const dispatchSites::Road* lastRoad=nullptr;
+    const dispatchSites::Shop* lastShop=nullptr;
     std::mt19937 rng;
 };
 

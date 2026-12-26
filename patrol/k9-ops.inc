@@ -469,8 +469,9 @@ struct K9Hunt {
         if(k9op::hp(target)<=0)return "Target down";
         if(IS_PED_CUFFED(target))return "Suspect cuffed";
         if(IS_PED_BEING_ARRESTED(target)!=0)return "Arrest under way";
-        if(!exists(handlerPed) || !k9TargetEligible(handlerPed,target))return "Custody or protected";
-        if(!closeTo(handlerPed,target,150.f))return "Target out of range";
+        if(!exists(handlerPed) || !closeTo(handlerPed,target,100.f))return "Target out of range";
+        if(k9op::inVehicle(target))return "Target in a vehicle";
+        if(!k9TargetEligible(handlerPed,target))return "Custody or protected";
         if(nowMs-started>=limitMs)return "Timed out";
         return nullptr;
     }
@@ -690,6 +691,7 @@ struct K9Hunt {
             status=L"Holding until cuffs | Recall to stop";
             note("holding");
         }
+        if(mode==Mode::Hold)started=nowMs; // holding until cuffs has no time limit
         if(mode==Mode::Hold && nowMs>=stopAt){k9op::hold(target,900);stopAt=nowMs+600;}
         if(barkNow(hound,nowMs) || nowMs<nextTask || nowMs<chargeEnd)return true;
         if(mode==Mode::Hold || (mode==Mode::Track && apart<=2.4f)){k9op::hold(hound,3000);nextTask=nowMs+2000;run=Run::None;return true;}

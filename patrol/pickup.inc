@@ -109,14 +109,13 @@ struct PickupUnit {
            !hasCustodyRestraint(suspect) || !closeTo(me,suspect,5.f)) return L"Bring a cuffed subject to the curb on foot.";
         if(custodyCarry.owns(suspect) || Escort::downed(suspect) || Escort::busy(suspect) || Escort::heldBy(me)==suspect)
             return L"Wait for the prisoner to stand before requesting transport.";
-        if(!sites[Jail].set || !vh::runtime.spawn || !vh::runtime.spawnPed)
-            return L"Transport needs a configured jail and the vehicle and officer spawners.";
+        if(!vh::runtime.spawn || !vh::runtime.spawnPed)
+            return L"Transport needs the vehicle and officer spawners.";
         if(GET_INTERIOR_FROM_ENTITY(me) || !IS_PED_ON_FOOT(me)) return L"Request transport outside beside a road.";
-        const auto jail=sites[Jail].p;
         float heading=0;
         Vector3 start{};
         if(!locateApproach(me,curb,start,heading))return L"No clear approach for a transport unit. Try the next curb.";
-        jailRoad={jail.x,jail.y,jail.z,0};
+        jailRoad=jailNear(position(me));
         float jailHeading=0;
         if(vh::runtime.exists(0x34DBCCABDC3002B3ull))roadAt(jailRoad,jailRoad,jailHeading,25.f);
         const auto prisoner=suspect;
@@ -179,7 +178,7 @@ struct PickupUnit {
             finish(); report(carrying?L"Transport tracking ended. Intake unconfirmed.":L"Pickup cancelled. No prisoner transferred."); return;
         }
         kit.update(car,GetTickCount64());
-        marker.update("Prisoner transport",position(car),"blip_style_mission",false,"blip_car",true);
+        marker.update("Prisoner transport",position(car),"blip_style_friendly",false,"blip_lock",true,colorFriendly);
         const auto now=GetTickCount64();
         if(carrying) {
             if(!exists(pickupPassenger) || GET_PED_IN_VEHICLE_SEAT(car,passengerSeat)!=pickupPassenger) {
@@ -213,7 +212,10 @@ struct PickupUnit {
             const float left=distance(here,jailRoad);
             // A long drive outlasted the fixed limit and lost the prisoner. Only getting closer renews it.
             if(left+10.f<bestRange){bestRange=left;expires=now+240000;}
-            if(left>9.f){monitorDeparture(here,speed,now);return;}
+            // Jail points can stand off the road: a van held still close by has arrived. One that was called right
+            // beside the jail may never leave the kerb: it first gets both route retries.
+            const bool pulledUp=left<=30.f && speed<.7f && stillSince && now-stillSince>=10000 && (departed || routeRetries>=2);
+            if(left>9.f && !pulledUp){monitorDeparture(here,speed,now);return;}
             if(speed>1.5f || now<nextIntakeTry)return;
             if(!nextIntakeTry)logRoute("at intake / attempting booking");
             nextIntakeTry=now+5000;

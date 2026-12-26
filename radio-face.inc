@@ -18,7 +18,7 @@ static void paintRadioFace(float screenX) {
     rect(0,0,w,h,0xeff3f6ff);
     rect(0,0,w,34,0x282e35ff);
     text(L"FLORINIDA FR",11,7,16,white,1);
-    text(unit?unit->label:signIn==SignIn::Departments?L"RADIO":L"KEY LENTO",w-38,8,14,white,1,2);
+    text(unit?unit->label:signIn<=SignIn::Departments?L"RADIO":agency::current().code,w-38,8,14,white,1,2);
     for(int i=0;i<4;++i) rect(w-29+5.f*i,20-4.f*i,3,4.f*(i+1),white);
     rect(0,34,w,47,white);
     rect(0,81,w,2,0xb1bbc6ff);

@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -32,6 +33,39 @@ static std::atomic<uint64_t> wantedPhoto{},readyPhoto{};
 uint64_t RequestPortrait(uint64_t token){
     wantedPhoto.store(token);
     return readyPhoto.load();
+}
+struct ScreenQuad { float p[8]; ULONGLONG timestamp; };
+static SRWLOCK screenLock=SRWLOCK_INIT;
+static ScreenQuad screenQuad{};
+void ProjectScreen(const float* corners){
+    ScreenQuad quad{};
+    if(corners){
+        std::memcpy(quad.p,corners,sizeof(quad.p));
+        bool good=true;
+        for(int i=0;i<4;++i){
+            const float *a=quad.p+2*i,*b=quad.p+2*((i+1)%4),*c=quad.p+2*((i+2)%4);
+            // Facing the viewer, convex and near the frame.
+            good=good && std::fabs(a[0])<4.f && std::fabs(a[1])<4.f &&
+                (b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0])>1e-5f;
+        }
+        if(good)quad.timestamp=GetTickCount64();
+    }
+    AcquireSRWLockExclusive(&screenLock);
+    screenQuad=quad;
+    ReleaseSRWLockExclusive(&screenLock);
+}
+struct PointFrame { FlorinidaPoint at[8]; int count; ULONGLONG timestamp; };
+static PointFrame pointFrame{}; // screenLock
+void ProjectPoints(const FlorinidaPoint* points,int count){
+    PointFrame next{};
+    for(int i=0;points && i<count && next.count<int(std::size(next.at));++i){
+        const auto& p=points[i];
+        if(std::fabs(p.x)<2.f && std::fabs(p.y)<2.f && p.size>0.f && p.size<.5f && p.alpha>0.f)next.at[next.count++]=p;
+    }
+    next.timestamp=GetTickCount64();
+    AcquireSRWLockExclusive(&screenLock);
+    pointFrame=next;
+    ReleaseSRWLockExclusive(&screenLock);
 }
 struct BarProjection {
     float x1,y1,x2,y2,radius;
@@ -521,7 +555,7 @@ void LoadFonts(Chain& c, ImGuiIO& io) {
     char dir[MAX_PATH] = {};
     UINT n = GetWindowsDirectoryA(dir, MAX_PATH);
     std::string fonts = (n > 0 && n < MAX_PATH) ? std::string(dir) + "\\Fonts\\" : std::string("C:\\Windows\\Fonts\\");
-    static const char* const kFiles[draw::kFontCount] = {"segoeui.ttf", "segoeuib.ttf", "bahnschrift.ttf"};
+    static const char* const kFiles[draw::kFontCount] = {"segoeui.ttf", "segoeuib.ttf", "bahnschrift.ttf", "consolab.ttf"};
     for (int i = 0; i < draw::kFontCount; ++i) {
         std::string path = fonts + kFiles[i];
         if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
@@ -634,12 +668,66 @@ void DrawBadge(ImDrawList* dl, float x, float y, float w, float h) {
 #include "license-paper.inc"
 #include "tablet.inc"
 #include "radial.inc"
+#include "points.inc"
+#include "dash-units.inc"
+
+// Two leaning slabs that meet at the top: the mark in the corner of body camera video.
+void DrawCameraMark(ImDrawList* dl,float x,float y,float w,float h) {
+    // The camera maker's mark, outlined from its published SVG. Three shapes in the unit square.
+    static constexpr float shapes[3][20][2]={
+        {{.941f,.811f},{.947f,.806f},{.599f,.133f},{.533f,.006f},{.524f,0},{.515f,.008f},{.421f,.361f},{.417f,.388f},{.422f,.414f},{.433f,.437f},{.449f,.455f},{.470f,.467f},{.494f,.472f},{.589f,.472f},{.616f,.474f},{.643f,.481f},{.668f,.491f},{.692f,.505f},{.714f,.524f},{.733f,.545f}},
+        {{.355f,.384f},{.429f,.108f},{.422f,.105f},{0,.922f},{.002f,.934f},{.013f,.937f},{.014f,.936f},{.389f,.782f},{.409f,.770f},{.425f,.752f},{.435f,.731f},{.439f,.707f},{.437f,.682f},{.429f,.659f},{.372f,.551f},{.361f,.525f},{.353f,.498f},{.349f,.469f},{.347f,.441f},{.349f,.412f}},
+        {{.879f,.999f},{.991f,.999f},{1,.992f},{.998f,.981f},{.716f,.620f},{.697f,.602f},{.674f,.592f},{.651f,.591f},{.628f,.597f},{.607f,.611f},{.591f,.633f},{.538f,.738f},{.526f,.758f},{.512f,.777f},{.496f,.794f},{.478f,.808f},{.459f,.821f},{.439f,.831f},{.047f,.992f},{.048f,1}}};
+    for(const auto& shape:shapes) {
+        ImVec2 at[20];
+        for(int i=0;i<20;++i)at[19-i]={x+shape[i][0]*w,y+shape[i][1]*h}; // clockwise, as the fill needs
+        dl->AddConcavePolyFilled(at,20,IM_COL32(255,213,10,255));
+    }
+}
+
+// Moves the vertices added since first from the item's rectangle onto the quad (unit square homography).
+void WarpToScreen(ImDrawList* dl,int first,const draw::Item& area,const float* p,float W,float H) {
+    const float dx1=p[2]-p[4],dy1=p[3]-p[5],dx2=p[6]-p[4],dy2=p[7]-p[5];
+    const float sx=p[0]-p[2]+p[4]-p[6],sy=p[1]-p[3]+p[5]-p[7],det=dx1*dy2-dx2*dy1;
+    const float g=(sx*dy2-dx2*sy)/det,h=(dx1*sy-sx*dy1)/det;
+    for(int i=first;i<dl->VtxBuffer.Size;++i){
+        auto& at=dl->VtxBuffer[i].pos;
+        const float u=(at.x/W-area.x)/area.w,v=(at.y/H-area.y)/area.h,w=g*u+h*v+1.f;
+        at={((p[2]-p[0]+g*p[2])*u+(p[6]-p[0]+h*p[6])*v+p[0])/w*W,((p[3]-p[1]+g*p[3])*u+(p[7]-p[1]+h*p[7])*v+p[1])/w*H};
+    }
+}
 
 void DrawItems(Chain& c, ImDrawList* dl, const draw::Frame& frame, float W, float H) {
+    ScreenQuad screen;
+    AcquireSRWLockShared(&screenLock);
+    screen=screenQuad;
+    ReleaseSRWLockShared(&screenLock);
+    const bool screenLive=screen.timestamp && GetTickCount64()-screen.timestamp<150;
+    const draw::Item* area=nullptr;
+    int areaStart=0;
     ImFont* fallback = c.fonts[draw::kFontRegular] ? c.fonts[draw::kFontRegular] : ImGui::GetFont();
     for (const draw::Item& it : frame) {
+        if(it.kind==draw::Item::Kind::ScreenBegin) {
+            area=&it;areaStart=dl->VtxBuffer.Size;
+            continue;
+        }
+        if(it.kind==draw::Item::Kind::ScreenEnd) {
+            if(area && screenLive) WarpToScreen(dl,areaStart,*area,screen.p,W,H);
+            area=nullptr;
+            continue;
+        }
+        if(area && !screenLive) continue;
         if(it.kind==draw::Item::Kind::Radial) {
             if(it.radial) DrawRadial(c,dl,*it.radial,W,H);
+            continue;
+        }
+        if(it.kind==draw::Item::Kind::Units) {
+            ImFont* bold=c.fonts[draw::kFontBold]?c.fonts[draw::kFontBold]:fallback;
+            if(it.units) dash::Draw(dl,bold,*it.units,W,H);
+            continue;
+        }
+        if(it.kind==draw::Item::Kind::CameraMark) {
+            DrawCameraMark(dl,it.x*W,it.y*H,it.w*W,it.h*H);
             continue;
         }
         if(it.kind==draw::Item::Kind::Tablet) {
@@ -828,6 +916,7 @@ void DrawFrame(void* p) {
     ImGui_ImplDX12_NewFrame();
     ImGui::NewFrame();
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    DrawPoints(dl, float(d.Width), float(d.Height));  // under the HUD
     if (frame && !stale) DrawItems(c, dl, *frame, float(d.Width), float(d.Height));
     if (G->testPattern) dl->AddRectFilled(ImVec2(8, 8), ImVec2(72, 40), IM_COL32(255, 0, 255, 255));
     ImGui::Render();

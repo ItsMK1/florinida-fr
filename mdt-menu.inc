@@ -1,8 +1,8 @@
 // Runs on the radio thread. The patrol fiber publishes only the current custody subject.
 namespace terminal {
-enum class Screen { Home, Name, Matches, Plate, Registration, Person, Tickets, Charges, Proof, Confirm, History, Docket, Case, Keyboard, Letters, Booking, BookingEvidence, BookingReview, PresentedLicense, LicenseCheck, Priors, Warrants, ConfirmWarrant };
-enum class Command { ScreenLink, Contact, Find, RunPlate, OpenPerson, OwnedVehicle, Driver, Offense, Proof, File, OpenCase, Back, Group, Append, Erase, Done,
-    ToggleCharge, BookingNext, BookingProof, SubmitBooking, ReadAhead, VerifyLicense, RequestWarrant, IssueWarrant };
+enum class Screen { Home, Name, Matches, Plate, Registration, Person, Tickets, Violations, TicketForm, Charges, Confirm, EvidenceList, History, Docket, Case, Keyboard, Letters, Booking, BookingReview, PresentedLicense, LicenseCheck, Priors, Warrants, ConfirmWarrant };
+enum class Command { ScreenLink, Contact, Find, RunPlate, OpenPerson, OwnedVehicle, Driver, Offense, File, NewTicket, Violation, TicketLimit, TicketSpeed, TicketCrash, TicketRemark, PrintTicket, OpenCase, Back, Group, Append, Erase, Done,
+    ToggleCharge, BookingNext, SubmitBooking, ReadAhead, VerifyLicense, RequestWarrant, IssueWarrant, Stay };
 using mdt::Text;
 struct Item { Text label; Command cmd; Text value; };
 struct View { Screen screen; Text value; bool bulletin=false; };
@@ -28,7 +28,21 @@ static void requestLicense(Ped pinned={}) {
     positionNote=L"Requesting identification.";
 }
 static constexpr const wchar_t* groups[]{L"ABCDEF",L"GHIJKL",L"MNOPQR",L"STUVWX",L"YZ0123",L"456789",L" -"};
-static size_t offense, proof;
+static size_t offense;
+// The ticket being written, then the printed one until it is served.
+struct Draft { size_t violation=0; bool warning=false,crash=false; int limit=0,over=0,remark=0; };
+static Draft draft;
+struct Paper {
+    mdt::Citation form;
+    mdt::License card;
+    Text make,model,color,officer,signature;
+    std::tm when{};
+    uint64_t id=0;
+    bool filed=false;
+    ULONGLONG printed=0,until=0; // slides out from printed on; drawn on screen until then
+};
+static std::optional<Paper> paper;
+static Paper preview; // the form on the desk
 static unsigned hearingMinutes=5;
 static std::vector<std::pair<Ped,Text>> knownContacts;
 static Ped bookingTarget{};
@@ -47,12 +61,52 @@ static unsigned section() {
     }
     return 0;
 }
+// Shown on foot too: a handed-over license, its check by radio, and the booking desk. The rest is in the car.
+static bool onFootScreen() {
+    if(pages.empty()) return false;
+    switch(screen()) {
+        case Screen::PresentedLicense: case Screen::LicenseCheck:
+        case Screen::Booking: case Screen::BookingReview: return true;
+        default: return false;
+    }
+}
 static bool editing(){return !pages.empty() && (screen()==Screen::Name || screen()==Screen::Plate);}
 static void add(Text label,Command cmd,Text value={}){items.push_back({std::move(label),cmd,std::move(value)});}
 static void go(Screen next,Text value={}){pages.push_back({next,std::move(value)});}
 static unsigned observedFor(const Text& holder){
     for(const auto& contact:knownContacts)if(contact.second==holder)return patrol::observedCharges(contact.first);
     return 0;
+}
+static Text strengthOf(const Text& holder,size_t index,unsigned seen) {
+    const auto finding=db.weigh(holder,index,seen);
+    return finding.strength()+(finding.missing.empty() || finding.score>=70?Text{}:L". Missing: "+finding.missing);
+}
+static const violations::Violation& ticketed(){return violations::list[draft.violation];}
+static int ticketSpeed(){return ticketed().over?violations::limits[draft.limit]+ticketed().over+draft.over:0;}
+static void describeCar(Paper& p) {
+    const auto car=db.query("SELECT make,model,color FROM registrations WHERE plate=?",{p.form.plate});
+    if(!car.empty()) {p.make=car[0][0];p.model=car[0][1];p.color=car[0][2];}
+}
+static Paper composeTicket() {
+    const auto& v=ticketed();
+    Paper p;
+    const auto row=db.query("SELECT name,(SELECT coalesce(max(id),0)+1 FROM citations) FROM people WHERE id=?",{person}).at(0);
+    const auto now=time(nullptr);
+    localtime_s(&p.when,&now);
+    p.id=GetTickCount64();
+    if(unit)p.officer=unit->label;
+    p.form={agency::current().code+(L"-"+Text(6-(std::min)(size_t(6),row[1].size()),L'0'))+row[1],person,plate,v.label,v.code,{},
+        agency::current().mdc,violations::remarks[draft.remark],{},draft.warning,v.court && !draft.warning,draft.crash,
+        draft.warning?0:v.fine,ticketSpeed(),v.over?violations::limits[draft.limit]:0};
+    const auto space=row[0].find(L' ');
+    p.card.first=row[0].substr(0,space);
+    if(space!=Text::npos)p.card.last=row[0].substr(space+1);
+    if(const auto card=db.query("SELECT number,address,dob,expires,sex,height,class FROM license_registry WHERE person=?",{person});!card.empty()) {
+        const auto& r=card[0];
+        p.card.number=r[0];p.card.address=r[1];p.card.dob=r[2];p.card.expires=r[3];p.card.sex=r[4];p.card.height=r[5];p.card.licenseClass=r[6];
+    }
+    describeCar(p);
+    return p;
 }
 static void build() {
     items.clear();
@@ -62,7 +116,7 @@ static void build() {
     switch(screen()) {
         case Screen::PresentedLicense:
             heading=L"DRIVER LICENSE";
-            if(heldLicense) add(L"Verify in MDT",Command::VerifyLicense);
+            if(heldLicense) add(patrol::mdcInReach()?L"Verify in MDT":L"Verify by radio",Command::VerifyLicense);
             break;
         case Screen::LicenseCheck: {
             heading=L"LICENSE VERIFICATION";
@@ -72,36 +126,29 @@ static void build() {
             summary=matches?L"TRUE  /  Presented ID matches the licensing record.":L"FALSE  /  Presented ID does not match the licensing record.";
             plateDetails={{L"Presented name",document.first+L" "+document.last},{L"License number",document.number},
                 {L"Date of birth",document.dob},{L"Expiration",document.expires}};
-            if(matches) add(L"Open matched person record",Command::OpenPerson,heldLicense->holder);
+            if(matches && patrol::mdcInReach()) add(L"Open matched person record",Command::OpenPerson,heldLicense->holder);
             break;
         }
         case Screen::Booking:
             heading=L"JAIL INTAKE / CHARGES";
             summary=bookingName+L" | Select all applicable charges.";
             for(size_t i=0;i<std::size(mdt::offenses);++i)
-                if(!mdt::offenses[i].fine) add(Text(booking.charges&(1u<<i)?L"[x] ":L"[ ] ")+mdt::offenses[i].label,
+                if(!mdt::offenses[i].fine) add(Text(booking.charges&(1ull<<i)?L"[x] ":L"[ ] ")+mdt::offenses[i].label,
                     Command::ToggleCharge,std::to_wstring(i));
-            add(L"Continue to evidence",Command::BookingNext);
+            add(L"Continue to review",Command::BookingNext);
             break;
-        case Screen::BookingEvidence: {
-            const auto index=std::stoul(pages.back().value);
-            heading=L"JAIL INTAKE / EVIDENCE";
-            summary=Text(mdt::offenses[index].label)+L" | Select the evidence for this charge.";
-            if(*mdt::offenses[index].observation && (patrol::observedCharges(bookingTarget)&(1u<<index)))
-                add(mdt::offenses[index].observation,Command::BookingProof,L"3");
-            for(size_t i=0;i<std::size(mdt::evidence);++i) add(mdt::evidence[i],Command::BookingProof,std::to_wstring(i));
-            break;
-        }
         case Screen::BookingReview:
             heading=L"REVIEW BOOKING";
-            summary=bookingName;
+            summary=bookingName+L" | How strong each charge is, from the evidence on file.";
             for(size_t i=0;i<std::size(mdt::offenses);++i)
-                if(booking.charges&(1u<<i)) plateDetails.push_back({mdt::offenses[i].label,mdt::basis(i,(booking.proof>>(2*i))&3u)});
+                if(booking.charges&(1ull<<i)) plateDetails.push_back({mdt::offenses[i].label,
+                    strengthOf(std::to_wstring(booking.person),i,patrol::observedCharges(bookingTarget))});
             add(bookingAction==patrol::Action::Book?L"Confirm jail booking":L"Confirm prisoner pickup",Command::SubmitBooking);
             break;
         case Screen::Home:
             heading=L"MOBILE DATA TERMINAL";
-            summary=L"Key Lento records desk";
+            db.resolve(time(nullptr));
+            summary=agency::current().area+std::wstring(L" records desk\n")+db.career();
             add(L"Run stopped subject ID",Command::Contact);
             if(heldLicense) add(L"Verify last presented ID",Command::VerifyLicense);
             linkTo(L"Search names",Screen::Name);
@@ -112,6 +159,7 @@ static void build() {
             heading=screen()==Screen::Name?L"PERSON SEARCH":L"PLATE LOOKUP";
             if(screen()==Screen::Name) {
                 add(L"Search by name or ID",Command::Find);
+                add(L"Look up driver of vehicle ahead",Command::ReadAhead);
                 linkTo(L"On-screen keyboard",Screen::Keyboard);
                 add(L"Browse all people",Command::ScreenLink,std::to_wstring(int(Screen::Matches)));
             } else {
@@ -162,9 +210,12 @@ static void build() {
             if(!plate.empty()) summary+=L" | Plate "+plate;
             plateDetails={{L"Active warrants",counts[3]},{L"Prior convictions",counts[0]},
                           {L"Pending criminal charges",counts[1]},{L"Traffic citations",counts[2]}};
-            linkTo(L"Issue a ticket",Screen::Tickets);
+            plateDetails.push_back({L"Written warnings",db.query("SELECT count(*) FROM citations WHERE person=? AND warning=1",{person}).at(0)[0]});
+            add(L"Issue a ticket",Command::NewTicket);
+            add(L"Give a written warning",Command::NewTicket,L"1");
             linkTo(L"File a criminal charge",Screen::Charges);
             linkTo(L"View case history",Screen::History);
+            linkTo(L"Evidence on file",Screen::EvidenceList);
             linkTo(L"Prior convictions",Screen::Priors);
             linkTo(L"Warrant history",Screen::Warrants);
             const auto cars=db.query("SELECT p.plate,trim(coalesce(r.color,'')||' '||coalesce(r.make,'')||' '||coalesce(r.model,'')) "
@@ -195,26 +246,57 @@ static void build() {
             add(L"Confirm warrant request",Command::IssueWarrant,pages.back().value);
             add(L"Back",Command::Back);
             break;
-        case Screen::Tickets: case Screen::Charges:
-            heading=screen()==Screen::Tickets?L"CITATION":L"CRIMINAL CHARGE";
-            for(size_t i=0;i<std::size(mdt::offenses);++i) {
-                auto& o=mdt::offenses[i];
-                if((o.fine>0)==(screen()==Screen::Tickets))
-                    add(Text(o.label)+(o.fine?L"  $"+std::to_wstring(o.fine):L""),Command::Offense,std::to_wstring(i));
+        case Screen::Tickets:
+            heading=draft.warning?L"WRITTEN WARNING":L"TRAFFIC CITATION";
+            summary=draft.warning?L"Minor violations only. No fine and no court.":L"Choose the kind of violation.";
+            for(size_t g=0;g<std::size(violations::groups);++g)add(violations::groups[g],Command::ScreenLink,
+                std::to_wstring(int(Screen::Violations))+L" "+std::to_wstring(g));
+            break;
+        case Screen::Violations: {
+            const auto group=violations::Group(std::stoi(pages.back().value));
+            heading=violations::groups[size_t(group)];
+            for(size_t i=0;i<std::size(violations::list);++i) {
+                const auto& v=violations::list[i];
+                if(v.group==group && (v.warn || !draft.warning))
+                    add(Text(v.label)+(draft.warning?Text{}:L"  $"+std::to_wstring(v.fine)+(v.court?L"  Court":L"")),Command::Violation,std::to_wstring(i));
             }
             break;
-        case Screen::Proof:
-            heading=L"EVIDENCE";
-            summary=Text(mdt::offenses[offense].label)+L" | Select evidence.";
-            if(*mdt::offenses[offense].observation && (observedFor(person)&(1u<<offense)))
-                add(mdt::offenses[offense].observation,Command::Proof,L"3");
-            for(size_t i=0;i<std::size(mdt::evidence);++i) add(mdt::evidence[i],Command::Proof,std::to_wstring(i));
+        }
+        case Screen::TicketForm: {
+            const auto& v=ticketed();
+            heading=draft.warning?L"WRITTEN WARNING":L"TRAFFIC CITATION";
+            preview={}; // never another driver's form if the records fail
+            preview=composeTicket();
+            add(L"Print",Command::PrintTicket);
+            if(v.over) {
+                add(L"Posted limit: "+std::to_wstring(violations::limits[draft.limit])+L" mph",Command::TicketLimit);
+                add(L"Speed: "+std::to_wstring(ticketSpeed())+L" mph",Command::TicketSpeed);
+            }
+            add(draft.crash?L"Crash: Yes":L"Crash: No",Command::TicketCrash);
+            add(Text(L"Comments: ")+violations::remarks[draft.remark],Command::TicketRemark);
             break;
+        }
+        case Screen::Charges:
+            heading=L"CRIMINAL CHARGE";
+            for(size_t i=0;i<std::size(mdt::offenses);++i)
+                if(!mdt::offenses[i].fine) add(mdt::offenses[i].label,Command::Offense,std::to_wstring(i));
+            break;
+        case Screen::EvidenceList: {
+            heading=L"EVIDENCE ON FILE";
+            const auto list=db.query("SELECT what,place,collected,photo,lawful,witness,used IS NOT NULL,kind FROM evidence WHERE person=? ORDER BY at DESC",{person});
+            summary=list.empty()?L"No evidence for this person.":L"What the court will see. Used evidence belongs to an earlier arrest.";
+            for(const auto& e:list) {
+                Text status=e[5]==L"1"?L"Statement":e[4]!=L"1"?L"Thrown out":e[2]==L"1"?L"Collected":L"Not collected";
+                if(e[3]==L"1")status+=L", on camera";
+                if(e[6]==L"1")status+=L", used";
+                add(e[0]+L" "+e[1]+L"  /  "+status,Command::Stay);
+            }
+            break;
+        }
         case Screen::Confirm: {
             heading=L"REVIEW FILING";
             auto name=db.query("SELECT name FROM people WHERE id=?",{person}).at(0)[0];
-            summary=name+L" #"+person+L" | "+mdt::offenses[offense].label+L" | "+mdt::basis(offense,proof);
-            if(mdt::offenses[offense].fine) summary+=L" | $"+std::to_wstring(mdt::offenses[offense].fine);
+            summary=name+L" #"+person+L" | "+mdt::offenses[offense].label+L" | "+strengthOf(person,offense,observedFor(person));
             if(!plate.empty()) summary+=L" | "+plate;
             add(L"Confirm and schedule hearing",Command::File);
             break;
@@ -236,7 +318,13 @@ static void build() {
                 "FROM cases JOIN people ON people.id=cases.person WHERE cases.id=?",{id}).at(0);
             heading=L"COURT CASE #"+id;
             summary=r[0]+L" #"+r[1]+L" | "+r[3]+L" | "+r[5]+L" | Hearing "+r[6]+L" | "+r[7];
-            if(r[4]!=L"0") summary+=L" | "+(r[7]==L"Not guilty"?Text(L"Fine waived"):L"$"+r[4]+(r[7]==L"Guilty"?L" assessed":L" proposed"));
+            if(r[4]!=L"0") summary+=L" | "+(r[7]==L"Not guilty"?Text(L"Fine waived"):L"$"+r[4]+(r[7]==L"Guilty"?L" assessed":r[7]==L"Pending"?L" proposed":L""));
+            if(const auto more=db.query("SELECT score,missing,sentence FROM case_details WHERE case_id=?",{id});!more.empty()) {
+                const auto& d=more[0];
+                if(r[7]==L"Guilty")summary+=L" | Sentence: "+d[2];
+                else if(r[7]==L"Not guilty")summary+=L" | Why: "+(d[1].empty()?Text(L"the jury had doubts"):L"missing "+d[1]);
+                else summary+=L" | Case strength "+d[0]+L" of 100";
+            }
             if(!r[2].empty()) summary+=L" | Plate "+r[2];
             auto warrants=db.query("SELECT status FROM person_warrants WHERE case_id=?",{id});
             if(!warrants.empty()) summary+=L" | Warrant "+warrants[0][0];
@@ -339,7 +427,7 @@ static void beginBooking(patrol::Action action,Ped displayed={}) {
         auto name=db.query("SELECT name FROM people WHERE id=?",{id}).at(0)[0];
         if(!opened) {toggle(Page::MDT); if(!opened) return;}
         menu=Page::MDT; bookingTarget=ped; bookingAction=action;
-        booking={std::stoll(id),0,0,hearingMinutes}; bookingName=name+L" #"+id;
+        booking={std::stoll(id),0,hearingMinutes}; bookingName=name+L" #"+id;
         pages={{Screen::Booking,{}}};
         refresh();
     } catch(const std::exception&) {fail(L"Booking records unavailable. Check the MDT database and retry.");}
@@ -396,26 +484,82 @@ static void checkPlate(const Text& key,const patrol::PlateScan& scan={}) {
                 record[1]==L"Active",record[0]==L"Insured",warrants!=L"0",status}));
     }
 }
+// The form fills itself in. With a driver it is carried over and signed; a parked car gets it at once.
+static void writeTicket() {
+    const auto& v=ticketed();
+    Ped driver{};
+    for(const auto& contact:knownContacts)if(contact.second==person)driver=contact.first;
+    const bool leave=!driver.valid() && v.group==violations::Group::Parking;
+    if(leave && paper && !paper->filed) {positionNote=L"Serve the ticket you printed first. Both would get the same number.";return;}
+    if(leave && plate.empty()) {positionNote=L"Run the parked car's plate first.";return;}
+    if(!driver.valid() && !leave) {positionNote=L"This is not the person you stopped. Ask the driver for ID, then write it from their record.";return;}
+    Paper p=composeTicket();
+    if(leave) {
+        p.form.status=L"Left on the vehicle";
+        const auto id=db.fileCitation(p.form,time(nullptr),hearingMinutes);
+        record("Ticket / left on the vehicle");
+        while(screen()!=Screen::Person)pages.pop_back();
+        if(!id.empty())go(Screen::Case,id);
+        refresh(); positionNote=L"Ticket left on the vehicle.";
+        return;
+    }
+    const auto refused=patrol::printTicket({p.id,driver,draft.warning,p.form.court});
+    if(!refused.empty()) {positionNote=refused;return;}
+    p.printed=GetTickCount64();p.until=p.printed+patrolAudio::printLines*patrolAudio::printLineMs+2500;
+    paper=std::move(p);
+    cuffAudio.print();
+    record(draft.warning?"Ticket / warning printed":"Ticket / citation printed");
+    closeRadio();
+    inform(draft.warning?L"Warning printed. Take it to the driver, then choose Serve on the wheel.":
+                         L"Ticket printed. Take it to the driver, then choose Serve on the wheel.");
+}
+static void receiveEvidence(const patrol::EvidenceEvent& e) {
+    const bool filmed=e.photo || (bodyCam.on && e.kind); // the body camera saw it too
+    try {
+        db.open(directory+L"Florinida FR-records.sqlite3");
+        db.addEvidence({e.token,identifyContact(e.person),e.kind,e.what,e.place,agency::current().code,e.collected,filmed,e.lawful,e.witness},time(nullptr));
+        char line[200];sprintf_s(line,"Evidence / %.80ls %.40ls%s%s%s",e.what.c_str(),e.place.c_str(),e.collected?" / bagged":"",filmed?" / on camera":"",e.lawful?"":" / unlawful search");
+        record(line);
+    } catch(const std::exception&) {inform(L"The evidence could not be saved. Check the MDT database.");}
+}
+// What happened at the window. A ticket counts only once it was served.
+static void receiveTicket(const patrol::TicketEvent& event) {
+    if(!paper || paper->id!=event.id || paper->filed)return;
+    using Step=patrol::TicketEvent::Step;
+    auto& p=*paper;
+    if(event.step==Step::Void) {record("Ticket / void");paper.reset();return;}
+    try {
+        db.open(directory+L"Florinida FR-records.sqlite3");
+        if(event.step==Step::Printed) { // where the stop is, and the car the script reads the plate of
+            p.form.street=event.street;
+            if(p.form.plate.empty()) {
+                p.form.plate=event.plate;
+                p.form.plate.erase(std::remove(p.form.plate.begin(),p.form.plate.end(),L' '),p.form.plate.end());
+                describeCar(p);
+            }
+            return;
+        }
+        p.until=GetTickCount64()+8000;
+        if(event.step==Step::Asked)return;
+        p.signature=event.step==Step::Refused?Text(L"REFUSED TO SIGN"):p.card.first+L" "+p.card.last;
+        p.form.status=event.step==Step::Refused?L"Refused to sign":L"Signed";
+        db.fileCitation(p.form,time(nullptr),hearingMinutes);
+        p.filed=true;
+        record(event.step==Step::Refused?"Ticket / served, refused to sign":"Ticket / served and signed");
+    } catch(const std::exception&) {inform(L"The ticket could not be saved. Check the MDT database.");paper.reset();}
+}
 static void choose() {
     auto item=items.at(selected);
     try {
         switch(item.cmd) {
             case Command::ToggleCharge: {
-                booking.charges^=1u<<std::stoul(item.value);
+                booking.charges^=1ull<<std::stoul(item.value);
                 auto row=selected; refresh(); selected=(std::min)(row,items.size()-1); return;
             }
             case Command::BookingNext:
                 if(!booking.charges) {positionNote=L"Select at least one charge.";return;}
-                booking.individual=true; booking.proof=0;
-                for(size_t i=0;i<std::size(mdt::offenses);++i)if(booking.charges&(1u<<i)){go(Screen::BookingEvidence,std::to_wstring(i));break;}
+                go(Screen::BookingReview);
                 break;
-            case Command::BookingProof: {
-                auto index=std::stoul(pages.back().value);
-                booking.proof=(booking.proof&~(3u<<(2*index)))|(std::stoul(item.value)<<(2*index));
-                while(++index<std::size(mdt::offenses) && !(booking.charges&(1u<<index))){}
-                if(index<std::size(mdt::offenses))go(Screen::BookingEvidence,std::to_wstring(index));else go(Screen::BookingReview);
-                break;
-            }
             case Command::SubmitBooking: {
                 auto failure=patrol::submitBooking(bookingAction,bookingTarget,booking);
                 if(!failure.empty()) {positionNote=std::move(failure);return;}
@@ -424,7 +568,7 @@ static void choose() {
             case Command::ScreenLink: {
                 auto next=Screen(std::stoi(item.value));
                 if(next==Screen::Name || next==Screen::Plate) {input.clear();plate.clear();}
-                if(next!=Screen::Case) go(next);
+                if(next!=Screen::Case) go(next,item.value.find(L' ')==Text::npos?Text{}:item.value.substr(item.value.find(L' ')+1));
                 break;
             }
             case Command::Contact: case Command::Driver: {
@@ -455,10 +599,20 @@ static void choose() {
             }
             case Command::OwnedVehicle: go(Screen::Registration,item.value);break;
             case Command::OpenPerson: go(Screen::Person,item.value); break;
-            case Command::Offense: offense=std::stoul(item.value); go(Screen::Proof);break;
-            case Command::Proof: proof=std::stoul(item.value); go(Screen::Confirm);break;
+            case Command::Offense: offense=std::stoul(item.value); go(Screen::Confirm);break;
+            case Command::Stay: return;
+            case Command::NewTicket: draft={}; draft.warning=!item.value.empty(); go(Screen::Tickets);break;
+            case Command::Violation: draft.violation=std::stoul(item.value); draft.over=0; go(Screen::TicketForm);break;
+            case Command::TicketLimit: case Command::TicketSpeed: case Command::TicketCrash: case Command::TicketRemark: {
+                if(item.cmd==Command::TicketLimit)draft.limit=(draft.limit+1)%int(std::size(violations::limits));
+                else if(item.cmd==Command::TicketSpeed)draft.over=(draft.over+(ticketed().span>10?5:1))%ticketed().span;
+                else if(item.cmd==Command::TicketCrash)draft.crash=!draft.crash;
+                else draft.remark=(draft.remark+1)%int(std::size(violations::remarks));
+                const auto row=selected; refresh(); selected=row; return;
+            }
+            case Command::PrintTicket: writeTicket(); return;
             case Command::File: {
-                auto id=db.file(person,plate,offense,proof,time(nullptr),hearingMinutes);
+                auto id=db.file(person,plate,offense,observedFor(person),time(nullptr),hearingMinutes);
                 while(screen()!=Screen::Person) pages.pop_back();
                 go(Screen::Case,id);
                 break;
@@ -475,12 +629,18 @@ static void choose() {
 }
 static void receivePlate(const patrol::PlateScan& scan) {
     if(state==State::Off)return;
-    if(!scan.radioOnly && (!std::exchange(plateRequested,false) || !opened || menu!=Page::MDT || screen()!=Screen::Plate))return;
+    if(!scan.radioOnly && (!std::exchange(plateRequested,false) || !opened || menu!=Page::MDT || (screen()!=Screen::Plate && screen()!=Screen::Name)))return;
     try {
         Text key=scan.plate;
         key.erase(std::remove(key.begin(),key.end(),L' '),key.end());
         if(key.empty()) {positionNote=L"No readable plate. Enter the visible plate manually.";return;}
         db.open(directory+L"Florinida FR-records.sqlite3");
+        if(!scan.radioOnly && screen()==Screen::Name) { // the driver's own record, the one their ID will show
+            if(!scan.driver.valid()) {positionNote=L"Nobody is driving the vehicle ahead.";return;}
+            go(Screen::Person,identifyContact(scan.driver));
+            refresh();
+            return;
+        }
         checkPlate(key,scan);
         if(scan.radioOnly)return;
         plate=key;

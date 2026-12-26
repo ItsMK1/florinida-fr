@@ -1,3 +1,64 @@
+# Florinida FR 1.0.0
+
+FFR now covers all of Leonida: 17 departments, calls anywhere on the map, printed tickets, evidence and a court that weighs it. Setup keeps your settings and records. See [installation and downloads](README.md#install-or-update).
+
+## Changelog since 0.8.1
+
+**Departments**
+
+- **17 departments.** Ten more city police departments, the Kelly, Leonard, Mariana and Lummox County sheriffs, Leonida Highway Patrol and Leonida Park Rangers join Key Lento. Each has its own officers, uniforms, marked cars, MDC name and station.
+- **Hamlet Police Department.** Duty, armory, locker, motor pool and workshop are at their own floating icons inside the station.
+- **Motorcycles.** Vice City, Vice Beach, Vice-Dale, Capri, Leonard County, Lummox County and Highway Patrol have a police motorcycle, a rider's uniform and motorcycle backup. A prisoner cannot ride on one.
+- **Uniform options.** Change the hat, change the shirt where there is a second one, and wear a POLICE or SHERIFF vest. The vest adds no protection. Highway Patrol has none.
+- **Leonida State Prison.** Every department can book prisoners there. Prisoner transport uses the closest jail.
+
+**On patrol**
+
+- **Calls near you.** Calls appear 200 m to 1.25 km away, anywhere on the map. Store alarms can happen at 177 more businesses.
+- **New calls.** Street fight, suspicious person, and hit and run.
+- **Radar and plate reader.** New units. Lock a speed with its plate, or set a limit and let the radar lock the first car above it.
+- **Backup.** In a pursuit, one car chases and the others follow in a line. A Dispatch setting, off by default, sends a unit to serious calls.
+- **Escort.** Your officer holds the prisoner's arm, and they walk, run and stop with you.
+- **Scene tools.** Cones and barriers, and a body camera overlay you can switch on and off.
+- **Voices.** Prisoners talk on the ride, drivers can be calm, nervous or annoyed, and radio chatter works in every department.
+
+**Traffic stops, evidence and court**
+
+- **MDC in the car.** Records open on the patrol car's laptop. Motorcycles use a tablet. It no longer opens anywhere else.
+- **Driver lookup.** Open the record of whoever drives the car ahead of you.
+- **Tickets.** Choose from 39 violations, fill in the form, print it in the car and serve it. Drivers can refuse to sign. Minor violations can be a written warning.
+- **Breath test.** For a stopped driver, with a tester in your officer's hand.
+- **Searches.** Legal and illegal items on people, in cabins and in trunks. What is in a trunk is there before you search it.
+- **Evidence and court.** Bag items, take photos and collect dropped weapons. The court weighs what you bring and sets the sentence.
+
+**Changed and fixed**
+
+- **No wanted level.** Police ignore you on and off duty. Story missions that need a wanted level may not progress while FFR is installed.
+- **Notifications** are larger and sit above the minimap.
+- **Alt-tab.** The radio, notices and voices carry on while another window is in front.
+- **Smaller fixes.** A refused roadblock keeps the old one in place. The dog can hold someone without a time limit. Talking no longer drops dispatch messages. Drivers ordered out stay out and no longer lock the car.
+
+## Known issues and open checks
+
+Test builds of these changes were played on VODKA with keyboard and mouse. The exact release files have not been played yet.
+
+- **Hamlet station.** Officers inside can still react to you, and some staff doors can still show the break-in option.
+- **Not yet confirmed in game.** Each new department's full set of cars, uniforms and backup, the state prison, the department workshop, backup on serious calls, the new breath test pose, written warnings, drivers who refuse to sign, evidence bags and photos, court results, the three new calls, backup in a line, barriers, prisoners talking, radio chatter outside Key Lento, booking two prisoners one after the other, and the controller.
+- **Laptops.** The picture was lined up in game for the Lowline and Stanier. Other cars use measurements from the game files and may be slightly off.
+- **Workshop.** It cannot repaint a car in every department's own colour. Take out a new car if you changed its paint.
+- **Trunks.** A gun the game put in a trunk stays visible after you bag it.
+- **Hit and run** has no crash scene or injured person to visit.
+- **Dispatch.** A street name with no recording is left out, and the area is named instead.
+- **EMS.** Recovery can be reported as unconfirmed for a crash patient who walks away after being treated.
+- **Store alarms.** A robbery call can be cancelled with "No clear landing outside the shop". Request another call if this happens.
+- **Offline tests.** The custody simulation still reports 360 failures that were already in 0.8.1. Most are traffic stop checks, because the simulation has no ground for a driver to park on.
+- **Uniforms and visuals.** Cop Jason and Cop Lucia remain experimental. Neck seams, cuff alignment and belt items can look wrong.
+- **Launchers.** LARP Frontier and Series S still need in-game verification.
+
+Follow the [field guide](PLAYTEST.md) to help check these.
+
+Thanks to [DutchxArms](https://github.com/dutchxarms/GTA6-Copholster) and [Proper](https://github.com/properrrr/VIbrant). See [credits](CREDITS.md) for the contributions and licenses.
+
 # Florinida FR 0.8.1
 
 A stability update for 0.8.0 with no new features. Setup keeps your settings and records. See [installation and downloads](README.md#install-or-update).

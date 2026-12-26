@@ -14,6 +14,33 @@ struct HudApi {
 };
 using StartHud = const HudApi* (*)(const wchar_t*);
 
+// 0.8.2 optional export "FlorinidaPoints": icons floating over places in the world. The script sends the whole
+// list every frame (at most 8); they disappear 150 ms after the last call.
+enum FlorinidaPointIcon : uint32_t { FlorinidaPointClock, FlorinidaPointPistol, FlorinidaPointShirt, FlorinidaPointCar, FlorinidaPointWrench,
+    FlorinidaPointEvidence };
+struct FlorinidaPoint {
+    float x, y;                        // normalized screen position of the centre
+    float size;                        // diameter as a fraction of the screen height
+    float alpha;                       // 0..1
+    uint32_t icon;                     // FlorinidaPointIcon
+};
+
+// 0.8.2 optional export "FlorinidaDashUnits": the patrol car's radar and, above it, the plate reader. Same thread and
+// moment as FlorinidaRadial; the payload is copied. Speeds below 0 leave their window blank.
+struct FlorinidaDashPayload {
+    uint32_t size;                     // sizeof(FlorinidaDashPayload)
+    float x, y, w;                     // the radar's top left corner and width, normalized
+    float readerY;                     // the plate reader's top; same left edge and width
+    int32_t target[2], closing[2];     // front and rear antenna; closing 1, away -1, unknown 0
+    int32_t patrol;
+    int32_t locked, lockedRow, lockedClosing; // locked speed and the antenna that had it
+    wchar_t plate[2][12], lockedPlate[12];
+    int32_t limit;                     // auto lock speed, 0 while it is off
+};
+using FlorinidaDashFn = int (*)(const FlorinidaDashPayload*);
+// Heights of the two cases for a width of 1.
+inline constexpr float FlorinidaRadarAspect = 185.f / 620.f, FlorinidaReaderAspect = 132.f / 620.f;
+
 // 0.8.0 radial action wheel, an optional separate export (HudApi above is unchanged).
 // Resolve with GetProcAddress(renderer,"FlorinidaRadial"); an older renderer has none, so null means
 // "no wheel". Call it on the same thread as HudApi, between drawing and HudApi::publish. The renderer
@@ -35,6 +62,7 @@ enum FlorinidaRadialIcon : uint32_t {
     // R30: own drawings for Pull Over, Find a new spot and the dog orders. An older renderer shows these without an icon.
     FlorinidaIconPullOver, FlorinidaIconNewSpot, FlorinidaIconDogSit, FlorinidaIconDogStay, FlorinidaIconDogLie,
     FlorinidaIconDogLeap,
+    FlorinidaIconTicket, FlorinidaIconEvidence, FlorinidaIconCamera, FlorinidaIconRadar, FlorinidaIconLock, // 0.8.2, appended likewise
     FlorinidaIconCount
 };
 // Plain values only (no pointers): NUL-terminated UTF-16; text past the array is never read.

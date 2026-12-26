@@ -739,7 +739,7 @@ struct RecoveryUnit {
         constexpr uint64_t moveBlip=0x1DC2B631B0098B0Aull;
         if(marker.id && DOES_BLIP_EXIST(marker.id) && distance(marker.markedAt,p)>.25f &&
            vh::runtime.exists(moveBlip) && vh::invoke<bool>(moveBlip,marker.id,p))marker.markedAt=p;
-        marker.update(medical()?"Coroner":service==Action::Tow?"Tow truck":"Flatbed",p,"blip_style_mission",false,"blip_car",true);
+        marker.update(medical()?"Coroner":service==Action::Tow?"Tow truck":"Flatbed",p,"blip_style_friendly",false,"blip_car",true,colorFriendly);
     }
     void retryApproach(ULONGLONG now) {
         if(approachRetries>=2){

@@ -7,6 +7,8 @@ static bool playerMoveIntent(){
     if(vh::runtime.exists(moveControlNormal) &&
        ((std::abs)(vh::invoke<float>(moveControlNormal,0,moveControlLR))>.25f || (std::abs)(vh::invoke<float>(moveControlNormal,0,moveControlUD))>.25f))
         return true;
+    DWORD front=0;GetWindowThreadProcessId(GetForegroundWindow(),&front);
+    if(front!=GetCurrentProcessId())return false; // typing in another window
     for(int key:{'W','A','S','D'})if(GetAsyncKeyState(key)&0x8000)return true;
     return false;
 }

@@ -52,16 +52,16 @@ inline constexpr DispatchLine statusCheck{"status",L"",L", dispatch. Status chec
 inline constexpr DispatchLine statusConfirmed{"status-ok",L"Copy, ",L". Code four noted."};
 inline constexpr DispatchLine statusNoAnswer{"status-help",L"All units, ",L" is not answering a status check. Requesting patrol backup."};
 // 0.6.0 background chatter: other fictional Key Lento units, never the player's callsigns.
-struct ChatterLine { const char* key; const wchar_t* text; };
+struct ChatterLine { const char* key; const wchar_t* text; bool anywhere=false; }; // anywhere: names no Key Lento place
 inline constexpr ChatterLine chatter[]{
-    {"chatter-1",L"Seventeen Adam Four, ten-four. Showing you back in service."},
+    {"chatter-1",L"Seventeen Adam Four, ten-four. Showing you back in service.",true},
     {"chatter-2",L"Seventeen Charlie One, copy your traffic stop on Route 1."},
     {"chatter-3",L"Key Lento units, be advised. Road work near the marina entrance until further notice."},
-    {"chatter-4",L"Seventeen Echo Five, copy. Showing you at the station for a report."},
+    {"chatter-4",L"Seventeen Echo Five, copy. Showing you at the station for a report.",true},
     {"chatter-5",L"Seventeen Adam Four, check the ferry dock for a loose dog. Caller is on scene."},
-    {"chatter-6",L"Seventeen Charlie One, your last call is code four. Clear when ready."},
+    {"chatter-6",L"Seventeen Charlie One, your last call is code four. Clear when ready.",true},
     {"chatter-7",L"All units, the Arrow Gas forecourt cameras are back online."},
-    {"chatter-8",L"Seventeen Echo Five, ten-four. Showing you on a meal break."}
+    {"chatter-8",L"Seventeen Echo Five, ten-four. Showing you on a meal break.",true}
 };
 inline Script chatterScript(const ChatterLine& line) {return {{{line.key}}};}
 inline constexpr DispatchLine transportResponse{"transport",L"Copy, ",L". Prisoner transport is en route."};
@@ -77,20 +77,45 @@ inline DispatchLine accepted(Incident incident) {
     }
 }
 
+// "In Hamlet." etc. Shops are named "Store / Area"; the clip key is the area's hash, like the civilian lines.
+inline std::string areaKey(std::wstring_view location) {
+    const auto slash=location.rfind(L" / ");
+    if(slash!=location.npos)location.remove_prefix(slash+3);
+    uint32_t hash=2166136261u;
+    for(wchar_t c:location)hash=(hash^uint32_t(c))*16777619u;
+    return "area-"+std::to_string(hash);
+}
 inline Script incidentScript(const TownCall& call) {
+    const auto car="car-"+std::to_string(call.carIndex);
+    if(isHitAndRun(call.id))return {{{"hitrun",185},{car}}};
+    if(call.incident==Incident::Fight)return {{{"fight"}}};
+    if(call.incident==Incident::Suspicious)return {{{"susp"}}};
+    // The older lines name Key Lento places. These name none.
+    if(dispatchSites::away(call))switch(call.incident) {
+    case Incident::StoreAlarm:return {{{"away-store"}}};
+    case Incident::Shooting:return {{{"away-shots"}}};
+    case Incident::Stabbing:return {{{"away-stab"}}};
+    case Incident::Pursuit:return {{{"away-stolen",185},{car}}};
+    default:return {};
+    }
     const bool gas=std::wstring_view(call.location)==L"Arrow Gas / Route 1";
     switch(call.incident) {
     case Incident::Medical:return {{{"medical"}}};
     case Incident::StoreAlarm:return {{{"alarm"}}};
     case Incident::Shooting:return {{{gas?"shotsGas":"shots"}}};
     case Incident::Stabbing:return {{{gas?"stabGas":"stab"}}};
-    case Incident::Pursuit:return {{{gas?"stolenGas":"stolen",185},{"car-"+std::to_string(call.carIndex)}}};
+    case Incident::Pursuit:return {{{gas?"stolenGas":"stolen",185},{car}}};
     default:return {};
     }
 }
-// Same order as the offer text: incident clips, then the surveyed near-street.
+// Same order as the offer text: incident clips, then the area or the surveyed near-street.
 inline Script callScript(const TownCall& call) {
     auto script=incidentScript(call);
+    if(dispatchSites::away(call) && !script.empty()) {
+        script.back().back().pauseMs=185;
+        script.back().push_back({areaKey(call.location)});
+        return script;
+    }
     const auto* street=dispatchSites::offerStreet(call);
     if(street && !script.empty() && !script.back().empty()) {
         script.back().back().pauseMs=185;

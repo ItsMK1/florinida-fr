@@ -21,36 +21,49 @@ unsigned fittedSlot(Vehicle car,unsigned slot) {
     if(::fleet::readSlot(car,slot,item)) return item;
     return vh::invoke<unsigned>(getPart,car,slot);
 }
-std::wstring wheelKey(uint64_t model) {
+// One slot of a full recipe; part 0: the police build has nothing there. Returns the part taken off, or 0.
+unsigned fitBasePart(Vehicle car,unsigned slot,unsigned part) {
+    const auto old=fittedSlot(car,slot);
+    if(old==part)return 0;
+    const bool take=old && old!=slot && vh::runtime.exists(removePart);
+    if(take)vh::invoke<void>(removePart,car,old);
+    if(part)vh::invoke<void>(installPart,car,part,FALSE);
+    return take?old:0;
+}
+std::wstring wheelKey(const ::fleet::Trim& trim) {
     wchar_t value[24]{};
-    swprintf_s(value,L"%016llX",static_cast<unsigned long long>(model));
+    swprintf_s(value,L"%016llX",static_cast<unsigned long long>(trim.model));
+    if(trim.agency)return value+(L"-"+std::to_wstring(trim.agency)); // departments share models, not wheels
     return value;
 }
 unsigned observedFleetRim(const ::fleet::Trim& trim) {
     if(path.empty() || !vh::runtime.exists(itemSlot)) return 0;
     wchar_t value[24]{},*end=nullptr;
-    GetPrivateProfileStringW(L"FleetWheels",wheelKey(trim.model).c_str(),L"",value,24,path.c_str());
+    GetPrivateProfileStringW(L"FleetWheels",wheelKey(trim).c_str(),L"",value,24,path.c_str());
     if(wcslen(value)!=8) return 0;
     auto rim=wcstoul(value,&end,16);
     return rim && !*end && vh::invoke<unsigned>(itemSlot,rim)==rimSlot?rim:0;
 }
 std::wstring saveWheels(Vehicle car,const ::fleet::Trim& trim) {
+    if(trim.bike()) return L"This motorcycle has one set of wheels.";
     const auto rim=fittedSlot(car,rimSlot);
     if(!rim || rim==rimSlot || !vh::runtime.exists(itemSlot) || vh::invoke<unsigned>(itemSlot,rim)!=rimSlot)
         return L"Could not read the wheels on this vehicle.";
     wchar_t hex[12]{};
     swprintf_s(hex,L"%08X",rim);
-    if(path.empty() || !WritePrivateProfileStringW(L"FleetWheels",wheelKey(trim.model).c_str(),hex,path.c_str()))
+    if(path.empty() || !WritePrivateProfileStringW(L"FleetWheels",wheelKey(trim).c_str(),hex,path.c_str()))
         return L"Could not save this wheel selection.";
     return std::wstring(L"Wheels saved for future ")+trim.label+L" units.";
 }
 std::wstring cycleWheels(Vehicle car,const ::fleet::Trim& trim) {
+    if(trim.bike()) return L"This motorcycle has one set of wheels.";
     if(!vh::runtime.exists(removePart)) return L"Wheel changes unavailable on this build.";
     const auto current=fittedSlot(car,rimSlot);
     if(!current || current==rimSlot) return L"Current wheel item unreadable.";
     // Each alternative is a model in this chassis's catalog in the rims slot.
     const auto standard=::fleet::stockRim(trim);
-    const auto alternate=trim.model==::fleet::marked[0].model || trim.model==::fleet::marked[1].model?0xad78e3e0u:0xabb1e036u;
+    auto alternate=trim.model==::fleet::marked[0].model || trim.model==::fleet::marked[1].model?0xad78e3e0u:0xabb1e036u;
+    if(alternate==standard)alternate=::fleet::stationRim;
     const auto next=current==standard?alternate:standard;
     vh::invoke<void>(removePart,car,current);
     vh::invoke<void>(installPart,car,next,FALSE);
@@ -180,8 +193,8 @@ bool isPatrolWhite(unsigned item){
 // but submit the parent as ViceMenu addLook does. Test 28 tried all
 // three layers on their own and read back zero for each.
 constexpr unsigned patrolPaintPreset(unsigned layer){
+    for(const auto* finish:{&::fleet::white,&::fleet::black,&::fleet::sage,&::fleet::chalk,&::fleet::lummox,&::fleet::leonardGreen,&::fleet::riderA,&::fleet::riderB})if(layer==finish->layer)return finish->preset;
     switch(layer){
-        case ::fleet::stationPaint:return 0xec172ba9u;
         case 0x7607d92bu:return 0x5087a284u;
         case 0xbf536a49u:return 0xc2bd872eu;
         default:return 0;

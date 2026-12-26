@@ -72,6 +72,27 @@
     vanSpeed=5.f;padPosition.x+=12.f;
     tickPickup();tickPickup();
     expect(roadOrders==1 && jailOrders==2 && !transportUnit.stillSince);
+    {
+        // Held still 25 m from the jail point: arrived. 40 m out, or still moving: not yet.
+        const auto route=transportUnit;const auto at=padPosition;const auto speed=vanSpeed;
+        transportUnit.intake={};
+        for(const int pdStop:{0,1,2}){
+            vanSpeed=pdStop==1?5.f:0.f;padPosition=transportUnit.jailRoad;padPosition.x-=pdStop?25.f:40.f;
+            transportUnit.nextIntakeTry=0;transportUnit.stillSince=GetTickCount64()-12000;tickPickup();
+            expect((transportUnit.nextIntakeTry!=0)==(pdStop==2) && transportUnit.car.valid() && !booked);
+        }
+        // Called right beside the jail, it never leaves the kerb: booked once both route retries are used up.
+        vanSpeed=0.f;padPosition=transportUnit.jailRoad;padPosition.x-=25.f;
+        for(const unsigned pdRetries:{0u,2u}){
+            transportUnit.departed=false;transportUnit.parkedAt=padPosition;transportUnit.routeRetries=pdRetries;
+            transportUnit.nextIntakeTry=0;transportUnit.stillSince=GetTickCount64()-12000;
+            const auto pdRoad=roadOrders,pdJail=jailOrders;const auto pdBrakes=brakeReleases,pdHalts=haltReleases;
+            tickPickup();
+            expect((transportUnit.nextIntakeTry!=0)==(pdRetries==2));
+            roadOrders=pdRoad;jailOrders=pdJail;brakeReleases=pdBrakes;haltReleases=pdHalts;
+        }
+        transportUnit=route;padPosition=at;vanSpeed=speed;
+    }
     padPosition=transportUnit.jailRoad;
     tickPickup();
     expect(alive && !booked && pickupPassenger==civilian && !takeBooking());

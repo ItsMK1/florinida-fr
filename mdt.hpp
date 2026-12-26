@@ -1,5 +1,7 @@
 #pragma once
 #include <winsqlite/winsqlite3.h>
+#include "evidence.hpp"
+#include "violations.hpp"
 #include <array>
 #include <ctime>
 #include <memory>
@@ -21,20 +23,20 @@ struct Offense {
     int fine;
     const wchar_t* observation=L"";
 };
-// Indexes are evidence mask bits. Keep the original IDs 0-6 stable.
+// Indexes are charge and observation bits. Append only.
 inline constexpr Offense offenses[]{
     {L"Speeding",150},
     {L"Failure to yield",125,L"Driver fled the signaled traffic stop"},
     {L"Unsafe operation",200},
     {L"Vehicle theft",0,L"Identified at the wheel of the reported stolen car"},
-    {L"Evading arrest",0,L"Driver fled from the officer"},
+    {L"Evading arrest",0,L"Fled from the officer"},
     {L"Armed robbery",0,L"Armed suspect engaged the officer inside the alarmed store"},
     {L"Assault",0,L"Witnessed the suspect attack another person"},
     {L"Aggravated assault",0},
     {L"Attempted murder",0},
     {L"Homicide",0},
     {L"Resisting arrest",0},
-    {L"Hit and run",0},
+    {L"Hit and run",0,L"Identified at the wheel of the car reported in a hit and run"},
     {L"Burglary",0},
     {L"Theft",0},
     {L"Property damage",0},
@@ -49,22 +51,31 @@ inline constexpr Offense offenses[]{
     {L"Suspended registration",200},
     {L"Lapsed insurance",175},
     {L"Blocking a driveway",75},
-    {L"Illegal parking",65}
+    {L"Illegal parking",65},
+    {L"Drug possession",0},
+    {L"Drug dealing",0},
+    {L"Illegal gun possession",0},
+    {L"Possession of stolen property",0},
+    {L"Forged documents",0},
+    {L"Driving under the influence",0}
 };
-inline constexpr const wchar_t* evidence[]{L"Witness statement",L"Officer observation",L"Corroborated evidence"};
-inline Text basis(size_t offense,size_t proof){
-    if(offense>=std::size(offenses))throw std::invalid_argument("Unknown offense");
-    if(proof<std::size(evidence))return evidence[proof];
-    if(proof==3 && *offenses[offense].observation)return offenses[offense].observation;
-    throw std::invalid_argument("Invalid evidence");
-}
-inline constexpr unsigned criminalCharges() {
-    static_assert(std::size(offenses)<=32);
-    unsigned mask=0;
-    for(size_t i=0;i<std::size(offenses);++i) if(!offenses[i].fine) mask|=1u<<i;
+inline constexpr uint64_t criminalCharges() {
+    static_assert(std::size(offenses)<=64);
+    uint64_t mask=0;
+    for(size_t i=0;i<std::size(offenses);++i) if(!offenses[i].fine) mask|=1ull<<i;
     return mask;
 }
-static_assert((criminalCharges()>>16)==0,"BookingForm packs two evidence bits per charge ID.");
+struct Citation {
+    Text number,person,plate,violation,code,street,agency,remarks,status;
+    bool warning=false,court=false,crash=false;
+    int fine=0,speed=0,limit=0;
+};
+struct EvidenceEntry {
+    Text token,person; // person empty: nobody is linked to it yet
+    unsigned kind=0;
+    Text what,place,agency;
+    bool collected=false,photo=false,lawful=true,witness=false;
+};
 
 class Database {
     sqlite3* db=nullptr;
@@ -123,6 +134,16 @@ public:
             query(("CREATE TABLE IF NOT EXISTS license_registry"+licenseColumns).c_str());
             query("CREATE UNIQUE INDEX IF NOT EXISTS license_number ON license_registry(number)");
             query(("CREATE TABLE IF NOT EXISTS license_cards"+licenseColumns).c_str());
+            query("CREATE TABLE IF NOT EXISTS citations(id INTEGER PRIMARY KEY,number TEXT NOT NULL UNIQUE,"
+                  "case_id INTEGER REFERENCES cases(id) ON DELETE SET NULL,person INTEGER NOT NULL REFERENCES people(id),plate TEXT,"
+                  "warning INTEGER NOT NULL,violation TEXT NOT NULL,code TEXT NOT NULL,fine INTEGER NOT NULL,speed INTEGER NOT NULL,"
+                  "posted INTEGER NOT NULL,crash INTEGER NOT NULL,remarks TEXT NOT NULL,street TEXT NOT NULL,agency TEXT NOT NULL,"
+                  "filed INTEGER NOT NULL,status TEXT NOT NULL)");
+            query("CREATE TABLE IF NOT EXISTS evidence(token TEXT PRIMARY KEY,person INTEGER REFERENCES people(id),kind INTEGER NOT NULL,"
+                  "what TEXT NOT NULL,place TEXT NOT NULL,agency TEXT NOT NULL,at INTEGER NOT NULL,collected INTEGER NOT NULL,"
+                  "photo INTEGER NOT NULL,lawful INTEGER NOT NULL,witness INTEGER NOT NULL,used INTEGER)");
+            query("CREATE TABLE IF NOT EXISTS case_details(case_id INTEGER PRIMARY KEY REFERENCES cases(id) ON DELETE CASCADE,"
+                  "score INTEGER NOT NULL,missing TEXT NOT NULL,sentence TEXT NOT NULL)");
         } catch(...) {
             if(db) sqlite3_close(db);
             db=nullptr;
@@ -198,14 +219,72 @@ public:
                       {person,shown.number,shown.first,shown.last,shown.address,shown.dob,shown.expires,
                        shown.issued,shown.sex,shown.height,shown.licenseClass,shown.restrictions,shown.endorsements}).empty();
     }
-    Text file(const Text& person,const Text& plate,size_t offense,size_t proof,time_t now,unsigned minutes) {
-        const auto evidenceText=basis(offense,proof);
-        const auto& item=offenses[offense];
+    // Everything not yet used in an earlier arrest of this person. seen: observation bits, by offense index.
+    evidence::Proof proofFor(const Text& person,size_t offense,unsigned seen) {
+        evidence::Proof proof;
+        for(const auto& r:query("SELECT kind,collected,photo,lawful,witness FROM evidence WHERE person=? AND used IS NULL",{person})) {
+            const auto kind=evidence::bit(static_cast<unsigned>(std::stoul(r[0])));
+            const bool lawful=r[3]==L"1";
+            (!lawful?proof.barred:r[1]==L"1"?proof.bagged:proof.left)|=kind;
+            if(lawful && r[2]==L"1")proof.photo|=kind;
+            proof.witness|=r[4]==L"1";
+        }
+        proof.seen=offense<32 && (seen&(1u<<offense));
+        proof.priors=std::stoi(historyCounts(person)[0]);
+        return proof;
+    }
+    evidence::Finding weigh(const Text& person,size_t offense,unsigned seen) {
+        return evidence::weigh(offense,proofFor(person,offense,seen));
+    }
+    // One criminal charge. The strength, and the sentence if guilty, are settled when it is filed.
+    Text file(const Text& person,const Text& plate,size_t offense,unsigned seen,time_t now,unsigned minutes) {
+        if(offense>=std::size(offenses) || offenses[offense].fine)throw std::invalid_argument("Unknown criminal charge");
+        const auto proof=proofFor(person,offense,seen);
+        const auto finding=evidence::weigh(offense,proof);
         // An observed plate identifies a registered owner, never an inferred driver.
-        query("INSERT INTO cases(person,plate,offense,fine,evidence,filed,due,threshold) VALUES(?,nullif(?,''),?,?,?,?,?,?)",
-            {person,plate,item.label,std::to_wstring(item.fine),evidenceText,std::to_wstring(now),
-             std::to_wstring(now+60LL*minutes),std::to_wstring(45+20*(proof>2?2:proof))});
-        return std::to_wstring(sqlite3_last_insert_rowid(db));
+        query("INSERT INTO cases(person,plate,offense,fine,evidence,filed,due,threshold) VALUES(?,nullif(?,''),?,0,?,?,?,?)",
+            {person,plate,offenses[offense].label,finding.basis,std::to_wstring(now),
+             std::to_wstring(now+60LL*minutes),std::to_wstring(finding.threshold())});
+        const auto id=std::to_wstring(sqlite3_last_insert_rowid(db));
+        const int roll=std::stoi(query("SELECT abs(random()%100)").at(0)[0]);
+        query("INSERT INTO case_details VALUES(?,?,?,?)",{id,std::to_wstring(finding.score),finding.missing,
+            evidence::sentenceText(evidence::sentenceDays(offense,proof,roll),proof.priors)});
+        return id;
+    }
+    // Everything this officer ever filed: only the player writes cases and citations.
+    Text career() {
+        const auto r=query("SELECT (SELECT COUNT(*) FROM cases WHERE fine=0),(SELECT COUNT(*) FROM cases WHERE fine=0 AND verdict='Guilty'),"
+                           "(SELECT COUNT(*) FROM citations WHERE warning=0),(SELECT COUNT(*) FROM citations WHERE warning=1)").at(0);
+        return L"Your totals: "+r[0]+L" charges filed, "+r[1]+L" convictions, "+r[2]+L" tickets, "+r[3]+L" warnings.";
+    }
+    void addEvidence(const EvidenceEntry& e,time_t now) {
+        auto flag=[](bool on){return Text(on?L"1":L"0");};
+        query("INSERT INTO evidence(token,person,kind,what,place,agency,at,collected,photo,lawful,witness) "
+              "VALUES(?,nullif(?,''),?,?,?,?,?,?,?,?,?) ON CONFLICT(token) DO UPDATE SET person=coalesce(excluded.person,person),"
+              "collected=max(collected,excluded.collected),photo=max(photo,excluded.photo)",
+              {e.token,e.person,std::to_wstring(e.kind),e.what,e.place,e.agency,std::to_wstring(now),
+               flag(e.collected),flag(e.photo),flag(e.lawful),flag(e.witness)});
+    }
+    // Saved once the ticket was served. A fine also goes on the person's record; only a court violation gets a hearing.
+    Text fileCitation(const Citation& c,time_t now,unsigned minutes) {
+        query("BEGIN IMMEDIATE");
+        try {
+            Text id;
+            if(!c.warning) {
+                query("INSERT INTO cases(person,plate,offense,fine,evidence,filed,due,verdict,threshold) "
+                      "VALUES(?,(SELECT plate FROM plates WHERE plate=?),?,?,'Citation '||?,?,?,?,85)",
+                      {c.person,c.plate,c.violation,std::to_wstring(c.fine),c.number,std::to_wstring(now),
+                       std::to_wstring(now+60LL*minutes),c.court?L"Pending":L"Fine issued"});
+                id=std::to_wstring(sqlite3_last_insert_rowid(db));
+            }
+            auto flag=[](bool on){return Text(on?L"1":L"0");};
+            query("INSERT INTO citations(number,case_id,person,plate,warning,violation,code,fine,speed,posted,crash,remarks,street,agency,filed,status) "
+                  "VALUES(?,nullif(?,''),?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  {c.number,id,c.person,c.plate,flag(c.warning),c.violation,c.code,std::to_wstring(c.warning?0:c.fine),
+                   std::to_wstring(c.speed),std::to_wstring(c.limit),flag(c.crash),c.remarks,c.street,c.agency,std::to_wstring(now),c.status});
+            query("COMMIT");
+            return id;
+        } catch(...) { sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr); throw; }
     }
     Row registration(const Text& number,const Text& make={},const Text& model={},const Text& color={}) {
         // Fictional records are drawn once. Later scans may fill in the physical description.
@@ -235,15 +314,17 @@ public:
               {std::to_wstring(now),person,caseId,std::to_wstring(now)});
         return sqlite3_changes(db)==1;
     }
-    void fileBooking(const Text& person,unsigned charges,unsigned proof,time_t now,unsigned minutes,bool individual=false) {
-        if(!charges || (charges&~criminalCharges()) || (!individual && proof>=std::size(evidence))) throw std::invalid_argument("Invalid booking charges");
+    void fileBooking(const Text& person,uint64_t charges,unsigned seen,time_t now,unsigned minutes) {
+        if(!charges || (charges&~criminalCharges())) throw std::invalid_argument("Invalid booking charges");
         query("BEGIN IMMEDIATE");
         try {
             query("UPDATE case_warrants SET served=? WHERE served IS NULL AND case_id IN "
                   "(SELECT id FROM cases WHERE person=? AND verdict='Pending' AND due>?)",
                   {std::to_wstring(now),person,std::to_wstring(now)});
             for(size_t i=0;i<std::size(offenses);++i)
-                if(charges&(1u<<i)) file(person,L"",i,individual?(proof>>(2*i))&3u:proof,now,minutes);
+                if(charges&(1ull<<i)) file(person,L"",i,seen,now,minutes);
+            // Handed in with this arrest: a later one needs its own evidence.
+            query("UPDATE evidence SET used=? WHERE person=? AND used IS NULL",{std::to_wstring(now),person});
             query("COMMIT");
         } catch(...) { sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr); throw; }
     }

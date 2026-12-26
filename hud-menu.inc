@@ -1,6 +1,12 @@
 ﻿static const HudApi* hud;
 static void (*tabletFrame)(float,float,float,float)=nullptr;
+static void (*screenItems)(float,float,float,float)=nullptr; // the following items go on the car's laptop; w 0 ends
+static FlorinidaDashFn dashUnits=nullptr; // the radar and plate reader; null in an older renderer
+static void (*cameraMark)(float,float,float,float)=nullptr;
 static bool hudVisible;
+// In 1080p pixels. Both units and the gaps under them take dashHeight above the status strip.
+static float dashWidth(float sx){return (std::min)(400.f,.92f/sx);}
+static float dashHeight(float sx){return dashWidth(sx)*(FlorinidaRadarAspect+FlorinidaReaderAspect)+12;}
 
 static void clearHud() {
     if(hudVisible && hud) hud->clear();
@@ -8,7 +14,18 @@ static void clearHud() {
 }
 // 0.8.0: an open wheel queues its snapshot between the HUD draw and publish (a refusing renderer closes it).
 static void publishHud() {
-    if(actionWheel::active()) actionWheel::paint();
+    if(actionWheel::active()) {
+        if(actionWheel::switchHint) { // above the wheel, whose radius is .32 of the height
+            RECT client{};GetClientRect(actionWheel::window,&client);
+            const float sx=client.right>0 && client.bottom>0?float(client.bottom)/(1080.f*client.right):1.f/1920.f;
+            constexpr float sy=1.f/1080.f,top=132.f;
+            hud->rect(.5f-150*sx,top*sy,300*sx,38*sy,0x142a3af0);hud->rect(.5f-150*sx,(top+36)*sy,300*sx,2*sy,0xd9ba79ff);
+            hud->rect(.5f-138*sx,(top+6)*sy,30*sx,26*sy,0xf6f6f6ff);
+            hud->text(actionWheel::switchHint,.5f-123*sx,(top+8)*sy,21*sy/.06f,0x142a3aff,1,1);
+            hud->text((std::wstring(L"NEXT PAGE:  ")+actionWheel::nextName()).c_str(),.5f-94*sx,(top+8)*sy,21*sy/.06f,0xffffffff,0,1);
+        }
+        actionWheel::paint();
+    }
     hud->publish();
 }
 
@@ -106,11 +123,14 @@ static void paintLicense(float screenX,const terminal::HeldLicense& card) {
     field(L"EXPIRES",printedDate(d.expires),215,340,177);
     field(L"RESTRICTIONS",d.restrictions,402,340,155);
     field(L"ENDORSEMENTS",d.endorsements,566,340,143);
-    text(L"KEY LENTO   /   MOTOR VEHICLE DIVISION",24,394,13,green,1);
+    text(L"STATE OF LEONIDA   /   MOTOR VEHICLE DIVISION",24,394,13,green,1);
     rect(10,height+7,width-20,40,0x152b36f2);
-    text(L"Enter / Right   Verify in MDT",25,height+17,17,0xf3fcf9ff,1);
+    text(patrol::mdcInReach()?L"Enter / Right   Verify in MDT":L"Enter / Right   Verify by radio",25,height+17,17,0xf3fcf9ff,1);
     text(L"Left   Back",width-114,height+17,17,0xd3e3dfff);
 }
+
+#include "ticket-form.inc"
+#include "body-cam.inc"
 
 static std::wstring unitStatus() {
     if(state==State::Off) return L"Off duty";
@@ -238,71 +258,52 @@ static void paintMenu(HWND game) {
         text(fitLabel(status,w-86-keyWidth,towKey?14.f:18.f),x+74,top+(towKey?8.f:5.f),towKey?14.f:18.f,paper,1);
         if(towKey)text(fitLabel(towText,keyWidth,14),x+w-10,top+8,14,accent,1,2);
         if(const auto lidar=patrol::lidarReading()) {
-            // Independent antenna windows and a constant reference speed for the driver.
-            const float row=top-114,cell=(w-16)/3;
-            // Raised outer case, recessed tinted LED lenses and a separate ALPR strip.
-            rect(x+4,row,w-8,110,0x070707ff);
-            rect(x,row+5,w,100,0x111111ff);
-            rect(x+3,row+3,w-6,103,0x333333ff);
-            rect(x+5,row+5,w-10,99,0x19191aff);
-            rect(x+8,row+3,w-16,2,0x545454ff);
-            for(int k=0;k<4;++k){
-                rect(x,row+14+k*21.f,4,8,0x070707ff);
-                rect(x+w-4,row+14+k*21.f,4,8,0x070707ff);
+            const auto plate=[](const std::wstring& value,bool seen,wchar_t (&out)[12]){
+                std::wstring letters=!seen?L"":value.empty()?L"--------":value;
+                for(auto& c:letters)c=towupper(c);
+                wcsncpy_s(out,letters.c_str(),_TRUNCATE);
+            };
+            FlorinidaDashPayload dash{sizeof(dash),x*sx,0,dashWidth(sx)*sx,0};
+            dash.y=(top-6)*sy-dash.w/sx*FlorinidaRadarAspect*sy;
+            dash.readerY=dash.y-(6+dash.w/sx*FlorinidaReaderAspect)*sy;
+            for(int i=0;i<2;++i){
+                const auto& r=i?lidar->rear:lidar->front;
+                dash.target[i]=r.mph.value_or(-1);dash.closing[i]=r.closing;plate(r.plate,r.hasTarget,dash.plate[i]);
             }
-            text(L"PROWLER",x+8+cell*.5f,row+5,12,0xeeeeeeff,1,1);
-            text(L"DUAL DSR",x+8+cell*1.5f,row+6,10,0xbfbfc0ff,1,1);
-            text(L"MPH",x+8+cell*2.5f,row+6,10,0xa9abaaff,1,1);
-            auto window=[&](int i,const wchar_t* label,std::optional<int> mph,uint32_t color){
-                const float cx=x+8+cell*(i+.5f);
-                const uint32_t lens[]={0x241308ff,0x210909ff,0x061c0aff};
-                const uint32_t dim[]={0x381f0bff,0x3b1010ff,0x0a3211ff};
-                rect(cx-cell*.5f+9,row+20,cell-18,42,0x080808ff);
-                rect(cx-cell*.5f+11,row+22,cell-22,38,lens[i]);
-                text(label,cx,row+61,12,0xf1f0efff,1,1);
-                // Seven-segment numerals. An empty return is distinct from a stationary car.
-                constexpr unsigned masks[]={63,6,91,79,102,109,125,7,127,111};
-                int n=mph?std::clamp(*mph,0,999):0;
-                for(int pos=0;pos<3;++pos){
-                    const unsigned bits=!mph?64u:pos && !n?0u:masks[n%10];
-                    n/=10;
-                    const float dx=cx+15-pos*24,dy=row+24;
-                    auto bar=[&](unsigned bit,float a,float b,float bw,float bh){
-                        rect(dx+a,dy+b,bw,bh,bits&bit?color:dim[i]);
-                    };
-                    bar(1,3,0,12,3);bar(2,15,3,3,12);bar(4,15,19,3,12);
-                    bar(8,3,31,12,3);bar(16,0,19,3,12);bar(32,0,3,3,12);bar(64,3,15.5f,12,3);
-                }
-            };
-            window(0,L"FRONT",lidar->front.mph,0xff840dff);
-            window(1,L"REAR",lidar->rear.mph,0xff1818ff);
-            window(2,L"PATROL",lidar->patrolMph,0x26f54aff);
-            auto plate=[&](int i,const patrol::RadarTarget& r){
-                const float cx=x+8+cell*(i+.5f);
-                rect(cx-cell*.5f+3,row+79,cell-6,21,0x090a0aff);
-                text(!r.hasTarget?L"—":r.plate.empty()?L"UNREAD":fitLabel(r.plate,cell-10,13),
-                     cx,row+80,13,r.hasTarget?0xe3e6deff:0x757677ff,1,1);
-            };
-            plate(0,lidar->front);plate(1,lidar->rear);
-            text(L"ALPR",x+8+cell*2.5f,row+80,12,0xccccccff,1,1);
+            dash.patrol=lidar->patrolMph.value_or(-1);
+            dash.locked=-1;dash.limit=lidar->limit;
+            if(const auto& lock=lidar->lock){
+                dash.locked=lock->target.mph.value_or(-1);dash.lockedRow=lock->rear;dash.lockedClosing=lock->target.closing;
+                plate(lock->target.plate,true,dash.lockedPlate);
+            }
+            if(dashUnits)dashUnits(&dash);
         }
     }
+    paintBodyCam(sx); // first, so every card and page is over it
+    if(const auto blow=patrol::breathTester();blow.since)paintBreathReading(sx,blow);
     const bool showingLicense=opened && menu==Page::MDT && !terminal::pages.empty() &&
         terminal::screen()==terminal::Screen::PresentedLicense && terminal::heldLicense.has_value();
     if(showingLicense) {
         paintLicense(sx,*terminal::heldLicense);
+    } else if(opened && menu==Page::MDT && !terminal::pages.empty() && terminal::screen()==terminal::Screen::TicketForm) {
+        paintTicketDesk(sx,terminal::preview);
+    } else if(const auto view=opened && menu==Page::MDT?patrol::mdcView():patrol::MdcView::Tablet;view==patrol::MdcView::Opening) {
+        // The camera is still leaning in.
     } else if(opened && menu==Page::MDT) {
-        const float w=(std::min)(1010.f,.96f/sx);
+        const bool laptop=view==patrol::MdcView::Laptop;
+        const float w=(std::min)(laptop?1152.f:1010.f,.96f/sx); // the laptop's 16:9 at 648 high
         const float side=w>=690.f?186.f:0.f, body=side+22.f, right=w-22.f;
         constexpr float top=207.f, bottom=855.f;
         constexpr uint32_t navy=0x142a3aff, white=0xfbfdfdff, charcoal=0x173344ff, teal=0x006a70ff;
         left=(1.f/sx-w)*.5f;
-        if(!tabletFrame)rect(-6,top-6,w+12,bottom-top+12,0x11191efa);
+        if(laptop)screenItems(left*sx,top*sy,w*sx,(bottom-top)*sy);
+        else if(!tabletFrame)rect(-6,top-6,w+12,bottom-top+12,0x11191efa);
         rect(0,top,w,bottom-top,0xecf1f2ff);
         rect(0,top,w,78,navy);
-        hud->badge((left+11)*sx,(top+7)*sy,64*sx,64*sy);
-        text(L"KEY LENTO POLICE",86,top+12,25,white,1);
-        text(L"Mobile data terminal",87,top+44,16,0xc7d8dcff);
+        const bool seal=agency::selected.load()==agency::keyLento;
+        if(seal)hud->badge((left+11)*sx,(top+7)*sy,64*sx,64*sy);
+        text(agency::current().mdc,seal?86.f:17.f,top+12,25,white,1);
+        text(L"Mobile data terminal",seal?87.f:18.f,top+44,16,0xc7d8dcff);
         SYSTEMTIME time{}; GetLocalTime(&time);
         wchar_t clock[16]{}; swprintf_s(clock,L"%02u:%02u",unsigned(time.wHour),unsigned(time.wMinute));
         text(clock,right,top+25,20,white,1,2);
@@ -360,12 +361,22 @@ static void paintMenu(HWND game) {
         text(fitLabel(help,w-132,14),15,bottom-27,14,white);
         text(std::to_wstring(rows.empty()?0:selected+1)+L" / "+std::to_wstring(rows.size()),right,bottom-27,14,white,1,2);
         // Enclose the existing display after drawing it, rounding only its corners.
-        if(tabletFrame)tabletFrame(left*sx,top*sy,w*sx,(bottom-top)*sy);
+        if(laptop)screenItems(0,0,0,0);
+        else if(tabletFrame)tabletFrame(left*sx,top*sy,w*sx,(bottom-top)*sy);
     } else if(opened && menu==Page::Dialogue) {
         paintConversation(sx);
     } else if(opened && menu!=Page::Tools && menu!=Page::Coordinates && menu!=Page::Dial) {
         paintRadioFace(sx);
     } else if(!opened) {
+        if(const auto shot=GetTickCount64()-patrol::photoTaken();shot<1500) { // the phone's viewfinder, then the flash
+            constexpr uint32_t frame=0xffffffe0;
+            const float frameX=.28f,frameY=.2f,wide=.44f,high=.6f,bx=.03f,t=.004f;
+            for(const float cx:{frameX,frameX+wide-bx})for(const float cy:{frameY,frameY+high-t})hud->rect(cx,cy,bx,t,frame);
+            for(const float cx:{frameX,frameX+wide-t*9/16})for(const float cy:{frameY,frameY+high-bx*16/9})hud->rect(cx,cy,t*9/16,bx*16/9,frame);
+            if(shot>500 && shot<900)hud->rect(0,0,1,1,0xffffff00|uint32_t(200*(900-shot)/400));
+            hud->text(L"EVIDENCE PHOTO",.5f,frameY+.02f,16.f/1080.f/.06f,frame,1,1);
+        }
+        if(terminal::paper && GetTickCount64()<terminal::paper->until)paintTicket(sx,*terminal::paper);
         // FR's own "H Talk" box sat apart from the native stack. FR never
         // draws Talk: the game draws its own Talk row (focus-actions.inc B45525E9 trial) and physical
         // H stays the shortcut (radio.cpp capture/talkPrompt).
@@ -384,16 +395,27 @@ static void paintMenu(HWND game) {
             hudVisible=true;
             return;
         }
-        // Top-left standalone cards, same priority as before: reply, coordinates, gas, motor pool.
-        const fieldCards::Painter cards{*hud,sx};
-        constexpr float cardLeft=fieldCards::cardMargin, cardY=36;
+        // Bottom-left standalone cards, a third larger, above the status strip and minimap (above the lidar
+        // panel while it shows). Same priority as before: reply, coordinates, gas, station point.
+        const fieldCards::Painter cards{*hud,sx,1.3f,.024f/sx,patrol::lidarReading()?673.f-dashHeight(sx):673.f};
+        constexpr float cardLeft=0, cardY=-fieldCards::cardHeight;
         if(replying){
             const auto [section,body]=splitNotice(reply);
-            cards.notice(cardLeft,cardY,fieldCards::accentDispatch,cardHeader(section),body);
+            cards.notice(cardLeft,0,fieldCards::accentDispatch,cardHeader(section),body,true);
         }
         else if(shown!=Tool::None) hint=liveXYZ; // Developer coordinates keep their plain readout.
         else if(nearGas && pickupAvailable() && keys[FleetPickup])
             cards.action(cardLeft,cardY,fieldCards::accentDispatch,cardHeader(L"ARROW GAS"),L"Repair and refuel",keyLabel(keys[FleetPickup]));
+        else if(patrol::ownPoints()){
+            if(nearPickup && pickupAvailable() && deskReady()){
+                const auto [section,label]=*deskSite==patrol::Duty?std::pair{L"DUTY",L"Go on duty"}:
+                    !agency::current().desk && (*deskSite==patrol::Armory || *deskSite==patrol::Locker)?std::pair{L"STATION",L"Armory, locker and vehicles"}:*deskSite==patrol::Armory?std::pair{L"ARMORY",L"Weapons"}:
+                    *deskSite==patrol::Locker?std::pair{L"LOCKER",L"Uniforms"}:*deskSite==patrol::Workshop?std::pair{L"WORKSHOP",L"Vehicle upgrades"}:
+                    std::pair{L"MOTOR POOL",L"Patrol vehicles"};
+                cards.action(cardLeft,cardY,fieldCards::accentDispatch,cardHeader(section),
+                    keys[FleetPickup]?label:L"Set Motor pool pickup in Hotkeys",keys[FleetPickup]?keyLabel(keys[FleetPickup]):std::wstring{});
+            }
+        }
         else if(nearPickup && pickupAvailable()){
             if(state==State::Off)cards.action(cardLeft,cardY,fieldCards::accentDispatch,cardHeader(L"MOTOR POOL"),L"Go on duty in the radio",{});
             else cards.action(cardLeft,cardY,fieldCards::accentDispatch,cardHeader(L"MOTOR POOL"),
