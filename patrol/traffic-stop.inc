@@ -1923,7 +1923,7 @@ struct TrafficStop {
             if(leftVehicle)flight.foot.update(driver,me,now);
             const bool seen=HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,driver,TRUE,FALSE);
             if(seen){lastPoint=position(driver); lastSeen=now;}
-            else if(now-lastSeen>=30000){report(end(L"Traffic pursuit ended. Driver escaped."));return;}
+            else if(now-lastSeen>=escapeAfter(me,driver)){report(end(L"Traffic pursuit ended. Driver escaped."));return;}
             if(trafficLocator.expired(driver,now)) pursuitMarker.update("",{},"blip_style_objective");
             else pursuitMarker.update(seen?"Traffic stop runner":"Driver last seen",lastPoint,"blip_style_objective",false,nullptr,true);
             return;

@@ -54,7 +54,7 @@ Press **T** to open the radio. Use **Up/Down** to highlight a row, **Enter** to 
 
 Choose **T → Dispatch board → Medical assist → Accept call**. Close the radio and follow the route to Arrow Gas. Arrival registers automatically once the patient is placed and you are within 40 metres.
 
-Approach the marked patient. Use the displayed **Call EMS** action or **T → Request assistance → EMS**. Wait for treatment and the radio update. Choose **File call outcome → Clear scene**. Check **Shift notebook** for the report. If a scene cannot start, **Request relief and stand down** lets you continue patrol.
+Approach the marked patient. Use the displayed **Call EMS** action or **T → Request assistance → EMS**. Wait for treatment and the radio update. Drive away to close the call, or choose **File call outcome → Clear scene**. Check **Shift notebook** for the report. If a scene cannot start, **Request relief and stand down** lets you continue patrol.
 
 ### 3. Stop a driver and issue a ticket
 
@@ -119,16 +119,16 @@ Open **Police services → Dispatch settings** to replay the previous transmissi
 
 | Call | What to expect |
 | --- | --- |
-| Stolen car | The briefing names one of 16 equally likely cars. Streaming begins at 225 m and placement starts at 150 m. If the assigned spot stays occupied, dispatch searches nearby lanes. Once the driver is seated, FR checks for an installed alarm and lets the game run it for its normal duration. Approach within 80 m of the car to start the pursuit. |
+| Stolen car | The briefing names one of 16 equally likely cars. Streaming begins at 225 m and placement starts at 150 m. If the assigned spot stays occupied, dispatch searches nearby lanes with room to drive off. Once the driver is seated, FR checks for an installed alarm and lets the game run it for its normal duration. Approach within 80 m of the car to start the pursuit. |
 | Hit and run | Works like Stolen car, but the driver left a crash and the car is their own. The charge is Hit and run. There is no crash scene or injured person to visit. |
-| Shots fired | Streaming starts at 300 m. Placement starts at 200 m and the encounter activates at 150 m. Dispatch requests 1–5 suspects. The radio tracks the people actually placed. Limited space can reduce the count. The scene rechecks a fleeing suspect who dropped out of the encounter. Resolve each marked suspect. |
+| Shots fired | Streaming starts at 300 m. Placement starts at 200 m and the encounter activates at 150 m. Dispatch requests 1–5 suspects. The radio tracks the people actually placed. In tight places they stand close together. The count only drops when the game cannot place someone. The scene rechecks a fleeing suspect who dropped out of the encounter. Resolve each marked suspect. |
 | Stabbing | Placement begins within 100 metres, with arrival at 40 metres. Look for one suspect and up to two civilians. Check the civilians for injuries. Only the suspect counts toward resolution. |
 | Street fight | Same placement as Stabbing, but nobody is armed. Stop the attacker and check the civilians. |
 | Suspicious person | One marked person who waits for you or runs. Freeze them, then talk or search. Letting them go also ends the call. |
 | Store alarm | In Key Lento, offers rotate between the 24/7 interior, the Arrow Gas forecourt and the roadside outside Flip Flop House. The two exterior scenes start during the getaway on foot. One, two and three robbers are equally likely. In 90% of 24/7 calls, the game starts loading the scene at 325 m, tries to place a car and driver in one of three bays at 250 m and places the crew inside at 175 m. The crew heads for the car at 110 m, even if you’re still driving. Loading or blocked spaces can delay the getaway. The other 10% start as standoffs. A blocked getaway can also turn into a standoff. Pink suspect markers disappear after 10 seconds. The shop can still stay closed. |
 | Medical assist | Meet the patient at Arrow Gas and request EMS. |
 
-Calls appear 200 m to 1.25 km from you, anywhere on the map. In Key Lento, Stolen car, Shots fired and Stabbing each shuffle 17 locations. Elsewhere, calls use 945 street points and 177 businesses, and store alarms play out outside the shop. Most calls begin placement within 100 metres. The radio shows the distance to the scene, outstanding suspects and the outcome. Follow the latest sighting during a pursuit. The pink marker normally lasts five seconds after flight begins. Losing sight for 30 seconds can end the pursuit. A driver may continue on foot or surrender.
+Calls appear 200 m to 1.25 km from you, anywhere on the map. In Key Lento, Stolen car, Shots fired and Stabbing each shuffle 17 locations. Elsewhere, calls use 945 street points and 177 businesses, and store alarms play out outside the shop. Most calls begin placement within 100 metres. The radio shows the distance to the scene, outstanding suspects and the outcome. If you accept a call within 100 m of its scene, dispatch moves it to another street and tells you where. When everyone is accounted for, a message says so. Drive 150 m away and the call files and closes itself, or do it on the radio. Follow the latest sighting during a pursuit. The pink marker normally lasts five seconds after flight begins. A driver who is out of sight for 30 seconds and more than 120 m away escapes. Closer than that, you have 90 seconds to find them. A driver may continue on foot or surrender.
 
 ## Traffic stops
 

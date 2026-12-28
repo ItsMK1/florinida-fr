@@ -13,6 +13,9 @@
             static unsigned laneReads;
             static unsigned alarmState,alarmStarts,alarmLookups;
             static float spawnHeading,laneOffset;
+            static Vector3 parkedAhead;
+            static bool jammed;
+            parkedAhead={};jammed=false;
             static Vector3 streamedAt;
             vh::runtime.call=[]()->uint64_t* {
                 if(current==getPart && args[2]==PriorityScene::alarmSlot){
@@ -26,6 +29,11 @@
                 }
                 if(current==FleetModel::request && args[0]==selectedModel) requested=true;
                 if(current==FleetModel::release && args[0]==selectedModel) released=true;
+                if(current==0xBC7CEFEA7DA35C12ull && (jammed || parkedAhead.z)){
+                    Vector3 where{};float range=0;memcpy(&where,args.data(),12);memcpy(&range,&args[2],4);
+                    if(jammed && range<3.f){ret[0]=1;return ret;}
+                    if(parkedAhead.z && std::hypot(where.x-parkedAhead.x,where.y-parkedAhead.y)<range+1.f){ret[0]=1;return ret;}
+                }
                 if(current==0x9D5FCC36F5C8DF0Eull) memcpy(&streamedAt,args.data(),sizeof(streamedAt));
                 if(diversion && current==0x34DBCCABDC3002B3ull){
                     auto result=call();
@@ -154,6 +162,23 @@
                 sync(false,nullptr,{});incident.update(desired,shift,player);
                 expect(!incident.blockedSiteChecks && !incident.buffaloAttempts);
                 padBlocker={};
+            }
+            // A parked car in front would pin the driver at the start: that lane is passed over. A full street still gets a car.
+            for(bool full:{false,true}){
+                const auto& site=dispatchSites::sites[3];
+                const Vector3 surveyed{site.point.x,site.point.y,site.z,0};
+                selectedModel=stolen::cars[1].model;laneOffset=0.f;attempts=laneReads=0;requested=released=false;
+                createdActors.clear();occupied=-2;seated={};
+                officerPosition=surveyed;officerPosition.x+=95.f;padBlocker=surveyed;
+                const Vector3 firstLane{surveyed.x+12.f,surveyed.y,surveyed.z,0};
+                parkedAhead={firstLane.x-8.f*std::sin(1.75f),firstLane.y+8.f*std::cos(1.75f),surveyed.z,0};
+                jammed=full;
+                sync(true,"KL-PURSUIT",site.point,true,false,1,1);
+                for(int pass=0;pass<(full?12:3);++pass){incident.retry=0;incident.update(desired,shift,player);}
+                expect(incident.started && attempts==1);
+                if(!full)expect(distance(padPosition,firstLane)>5.f);
+                sync(false,nullptr,{});incident.update(desired,shift,player);
+                parkedAhead={};jammed=false;padBlocker={};
             }
             diversion=false;
             puts("Stolen car thresholds passed at 225 m streaming, 150 m placement and 80 m pursuit.");

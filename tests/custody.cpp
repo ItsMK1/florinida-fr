@@ -158,7 +158,7 @@ std::string blipLog; // A create, S sprite, C colour, Z scale
 bool padOccupied=false,blipExists=false;
 Vector3 padBlocker{};
 bool marketBaysOccupied=false;
-bool modelLoaded=true,acceptRoof=true,unitTest=false,hasSight=true;
+bool modelLoaded=true,acceptRoof=true,unitTest=false,hasSight=true,onCamera=true;
 Ped unitDriver{45,1};
 int unitRouteCount=0,flightOrders=0,standOrders=0;
 unsigned lowlinePartA=0,lowlinePartB=0;
@@ -665,7 +665,7 @@ uint64_t* call(){
             if(testingStop && worldRoadEdge>0.f){ret[0]=point.x<worldRoadEdge;break;}
             ret[0]=!noRoad && !rejectRoadSurface && (!roadEndsAt || point.y<roadEndsAt) && (!testingStop || point.x-padPosition.x<5.f);break;
         }
-        case 0x272487E09EC3EA2A: ret[0]=hasSight;break;
+        case 0x272487E09EC3EA2A: ret[0]=hasSight && onCamera;break;
         case 0xD2DC5E5303200848: ret[0]=hasSight && (!occludedShopPed.valid() || args[2]!=occludedShopPed.a);break;
         case 0x9A6288581D5D55D0: ++unitRouteCount; break;
         case 0xD3651963B68394E5: {
@@ -1676,6 +1676,19 @@ int main(){
             expect(stop.flight.takingExit && unitRouteCount==routesBeforeStop);
             stop.end();pursuitRoad=false;
             expect(!claimedDriver && !claimedCar);
+            // A driver out of sight but close by is hiding. Far away they have escaped after 30 s.
+            for(float metres:{60.f,300.f}){
+                const auto placedBefore=followerPosition;
+                padPosition={0,15.f,0,0};trafficSpeed=9.835f;hasSight=true;
+                stop.start(player,4,[]{return true;});
+                expect(stop.pursuit);
+                padPosition.y=metres;followerPosition={0,metres,0,0};hasSight=false;
+                stop.update(player,true,4,stop.lastSeen+31000);
+                expect(stop.pursuit==(metres<120.f));
+                if(stop.pursuit)stop.update(player,true,4,stop.lastSeen+91000);
+                expect(!stop.pursuit && takeTrafficOutcome()==L"Traffic pursuit ended. Driver escaped.");
+                hasSight=true;stop.end();followerPosition=placedBefore;while(takeUnitEvent()){}
+            }
             // Test 20 Blista stayed near 22 mph for ten seconds despite mission 8.
             padPosition={0,15.f,0,0};trafficSpeed=9.835f;
             stop.start(player,4,[]{return true;});
@@ -2880,7 +2893,13 @@ evidenceDesk.clear();
         incident.update(desired,shift,player);
         expect(!incident.driverWaiting && incident.driveIssued && driveOrders==1);
         expect(takeUnitEvent()==UnitEvent::Pursuit && !takeUnitEvent());
-        hasSight=false;actorSpots[0].x=200; incident.update(desired,shift,player);
+        // Looking away from a driver close by, or a car passing between, is not losing them.
+        onCamera=false;incident.update(desired,shift,player);
+        expect(incident.hadVisual && incident.markers[0].label=="Fleeing driver");
+        hasSight=false;incident.update(desired,shift,player);
+        expect(incident.hadVisual && incident.markers[0].label=="Fleeing driver");
+        onCamera=true;
+        actorSpots[0].x=200;incident.sightTime-=3000; incident.update(desired,shift,player);
         expect(!incidentStatus("KL-PURSUIT").finished && incident.markers[0].label=="Driver last seen");
         expect(incident.markers[0].markedAt.x!=200.f);
         hasSight=true;actorSpots[0].x=2; incident.update(desired,shift,player);
@@ -3099,7 +3118,11 @@ evidenceDesk.clear();
                 puts("Foot pursuit: kept active and moving tasks, bounded stalled retries and respected custody.");
             }
         }
-        hasSight=false;actorSpots[0].x=200;
+        // Hiding 60 m away for half a minute is not an escape. From 200 m away it is.
+        hasSight=false;actorSpots[0].x=60;
+        incident.sightTime=GetTickCount64()-31000; incident.update(desired,shift,player);
+        expect(!incidentStatus("KL-PURSUIT").finished);
+        actorSpots[0].x=200;
         incident.sightTime=GetTickCount64()-31000; incident.update(desired,shift,player);
         expect(incidentStatus("KL-PURSUIT").finished);
         sync(false,nullptr,{}); incident.update(desired,shift,player);

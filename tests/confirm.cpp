@@ -673,6 +673,16 @@ static void exerciseCalls() {
             for(int i=0;i<8;++i) medical|=wide.offer(ds::sites[3].point).incident==Incident::Medical;
             require(medical);
         }
+        // Answered late, with the officer now at the scene: the same call moves to another street. A fixed place stays.
+        for(auto here:{hamlet,ds::sites[3].point})for(size_t index:{size_t(0),size_t(1),size_t(13)}){
+            require(wide.choose(index,here));
+            const auto before=wide.active();
+            require(!wide.moveAway(here) && ds::same(wide.active().destination,before.destination));
+            const gps::Point close{before.destination.x+27.f,before.destination.y};
+            require(wide.moveAway(close) && wide.active().id==before.id && ds::metres(wide.active().destination,close)>=200.f);
+            require(wide.active().carIndex==before.carIndex && wide.active().report==before.report && wide.active().actorCount==before.actorCount);
+        }
+        require(wide.choose(shop,hamlet) && !wide.moveAway(wide.active().destination));
         for(auto type:{Incident::Shooting,Incident::Pursuit,Incident::StoreAlarm,Incident::Stabbing,Incident::Fight,Incident::Suspicious}) wide.setEnabled(type,false);
         require(wide.offer(hamlet).incident==Incident::Medical);
         printf("Statewide calls: %zu road points and %zu businesses, all offers within 200 m to 1.25 km.\n",std::size(ds::stateRoads),std::size(ds::stateShops));
@@ -936,6 +946,38 @@ static void exerciseCalls() {
     completeDispatchGps(gps::Result::Unconfirmed);
     require(state==State::Available && notebook.size()==1 && !assignedWaypoint && !clearingBookedCall);
     require(radioTraffic.front().find(L"17S1. Code four.")!=std::wstring::npos);
+    {
+        // Accepting while already at the scene: the call moves and dispatch says where to.
+        const size_t hitrun=size_t(townStopById("KL-HITRUN")-keyLentoCalls);
+        opened=false;menu=Page::Radio;state=State::Available;
+        require(dispatch().choose(hitrun));state=State::Offer;selected=0;
+        const auto offered=stop().destination;
+        officerLocation={offered.x+27.f,offered.y,3.8f};
+        activate(survey);
+        require(state==State::EnRoute && std::hypot(stop().destination.x-officerLocation.x,stop().destination.y-officerLocation.y)>=200.f);
+        require(std::any_of(radioTraffic.begin(),radioTraffic.end(),[](const std::wstring& line){return line.find(L"New location")!=line.npos;}));
+        // A finished call says so once and closes when the officer leaves, without the radio.
+        for(bool filed:{false,true}){
+            require(dispatch().choose(0));state=State::Scene;gpsStatus=gps::Result::Idle;assignedWaypoint.reset();
+            notice.clear();noticeUntil=0;finishedAt.reset();finishTold=false;
+            const auto before=notebook.size();const auto cleared=shiftCleared;
+            auto running=[](const char*){return patrol::IncidentStatus{L"Shots fired. Resolve the encounter.",true,false,0,1,12};};
+            auto done=[](const char*){return patrol::IncidentStatus{L"Suspect down. Dispatch notified.",true,true};};
+            updateFinishedCall({900.f,0,0},running);
+            require(state==State::Scene && notice.empty());
+            updateFinishedCall({0,0,0},done);
+            require(notice.find(L"Suspect down. Dispatch notified.")==0 && notice.find(L"Drive away")!=notice.npos);
+            notice.clear();
+            updateFinishedCall({0,0,0},done);require(notice.empty() && state==State::Scene);
+            if(filed){fileReport(L"Suspect down. Dispatch notified.");require(state==State::Reported);}
+            updateFinishedCall({140.f,0,0},done);require(state==(filed?State::Reported:State::Scene));
+            opened=true;updateFinishedCall({160.f,0,0},done);require(state==(filed?State::Reported:State::Scene));
+            opened=false;updateFinishedCall({160.f,0,0},done);
+            require(state==State::Available && shiftCleared==cleared+1 && notebook.size()==(std::min)(size_t(8),before+1));
+            require(notebook.front().outcome==L"Suspect down. Dispatch notified.");
+        }
+        notice.clear();noticeUntil=0;
+    }
     puts("Five active calls, suspended investigations, distance gating, dispatch timing and shift notebook passed.");
 }
 
