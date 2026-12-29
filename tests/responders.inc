@@ -51,6 +51,7 @@ bool provideRoster=false;
 unsigned nativeSirenStarts=0;
 int lampMode=0;
 bool missingExitRoad=false;
+bool carSeen=false,laneSeen=false;unsigned setDowns=0; // what the camera covers; units set down nearer the scene
 std::optional<Vector3> exitPoint;
 uint64_t* invoke() {
     std::fill(std::begin(ret),std::end(ret),0);
@@ -58,6 +59,12 @@ uint64_t* invoke() {
     if(partnerPosition && current==0x6C660BB25792A0F9ull && args[0]==partner.a){
         memcpy(ret,&*partnerPosition,sizeof(Vector3));return ret;
     }
+    if(current==0x05D67639D16BE4A0ull){
+        Vector3 at{};memcpy(&at,&args[0],sizeof at);
+        ret[0]=patrol::distance(at,padPosition)<1.f?carSeen:laneSeen;return ret;
+    }
+    if(current==R::placeCar && args[0]==car.a){memcpy(&padPosition,&args[2],sizeof(Vector3));++setDowns;return ret;}
+    if(current==R::faceCar && args[0]==car.a)return ret;
     if(medicPosition && current==0x6C660BB25792A0F9ull && args[0]==unitDriver.a){
         memcpy(ret,&*medicPosition,sizeof(Vector3));return ret;
     }
@@ -1877,6 +1884,51 @@ static void exerciseResponders() {
             expect(unit.phase==Responders::Phase::EnRoute && unit.expires==t+60500);
             service.tick(unit,backupSpec,player,t+1000);
             expect(unit.expires==t+60500);
+        }
+        for(const size_t kind:{size_t(0),size_t(2)}){
+            // Boxed in on the way. Drive orders come first; then, once and only out of sight, a clear lane nearer the scene.
+            const auto& spec=Responders::types[kind];
+            const auto stuck=[&]{
+                auto made=fresh(Responders::Phase::EnRoute,civilian);
+                made.kind=kind;if(kind==2){made.partner=partner;made.reportedContact=true;}
+                suspect=civilian;stage=Custody::Fled;followerPosition={};made.scene={};made.curb={};
+                padPosition={0,-130.f,0,0};setDowns=0;carSeen=laneSeen=false;unitCarSpeed=0;
+                service.tick(made,spec,player,t);return made;
+            };
+            auto unit=stuck();
+            if(kind==0){
+                // Backup: a second order after four seconds standing still, the clear lane after ten.
+                service.tick(unit,spec,player,t+3500);expect(!unit.stuckOrders);
+                service.tick(unit,spec,player,t+4500);expect(unit.stuckOrders==1 && !setDowns);
+                service.tick(unit,spec,player,t+9000);expect(!setDowns);
+            }else{service.tick(unit,spec,player,t+10500);expect(!setDowns && unit.nextDrive>t+10500);}
+            unit.expires=t+20000;
+            service.tick(unit,spec,player,t+(kind==0?10500:19000));
+            const float left=distance(padPosition,{});
+            expect(setDowns==1 && unit.phase==Responders::Phase::EnRoute && left>=35.f && left<130.f && unit.expires>=t+70000);
+            // Never twice.
+            service.tick(unit,spec,player,t+19500);service.tick(unit,spec,player,t+30000);service.tick(unit,spec,player,t+39000);
+            expect(setDowns==1);
+            // The player can see the car, the lane, or is right there: nothing moves.
+            for(int reason=0;reason<3;++reason){
+                unit=stuck();carSeen=reason==0;laneSeen=reason==1;
+                if(reason==2)officerPosition={0,-110.f,0,0};
+                service.tick(unit,spec,player,t+10500);service.tick(unit,spec,player,t+19000);service.tick(unit,spec,player,t+28000);
+                expect(!setDowns && distance(padPosition,{0,-130.f,0,0})<.01f);
+                officerPosition={};
+            }
+            // Driving around without getting closer: brought to a stop first, then moved.
+            unit=stuck();unitCarSpeed=9.f;const auto stops=unitHalts;
+            service.tick(unit,spec,player,t+20000);expect(!setDowns && unitHalts==stops);
+            service.tick(unit,spec,player,t+41000);expect(!setDowns && unitHalts==stops+1);
+            unitCarSpeed=0;service.tick(unit,spec,player,t+44000);expect(setDowns==1);
+            if(kind==0){
+                // In plain view 80 m away: the officer gets out and comes on foot instead.
+                unit=stuck();padPosition={0,-80.f,0,0};carSeen=true;unitCarSpeed=0;
+                service.tick(unit,spec,player,t+5000);expect(unit.phase==Responders::Phase::EnRoute && aboard);
+                service.tick(unit,spec,player,t+10500);expect(!setDowns && unit.phase==Responders::Phase::Parking && !aboard);
+            }
+            unitCarSpeed=0;carSeen=laneSeen=false;
         }
         {
             // Driver bails out while the officer is getting back in.
