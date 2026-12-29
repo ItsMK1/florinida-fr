@@ -438,6 +438,22 @@
         jiFocus({});
         expect(!submitBooking(Action::Book,civilian,form).empty() && !pending && bookingSubject()==unitDriver);
 
+        // One prisoner was left cuffed at the scene, the other rode along: at the jail nobody has to be aimed at to book them.
+        reset();waitingPrisoners.clear();
+        alive=true;booked=false;
+        const auto jiClips=testClips;const auto jiFar=bystanderAt;
+        testClips=true;bystanderAt={500.f,0,0,0};
+        suspect=unitDriver;officer=player;stage=Custody::Cuffed;
+        jiKept.person=civilian;jiKept.owner=player;jiKept.car=car;jiKept.seat=2;
+        waitingPrisoners.push_back(jiKept);
+        officerPosition=followerPosition={};
+        jiFocus({});
+        expect(highlighted==civilian && bookingSubject()==civilian && aimOptions==BookPrompt);
+        officerPosition=followerPosition={40.f,0,0,0};
+        jiFocus({});
+        expect(highlighted==unitDriver && !aimOptions);
+        officerPosition=followerPosition={};
+        waitingPrisoners.clear();testClips=jiClips;bystanderAt=jiFar;
         // The active prisoner: officer 5 m from the point, prisoner 13 m from it. custody() refuses that, so no form.
         reset();
         alive=true;booked=false;

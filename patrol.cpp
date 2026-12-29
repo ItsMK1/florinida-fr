@@ -692,6 +692,15 @@ bool atJailIntake(Ped me,Ped p){
     if(!nearSite(Jail,position(me)) || !closeTo(me,p,10.f))return false;
     return distance(position(p),jailNear(position(me)))<=12.f;
 }
+bool canSelectStop();
+// A prisoner set aside who can be booked right here. The one left cuffed elsewhere must not hide them.
+Ped waitingAtIntake(Ped me){
+    if(!nearSite(Jail,position(me)) || !canSelectStop())return {};
+    for(const auto& prior:waitingPrisoners)
+        if(prior.owner==me && !prior.carry.owns(prior.person) &&
+           (prior.car.valid() || (!Escort::downed(prior.person) && !Escort::busy(prior.person))) && atJailIntake(me,prior.person))return prior.person;
+    return {};
+}
 Context contextFor(Ped me,std::optional<Entity> sampled={}) {
     Context c;
     if(!exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE)) return c;
@@ -707,6 +716,8 @@ Context contextFor(Ped me,std::optional<Entity> sampled={}) {
     // No retained prisoner can be selected during an escort. Keep the escorted prisoner's own choices.
     if(stage==Custody::Dragging && waitingFor(aimed))aimed={};
     c.focus=aimed;
+    if(!aimed.valid() && stage!=Custody::Dragging && !(inCustody && atJailIntake(me,suspect)))
+        if(const Ped prior=waitingAtIntake(me);prior.valid()){c.target=prior;c.mask=BookPrompt;return c;}
     if(aimed.valid() && aimed!=suspect){
         const auto* order=frozenSubject(aimed);
         c.target=aimed;
@@ -1978,10 +1989,13 @@ struct StationMap {
         updateStationMarker(armory,Armory,own(Armory) && (duty || !shared(Armory,Duty))?shared(Locker,Armory)?"Police Armory and Locker":"Police Armory":"","blip_store_gun",colorFriendly,"blip_style_friendly");
         updateStationMarker(dutyPoint,Duty,!duty && own(Duty)?"Go on duty":"","blip_clock",colorFriendly,"blip_style_friendly");
         // On duty only. A prisoner in custody keeps the booking destination on the map; a separate jail shows anyway.
-        const bool jailShown=duty && sites[Jail].set && (prisoner || own(Jail));
-        jail.place(jailShown?"Jail":"",at(Jail),style("blip_style_store"),style("blip_lock"),colorWhite,serviceScale,false,true);
+        // That is the closest one: another station's, or the state prison, which has a marker of its own.
+        const auto intake=prisoner && located?jailNear(me):at(Jail);
+        const bool ownJail=sites[Jail].set && apart(intake,at(Jail))<1.f;
+        const bool jailShown=duty && (ownJail?prisoner || own(Jail):prisoner && located && apart(intake,statePrison)>=1.f);
+        jail.place(jailShown?"Jail":"",intake,style("blip_style_store"),style("blip_lock"),colorWhite,serviceScale,false,true);
         // A clustered jail shown from afar would sit on the department icon: show just Jail until local.
-        const bool jailStandsIn=jailShown && !close && grouped(Jail,a);
+        const bool jailStandsIn=jailShown && ownJail && !close && grouped(Jail,a);
         // A custom station elsewhere gets a neutral name.
         const auto& home=agency::current();
         const char* name=spots?surveyed(spots->blip)?home.station:"":
@@ -3428,7 +3442,8 @@ void refreshChoices(Ped me,std::optional<Entity> sampled,unsigned generation,boo
     if(duty && canSelectFrozen(me)){
         for(const auto& prior:waitingPrisoners)
             if(prior.owner==me)intakeCandidates.push_back(prior.person);
-        if(waitingFor(context.target))intakeSubject=idSubject=context.target;
+        if(waitingFor(context.target))intakeSubject=context.target;
+        if(waitingFor(context.focus))idSubject=context.focus;
     }
     idShift=generation;
     highlighted=context.target; highlightedCar=context.door.car;

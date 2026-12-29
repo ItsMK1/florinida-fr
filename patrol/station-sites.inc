@@ -22,15 +22,16 @@ constexpr StationSpots stationSpots[]{
         {-3983.439f,-2447.775f,26.498f,0},{-3988.708f,-2448.463f,25.795f,0},
         {{{-3978.420f,-2452.925f,25.062f,0},2.733733f},{{-3974.942f,-2454.607f,25.062f,0},2.670933f}},
         {},{-3974.942f,-2454.607f,25.062f,0}},
-    // No motor pool point sent: the duty spot serves. No jail: the state prison.
+    // No motor pool point sent: the duty spot serves. No jail point sent either: the spare bay takes prisoners, as in Mariana.
     {agency::capri,{-7035.754f,191.585f,22.278f,0},{-7018.016f,198.511f,9.432f,0},{-7018.016f,198.511f,9.432f,0},
         {-7018.016f,198.511f,9.432f,0},{-7018.016f,198.511f,9.432f,0},
         {{{-7022.106f,221.572f,8.987f,0},4.293291f},{{-7015.386f,210.472f,8.740f,0},3.502915f}},
-        {-7014.207f,220.851f,9.196f,0},{}},
+        {-7014.207f,220.851f,9.196f,0},{-7015.386f,210.472f,8.740f,0}},
+    // No jail point sent: the spare bay takes prisoners.
     {agency::portGellhorn,{-6230.786f,3120.962f,11.871f,0},{-6227.148f,3121.321f,6.244f,0},{-6227.148f,3121.321f,6.244f,0},
         {-6227.148f,3121.321f,6.244f,0},{-6224.304f,3135.997f,6.207f,0},
         {{{-6243.389f,3143.890f,5.340f,0},3.193001f},{{-6246.659f,3143.461f,5.292f,0},3.149137f}},
-        {},{}},
+        {},{-6246.659f,3143.461f,5.292f,0}},
     {agency::kelly,{},{-4969.575f,1742.822f,26.931f,0},{-4969.575f,1742.822f,26.931f,0},
         {-4969.575f,1742.822f,26.931f,0},{-4961.928f,1736.563f,26.225f,0},
         {{{-4952.316f,1729.272f,25.513f,0},6.087673f},{{-4950.260f,1737.595f,25.698f,0},6.002821f}},
@@ -108,12 +109,16 @@ struct StationSites {
     auto begin(){return row().begin();}
     auto end(){return row().end();}
 } sites;
-// The closest place that books prisoners: the station's own jail or the state prison.
+// The closest place that books prisoners: any station's jail or the state prison.
 inline Vector3 jailNear(Vector3 from){
-    const auto& own=sites[Jail];
-    const Vector3 p{own.p.x,own.p.y,own.p.z,0};
     const auto gap=[&](const Vector3& at){return std::hypot(at.x-from.x,at.y-from.y);};
-    return own.set && gap(p)<=gap(statePrison)?p:statePrison;
+    Vector3 best=statePrison;
+    for(const auto& row:sites.rows){
+        const auto& own=row[Jail];
+        const Vector3 p{own.p.x,own.p.y,own.p.z,0};
+        if(own.set && gap(p)<=gap(best))best=p;
+    }
+    return best;
 }
 // Metres to the workshop. Without a point of its own, every bay of the station is one.
 inline float workshopRange(Vector3 from){
