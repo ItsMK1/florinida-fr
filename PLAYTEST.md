@@ -253,7 +253,7 @@ Rebind **Ready stance** in the radio hotkeys. If another action already uses Z, 
 
 Put the game phone away. Check `mods/Florinida FR.log` for **Florinida FR 1.0.0** and the latest **Input** line.
 
-- On **VODKA**, expect `Input / VODKA`. If you see the LARP trainer warning, check for an older plugin in the extra mods folder and confirm you updated the folder containing the active `vodka.exe`. VODKA does not need `LARP_TRAINER`.
+- On **VODKA** and **VODKA Continued**, expect `Input / VODKA`. If you see the LARP trainer warning, check for an older plugin in the extra mods folder and confirm you updated the folder containing the active `vodka.exe`. VODKA does not need `LARP_TRAINER`.
 - On **LARP and Frontier**, expect `Input / LARP`. The keyboard works when the optional controller page is absent. Close any competing trainer menu first. Controller navigation requires `LARP_TRAINER=1`.
 
 ## Report a problem
