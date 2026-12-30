@@ -9,6 +9,7 @@ struct Position { float x, y, z; };
 bool playerPosition(Position& out,std::optional<float>* heading=nullptr);
 bool queueWeapon(Ped recipient,unsigned hash,unsigned rounds);
 bool nameBlip(unsigned id,const char* label);
+bool guardWorldText(); // see patrol/text-guard.hpp
 enum class Action { Place, Clear, ClearIfAt, ToWaypoint, ToCoords };
 enum class Result { Idle, Waiting, Set, Cleared, Moved, NoWaypoint, NoHeight, Unsupported, NotReady, Unconfirmed, TimedOut };
 Result destinationHeight(Point p,float& z);

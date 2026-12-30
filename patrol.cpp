@@ -20,6 +20,7 @@
 #include "patrol/store-alarm.hpp"
 #include "violations.hpp"
 #include "patrol/prompt-label.hpp"
+#include "patrol/text-guard.hpp"
 #include "patrol/task-confirmation.hpp"
 #include "siren-box.hpp"
 #ifndef FFR_SIREN_SOUND
@@ -3565,6 +3566,9 @@ void run() {
     unsigned lastShift=0;
     ULONGLONG refresh=0,nextAim=0,nextPriority=0;
     uint64_t lastMissing=0;
+    fleetSample(gps::guardWorldText()?"World text guard / on":"World text guard / unavailable in this build"); // before loading in beside the station
+    unsigned guardSeen=0,guardLines=0;
+    ULONGLONG guardNext=0;
     for(;;) {
         Dispatch now;
         std::optional<Request> job;
@@ -3806,6 +3810,13 @@ void run() {
         try{mdcScreen.tick(PLAYER_PED_ID(),now.duty);}
         catch(const vh::Missing&){mdcScreen.cam=0;mdcState=MdcView::Tablet;mdcSeat=false;} // open() checked every native first
         patrolStep="station points and doors";
+        if(const auto skips=textGuard::skipped.load();guardLines<5 && skips!=guardSeen && GetTickCount64()>=guardNext)try{
+            guardSeen=skips;++guardLines;guardNext=GetTickCount64()+10000;
+            const auto at=GET_ENTITY_COORDS(PLAYER_PED_ID(),FALSE);
+            char line[128];
+            sprintf_s(line,"World text guard / crash avoided / %u so far / at %.1f %.1f %.1f",skips,at.x,at.y,at.z);
+            fleetSample(line);
+        }catch(const vh::Missing&){}
         try{sceneProps.tick(PLAYER_PED_ID(),now.duty,generation,GetTickCount64());}catch(const vh::Missing&){}
         try{ticketDesk.tick(PLAYER_PED_ID(),now.duty,generation,GetTickCount64());}
         catch(const vh::Missing&){ticketDesk.drop();}

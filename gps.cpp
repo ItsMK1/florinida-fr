@@ -1,6 +1,7 @@
 #include "gps.hpp"
 #include "patrol/fleet.hpp"
 #include "patrol/game-image.hpp"
+#include "patrol/text-guard.hpp"
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -366,6 +367,7 @@ bool queueWeapon(Ped recipient,unsigned hash,unsigned rounds) {
     reinterpret_cast<void(*)(void*,unsigned*,const void*,const void*)>(base+0x02ee4c60)(bag+0x190,&transaction,request,callback);
     return transaction!=0;
 }
+bool guardWorldText() { return textGuard::install(retailImage()); }
 bool nameBlip(unsigned id,const char* label) {
     auto base=retailImage();
     constexpr BYTE manager[]{0x48,0x8b,0x05,0x89,0x03,0xd8,0x08,0xc3};

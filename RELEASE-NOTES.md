@@ -1,6 +1,10 @@
-# Florinida FR 1.1.0 test 4 (1.1.0.4)
+# Florinida FR 1.1.0 test 5 (1.1.0.5)
 
 This is a test build, not a public release. Nobody has played these features yet. Only VODKA has been played with earlier 1.1.0 tests.
+
+**Crash near Hamlet police station**
+
+- The game itself can crash there while it draws text placed in the world. FFR now skips the one step that fails. A player's own crash file still has to confirm that this is the crash they reported.
 
 **On patrol**
 
