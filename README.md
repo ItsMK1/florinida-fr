@@ -1,6 +1,6 @@
-# Florinida FR 1.1.0.5
+# Florinida FR 1.1.0.6
 
-**This is 1.1.0 test 5, a test build and not a public release.** The links below still go to 1.0.0. Check the version next to the download links. Older versions have different controls. Some workflows still need in-game confirmation. See [known issues](RELEASE-NOTES.md#known-issues-and-open-checks).
+**This is 1.1.0 test 6, a test build and not a public release.** The links below still go to 1.0.0. Check the version next to the download links. Older versions have different controls. Some workflows still need in-game confirmation. See [known issues](RELEASE-NOTES.md#known-issues-and-open-checks).
 
 ![Florinida FR white Key Lento Police SUV on a coastal causeway](https://raw.githubusercontent.com/ItsMK1/florinida-fr/cdfb4a3d1e08cb885b78b76312fa372124e2bbd7/assets/branding/florinida-fr-banner.png)
 
@@ -8,7 +8,7 @@ Patrol Leonida in GTA VI single-player for any of 17 police, sheriff and highway
 
 FFR adapts [CopHolster 0.7.8](https://github.com/dutchxarms/GTA6-Copholster) and K9 Patrol 0.8.20 with permission from **DutchxArms** and uses [VIbrant 0.15.5](https://github.com/properrrr/VIbrant) by **Proper** for emergency lighting. [Full credits](CREDITS.md)
 
-**LARP + LARP Frontier + VODKA + Vodka Continued + Suspect + Darner + VIctory Bogdy + Mandy + Clancy** · [Release notes and known issues](RELEASE-NOTES.md) · [Public releases](https://github.com/ItsMK1/florinida-fr/releases)
+**LARP + LARP Frontier + VODKA + Vodka Continued + Suspect + Darner + VIctory Bogdy + Mandy + Clancy + Tequila** · [Release notes and known issues](RELEASE-NOTES.md) · [Public releases](https://github.com/ItsMK1/florinida-fr/releases)
 
 [First shift](#your-first-shift) · [Controls](#controls) · [Dispatch](#dispatch) · [Traffic stops](#traffic-stops) · [Evidence](#searches-and-evidence) · [Custody](#custody-and-booking) · [MDT](#mobile-data-terminal) · [Support](#troubleshooting)
 
@@ -34,6 +34,7 @@ Use Windows x64 with Scarlett **1.0.2.1**. Both downloads include VIbrant FR and
 | VIctory Bogdy | The version folder with `victory-amd.exe` or `victory-nvidia.exe` | 0.15.0 | A new Bogdy version has its own folder. Run Setup again for it. |
 | Mandy | Folder containing `leonida.exe` | 0.15.0 | |
 | Clancy | Folder that contains `bin\clancy.exe` | 0.15.0 | |
+| Tequila | Folder containing `tequila.exe` | 0.15.0 | Not inside the game's own folder. |
 
 Only VODKA has been played with this version. The other runners are detected by Setup, and their players still need to confirm the mod in game.
 
@@ -207,7 +208,9 @@ FFR uses **VIbrantFR.asi** beside **ViceHook.dll** in the hook's mods folder. It
 
 ## Languages and AI voices
 
-Choose the language in Setup, or on the radio under **Police services → Language**. Map labels, spoken dispatch and place names stay English.
+Choose the language in Setup, or on the radio under **Police services → Language**. Setup, menus, notices and records follow it. Map labels and place names stay English.
+
+**Spoken dispatch** uses a Windows voice for the language you chose. If Windows has none, dispatch stays English. Add the language with **speech** in the Windows language settings, then restart the game. English keeps its recorded dispatchers.
 
 **AI voices** are an optional extra, an FFR edition of [Leonida Voices](https://github.com/ssyst3mfr/leonida-voices) by ssyst3m. Setup adds them only if you tick the box.
 

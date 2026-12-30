@@ -148,7 +148,8 @@ bool noWalkablePoint=false,noRoad=false,officerOutside=false;
 bool exteriorSurface=false,waitingForShopRoom=false;
 bool shopGeometry=false,shopCeiling=false,shopWalls=false;
 bool storeActorsVisible=true;
-Vector3 shapeFrom{},shapeTo{};
+float pavedTo=-1e9f; // level paving off the road graph up to this x (a bike lane), then the kerb
+Vector3 shapeFrom{},shapeTo{},stopRay[2]{};
 int stopRolls=0;
 int collisionRequests=0,roomPins=0,roomUnpins=0;
 int interior=0,combatOrders=0,driveOrders=0;
@@ -638,6 +639,7 @@ uint64_t* call(){
             if(wallAhead && args.at(4)==17){ret[0]=88;break;}
             if(leadProbe && args.at(4)==2){++leadRayCount;expect(args.at(5)==car.a);ret[0]=87;break;}
             if(shopGeometry) {memcpy(&shapeFrom,args.data(),sizeof(shapeFrom)); memcpy(&shapeTo,args.data()+2,sizeof(shapeTo)); ret[0]=12;}
+            else if(testingStop) {memcpy(stopRay,args.data(),sizeof(stopRay)); ret[0]=13;}
             break;
         case 0xAEF704E212175383: {
             if(args.at(0)==88){
@@ -649,6 +651,26 @@ uint64_t* call(){
                 if(pendingLeadReads){--pendingLeadReads;ret[0]=1;break;}
                 *reinterpret_cast<uint64_t*>(args.at(1))=1;
                 *reinterpret_cast<Vehicle*>(args.at(4))=queuedCar;ret[0]=2;break;
+            }
+            if(args.at(0)==13){
+                // A street: level paving wherever the road graph says road, then a 15 cm kerb, a 3 m pavement and
+                // raised front yards. Nothing stands in the way.
+                const auto read=args;const auto from=stopRay[0];
+                *reinterpret_cast<uint64_t*>(read.at(1))=0;
+                if(from.z>stopRay[1].z+1.f){
+                    auto road=[&](float left){ // the running test's own road
+                        const Vector3 at{from.x-left,from.y,from.z,0};
+                        args.assign({0,0,0,0});memcpy(args.data(),&at,sizeof(at));current=0x03AC94F6EDA40B54;
+                        return (vh::runtime.call()[0]&1)!=0;
+                    };
+                    const bool paved=from.x<pavedTo;
+                    const float height=paved || road(0)?0.f:from.x<pavedTo+3.f || road(3.f)?.15f:.6f;
+                    args=read;current=0xAEF704E212175383;
+                    *reinterpret_cast<uint64_t*>(args.at(1))=1;
+                    *reinterpret_cast<Vector3*>(args.at(2))={from.x,from.y,height,0};
+                    *reinterpret_cast<Vector3*>(args.at(3))={0,0,1,0};
+                }
+                std::fill(std::begin(ret),std::end(ret),0);ret[0]=2;break;
             }
             const bool up=shapeTo.z>shapeFrom.z;
             if(!shopGeometry || (up&&!shopCeiling)) break;
@@ -668,8 +690,8 @@ uint64_t* call(){
         }
         case 0x03AC94F6EDA40B54: {
             Vector3 point{};memcpy(&point,args.data(),sizeof(point));
-            if(testingStop && worldRoadEdge>0.f){ret[0]=point.x<worldRoadEdge;break;}
-            ret[0]=!noRoad && !rejectRoadSurface && (!roadEndsAt || point.y<roadEndsAt) && (!testingStop || point.x-padPosition.x<5.f);break;
+            if(testingStop){ret[0]=!noRoad && !rejectRoadSurface && (!roadEndsAt || point.y<roadEndsAt) && point.x<(worldRoadEdge>0.f?worldRoadEdge:4.5f);break;}
+            ret[0]=!noRoad && !rejectRoadSurface && (!roadEndsAt || point.y<roadEndsAt);break;
         }
         case 0x272487E09EC3EA2A: ret[0]=hasSight && onCamera;break;
         case 0xD2DC5E5303200848: ret[0]=hasSight && (!occludedShopPed.valid() || args[2]!=occludedShopPed.a);break;
@@ -751,6 +773,12 @@ uint64_t* call(){
             expect(args.at(0)==car.a && (args.at(2)==::fleet::marked[0].preset || args.at(2)==::fleet::alternateLowline || args.at(2)==0xb6213fb3u ||
                 (unitTest && spawnedModel==0x58fc7079f9a30abaull) || // the helicopter tries each of its factory versions
                 (agency::selected==agency::hamlet && args.at(2)==0xf6263ccau)));
+            if(unitTest && spawnedModel==patrol::Responders::types[1].model){
+                // Eleven factory versions of the helicopter: this one wears the police decal and carries the searchlight.
+                const bool police=args[2]==patrol::Responders::airPresets[2];
+                installedLivery=police?patrol::Responders::airDecal:0;
+                grangerBase[patrol::Responders::airLightSlot]=police?patrol::Responders::airLight:0;
+            }
             presetFrame=setupFrames;++presetCount;
             kitPresets={0,0,1,0,0,acceptPreset && !(rejectFirstLowline && args.at(2)==0x25a217e7u)?args.at(2):0x1234u}; break;
         case patrol::possiblePresets:
@@ -1028,6 +1056,31 @@ uint64_t* call(){
     }
     return ret;
 }
+}
+// A traffic stop reads a hole of over 1.5 s between two updates as the pause menu and leaves it out of its clock. The
+// game ticks all the time: so do these, with the world standing as it is, up to `to`.
+void tickTo(patrol::TrafficStop& stop,ULONGLONG to){
+    auto last=[&]{return stop.lastReal?stop.lastReal:stop.requestedAt;};
+    const auto update=[&](ULONGLONG at){
+        const auto lost=[]{return std::count_if(patrol::fleetSamples.begin(),patrol::fleetSamples.end(),[](const auto& line){return std::string(line).find("no new point")!=std::string::npos;});};
+        const auto lostSoFar=lost();const int ordersSoFar=driveOrders;
+        stop.update(player,true,4,at);
+        expect(lost()<=lostSoFar || stop.hasShoulder || driveOrders>ordersSoFar); // a lost place never stays the driver's goal
+    };
+    while(stop.driver.valid() && !stop.pursuit && to>last()+1500)update(last()+250);
+    update(to);
+}
+// The way in as a driver takes it since R13 and R19: half a second of signalling in the lane, on in the lane to where the
+// chosen line leaves it, and from there PARK. Returns the time of that one park order.
+ULONGLONG steerIn(patrol::TrafficStop& stop,float speed=5.f){
+    const auto from=(std::max)(stop.requestedAt,stop.lastReal);
+    tickTo(stop,from+750);
+    padPosition.y=(std::max)(padPosition.y,stop.curb.y-(std::max)(12.f,stop.plannedRun));trafficSpeed=speed;
+    tickTo(stop,from+1000);
+    const auto before=alignOrders;
+    if(!stop.parking)tickTo(stop,from+1250);
+    expect(stop.hasShoulder && stop.finalApproach && stop.parking && !stop.haltIssued && alignOrders<=before+1);
+    return from+1250;
 }
 #include "responders.inc"
 #include "medical-scene.inc"
@@ -1453,17 +1506,23 @@ int main(){
             expect(stop.curb.y>padPosition.y+40 && reactionBlocked);
             stop.start(player,4,[]{++stopRolls; return true;}); expect(parkingOrders==0 && stopRolls==1);
             stop.update(player,true,4); expect(!stop.parked);
-            padPosition.y=stop.curb.y-16.f; stop.nextCheck=0; stop.update(player,true,4);
+            // Braking takes time now (2.8 m/s2): two seconds of driving up to 16 m short.
+            auto sampleTime=stop.requestedAt;
+            for(int i=7;i>=0;--i){
+                padPosition.y=stop.curb.y-16.f-2.25f*float(i);sampleTime+=250;tickTo(stop,sampleTime);
+            }
             expect(!stop.parked && stop.cruise<10.f && stop.cruise>4.f);
-            padPosition=stop.curb;padPosition.y-=8.f;trafficSpeed=.79f;stop.nextCheck=0;
-            auto sampleTime=GetTickCount64();
-            stop.update(player,true,4,sampleTime);
+            padPosition=stop.curb;padPosition.y-=8.f;trafficSpeed=.79f;sampleTime+=250;
+            tickTo(stop,sampleTime);
             // 8 m short is still in the lane: no brake. Only a close arrival brakes.
             expect(!stop.haltIssued && !stop.parked && !parkingBrake && !stop.contact.valid());
-            padPosition.y+=5.f;sampleTime+=250;stop.update(player,true,4,sampleTime);
+            // R18: 3 m short and still rolling in is not judged yet. Nearly at rest it brakes.
+            padPosition.y+=5.f;sampleTime+=250;tickTo(stop,sampleTime);
+            expect(!stop.haltIssued && stop.parking && !parkingBrake);
+            trafficSpeed=.45f;sampleTime+=250;tickTo(stop,sampleTime);
             expect(stop.haltIssued && !stop.parked && parkingBrake && !stop.contact.valid());
             auto sample=[&](float speed){
-                trafficSpeed=speed;sampleTime+=250;stop.update(player,true,4,sampleTime);
+                trafficSpeed=speed;sampleTime+=250;tickTo(stop,sampleTime);
             };
             for(int i=0;i<4;++i)sample(.32f);
             expect(!stop.parked);
@@ -1479,7 +1538,7 @@ int main(){
             expect(takeUnitEvent()==UnitEvent::TrafficStop && !takeUnitEvent());
             const auto applied=parkingBrakeApplications;
             officerPosition=padPosition;
-            stop.nextBrake=stop.nextCheck=0;trafficSpeed=.35f;stop.update(player,true,4,sampleTime+1);
+            stop.nextBrake=stop.nextCheck=0;trafficSpeed=.35f;tickTo(stop,sampleTime+1);
             expect(parkingBrakeApplications==applied+1 && stop.parked && !stop.contact.valid());
             expect(!takeUnitEvent()); // Staying parked never repeats it.
             desired.duty=dutyBefore;
@@ -1522,41 +1581,47 @@ int main(){
                 bridge.start(player,4,[]{return false;});
                 expect(bridge.hasShoulder && bridge.curb.x>2.5f && bridge.curb.y>padPosition.y+60.f);
                 auto start=GetTickCount64();
-                padPosition.y=bridge.curb.y-32.f;
-                bridge.update(player,true,4,start+3000);
+                padPosition.y=bridge.curb.y-26.f; // R18: in the lane until 19 m before the place, so the final approach opens at 28 m
+                tickTo(bridge,start+3000);
                 expect(bridge.finalApproach && bridge.cruise<15.f && !bridge.haltIssued);
                 // A driver who misses the shoulder gets a new forward point, never a U-turn.
                 padPosition.y=bridge.curb.y+3.f;
-                bridge.update(player,true,4,start+5000);
-                expect(!bridge.hasShoulder && !bridge.haltIssued);
-                bridge.update(player,true,4,start+5500);
-                expect(bridge.hasShoulder && bridge.curb.y>padPosition.y+40.f);
+                tickTo(bridge,start+5000);
+                // R18: in the same check, not half a second later.
+                expect(bridge.stopRejects==1 && !bridge.haltIssued && bridge.hasShoulder && bridge.curb.y>padPosition.y+40.f);
                 bridge.end();padPosition.y=15.f;
                 TrafficStop suv;trafficSpeed=16;
                 suv.start(player,4,[]{return false;});
-                padPosition.y=suv.curb.y-33.6f;padPosition.x=suv.curb.x+3.f;
-                suv.update(player,true,4,start+4000);
+                // The road has become a lane wider and the car is in that lane, right of its point.
+                padPosition.y=suv.curb.y-24.f;padPosition.x=suv.curb.x+3.f;worldRoadEdge=padPosition.x+4.5f;
+                tickTo(suv,start+4000);
                 expect(suv.finalApproach && suv.curb.x>padPosition.x && suv.curb.x<padPosition.x+5.f);
                 padPosition.y=suv.curb.y-13.f;trafficSpeed=4.f;
                 const auto aligns=alignOrders;
-                suv.update(player,true,4,start+6000);
+                tickTo(suv,start+4750);
                 expect(suv.parking && alignOrders==aligns+1);
+                // Sideways for 2 s. R19: from 3.5 s on the place itself is given up.
                 trafficSpeed=0;testHeading=1.57f;
-                suv.update(player,true,4,start+11000);
+                tickTo(suv,start+6750);
                 expect(!suv.parked && !suv.haltIssued);
                 testHeading=0.f;
-                suv.update(player,true,4,start+11500);
+                tickTo(suv,start+7250);
                 expect(!suv.haltIssued && !suv.parked);
                 padPosition=suv.curb;
-                // No road-side answer here: fix the road edge 1.5 m right of the final point.
-                worldRoadEdge=suv.curb.x+1.5f;
-                suv.update(player,true,4,start+11750);
-                suv.update(player,true,4,start+12500);
+                tickTo(suv,start+7500);
+                tickTo(suv,start+8250);
                 expect(suv.parked && alignOrders==aligns+1);
                 suv.end();worldRoadEdge=0.f;padPosition={0,15.f,0,0};
                 trafficSpeed=16.f;suv.start(player,4,[]{return false;});
-                suv.update(player,true,4,suv.deadline+1);
-                expect(!suv.driver.valid());
+                // R18: the place runs out of time first, and only that place. The driver may look for 90 s in all,
+                // and use up the 22 s of a place held by then.
+                const auto suvPlace=suv.curb;const auto suvLimit=suv.requestedAt+90000;
+                expect(suv.deadline==suv.requestedAt+22000);
+                tickTo(suv,suv.deadline+1);
+                expect(suv.driver==civilian && suv.nearRefused(suvPlace) && !suv.haltIssued);
+                tickTo(suv,suvLimit-250);expect(suv.driver==civilian);
+                tickTo(suv,suvLimit+22000);
+                expect(!suv.driver.valid() && suv.timedOut.car==car && !parkingBrake);
                 suv.start(player,4,[]{return true;});
                 expect(suv.driver==civilian && !suv.pursuit);
                 suv.end();trafficSpeed=20.f;
@@ -1564,18 +1629,18 @@ int main(){
                 TrafficStop missed;noRoad=true;
                 missed.start(player,4,[]{return false;});
                 auto t=GetTickCount64()+7500;
-                missed.update(player,true,4,t);
+                tickTo(missed,t);
                 expect(!missed.haltIssued && missed.cruise<20.f && !parkingBrake);
-                trafficSpeed=.72f;t+=500;missed.update(player,true,4,t);
+                trafficSpeed=.72f;t+=500;tickTo(missed,t);
                 expect(!missed.haltIssued && !missed.parked && !parkingBrake);
                 // No shoulder found. Keep searching until the officer is at the window.
                 officerPosition=padPosition;
-                missed.update(player,true,4,t+750);
+                tickTo(missed,t+750);
                 expect(!missed.parked);
-                trafficSpeed=0;missed.update(player,true,4,t+1000);
+                trafficSpeed=0;tickTo(missed,t+1000);
                 // An observation gap cannot certify a continuous rest interval.
-                missed.update(player,true,4,t+2500);expect(!missed.parked);
-                for(auto dt:{2750,3000,3250})missed.update(player,true,4,t+dt);
+                tickTo(missed,t+2500);expect(!missed.parked);
+                for(auto dt:{2750,3000,3250})tickTo(missed,t+dt);
                 expect(missed.parked && parkingBrake);
                 officerPosition={};missed.end();expect(!parkingBrake);hasCurb=true;noRoad=false;
             }
@@ -1584,46 +1649,43 @@ int main(){
                 const auto drives=driveOrders,turns=parkingOrders;
                 TrafficStop yield;
                 yield.start(player,4,[]{return false;});
-                expect(yield.observeUntil && !reactionBlocked && driveOrders==drives && parkingOrders==turns);
+                // Only a driver already stopped at the edge is watched. One still moving gets a place and orders at once.
+                expect(!yield.observeUntil && reactionBlocked && yield.hasShoulder && driveOrders==drives+1 && parkingOrders==turns);
                 yield.end();
-                expect(!reactionBlocked && driveOrders==drives);
+                expect(!reactionBlocked && driveOrders==drives+2);
+                // Already stopped beside the curb before the request: watched, then accepted without a driving order.
+                padPosition={2.6f,15.f,0,0};trafficSpeed=0;
                 yield.start(player,4,[]{return false;});
                 auto now=yield.lastProgress;
-                padPosition={1.f,25.f,0,0};trafficSpeed=8.f;
-                yield.update(player,true,4,now+1500);
-                expect(yield.observeUntil==now+5000 && !reactionBlocked);
-                padPosition={3.f,31.f,0,0};trafficSpeed=0;
-                yield.update(player,true,4,now+3000);
+                expect(yield.observeUntil==now+2000 && !reactionBlocked);
+                tickTo(yield,now+250);
                 expect(reactionBlocked && yield.haltIssued && !yield.parked);
-                yield.update(player,true,4,now+3750);
-                expect(yield.parked && driveOrders==drives && parkingOrders==turns);
+                tickTo(yield,now+1000);
+                expect(yield.parked && driveOrders==drives+2 && parkingOrders==turns);
                 const auto haltsBefore=stopHaltsReleased,clearsBeforeRelease=subjectClears;
                 yield.end();
                 expect(stopHaltsReleased==haltsBefore+1 && !parkingBrake && !reactionBlocked &&
-                       subjectClears==clearsBeforeRelease+1 && driveOrders==drives+1);
-                // Already stopped beside the curb before the request.
-                padPosition={2.6f,15.f,0,0};
-                yield.start(player,4,[]{return false;});
-                now=yield.lastProgress;
-                yield.update(player,true,4,now+250);
-                yield.update(player,true,4,now+1000);
-                expect(yield.parked && parkingOrders==turns);
-                yield.end();padPosition={0,15.f,0,0};
+                       subjectClears==clearsBeforeRelease+1 && driveOrders==drives+3);
+                padPosition={0,15.f,0,0};
                 // A red light or a left turn must not count as a right-side yield.
                 yield.start(player,4,[]{return false;});
                 now=yield.lastProgress;
-                yield.update(player,true,4,now+1000);expect(!yield.haltIssued && !reactionBlocked);
+                expect(!yield.observeUntil);
+                tickTo(yield,now+1000);expect(!yield.haltIssued && reactionBlocked);
                 padPosition.x=-2.f;
-                yield.update(player,true,4,now+2100);
-                expect(!yield.observeUntil && !yield.parked && reactionBlocked && parkingOrders==turns+1);
-                yield.end();padPosition={0,15.f,0,0};
-                // Moved a full lane right, but still in traffic with no curb.
-                hasCurb=false;trafficSpeed=12.f;
+                tickTo(yield,now+2100);
+                // R19: PARK is the one order that leaves the lane, never a straight drive.
+                expect(!yield.haltIssued && !yield.parked && reactionBlocked && yield.parking && parkingOrders==turns);
+                yield.end();
+                // Stopped a full lane right, but still in traffic with no curb.
+                hasCurb=false;padPosition={3.2f,15.f,0,0};
                 yield.start(player,4,[]{return false;});now=yield.lastProgress;
-                padPosition.x=3.2f;trafficSpeed=0;
-                yield.update(player,true,4,now+1500);
-                expect(!yield.haltIssued && !yield.parked && !reactionBlocked);
-                hasCurb=true;yield.update(player,true,4,now+2200);
+                expect(!yield.observeUntil);
+                tickTo(yield,now+1500);
+                expect(!yield.haltIssued && !yield.parked);
+                yield.end();
+                hasCurb=true;yield.start(player,4,[]{return false;});
+                tickTo(yield,yield.lastProgress+250);
                 expect(yield.haltIssued && !yield.parked);
                 yield.end();padPosition={0,15.f,0,0};
                 puts("Lights: ambient yield, cancellation, in-lane stop and scripted fallback passed.");

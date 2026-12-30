@@ -10,6 +10,39 @@ unsigned truth=0,calm=0,told=0;       // told: bit per person who gave their acc
 ULONGLONG storyAt=0,storyNote=0;
 bool storyArmed=false,storyRunning=false,patientPhase=false,leavingCar=false;
 const wchar_t* storyEnd=nullptr;
+// The game's own "trapped in fire" scene, Story-motion-clips.csv dictionary 7434bfd5: straining at the driver's door, 6.5 s.
+struct DoorPull {
+    static constexpr ULONGLONG loadMs=2500;
+    Ped owner{};
+    unsigned dict=0,clip=0;
+    ULONGLONG from=0;
+    bool playing=false;
+    void clear(){
+        if(playing && exists(owner) && !IS_ENTITY_DEAD(owner))vh::invoke<void>(CustodyClips::stop,owner,dict,clip,.25f);
+        if(dict)vh::invoke<void>(CustodyClips::drop,dict);
+        *this={};
+    }
+    void start(Ped me,ULONGLONG at){
+        clear();
+        const unsigned wanted=style("scripted@interactive_events@ie_trapf@ie_trapf_ig1_trapped_in_fire");
+        for(auto id:{CustodyClips::valid,CustodyClips::load,CustodyClips::ready,CustodyClips::play,CustodyClips::stop,CustodyClips::drop})
+            if(!vh::runtime.exists(id))return;
+        if(!vh::invoke<bool>(CustodyClips::valid,wanted)){fleetSample("Trapped driver / door animation unavailable");return;}
+        vh::invoke<void>(CustodyClips::load,wanted);
+        owner=me;dict=wanted;from=at;
+        clip=style(vh::invoke<bool>(0x8B7745B99260A055ull,me)?"struggle_high_player":"struggle_high_lucia");
+    }
+    void tick(Ped me,ULONGLONG now){
+        if(!dict || playing || now<from)return;
+        if(me!=owner || now>from+loadMs){fleetSample("Trapped driver / door animation not loaded in time");clear();return;}
+        if(!vh::invoke<bool>(CustodyClips::ready,dict))return;
+        CustodyClips::Params params;
+        params.dict=dict;params.clip=clip;params.flags=1u; // loops until the door gives
+        params.fadeIn=params.fadeOut=.25f;
+        vh::invoke<void>(CustodyClips::play,owner,&params);
+        playing=true;fleetSample("Trapped driver / pulling the door");
+    }
+} doorPull;
 std::array<Vehicle,2> sceneCars{};
 std::array<FootFlight,2> storyFlights{};
 
@@ -35,7 +68,7 @@ const char* storyMarker(size_t i)const{
     }
 }
 void storyReset(){
-    scenePrompt=nullptr;
+    scenePrompt=nullptr;doorPull.clear();
     if(call && storyCall() && exists(vehicle) && vh::runtime.exists(handbrake))vh::invoke<void>(handbrake,vehicle,FALSE);
     for(auto& c:sceneCars){if(exists(c))SET_VEHICLE_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&c));c={};}
     truth=calm=told=0;storyAt=storyNote=0;
@@ -162,6 +195,10 @@ void handToMedics(const wchar_t* text){
     if(medicalScene.prepare(assignment,generation)){patientPhase=true;say(text);}
     else storyEnd=L"The person is safe. No medic is needed.";
 }
+bool atDriverDoor(Ped me)const{
+    const auto at=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(vehicle,position(me)),seat=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(vehicle,position(incidentPeds[0]));
+    return at.x<seat.x && std::abs(at.y-seat.y)<1.3f;
+}
 // The step the officer can take from where they stand.
 Step stepHere(Ped me)const{
     if(!IS_PED_ON_FOOT(me) || patientPhase || storyEnd)return Step::None;
@@ -175,7 +212,9 @@ Step stepHere(Ped me)const{
             return told==3 && (beside_(one,3.f) || beside_(two,3.f))?Step::NoArrest:Step::None;
         case Incident::Welfare: return !beside_(one,2.8f)?Step::None:!told?Step::TalkWelfare:truth==2 && !storyRunning?Step::NoArrest:Step::None;
         case Incident::Crisis: return beside_(one,5.f) && now>=storyAt?Step::TalkCrisis:Step::None;
-        case Incident::Crash: return !exists(vehicle) || !closeTo(me,one,3.2f) || storyAt || leavingCar?Step::None:told?Step::FreeDoor:Step::CheckDriver;
+        case Incident::Crash:
+            if(!exists(vehicle) || !closeTo(me,one,3.2f) || storyAt || leavingCar)return Step::None;
+            return !told?Step::CheckDriver:atDriverDoor(me)?Step::FreeDoor:Step::None;
         case Incident::Assist:
             if(!told)return exists(incidentCivilians[0]) && closeTo(me,incidentCivilians[0],3.f)?Step::TalkOfficer:Step::None;
             return told==1 && isFelonyStop(call->id) && beside_(one,16.f)?Step::OrderOut:Step::None;
@@ -247,8 +286,12 @@ std::wstring takeStep(Ped me){
                 settle(0,L"They agreed to get help. A counselor is on the way to meet them.");
             }else instruction=L"They are listening. Give them a moment, then keep talking.";
             break;}
-        case Step::CheckDriver: turn(one);told=1;text=L"The driver is awake and breathing. The door is jammed.";instruction=L"Pull the door open.";break;
-        case Step::FreeDoor: turn(one);storyAt=now+6000;text=L"Pulling the door open. Stay beside the car.";instruction=text;break;
+        case Step::CheckDriver: turn(one);told=1;text=L"The driver is awake and breathing. The door is jammed.";instruction=L"Stand at the driver's door and pull it open.";break;
+        case Step::FreeDoor:{
+            turn(one);
+            doorPull.start(me,now+1200);
+            storyAt=now+7700; // the turn, then one full pull
+            text=L"Pulling the door open. Stay beside the car.";instruction=text;break;}
         case Step::TalkOfficer:
             turn(incidentCivilians[0]);
             if(isFelonyStop(call->id)){told=1;text=L"Officer: The driver has a warrant for armed robbery. Order them out, I'll cover you.";instruction=L"Stay behind cover and order the driver out.";}
@@ -313,8 +356,10 @@ bool storyTick(Ped me){
             }
             break;
         case Incident::Crash:
-            if(storyAt && !leavingCar && !closeTo(me,one,4.f)){storyAt=0;say(L"You let go of the door. Go back and pull it open.");}
+            if(storyAt && !leavingCar)doorPull.tick(me,now);
+            if(storyAt && !leavingCar && (!closeTo(me,one,4.f) || (doorPull.dict && doorPull.owner!=me) || (doorPull.playing && playerMoveIntent()))){storyAt=0;doorPull.clear();say(L"You let go of the door. Go back and pull it open.");}
             else if(storyAt && !leavingCar && now>=storyAt){
+                doorPull.clear();
                 if(vh::runtime.exists(openDoor))vh::invoke<void>(openDoor,vehicle,0,FALSE,TRUE);
                 driverOut();say(L"The door is open. Help the driver out.");
             }else if(leavingCar && exists(one)){

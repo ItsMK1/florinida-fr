@@ -3414,6 +3414,9 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
         // Players reported dead headlights: hand the lamps back to the game, switched on and on automatic.
         if(vh::runtime.exists(0xE2F865451423ED79ull))vh::invoke<void>(0xE2F865451423ED79ull,car,TRUE);
         if(vh::runtime.exists(0x6AD351829D60F5F1ull))vh::invoke<void>(0x6AD351829D60F5F1ull,car,0);
+        {   // The game sells headlights as a car part. No recipe names one, so the log says what this car has.
+            char lampNote[80];sprintf_s(lampNote,"Fleet / headlight part %08X",fittedSlot(car,0xDBA01671u));fleetSample(lampNote);
+        }
         unsigned whiteItem=0;
         // A missing initial PAINT1 does not establish white. Fit a validated
         // white item to spawned units. Parked station cars bypass this path.
@@ -3799,8 +3802,9 @@ void run() {
                 if(lastMissing!=missing.id){fleetSample("Patrol intel / unavailable interface");lastMissing=missing.id;}
             }
             try {
-                if(now.duty)gameEvents.tick(GetTickCount64());
-                badDrivers.tick(PLAYER_PED_ID(),now.duty,generation,!now.accepted && !priority.call && !trafficStop.driver.valid() && stage==Custody::None,GetTickCount64());
+                const bool freePatrol=!now.accepted && !priority.call && !trafficStop.driver.valid() && stage==Custody::None;
+                if(now.duty)gameEvents.tick(GetTickCount64(),freePatrol);
+                badDrivers.tick(PLAYER_PED_ID(),now.duty,generation,freePatrol,GetTickCount64());
             } catch(const vh::Missing&) {
                 try{badDrivers.release("interface unavailable",false);}catch(const vh::Missing&){badDrivers.forget();}
                 badDriverLevel=0;

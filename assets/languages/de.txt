@@ -245,13 +245,13 @@ Approach the stopped driver or a passenger at their window.	Tritt beim angehalte
 Approach a person on foot and face them. Aim to choose someone in a crowd.	Geh auf eine Person zu Fuß zu und sieh sie an. In der Menge genau zielen.
 This person is occupied. Try a different contact.	Die Person ist beschäftigt. Sprich jemand anderen an.
 Choose a question.	Wähle eine Frage.
-ten-eight. Showing you in service. Have a safe shift.	Ten-eight. Du bist im Dienst gemeldet. Sichere Schicht.
+ten-eight. Showing you in service. Have a safe shift.	im Dienst. Du bist im Dienst gemeldet. Sichere Schicht.
 All units,	An alle Einheiten,
 is in a vehicle pursuit.	befindet sich in einer Verfolgungsfahrt.
 copy. One in custody.	verstanden. Eine Person in Gewahrsam.
 Copy,	Verstanden,
 Code four. Showing you available.	Code vier. Du bist als verfügbar gemeldet.
-ten-seven. Have a good evening.	Ten-seven. Schönen Abend.
+ten-seven. Have a good evening.	Dienstende. Schönen Abend.
 One patrol unit en route.	Eine Streife ist unterwegs.
 Air support is en route.	Luftunterstützung ist unterwegs.
 E M S is en route.	Rettungsdienst ist unterwegs.
@@ -259,21 +259,21 @@ Fire crew en route.	Feuerwehr ist unterwegs.
 Showing you on scene.	Du bist als vor Ort gemeldet.
 Showing you on a traffic stop.	Du bist bei einer Verkehrskontrolle gemeldet.
 copy. Noted on scene.	verstanden. Vor Ort notiert.
-ten-four. Traffic stop noted.	Ten-four. Verkehrskontrolle notiert.
-Ten-four,	Ten-four,
+ten-four. Traffic stop noted.	Verstanden. Verkehrskontrolle notiert.
+Ten-four,	Verstanden,
 Code four. Back in service.	Code vier. Wieder im Dienst.
-ten-four. Noted, one in custody.	Ten-four. Notiert, eine Person in Gewahrsam.
+ten-four. Noted, one in custody.	Verstanden. Notiert, eine Person in Gewahrsam.
 dispatch. Status check. Are you code four?	Zentrale. Statusabfrage. Bist du Code vier?
 Code four noted.	Code vier notiert.
 is not answering a status check. Requesting patrol backup.	antwortet nicht auf die Statusabfrage. Erbitte Verstärkung durch Streife.
-Seventeen Adam Four, ten-four. Showing you back in service.	Seventeen Adam Four, ten-four. Du bist wieder im Dienst gemeldet.
-Seventeen Charlie One, copy your traffic stop on Route 1.	Seventeen Charlie One, deine Verkehrskontrolle auf der Route 1 ist notiert.
+Seventeen Adam Four, ten-four. Showing you back in service.	Siebzehn Adam vier, verstanden. Du bist wieder im Dienst gemeldet.
+Seventeen Charlie One, copy your traffic stop on Route 1.	Siebzehn Charlie eins, deine Verkehrskontrolle auf der Route 1 ist notiert.
 Key Lento units, be advised. Road work near the marina entrance until further notice.	An Einheiten Key Lento: Straßenarbeiten nahe der Hafeneinfahrt bis auf Weiteres.
-Seventeen Echo Five, copy. Showing you at the station for a report.	Seventeen Echo Five, verstanden. Du bist für einen Bericht auf der Wache.
-Seventeen Adam Four, check the ferry dock for a loose dog. Caller is on scene.	Seventeen Adam Four, freilaufender Hund am Fähranleger. Anrufer ist vor Ort.
-Seventeen Charlie One, your last call is code four. Clear when ready.	Seventeen Charlie One, dein letzter Einsatz ist Code vier. Abmelden, wenn bereit.
+Seventeen Echo Five, copy. Showing you at the station for a report.	Siebzehn Echo fünf, verstanden. Du bist für einen Bericht auf der Wache.
+Seventeen Adam Four, check the ferry dock for a loose dog. Caller is on scene.	Siebzehn Adam vier, freilaufender Hund am Fähranleger. Anrufer ist vor Ort.
+Seventeen Charlie One, your last call is code four. Clear when ready.	Siebzehn Charlie eins, dein letzter Einsatz ist Code vier. Abmelden, wenn bereit.
 All units, the Arrow Gas forecourt cameras are back online.	An alle: Die Kameras im Vorfeld von Arrow Gas sind wieder online.
-Seventeen Echo Five, ten-four. Showing you on a meal break.	Seventeen Echo Five, ten-four. Du bist in der Essenspause gemeldet.
+Seventeen Echo Five, ten-four. Showing you on a meal break.	Siebzehn Echo fünf, verstanden. Du bist in der Essenspause gemeldet.
 Prisoner transport is en route.	Der Gefangenentransport ist unterwegs.
 roadblock requested. Units are setting up ahead.	Straßensperre angefordert. Einheiten bauen sie weiter vorn auf.
 Showing you en route to the medical assist.	Du bist auf dem Weg zum medizinischen Einsatz gemeldet.
@@ -2580,3 +2580,14 @@ Heavy traffic	Dichter Verkehr
 Rain, wet road	Regen, nasse Fahrbahn
 Pedestrians nearby	Fußgänger in der Nähe
 Driver admitted it	Fahrer hat es zugegeben
+Stand at the driver's door and pull it open.	Stell dich an die Fahrertür und zieh sie auf.
+driving on the wrong side of the road	fährt auf der falschen Straßenseite
+Voices stay in English. For voices in this language, add it with speech in the Windows language settings and restart the game.	Die Stimmen bleiben auf Englisch. Für Stimmen in dieser Sprache füge sie in den Windows-Spracheinstellungen mit Sprachausgabe hinzu und starte das Spiel neu.
+Possible mugging at a cash machine close to you. Look around.	Möglicher Überfall an einem Geldautomaten in deiner Nähe. Sieh dich um.
+Possible smash and grab close to you. Look around.	Möglicher Blitzeinbruch in deiner Nähe. Sieh dich um.
+Possible robbery close to you. Look around.	Möglicher Raub in deiner Nähe. Sieh dich um.
+Possible robbery by someone on a scooter close to you. Look around.	Möglicher Raub durch jemanden auf einem Roller in deiner Nähe. Sieh dich um.
+Possible car crash close to you. Look around.	Möglicher Autounfall in deiner Nähe. Sieh dich um.
+Possible crash with a trapped driver close to you. Look around.	Möglicher Unfall mit eingeklemmtem Fahrer in deiner Nähe. Sieh dich um.
+Possible bridge jumpers close to you. Look around.	Möglicherweise springen Leute von einer Brücke in deiner Nähe. Sieh dich um.
+Possible drunk driver on a tractor close to you. Look around.	Möglicher betrunkener Fahrer auf einem Traktor in deiner Nähe. Sieh dich um.

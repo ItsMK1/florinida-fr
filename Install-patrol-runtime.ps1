@@ -21,7 +21,7 @@ function Get-FlorinidaLauncher([string]$Folder) {
     # The inner native folder holds a second copy of the program. Mods go beside the outer one.
     if((Split-Path $Folder -Leaf) -eq 'native'){return}
     foreach($entry in @('larp_runtime.dll','LARP'),@('darner.exe','Darner'),@('victory-amd.exe','VIctory Bogdy'),@('victory-nvidia.exe','VIctory Bogdy'),
-        @('native/victory-amd.exe','VIctory Bogdy'),@('native/victory-nvidia.exe','VIctory Bogdy'),@('leonida.exe','Mandy'),@('bin/clancy.exe','Clancy')){
+        @('native/victory-amd.exe','VIctory Bogdy'),@('native/victory-nvidia.exe','VIctory Bogdy'),@('leonida.exe','Mandy'),@('bin/clancy.exe','Clancy'),@('tequila.exe','Tequila')){
         if([IO.File]::Exists((Join-Path $Folder $entry[0]))){return $entry[1]}
     }
 }
@@ -32,7 +32,7 @@ if (!$LauncherFolder) {
 if (!$LauncherFolder) {$LauncherFolder=Read-Host 'Folder of your runner (LARP, VODKA, Suspect, Darner or another supported one)'}
 $root=(Resolve-Path -LiteralPath $LauncherFolder).Path
 $launcher=Get-FlorinidaLauncher $root
-if(!$launcher){throw 'Choose the folder of your runner: LARP, LARP Frontier, VODKA, Vodka Continued, Suspect, Darner, VIctory Bogdy, Mandy or Clancy.'}
+if(!$launcher){throw 'Choose the folder of your runner: LARP, LARP Frontier, VODKA, Vodka Continued, Suspect, Darner, VIctory Bogdy, Mandy, Clancy or Tequila.'}
 if($IdentifyLauncher){return $launcher}
 $vodka=$launcher -eq 'VODKA'
 if ($vodka) {

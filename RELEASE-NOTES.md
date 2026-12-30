@@ -1,4 +1,4 @@
-# Florinida FR 1.1.0 test 5 (1.1.0.5)
+# Florinida FR 1.1.0 test 6 (1.1.0.6)
 
 This is a test build, not a public release. Nobody has played these features yet. Only VODKA has been played with earlier 1.1.0 tests.
 
@@ -8,10 +8,16 @@ This is a test build, not a public release. Nobody has played these features yet
 
 **On patrol**
 
-- **Traffic offenders.** On free patrol, a driver near your police car may speed, run a red light, weave, crawl, block a lane, drive without lights, with high beams, on a flat tire or in a wrecked car, or make an illegal U-turn. You get a message when you see it. Pull them over, or let them go.
+- **Traffic offenders.** On free patrol, a driver near your police car may speed, run a red light, weave, crawl, block a lane, drive without lights, with high beams, on a flat tire or in a wrecked car, make an illegal U-turn or drive on the wrong side of the road. You get a message when you see it. Pull them over, or let them go.
 - **152 violations** to ticket, up from 39.
-- **Street encounters.** A street robbery, carjacking, road rage, drug deal or fight can happen close to you without a dispatch call.
-- **13 new calls.** Officer down, a man with a machine gun, assist on a pursuit, on a traffic stop and on a felony stop, drug deal, domestic disturbance, welfare check, person in crisis, crash with a trapped driver, road rage, street robbery and carjacking. Press **E** for the next step when a prompt shows.
+- **Street encounters.** A street robbery, carjacking, road rage, drug deal or fight can happen close to you without a dispatch call. Dispatch also tells you when the game starts one of its own street events near you.
+- **13 new calls.** Officer down, a man with a machine gun, assist on a pursuit, on a traffic stop and on a felony stop, drug deal, domestic disturbance, welfare check, person in crisis, crash with a trapped driver, road rage, street robbery and carjacking. Press **E** for the next step when a prompt shows. At the trapped driver's door, your character pulls it open with the game's own rescue animation.
+
+**Traffic stops**
+
+- A driver who loses their parking place keeps moving with the traffic while they look for another one.
+- Good places are no longer thrown away because of something beside a straight line to them.
+- Drivers brake for people in the way in one case where they did not, and no longer park with the whole car on the pavement at a low kerb.
 
 **Units**
 
@@ -20,7 +26,7 @@ This is a test build, not a public release. Nobody has played these features yet
 
 **Languages and voices**
 
-- **English, French, Spanish, German, Portuguese and Arabic.** Choose in Setup or on the radio under **Police services**. Map labels, spoken dispatch and place names stay English.
+- **English, French, Spanish, German, Portuguese and Arabic.** Choose in Setup or on the radio under **Police services**. Setup is translated too. Dispatch speaks your language if Windows has a voice for it, and English if not. Map labels and place names stay English.
 - **AI voices (optional).** Setup can add an FFR edition of Leonida Voices, with Arabic, Spanish and German added. Off unless you tick it. It needs your own free Gemini key. What you say and details of the scene are sent to Google, and the conversation text is kept in a log on your PC.
 
 **From tests 1 to 3**
@@ -30,9 +36,7 @@ This is a test build, not a public release. Nobody has played these features yet
 **Known limits**
 
 - A traffic light's color cannot be read. A light that turns green just after the car leaves still counts as red.
-- Drivers going the wrong way are not included, because it could not be confirmed reliably.
-- The game's own random events are only written to the log. They cannot be turned into calls yet.
-- Freeing the trapped driver has no animation of its own.
+- The game's own street events are reported to you, not dispatched as calls. FFR cannot start them or see how they end.
 
 After testing, open Setup, pick your folder and choose **Create bug report**.
 

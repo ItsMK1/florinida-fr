@@ -45,7 +45,7 @@ inline void load(std::string_view utf8){
         if(key.empty() || value.empty())continue;
         table[key]=std::wstring(value);
         // Single words only count when they stand alone. "Grant" may be somebody's name inside a sentence.
-        if(key.find(L' ')!=std::wstring::npos || key.back()==L':')phrases[firstWord(key)].push_back(key);
+        if(key.find(L' ')!=std::wstring::npos || key.back()==L':' || key.back()==L',')phrases[firstWord(key)].push_back(key);
     }
     for(auto& entry:phrases)std::sort(entry.second.begin(),entry.second.end(),[](const auto& a,const auto& b){return a.size()>b.size();});
 }

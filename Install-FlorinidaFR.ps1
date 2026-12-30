@@ -10,7 +10,7 @@ $runtimeInstaller=Join-Path $PSScriptRoot 'Install-patrol-runtime.ps1'
 $launcher=& $runtimeInstaller -LauncherFolder $root -IdentifyLauncher
 $mods=Join-Path $root 'mods'
 foreach($process in Get-Process -Name larp,larp-znver5,larp-bench,larp-diag,vodka,vodka-znver5,vodka-continued,suspect-classic,suspect-classic-znver5,suspect-native,victory-suspect,
-    darner,victory-amd,victory-nvidia,leonida,clancy -ErrorAction SilentlyContinue){
+    darner,victory-amd,victory-nvidia,leonida,clancy,tequila,tequila-native -ErrorAction SilentlyContinue){
     # Suspect runs outside its data folder, the one selected here.
     if(($launcher -eq 'Suspect' -and $process.Name -like '*suspect*') -or ($process.Path -and $process.Path.StartsWith($root.TrimEnd('\','/')+'\',[StringComparison]::OrdinalIgnoreCase))){throw 'Close the game in the selected installation and try again.'}
 }

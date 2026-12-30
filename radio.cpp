@@ -1141,7 +1141,7 @@ static void transmitUnit(patrolAudio::DispatchLine line) {
     line=varied(line);
     logTransmission(line.text(unit->label));
     record((std::string("Dispatch / ")+unit->id+" / "+line.key).c_str());
-    radioAudio.offer(line.text(unit->spoken),false,line.script(*unit));
+    radioAudio.offer(line.text(language::selected?unit->label:unit->spoken),false,line.script(*unit));
 }
 static const patrolAudio::DispatchLine* serviceLine(patrol::Action action) {
     switch(action) {
@@ -1348,7 +1348,9 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
             language::select((language::selected+1)%std::size(language::list),ownModule);
             const auto& now=language::list[language::selected];
             const bool saved=!settingsPath.empty() && WritePrivateProfileStringW(L"General",L"Language",now.code,settingsPath.c_str());
+            const bool heard=radioAudio.speakIn(now.code,language::tr);
             if(!saved)positionNote=L"Changed for this session. Could not save the setting.";
+            else if(!heard)positionNote=L"Voices stay in English. For voices in this language, add it with speech in the Windows language settings and restart the game.";
             char line[48];sprintf_s(line,"Language / %ls / %s",now.code,saved?"saved":"session only");record(line);
             return;
         }
@@ -2216,9 +2218,10 @@ static DWORD WINAPI run(void* module) {
     // DispatchVolume defaults to Volume, so existing installs sound the same.
     if(!radioAudio.start(volume,binding(L"Audio",L"DispatchChime",1,1)!=0,binding(L"Audio",L"DispatchVoice",1,1)!=0,
                          binding(L"Audio",L"DialogueVoice",1,1)!=0,binding(L"Audio",L"DispatchVolume",volume,100))) record("Windows speech fallback unavailable");
+    if(!radioAudio.speakIn(language::list[language::selected].code,language::tr))record("Dispatch / no Windows voice for this language / English recordings");
     if(binding(L"Audio",L"PocketDispatch",1,1) && radioAudio.loadVoice((HMODULE)module))
         record("Dispatch / Pocket TTS voice bank loaded");
-    record("Florinida FR 1.1.0 test 5 / OFF DUTY / D3D12 menu");
+    record("Florinida FR 1.1.0 test 6 / OFF DUTY / D3D12 menu");
     record(menuInput::isVodka() ? "Input / VODKA / local menu and ViceHook controller"
                                 : "Input / LARP / checking optional controller input");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }

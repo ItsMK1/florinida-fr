@@ -231,6 +231,7 @@ uint64_t* invoke() {
                 if(args[2]==fittings[i][1]){if(args[2]!=blockedPart)fitted|=1u<<i;return ret;}
             if(args[2]==0xf2ab3402u || args[2]==0xcdd37f04u){serviceLivery=static_cast<unsigned>(args[2]);return ret;}return call();
         case patrol::getPart:
+            if(spawnedModel==R::types[1].model && args[2]==R::airLightSlot)return call(); // the helicopter's own searchlight
             for(unsigned e=0;e<std::size(stationEquipment);++e)if(args[2]==stationEquipment[e][0]){
                 if(extraFits&(1u<<e))ret[0]=stationEquipment[e][1];
                 return ret;

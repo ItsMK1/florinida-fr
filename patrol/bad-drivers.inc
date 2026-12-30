@@ -2,18 +2,19 @@
 // only on free patrol in a police car. Nothing is reported until the car was really seen doing it.
 std::atomic<int> seenByOfficer{-1};      // what the stopped driver was seen doing, an index of violations::list
 struct BadDrivers {
-    enum Habit : unsigned { Speeding, RedLight, Weaving, Slow, Blocking, NoLights, HighBeams, FlatTire, Wreck, UTurn, HabitCount };
+    enum Habit : unsigned { Speeding, RedLight, Weaving, Slow, Blocking, NoLights, HighBeams, FlatTire, Wreck, UTurn, WrongWay, HabitCount };
     struct Rule {const wchar_t* code;const wchar_t* seen;};
     static constexpr Rule rules[HabitCount]{
         {L"S-103",L"speeding"},{L"M-201",L"ran a red light"},{L"M-218",L"weaving in the lane"},{L"S-107",L"driving far too slowly"},
         {L"M-216",L"stopped in a traffic lane"},{L"E-301",L"no lights at night"},{L"E-312",L"high beams in traffic"},
-        {L"E-305",L"driving on a flat tire"},{L"E-328",L"car not safe for the road"},{L"M-213",L"illegal U-turn"}};
+        {L"E-305",L"driving on a flat tire"},{L"E-328",L"car not safe for the road"},{L"M-213",L"illegal U-turn"},{L"M-209",L"driving on the wrong side of the road"}};
     // Library Series X 1.0.2.1: argument lists read from the game's own calls. Health and dirt run from 0 to 1.
     static constexpr uint64_t atLights=0xA6F8F9EADD35F464ull,topCruise=0x460F48B9BFB5A556ull,steerBias=0x1611B03C7B2551EEull,
         engineHealth=0x74B9AB107423A466ull,dirt=0x116EA2F58A73CB9Full,lampMode=0x6AD351829D60F5F1ull,lamps=0xE2F865451423ED79ull,
         beams=0x9408EC238C9C66B2ull,dropWindow=0xEA0D220E8BA0EA5Dull,burstTire=0x7EBEF0D1E7E88C8Dull,
         clockHours=0x3D4E6E6637D30DF7ull,steerTo=0xC3101D11E6A5114Eull;
-    static constexpr int ordinary=0x104083,ignoreLights=ordinary&~0x80; // the game's own style, without StopAtLights
+    static constexpr int ordinary=0x104083,ignoreLights=ordinary&~0x80, // the game's own style, without StopAtLights
+        intoOncoming=ignoreLights|0x200; // and with the game's own "drive into oncoming traffic"
     static constexpr unsigned gaps[][2]{{0,0},{180,300},{90,150},{40,70}};
     struct Seen {Ped who{};int rule=-1;};
     std::array<Seen,8> seen{};
@@ -25,7 +26,10 @@ struct BadDrivers {
     unsigned generation=0;
     ULONGLONG next=0,since=0,orderedAt=0,until=0,look=0,steady=0,markUntil=0;
     float flow=0,firstHeading=0,swing=0,lastHeading=0;
-    Vector3 startedAt{};
+    Vector3 startedAt{},leg{};
+    unsigned legs=0;      // wrong way: stretches driven so far
+    bool straight=false;  // the game's own option did not do it: steer there directly
+    ULONGLONG legAt=0;
     Marker pin;
     int forced=-1; // tests
     std::mt19937 rng{std::random_device{}()};
@@ -53,6 +57,7 @@ struct BadDrivers {
             case FlatTire: return has({burstTire});
             case Wreck: return has({engineHealth,dirt,dropWindow});
             case UTurn: return has({steerTo});
+            case WrongWay: return has({steerTo,Responders::onRoad,CuffProp::model,0x9A6288581D5D55D0ull});
             default: return false;
         }
     }
@@ -68,7 +73,7 @@ struct BadDrivers {
     void forget(){
         pin.update("",{},"blip_style_mission");
         car={};driver={};keptCar=keptDriver=reported=ordered=false;
-        since=orderedAt=until=steady=markUntil=0;swing=0;
+        since=orderedAt=until=steady=markUntil=legAt=0;swing=0;legs=0;straight=false;leg={};
     }
     void release(const char* why,bool drive=true){
         if(!car.valid())return;
@@ -83,6 +88,30 @@ struct BadDrivers {
     // The officer pulls them over: the stop takes the car over exactly as it takes any other.
     void handOver(Entity target){if(holds(target))release("pulled over",false);}
 
+    // The lane for the other direction, `lead` metres ahead with open road all the way to it. A median or a kerb rules it out.
+    static bool oncomingLane(Vehicle v,float lead,bool already,Vector3& to){
+        const float mine=GET_ENTITY_HEADING(v);const auto here=position(v);
+        Vector3 own{};float ownYaw=0; // only where the road data tells the two directions apart
+        if(!already && (!PickupUnit::roadAt(here,own,ownYaw,5.f) || std::cos(turned(mine,ownYaw))<.9f))return false;
+        for(const float left:{0.f,6.f,9.f,12.f}){
+            if(!left && !already)continue;
+            Vector3 node{};float yaw=0;
+            if(!PickupUnit::roadAt(GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(v,{-left,lead,0,0}),node,yaw,6.f) ||
+               std::cos(turned(mine,yaw))>-.9f || std::abs(node.z-here.z)>4.f)continue;
+            const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(v,node);
+            if(local.y<15.f || local.x<-15.f || local.x>(already?6.f:-3.5f))continue;
+            bool open=true;
+            for(float part=.1f;part<.96f;part+=.05f) // every 2 m: a median is narrow
+                open=open && vh::invoke<bool>(Responders::onRoad,Vector3{here.x+(node.x-here.x)*part,here.y+(node.y-here.y)*part,here.z+(node.z-here.z)*part,0},Entity{});
+            if(open){to=node;return true;}
+        }
+        return false;
+    }
+    void driveLeg(ULONGLONG now){
+        legAt=now;++legs;
+        if(straight)vh::invoke<void>(steerTo,driver,car,leg,13.f,0x104087,3.f);
+        else vh::invoke<void>(0x9A6288581D5D55D0ull,driver,car,leg,13.f,0,vh::invoke<uint64_t>(CuffProp::model,car),intoOncoming,3.f,0.f);
+    }
     void pick(Ped me,ULONGLONG now){
         const auto cruiser=radarCarFor(me);
         if(!cruiser.valid())return;
@@ -103,7 +132,7 @@ struct BadDrivers {
         }
         if(!choice.valid())return;
         std::vector<Habit> can;
-        for(unsigned h=0;h<HabitCount;++h)if((h==RedLight)==red && usable(Habit(h)))can.push_back(Habit(h));
+        for(unsigned h=0;h<HabitCount;++h)if((h==RedLight)==red && usable(Habit(h)) && (h!=WrongWay || oncomingLane(choice,40.f,false,leg)))can.push_back(Habit(h));
         if(can.empty())return;
         habit=forced>=0?Habit(forced):can[draw(0,unsigned(can.size())-1)];
         keptCar=TrafficStop::retainRunner(choice);
@@ -132,6 +161,7 @@ struct BadDrivers {
             case UTurn:{
                 const auto back=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car,{-6.f,-28.f,0,0});
                 vh::invoke<void>(steerTo,driver,car,back,9.f,0x104087,1.5f);break;}
+            case WrongWay: driveLeg(now);break;
             default: break;
         }
     }
@@ -168,6 +198,17 @@ struct BadDrivers {
                 if(std::abs(turned(firstHeading,heading))>2.5f){TASK_VEHICLE_DRIVE_WANDER(driver,car,12.f,ordinary,FALSE);return true;}
                 if(now-since>14000)release("no U-turn");
                 return false;
+            case WrongWay:{
+                Vector3 node{};float yaw=0;
+                const bool over=lasting(speed>4.f && PickupUnit::roadAt(position(car),node,yaw,5.f) && std::cos(turned(heading,yaw))<-.8f,1500);
+                if(!legs)return false; // back on the right side
+                const bool arrived=distance(position(car),leg)<14.f;
+                if(!over && !steady && !straight && now-legAt>4500){straight=true;fleetSample("Traffic offender / wrong way / steering there directly");driveLeg(now);}
+                else if(now-since>14000 || (arrived && !oncomingLane(car,38.f,true,leg))){
+                    legs=0;TASK_VEHICLE_DRIVE_WANDER(driver,car,12.f,ordinary,FALSE);
+                    if(!over && !reported){release("did not go the wrong way");return false;}
+                }else if(arrived)driveLeg(now);
+                return over;}
             default: return now-since>=2000; // it shows on the car
         }
     }

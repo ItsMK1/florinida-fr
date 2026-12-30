@@ -1,4 +1,5 @@
 #include "../language.hpp"
+#include "../patrol/dispatch-voice.hpp"
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -26,6 +27,14 @@ int main(){
     load(std::string{std::istreambuf_iterator<char>(file),{}});
     if(table.size()<2000){++bad;printf("%s: only %zu texts\n",code,table.size());}
     for(auto text:{L"Go on duty",L"Traffic stop",L"Dispatch settings"})if(tr(text)==text){++bad;printf("%s: %ls stays English\n",code,text);}
+    // What dispatch says is spoken in this language too: nothing but the unit's own number may stay.
+    using namespace patrolAudio;
+    for(const auto* line:{&welcome,&pursuit,&custody,&clearCall,&signOff,&backupResponse,&airResponse,&emsResponse,&fireResponse,&onScene,&onTrafficStop,&onSceneAlt,
+        &onTrafficStopAlt,&clearCallAlt,&custodyAlt,&statusCheck,&statusConfirmed,&statusNoAnswer,&transportResponse,&roadblockResponse}){
+      const auto said=tr(line->text(L"2-ADAM-14"));
+      for(auto word:{L"copy",L"units",L"ten-",L"showing",L"route.",L"code four"})
+        if(lower(said).find(word)!=std::wstring::npos && !(std::string(code)=="fr" && !wcscmp(word,L"route."))){++bad;printf("%s: dispatch line %s keeps \"%ls\"\n",code,line->key,word);}
+    }
   }
   printf(bad?"%d bad\n":"language engine ok\n",bad);return bad;
 }

@@ -15,6 +15,7 @@ foreach ($name in @('README.md','RELEASE-NOTES.md','LICENSE','CREDITS.md','PLAYT
     'assets/audio/cuffs-lock.pcm','assets/audio/cuffs-release.pcm',
     'assets/audio/siren-wail.wav','assets/audio/siren-sweep.wav','assets/audio/siren-alt-sweep.wav','assets/audio/siren-warning.wav','assets/audio/siren-airhorn.wav',
     'assets/languages/fr.txt','assets/languages/es.txt','assets/languages/de.txt','assets/languages/pt.txt','assets/languages/ar.txt','language.hpp',
+    'assets/languages/setup/fr.txt','assets/languages/setup/es.txt','assets/languages/setup/de.txt','assets/languages/setup/pt.txt','assets/languages/setup/ar.txt',
     'siren-box.hpp','siren-audio.hpp',
     'voices/LeonidaVoices.asi','voices/LeonidaVoices.ini','voices/anims.tsv','voices/scenarios.tsv','voices/districts.tsv','voices/SOURCE.txt',
     'voices/LICENSE','voices/THIRD-PARTY.md','voices/LICENSES.txt','voices/FFR-CHANGES.md','voices/LeonidaVoices-source.zip',

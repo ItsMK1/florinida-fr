@@ -42,6 +42,34 @@ function CheckCompanion([string]$Folder){
         if(![IO.File]::Exists($installed) -or (Get-FileHash -LiteralPath $installed).Hash -ne $companionHash){throw 'VIbrant FR companion missing or different.'}
     }elseif([IO.File]::Exists($installed)){throw 'Core-only setup installed a VIbrant FR companion.'}
 }
+# Every text Setup shows has one line in each language, with the same {0} parts. Lines nobody uses are mistakes too.
+$codes='en','fr','es','de','pt','ar'
+$source=[IO.File]::ReadAllText((Join-Path $root 'setup/SetupWindow.cs'))
+$code=[IO.File]::ReadAllText((Join-Path $root 'setup/Setup.cs'))
+$notShown='ar','Segoe UI','Consolas','banner','language','voices','mods','ViceMenu.asi','ViceHook.dll','LARP Frontier','VODKA','0.3.3','0.3.2',
+    '[Playtest] Florinida FR ','Florinida-FR-report-','yyyyMMdd-HHmmss','.txt',' (*.txt)|*.txt','ViceHook repaired.','ViceHook repair available.'
+$shown=@([regex]::Matches(($source -replace '(?m)//.*$',''),'"((?:[^"\\\r\n]|\\.)*)"') | ForEach-Object {$_.Groups[1].Value} |
+    Where-Object {$_ -match '[A-Za-z]{2}' -and $_ -notmatch '^\\u\w{4}\W*$' -and $_ -cnotin $notShown})
+$shown+=@([regex]::Matches($code,'(?:ChooseLauncher = |new IOException\()"([^"]+)"') | ForEach-Object {$_.Groups[1].Value})
+foreach($script in 'Install-FlorinidaFR.ps1','Install-patrol-runtime.ps1'){
+    $shown+=@([regex]::Matches([IO.File]::ReadAllText((Join-Path $root $script)),"throw '([^']+)'") | ForEach-Object {$_.Groups[1].Value})
+}
+$shown=@($shown | Sort-Object -Unique -CaseSensitive)
+if($shown.Count -lt 60){throw "Only $($shown.Count) Setup texts were found in the code."}
+$texts=@{}
+foreach($name in $codes[1..5]){
+    $texts[$name]=New-Object 'Collections.Generic.Dictionary[string,string]'
+    $reader=New-Object IO.StreamReader $assembly.GetManifestResourceStream("$name.txt"),([Text.Encoding]::UTF8)
+    try{while($null -ne ($line=$reader.ReadLine())){$pair=$line.Split("`t");if($pair.Count -ne 2 -or !$pair[1].Trim()){throw "$name.txt: bad line: $line"};$texts[$name].Add($pair[0],$pair[1])}}finally{$reader.Dispose()}
+    foreach($text in $shown){
+        if(!$texts[$name].ContainsKey($text)){throw "$name.txt has no line for: $text"}
+        $parts=foreach($side in $text,$texts[$name][$text]){([regex]::Matches($side,'\{\d\}') | ForEach-Object Value | Sort-Object) -join ''}
+        if($parts[0] -cne $parts[1]){throw "$name.txt lost {0} in: $text"}
+    }
+    foreach($text in $texts[$name].Keys){if($text -cnotin $shown){throw "$name.txt has a line Setup never shows: $text"}}
+}
+if($texts['ar'].Values -match '[\uFB50-\uFDFF\uFE70-\uFEFF\u064B-\u0652]'){throw 'Arabic must be plain letters. Windows joins them itself.'}
+"PASS: $($shown.Count) Setup texts in five languages."
 [Windows.Forms.Application]::EnableVisualStyles()
 $openDraft=[Action[string]]{param($url) $script:openedDraft=$url}
 $ctor=$assembly.GetType('SetupWindow').GetConstructor([Reflection.BindingFlags]'Instance,NonPublic',$null,[Type[]]@([Action[string]]),$null)
@@ -52,13 +80,31 @@ function PumpUntil([scriptblock]$check) {
     do{[Windows.Forms.Application]::DoEvents();if(&$check){return};Start-Sleep -Milliseconds 30}while([datetime]::UtcNow -lt $until)
     throw "Window did not reach expected state. $($status.Text)"
 }
+# What the window or dialog shows now: translated, mirrored for Arabic, and not cut off.
+function CheckTexts($form,[int]$index,[string]$picture){
+    $name=$codes[$index];$arabic=$name -eq 'ar'
+    if(($form.RightToLeft -eq 'Yes') -ne $arabic -or $form.RightToLeftLayout -ne $arabic){throw "$name $($picture): wrong reading direction."}
+    $all=New-Object Collections.ArrayList
+    $walk={param($parent) foreach($child in $parent.Controls){$null=$all.Add($child);& $walk $child}}
+    & $walk $form
+    foreach($control in @($form)+$all){
+        if($index -and $texts[$name].ContainsKey($control.Text) -and $texts[$name][$control.Text] -cne $control.Text){throw "$name $($picture): still English: $($control.Text)"}
+        if($control -is [Windows.Forms.Button] -or $control -is [Windows.Forms.CheckBox] -or $control -is [Windows.Forms.Label]){
+            $need=if($control -is [Windows.Forms.Button]){$control.GetPreferredSize([Drawing.Size]::Empty)}else{$control.GetPreferredSize((New-Object Drawing.Size $control.Width,0))}
+            if($control.Visible -and ($need.Width -gt $control.Width -or $need.Height -gt $control.Height)){throw "$name $($picture): cut off ($need in $($control.Size)): $($control.Text)"}
+        }
+    }
+    $bitmap=New-Object Drawing.Bitmap $form.Width,$form.Height
+    try{$form.DrawToBitmap($bitmap,(New-Object Drawing.Rectangle 0,0,$bitmap.Width,$bitmap.Height));$bitmap.Save((Join-Path $qa "$picture-$name.png"))}finally{$bitmap.Dispose()}
+}
 $timer=New-Object Windows.Forms.Timer
 try {
+    $languages=$win.Controls | Where-Object {$_.Name -eq 'language'}
+    $languages.SelectedIndex=0 # this check reads English, on any Windows
     if($win.Text -cne "Florinida FR Setup $version"){throw "Unexpected public installer title: $($win.Text)"}
     $win.ShowInTaskbar=$false;$win.Opacity=0;$win.Show()
-    $folders=$win.Controls | Where-Object {$_ -is [Windows.Forms.ComboBox] -and $_.AccessibleName -ne 'Language'}
-    $languages=$win.Controls | Where-Object {$_.AccessibleName -eq 'Language'}
-    $voices=$win.Controls | Where-Object {$_.AccessibleName -eq 'AI voices'}
+    $folders=$win.Controls | Where-Object {$_ -is [Windows.Forms.ComboBox] -and $_.Name -ne 'language'}
+    $voices=$win.Controls | Where-Object {$_.Name -eq 'voices'}
     $folders.Text='"C:\Games\LARP"' # Explorer's Copy as path
     if($languages.Items.Count -ne 6 -or $languages.SelectedIndex -lt 0 -or $voices.Checked){throw 'Unexpected language or voice defaults.'}
     $status=$win.Controls | Where-Object {$_.AccessibleRole -eq 'StatusBar'}
@@ -74,9 +120,21 @@ try {
     if([IO.Directory]::Exists((Join-Path $frontierMods 'LeonidaVoices'))){throw 'Voices were installed without being asked for.'}
     $frontierEnv=Join-Path $frontier 'env.ini'
     if(!$status.Text.Contains('LARP Frontier') -or [IO.File]::ReadAllText($frontierEnv).Trim() -cne 'LARP_TRAINER=1'){throw 'Frontier GUI did not enable trainer input.'}
+    $voices.Checked=$true
+    $folders.Text=$vodkaRoot;$folders.Text=$frontier # the folder's own language comes back with it
+    if($languages.SelectedIndex -ne 0){throw 'The installed language was not selected.'}
     $languages.SelectedIndex=5;$voices.Checked=$true
-    (Button 'Update').PerformClick()
-    PumpUntil {$status.Text.StartsWith('Updated ')}
+    [Windows.Forms.Application]::DoEvents()
+    if($languages.SelectedIndex -ne 5 -or !$voices.Checked){throw 'Turning the window around lost the choices.'}
+    (Button $texts['ar']['Update']).PerformClick()
+    $done=$texts['ar']['Updated to {0}.'] -f $version
+    PumpUntil {$status.Text.StartsWith($done)}
+    if(!$status.Text.Contains($texts['ar']['Voices: press F1 in the game to add your Gemini key, then hold B to talk.'])){throw 'Missing Arabic voice guidance.'}
+    CheckTexts $win 5 'updated'
+    # The result follows the box too.
+    $languages.SelectedIndex=0
+    [Windows.Forms.Application]::DoEvents()
+    if(!$status.Text.StartsWith("Updated to $version. Start LARP Frontier")){throw "The result did not change language: $($status.Text)"}
     if([IO.File]::ReadAllText((Join-Path $frontierMods 'Florinida FR.ini')) -notmatch '(?m)^Language=ar\s*$' -or
         ![IO.File]::Exists((Join-Path $frontierMods 'LeonidaVoices.asi'))){throw 'The window did not save the language or add the voices.'}
     if([IO.File]::ReadAllText($frontierEnv).Trim() -cne 'LARP_TRAINER=1'){throw 'Frontier update duplicated trainer input.'}
@@ -131,6 +189,71 @@ try {
     'GUI VODKA install, update and removal passed.'
     $folders.Text=$qa
     if(!(Button 'Install').Enabled -or (Button 'Update').Enabled){throw 'Wrong fresh-install actions.'}
+    # Every language: the window, its longest questions and both dialogs. A failed change is explained in the
+    # player's language and reported in English.
+    $old=Join-Path $mods 'TKFR.dll'
+    $refused='Move the old TKFR.dll out of mods, then run the installer again.'
+    foreach($log in 'Florinida FR.log','Florinida FR-render.log'){ # long enough for the widest report window
+        [IO.File]::WriteAllLines((Join-Path $mods $log),[string[]](1..80 | ForEach-Object {"$log sample $_ " + ('x'*80)}))
+    }
+    $script:dialogFailure=$null
+    $onDialog={
+        foreach($dialog in @([Windows.Forms.Application]::OpenForms)){
+            if($dialog.Owner -eq $win){
+                $timer.Stop()
+                try {
+                    CheckTexts $dialog $languages.SelectedIndex $script:picture
+                    $body=$dialog.Controls | Where-Object {$_ -is [Windows.Forms.TextBoxBase] -and $_.Multiline}
+                    if($body.RightToLeft -ne 'No'){throw 'English notes and reports must read left to right.'}
+                    if($script:picture -eq 'report' -and !$body.Text.Contains("Last setup result: Install failed. $refused")){throw 'The bug report is not in English.'}
+                    $script:dialogFailure=$null
+                } catch {$script:dialogFailure=$_.Exception.Message}
+                finally {$dialog.Close()}
+                break
+            }
+        }
+    }
+    $timer.Interval=100;$timer.add_Tick($onDialog)
+    foreach($index in 0..5){
+        $languages.SelectedIndex=$index
+        [Windows.Forms.Application]::DoEvents()
+        $say={param($text) if($index){$texts[$codes[$index]][$text]}else{$text}}
+        CheckTexts $win $index 'window'
+        [IO.File]::WriteAllText($old,'')
+        (Button (& $say 'Install')).PerformClick()
+        $want=(& $say 'Install failed. {0}') -f (& $say $refused)
+        PumpUntil {$status.Text -ceq $want}
+        CheckTexts $win $index 'failed'
+        # The longest things the message area can say.
+        $longest=@($shown | Where-Object {$_ -like 'ViceHook repair available. *' -or $_ -like 'Setup cannot verify*'} | ForEach-Object {(& $say 'Uninstall failed. {0}') -f (& $say $_)})
+        $longest+=($shown | Where-Object {$_ -like 'Updated to*' -or $_ -like 'ViceHook 0.9.1 installed*' -or $_ -like 'Enable native mods*' -or $_ -like 'Voices: press*'} | ForEach-Object {(& $say $_) -f $version}) -join ' '
+        $longest+=($shown | Where-Object {$_ -like '{0} detected*updating*' -or $_ -like 'Setup will download*unless*' -or $_ -like 'Setup enables trainer*'} | ForEach-Object {(& $say $_) -f 'LARP Frontier'}) -join "`r`n"
+        if($longest.Count -ne 4){throw 'The longest messages were not found.'}
+        foreach($text in $longest){$status.Text=$text;CheckTexts $win $index 'longest'}
+        $status.Text=$want
+        foreach($dialog in 'notes','report'){
+            $script:picture=$dialog;$script:dialogFailure="$dialog did not open."
+            $timer.Start()
+            if($dialog -eq 'notes'){[Windows.Forms.IButtonControl].GetMethod('PerformClick').Invoke(($win.Controls | Where-Object {$_ -is [Windows.Forms.LinkLabel]}),@())}
+            else{(Button ((& $say ('Create bug report'+[char]0x2026)))).PerformClick()}
+            $timer.Stop()
+            if($script:dialogFailure){throw $script:dialogFailure}
+        }
+        [IO.File]::Delete($old)
+        [IO.File]::WriteAllText((Join-Path $mods 'Florinida FR.dll'),'')
+        $folders.Text=$vodkaRoot;$folders.Text=$qa
+        $languages.SelectedIndex=$index
+        [Windows.Forms.Application]::DoEvents()
+        (Button (& $say 'Uninstall')).PerformClick()
+        CheckTexts $win $index 'remove'
+        (Button (& $say 'Cancel')).PerformClick()
+        [IO.File]::Delete((Join-Path $mods 'Florinida FR.dll'))
+        $folders.Text=$vodkaRoot;$folders.Text=$qa
+    }
+    $timer.Stop();$timer.remove_Tick($onDialog)
+    $languages.SelectedIndex=0
+    [Windows.Forms.Application]::DoEvents()
+    'PASS: window, questions, failures, notes and bug report in six languages.'
     $banner=$win.Controls | Where-Object {$_ -is [Windows.Forms.PictureBox]}
     if(!$banner.Image -or $banner.Image.Width -ne 2172){throw 'Banner missing.'}
     $bitmap=New-Object Drawing.Bitmap $win.Width,$win.Height

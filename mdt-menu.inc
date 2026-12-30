@@ -477,7 +477,11 @@ static void checkPlate(const Text& key,const patrol::PlateScan& scan={}) {
     reply+=warrants==L"0"?L"No warrants on the registered owner.":L"Registered owner has an active warrant.";
     if(!license.empty())reply+=license.front().front()==L"1"?L" License valid.":L" License expired.";
     logTransmission(L"Plate "+key+L". "+reply);
-    const auto spoken=patrolAudio::phoneticPlate(key);
+    auto spoken=patrolAudio::phoneticPlate(key);
+    if(!spoken.empty() && language::selected){ // "Adam, Boy" is English: letter by letter in other languages
+        spoken.clear();
+        for(auto c:key)if(iswalnum(c))spoken+=(spoken.empty()?L"":L", ")+std::wstring(1,c);
+    }
     if(!spoken.empty()) {
         using patrolAudio::LicenseState;
         const auto status=license.empty()?LicenseState::Unknown:

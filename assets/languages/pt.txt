@@ -2607,3 +2607,14 @@ Heavy traffic	Trânsito intenso
 Rain, wet road	Chuva, pista molhada
 Pedestrians nearby	Pedestres por perto
 Driver admitted it	Motorista admitiu
+Stand at the driver's door and pull it open.	Fique junto à porta do motorista e puxe para abrir.
+driving on the wrong side of the road	dirigindo na contramão
+Voices stay in English. For voices in this language, add it with speech in the Windows language settings and restart the game.	As vozes continuam em inglês. Para ouvir vozes neste idioma, adicione-o com fala nas configurações de idioma do Windows e reinicie o jogo.
+Possible mugging at a cash machine close to you. Look around.	Possível assalto em um caixa eletrônico perto de você. Olhe ao redor.
+Possible smash and grab close to you. Look around.	Possível roubo de vitrine perto de você. Olhe ao redor.
+Possible robbery close to you. Look around.	Possível roubo perto de você. Olhe ao redor.
+Possible robbery by someone on a scooter close to you. Look around.	Possível roubo por alguém em uma scooter perto de você. Olhe ao redor.
+Possible car crash close to you. Look around.	Possível acidente de carro perto de você. Olhe ao redor.
+Possible crash with a trapped driver close to you. Look around.	Possível acidente com motorista preso perto de você. Olhe ao redor.
+Possible bridge jumpers close to you. Look around.	Possíveis pessoas pulando de uma ponte perto de você. Olhe ao redor.
+Possible drunk driver on a tractor close to you. Look around.	Possível motorista bêbado em um trator perto de você. Olhe ao redor.

@@ -1,13 +1,15 @@
 # Florinida FR 1.0.0 field guide
 
-## 1.1.0 test 5, not played yet
+## 1.1.0 test 6, not played yet
 
 1. **Traffic offenders.** Patrol in traffic for ten minutes. A message should name what a driver ahead really did. Pull them over and check that the ticket page lists it first.
-2. **Street encounters.** Stay Available. Something should start near you within about eight minutes.
-3. **New calls.** Take each one from the dispatch board. Follow the **E** prompt. Check that people stand in sensible places and that the call ends with the right message.
+2. **Street encounters.** Stay Available. Something should start near you within about eight minutes. When the game starts one of its own events, dispatch says **Possible … close to you**. Look for it.
+3. **New calls.** Take each one from the dispatch board. Follow the **E** prompt. At the crash with a trapped driver, stand at the driver's door: your character should turn to it and pull until it opens. Check that people stand in sensible places and that the call ends with the right message.
 4. **AI partner.** Call a partner, drive, get out, freeze someone, then dismiss. Repeat with a dog and a prisoner. Request backup at a quiet call.
-5. **Languages.** Switch through all six on the radio, then open the MDC, the ticket form and the wheel. Look for cut-off or untranslated text. Have a native speaker read Arabic.
-6. **AI voices.** Install with the box ticked, add your own key and talk to a driver you stopped. They must not walk or drive off. Then clear the box and update.
+5. **Languages.** Switch through all six on the radio, then open the MDC, the ticket form and the wheel. Look for cut-off or untranslated text. Have a native speaker read Arabic. With a Windows voice installed for the language, dispatch should speak it. Without one it stays English.
+6. **Traffic stops.** Stop five cars, at least one beside a low kerb. They should pull over fully, two wheels over the kerb at most, and wait if someone walks in front of them.
+7. **Setup.** Change the language in its window. Every button and message should follow, and Arabic should read right to left.
+8. **AI voices.** Install with the box ticked, add your own key and talk to a driver you stopped. They must not walk or drive off. Then clear the box and update.
 
 ## Priority checks
 
@@ -135,7 +137,7 @@ Do each one when you reach that part of the shift.
 
 **First shift in Key Lento** · [Controls](#controls) · [Calls](#the-eight-calls) · [Known issues](#what-to-expect) · [Report a problem](#report-a-problem)
 
-One installer covers **LARP, LARP Frontier, VODKA, Vodka Continued, Suspect, Darner, VIctory Bogdy, Mandy and Clancy**. Only VODKA is confirmed for this build. A player on VODKA 0.7.3 confirmed radio access, duty and an active Stabbing call after manually reinstalling ViceHook. Frontier still needs a live test. See [Testing](TESTING.md) for test coverage.
+One installer covers **LARP, LARP Frontier, VODKA, Vodka Continued, Suspect, Darner, VIctory Bogdy, Mandy, Clancy and Tequila**. Only VODKA is confirmed for this build. A player on VODKA 0.7.3 confirmed radio access, duty and an active Stabbing call after manually reinstalling ViceHook. Frontier still needs a live test. See [Testing](TESTING.md) for test coverage.
 
 ## Install or update
 

@@ -1,6 +1,6 @@
-# Florinida FR 1.0.0 testing
+# Florinida FR 1.1.0 testing
 
-**Status.** Test builds of the 1.0.0 changes were played on VODKA with keyboard and mouse. Both launcher probes resolve 357 of 357 identifiers and the input suite passes. The custody suite runs to the end and reports 360 failures, all present in 0.8.1. Most come from traffic stops: the simulated world returns no ground, so every roadside spot is refused. Parking is only checked in game.
+**Status.** Nobody has played 1.1.0 yet. Both launcher probes resolve 368 of 368 identifiers, and the input and custody suites pass. The 360 failures reported up to 1.0.0 are gone: the simulated road now has ground, kerbs and pavements, so parking is tested too. How it looks is only checked in game.
 
 FFR uses CopHolster 0.7.8 transfer and recovery logic. [Run the combined shift](PLAYTEST.md#combined-shift) after offline checks. The simulations cannot confirm real pathfinding, layout streaming, controller feel or animation quality.
 

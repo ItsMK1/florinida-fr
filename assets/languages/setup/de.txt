@@ -1,0 +1,70 @@
+Florinida FR Setup {0}	Installation von Florinida FR {0}
+Folder of your runner	Ordner Ihres Launchers
+Release notes for {0}	Versionshinweise zu {0}
+Release notes	Versionshinweise
+Browse…	Durchsuchen…
+Language	Sprache
+Add AI voices (optional). You talk to people with your microphone. Needs your own free Gemini key. What you say is sent to Google.	KI-Stimmen hinzufügen (optional). Sie sprechen per Mikrofon mit Leuten. Dafür brauchen Sie einen eigenen kostenlosen Gemini-Schlüssel. Was Sie sagen, wird an Google gesendet.
+Install	Installieren
+Update	Aktualisieren
+Uninstall	Deinstallieren
+Repair	Reparieren
+Confirm	Bestätigen
+Cancel	Abbrechen
+Close	Schließen
+Create bug report…	Fehlerbericht erstellen…
+Remove Florinida FR from the selected folder? Confirm to remove the plugin, HUD, VIbrant FR companion and the AI voices added by Setup. Your settings, MDT records and shared runtime will be kept.	Florinida FR aus dem ausgewählten Ordner entfernen? Mit „Bestätigen“ entfernen Sie das Plugin, das HUD, die Erweiterung VIbrant FR und die vom Setup hinzugefügten KI-Stimmen. Ihre Einstellungen, die MDT-Akten und die gemeinsam genutzte Komponente ViceHook bleiben erhalten.
+Multiple installations found. Select the one you want.	Mehrere Installationen gefunden. Wählen Sie die gewünschte aus.
+Choose the folder of your runner: LARP, LARP Frontier, VODKA, Vodka Continued, Suspect, Darner, VIctory Bogdy, Mandy, Clancy or Tequila.	Wählen Sie den Ordner Ihres Launchers: LARP, LARP Frontier, VODKA, Vodka Continued, Suspect, Darner, VIctory Bogdy, Mandy, Clancy oder Tequila.
+ViceMenu detected. Setup will check ViceHook and ask before replacing a shared DLL.	ViceMenu erkannt. Das Setup prüft ViceHook und fragt nach, bevor eine gemeinsam genutzte DLL ersetzt wird.
+Setup will keep your existing ViceHook.	Das Setup behält Ihr vorhandenes ViceHook bei.
+Setup will download and verify ViceHook 0.15.0 (VISE, for VIbrant FR), unless the extra mods folder already has it.	Das Setup lädt ViceHook 0.15.0 (VISE, für VIbrant FR) herunter und prüft es, sofern es nicht schon im zusätzlichen Mods-Ordner liegt.
+Setup will download and verify ViceHook {0}.	Das Setup lädt ViceHook {0} herunter und prüft es.
+{0} detected. Close the game and launcher before installing.	{0} erkannt. Schließen Sie vor der Installation das Spiel und den Launcher.
+{0} detected. Close the game and launcher before updating or uninstalling.	{0} erkannt. Schließen Sie das Spiel und den Launcher, bevor Sie aktualisieren oder deinstallieren.
+Setup enables trainer input in env.ini unless you already set a preference.	Das Setup aktiviert die Trainer-Eingabe in env.ini, sofern Sie dort noch nichts festgelegt haben.
+Install in progress…	Installation läuft…
+Update in progress…	Aktualisierung läuft…
+Uninstall in progress…	Deinstallation läuft…
+Install failed. {0}	Installation fehlgeschlagen. {0}
+Update failed. {0}	Aktualisierung fehlgeschlagen. {0}
+Uninstall failed. {0}	Deinstallation fehlgeschlagen. {0}
+Uninstalled. Settings, records and shared runtime kept.	Deinstalliert. Einstellungen, Akten und die gemeinsam genutzte Komponente ViceHook wurden beibehalten.
+Installed {0}.	Version {0} wurde installiert.
+Updated to {0}.	Auf Version {0} aktualisiert.
+ViceHook 0.9.1 installed. The old DLL is in mods as a .bak file.	ViceHook 0.9.1 wurde installiert. Die alte DLL liegt als .bak-Datei im Ordner mods.
+Enable native mods in VODKA. Check the extra mods folder for duplicate copies before launching.	Aktivieren Sie native Mods in VODKA. Prüfen Sie vor dem Start, ob im zusätzlichen Mods-Ordner doppelte Kopien liegen.
+Start LARP Frontier and press T in free roam.	Starten Sie LARP Frontier und drücken Sie im freien Spiel T.
+Start the game the way you usually do.	Starten Sie das Spiel wie gewohnt.
+Voices: press F1 in the game to add your Gemini key, then hold B to talk.	Stimmen: Drücken Sie im Spiel F1, um Ihren Gemini-Schlüssel einzugeben, und halten Sie dann B zum Sprechen gedrückt.
+No game folder is selected, so the report will have no log and will be hard to act on. Select your game folder first.	Es ist kein Spielordner ausgewählt. Der Bericht enthält dann kein Protokoll und hilft kaum weiter. Wählen Sie zuerst Ihren Spielordner aus.
+Create it without a log anyway?	Trotzdem ohne Protokoll erstellen?
+Review bug report	Fehlerbericht prüfen
+Report	Bericht
+GitHub issue title	Titel des GitHub-Issues
+Save report…	Bericht speichern…
+Copy	Kopieren
+Submit to GitHub	An GitHub senden
+Save full diagnostics…	Vollständige Diagnose speichern…
+Review the title and report. Submit to GitHub opens them in your browser for final review and posting.	Prüfen Sie Titel und Bericht. „An GitHub senden“ öffnet beides in Ihrem Browser, wo Sie es noch einmal prüfen und veröffentlichen.
+Recent log lines are shown; full diagnostics can be saved.	Es werden nur die letzten Protokollzeilen angezeigt; die vollständige Diagnose können Sie speichern.
+Enter a title and report that fit in a browser link. Shorten long text or save the report to attach on GitHub.	Titel und Bericht müssen in einen Browser-Link passen. Kürzen Sie den Text oder speichern Sie den Bericht, um ihn auf GitHub anzuhängen.
+Could not open the browser. {0}	Der Browser konnte nicht geöffnet werden. {0}
+Text report	Textbericht
+The language could not be saved. Choose it in the radio instead.	Die Sprache konnte nicht gespeichert werden. Wählen Sie sie stattdessen im Spiel im Funk aus.
+Close the game in the selected installation and try again.	Schließen Sie das Spiel der ausgewählten Installation und versuchen Sie es erneut.
+Select a launcher folder with a regular mods directory.	Wählen Sie einen Launcher-Ordner, dessen Ordner mods ein normaler Ordner und keine Verknüpfung ist.
+Move the old TKFR.dll out of mods, then run the installer again.	Verschieben Sie die alte TKFR.dll aus dem Ordner mods und starten Sie die Installation erneut.
+This package has no voices.	Dieses Paket enthält keine Stimmen.
+Florinida FR is already installed. Choose Update.	Florinida FR ist bereits installiert. Wählen Sie „Aktualisieren“.
+Florinida FR is not installed in this folder.	Florinida FR ist in diesem Ordner nicht installiert.
+VODKA loads ViceHook from the extra mods folder first. Check both mods folders and keep one matching ViceHook and ViceMenu pair together.	VODKA lädt ViceHook zuerst aus dem zusätzlichen Mods-Ordner. Prüfen Sie beide Mods-Ordner und behalten Sie nur ein zusammenpassendes Paar aus ViceHook und ViceMenu an einem Ort.
+ViceHook is disabled. Enable it in the launcher before installing Florinida FR.	ViceHook ist deaktiviert. Aktivieren Sie es im Launcher, bevor Sie Florinida FR installieren.
+Unrecognized ViceMenu.asi. Install a matching ViceHook and ViceMenu pair or temporarily move ViceMenu.asi out of mods.	Unbekannte ViceMenu.asi. Installieren Sie zueinander passende Versionen von ViceHook und ViceMenu oder verschieben Sie ViceMenu.asi vorübergehend aus dem Ordner mods.
+Setup cannot verify this ViceHook.dll with ViceMenu.asi. Reinstall a matching pair from ViceHook or temporarily move ViceMenu.asi out of mods.	Das Setup kann diese ViceHook.dll nicht zusammen mit ViceMenu.asi prüfen. Installieren Sie beide aus derselben ViceHook-Version neu oder verschieben Sie ViceMenu.asi vorübergehend aus dem Ordner mods.
+ZombieMode.asi needs its own ViceHook. Keep it in a separate installation from ViceMenu. Setup left the runtime unchanged.	ZombieMode.asi braucht ein eigenes ViceHook. Verwenden Sie es in einer anderen Installation als ViceMenu. Das Setup hat ViceHook nicht verändert.
+ViceHook repair available. ViceMenu requires a newer ViceHook. Choose Repair to back up the old DLL in mods, install verified ViceHook 0.9.1 and continue. Other mods also share this DLL.	ViceHook kann repariert werden. ViceMenu benötigt ein neueres ViceHook. Mit „Reparieren“ wird die alte DLL im Ordner mods gesichert, das geprüfte ViceHook 0.9.1 installiert und der Vorgang fortgesetzt. Auch andere Mods verwenden diese DLL.
+Offline ViceHook runtime checksum mismatch.	Die angegebene ViceHook-Datei ist nicht die erwartete (Prüfsumme stimmt nicht überein).
+Release checksum mismatch.	Die heruntergeladene Datei ist nicht die erwartete (Prüfsumme stimmt nicht überein).
+Runtime checksum mismatch.	Das heruntergeladene ViceHook ist nicht das erwartete (Prüfsumme stimmt nicht überein).
+ViceHook changed during setup. Check the mods folder and try again.	ViceHook wurde während der Installation verändert. Prüfen Sie den Ordner mods und versuchen Sie es erneut.

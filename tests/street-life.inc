@@ -3,7 +3,7 @@
     struct Thing {Vector3 at{};float heading=0,speed=0;uint64_t in=0;bool dead=false,mission=false,armed=false,cuffed=false;int hp=100;};
     static std::map<uint64_t,Thing> town;
     static uint64_t nextId=5000;
-    static bool red=false,oneSpot=false;static int hour=12;
+    static bool clipsReady=false;static bool red=false,oneSpot=false,twoWay=false,median=false;static int hour=12;
     static std::map<uint64_t,unsigned> calls;
     static float cruiseSet=0,steered=0;
     static uint64_t left=0;
@@ -23,9 +23,12 @@
         const auto vec=[](size_t i){Vector3 v{};std::memcpy(&v,&args.at(i),sizeof v);return v;};
         switch(current){
             case 0x75BE663549E37178ull:*reinterpret_cast<Vector3*>(args[3])=oneSpot?Vector3{3.f,0,0,0}:vec(0);ret[0]=1;return ret;
-            case 0x34DBCCABDC3002B3ull:*reinterpret_cast<Vector3*>(args[2])=vec(0);*reinterpret_cast<float*>(args[3])=0.f;ret[0]=1;return ret;
+            case 0x34DBCCABDC3002B3ull:*reinterpret_cast<Vector3*>(args[2])=vec(0);*reinterpret_cast<float*>(args[3])=twoWay && vec(0).x<-2.f?3.1416f:0.f;ret[0]=1;return ret;
             case 0x292E82253C0F6216ull: case 0x272487E09EC3EA2Aull: case 0xD2DC5E5303200848ull: case 0x566D8862467FF9E2ull:
-            case 0x03AC94F6EDA40B54ull: ret[0]=1;return ret;
+                ret[0]=1;return ret;
+            case 0x03AC94F6EDA40B54ull: ret[0]=!(median && vec(0).x<0.f && vec(0).x>-1.5f);return ret;
+            case CustodyClips::valid: ret[0]=1;return ret;
+            case CustodyClips::ready: ret[0]=clipsReady;return ret;
             case BadDrivers::clockHours: ret[0]=unsigned(hour);return ret;
             default: break;
         }
@@ -142,10 +145,19 @@
     one=begin("KL-CRASH",0);const auto crashed=story.vehicle;
     expect(at(one).in==crashed.a);go(town[crashed.a].at,-1.5f);
     expect(prompt()==L"Check the driver");story.takeStep(slMe);pass();expect(prompt()==L"Pull the door open");
-    story.takeStep(slMe);expect(story.storyAt!=0);
-    go(town[crashed.a].at,-9.f);expect(!story.storyAt && !story.leavingCar);
-    go(town[crashed.a].at,-1.5f);story.takeStep(slMe);story.storyAt=1;pass();
-    expect(left==one.a);pass();expect(story.patientPhase && medicalScene.patient==one);
+    go(town[crashed.a].at,1.5f);expect(prompt().empty()); // the passenger side
+    go(town[crashed.a].at,-1.5f);
+    story.takeStep(slMe);expect(story.storyAt!=0 && story.doorPull.dict);
+    calls[CustodyClips::play]=calls[CustodyClips::stop]=0;
+    pass();expect(!calls[CustodyClips::play]); // turning to the door first
+    story.doorPull.from=0;pass();expect(!story.doorPull.dict); // never loaded: no animation, the door still opens
+    story.storyAt=0;story.takeStep(slMe);clipsReady=true;pass();expect(!story.doorPull.playing);story.doorPull.from=GetTickCount64(); // turns to the door first
+    pass();expect(story.doorPull.playing && calls[CustodyClips::play]==1);pass();expect(calls[CustodyClips::play]==1);
+    go(town[crashed.a].at,-9.f);expect(!story.storyAt && !story.leavingCar && !story.doorPull.dict && calls[CustodyClips::stop]==1);
+    go(town[crashed.a].at,-1.5f);story.takeStep(slMe);story.doorPull.from=GetTickCount64();pass();expect(story.doorPull.playing);
+    story.doorPull.owner=one;pass();expect(!story.storyAt && !story.leavingCar && !story.doorPull.dict); // the player changed character
+    story.takeStep(slMe);story.doorPull.from=GetTickCount64();pass();expect(story.doorPull.playing);story.storyAt=1;pass();
+    expect(left==one.a && !story.doorPull.dict && calls[CustodyClips::stop]==3);clipsReady=false;pass();expect(story.patientPhase && medicalScene.patient==one);
 
     // Assist: an officer and their car, four ways it can go.
     for(const auto& [id,roll]:{std::pair{"KL-ASSIST",0},{"KL-ASSIST",50},{"KL-ASSIST",80},{"KL-ASSIST",95},{"KL-FELONY",10}}){
@@ -190,11 +202,19 @@
             return ret;
         };
         GameEvents events;fleetSamples.clear();
-        running={0x12345678u,0x9055121au};events.tick(40000);
+        const auto keepShift=patrolIntel.generation;patrolIntel.generation=shift;
+        running={0x12345678u,0x9055121au};events.tick(40000,false);
         expect(fleetSamples.size()==1 && fleetSamples.back()=="Street event / game / ATM mugging");
-        events.tick(80000);expect(fleetSamples.size()==1);
-        running.clear();events.tick(120000);running={0x9055121au};events.tick(130000);expect(fleetSamples.size()==1);
-        events.tick(160000);expect(fleetSamples.size()==2);
+        events.tick(80000,true);expect(fleetSamples.size()==1);
+        running.clear();events.tick(120000,true);running={0x9055121au};events.tick(125000,true);expect(fleetSamples.size()==1);
+        events.tick(160000,true);expect(fleetSamples.size()==2);
+        // On free patrol dispatch passes it on, once in four minutes and never what happens to the player.
+        const auto told=[]{size_t n=0;std::lock_guard<std::mutex> lock(gate);for(const auto& r:intelQueue)n+=r.text.find(L"close to you")!=std::wstring::npos;return n;};
+        const auto first=told();expect(fleetSamples.back()=="Street event / game / ATM mugging / officer told" && first);
+        running={0x9513bb24u};events.tick(180000,true);expect(fleetSamples.back()=="Street event / game / robbery" && told()==first);
+        running={0x82159dafu};events.tick(900000,true);expect(fleetSamples.back()=="Street event / game / player carjacking" && told()==first);
+        running={0x72708a7du};events.tick(1000000,true);expect(told()==first+1);
+        patrolIntel.generation=keepShift;
         fleetSamples.clear();vh::runtime.call=before;
     }
 
@@ -227,6 +247,25 @@
     for(int i=0;i<30;++i){town[target.a].heading=i%2?.06f:-.06f;wait(200);}
     expect(rule()==L"M-218");bad.release("test");expect(steered==0.f && !town[target.a].mission);
     street(BadDrivers::UTurn,false);wait(1000);expect(rule().empty());town[target.a].heading=3.1f;wait(200);expect(rule()==L"M-213");
+    // Wrong way: only where the other lane is open, first with the game's own option, and only when it is really there.
+    {
+        Vector3 to{};town[target.a]={{2.f,30.f,0,0}};
+        expect(!BadDrivers::oncomingLane(target,40.f,false,to)); // one-way road
+        twoWay=true;expect(BadDrivers::oncomingLane(target,40.f,false,to) && to.x<-2.f && to.y>60.f);
+        median=true;expect(!BadDrivers::oncomingLane(target,40.f,false,to));median=false;
+        town[target.a].at.x=-4.f;expect(!BadDrivers::oncomingLane(target,40.f,false,to));town[target.a].at.x=2.f; // the data gives its own lane the other way
+    }
+    calls[0x9A6288581D5D55D0ull]=calls[BadDrivers::steerTo]=0;
+    street(BadDrivers::WrongWay,false);bad.leg={-4.f,70.f,0,0};
+    wait(2000);expect(rule().empty() && calls[0x9A6288581D5D55D0ull]==1 && !calls[BadDrivers::steerTo]);
+    town[target.a].at.x=-4.f;wait(1000);expect(rule().empty()); // over the line for a moment is not it
+    wait(1200);expect(rule()==L"M-209" && !bad.straight);
+    town[target.a].at.y=60.f;wait(200);expect(bad.legs==2);
+    twoWay=false;town[target.a].at=bad.leg;wait(200);expect(!bad.legs && bad.car.valid()); // the road ends: back in line
+    bad.release("test");twoWay=true;street(BadDrivers::WrongWay,false);bad.leg={-4.f,70.f,0,0};
+    wait(5000);expect(bad.straight && calls[BadDrivers::steerTo]==1);
+    wait(12000);expect(!bad.car.valid() && rule().empty()); // it never went over: nothing is claimed
+    twoWay=false;
     // Somebody the officer holds is never sent off again.
     street(BadDrivers::Speeding,false);const auto sent=calls[0x62CC82FFB7FEBD6Aull];
     suspect=wheel;bad.release("test");expect(calls[0x62CC82FFB7FEBD6Aull]==sent);suspect={};
@@ -240,5 +279,5 @@
     vh::runtime.call=keepCall;vh::runtime.exists=keepExists;vh::runtime.spawnPed=keepPed;vh::runtime.spawn=keepCar;
     evidenceDesk.clear();evidenceDesk.forced=keepForced;player=keepPlayer;stage=keepStage;suspect=keepSuspect;
     lastFleetCar=keepFleetCar;lastDrivenCar=keepDriven;transportCandidates(player,officerPosition,true);
-    puts("Street life: six story calls, assists, street robbery and ten kinds of bad drivers passed.");
+    puts("Street life: six story calls, assists, street robbery and eleven kinds of bad drivers passed.");
 }

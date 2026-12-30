@@ -1039,7 +1039,9 @@ struct TrafficStop {
             }
             kerbedWide=wide;mountsKerb=astride;
             wide=wide || openStrip;
-            if(wide){
+            // A low kerb is the edge itself: further out, all four wheels stood on the pavement. Before a junction the
+            // lane beside it may be an unmapped turn lane, so there the full step out stays.
+            if(wide && (!astride || junctionNear(edge,course))){
                 // Too steep already at the least placement: no need to measure further right.
                 const auto least=mergeLocal(target,at);
                 if(least.y<slope*least.x){problemDetail[0]=0;stripWhy=stripMerge;return -1;}
@@ -1091,7 +1093,7 @@ struct TrafficStop {
                     fleetSample(no);closed[closedNext++%closed.size()]={pick.at,tickAt+4000};pick={};
                 }
             }
-            else if(pick.valid){
+            else if(pick.valid && (!planned || planningMove)){ // choosePlanned() measured its own way in
                 const auto from=position(target);
                 const auto skip=GET_VEHICLE_PED_IS_USING(owner,FALSE);
                 const float speed=GET_ENTITY_SPEED(target);
@@ -2099,6 +2101,9 @@ struct TrafficStop {
                             char what[96];
                             sprintf_s(what,"target lost / merge %.1f m right in %.1f m, no new point",merge.x,merge.y);
                             stopLine(what,at);
+                            // Its order still led to the lost place: follow traffic meanwhile, as rejectStop() does.
+                            cruise=(std::max)(cruise,5.f);
+                            TASK_VEHICLE_DRIVE_WANDER(driver,vehicle,cruise,driveFlags(),FALSE);
                         }
                     }
                     if(hasShoulder)approachCurb(driver,vehicle);
@@ -2177,7 +2182,7 @@ struct TrafficStop {
                         }
                         yieldSince=0;
                         vh::invoke<void>(park,driver,vehicle,curb,roadHeading,1,parkAngle,TRUE);
-                        parking=true;indicateRight(true);
+                        parking=true;laneHold=false;indicateRight(true); // held or not before, the way in is watched from here
                         if(!directSpent){directSpent=true;directPark=now;} // once per command
                         char what[96];sprintf_s(what,"park issued / %.1f m/s, due at %.1f m",speed,commitAt);
                         stopLine(what,at);

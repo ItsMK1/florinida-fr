@@ -27,7 +27,7 @@ foreach($marker in 'launcher.cmd','bin/larp.exe','bin/launch.ps1','bin/launcher.
 }
 # The other runners: the file that identifies each, and Suspect's data folder with its moved copy.
 $runners=[ordered]@{'Better/larp_runtime.dll'='LARP';'Darner/darner.exe'='Darner';'Bogdy/native/victory-amd.exe'='VIctory Bogdy';'Nvidia/victory-nvidia.exe'='VIctory Bogdy'
-    'Mandy/leonida.exe'='Mandy';'Clancy/bin/clancy.exe'='Clancy';'Moved Suspect/readme.txt'='Suspect';'Local/Suspect/readme.txt'='Suspect'}
+    'Mandy/leonida.exe'='Mandy';'Clancy/bin/clancy.exe'='Clancy';'Tequila/tequila.exe'='Tequila';'Moved Suspect/readme.txt'='Suspect';'Local/Suspect/readme.txt'='Suspect'}
 foreach($marker in $runners.Keys+'Darner/native/darner.exe'+'Loose/Suspect-Launcher.exe'){$null=New-Item -Type File -Force -Path (Join-Path $qa $marker)}
 [IO.File]::WriteAllText((Join-Path $qa 'Local/Suspect/home.txt'),(Join-Path $qa 'Moved Suspect'))
 function RunSetup([string[]]$Arguments,[bool]$ShouldPass=$true){
@@ -66,6 +66,7 @@ try {
     }
     foreach($name in 'RELEASE-NOTES.md','Florinida FR-streets.ini','renderer/handset.rc','renderer/handset.png','renderer/key-lento-seal.png',
         'Install-FlorinidaFR.ps1','Install-patrol-runtime.ps1','setup/Setup.cs','setup/SetupWindow.cs',
+        'assets/languages/setup/fr.txt','assets/languages/setup/es.txt','assets/languages/setup/de.txt','assets/languages/setup/pt.txt','assets/languages/setup/ar.txt',
         'patrol/menu-input.hpp','tests/menu-host.inc',
         'patrol/incident-actors.inc','patrol/stolen-cars.hpp','patrol/priority-scenes.inc','mdt.hpp','callouts.hpp','radio.cpp','radio-radial.inc','radial-direction.hpp','radial-input.inc'){
         $stream=$archive.GetEntry($name).Open()

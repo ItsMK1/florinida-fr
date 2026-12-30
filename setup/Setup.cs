@@ -58,6 +58,18 @@ internal static class Setup
         if(Installed(root) && File.Exists(SettingsFile(root)) && LanguageCodes[CurrentLanguage(root)]==code) return; // also when the file is read-only
         if(!WritePrivateProfileString("General","Language",code,SettingsFile(root))) throw new IOException("The language could not be saved. Choose it in the radio instead.");
     }
+    // Setup's own texts: English in the code, looked up only when shown, so reports and checks never change with the language.
+    static readonly Dictionary<string,string> texts=new Dictionary<string,string>();
+    internal static void ShowIn(int language)
+    {
+        texts.Clear();
+        if(language==0) return;
+        using(var source=new StreamReader(typeof(Setup).Assembly.GetManifestResourceStream(LanguageCodes[language]+".txt"),Encoding.UTF8)) {
+            string line;
+            while((line=source.ReadLine())!=null) { int tab=line.IndexOf('\t'); if(tab>0) texts[line.Substring(0,tab)]=line.Substring(tab+1); }
+        }
+    }
+    internal static string T(string english) { string found; return texts.TryGetValue(english,out found) ? found : english; }
     static bool CompanionShipped()
     {
         using (var zip = new ZipArchive(Payload(), ZipArchiveMode.Read)) return zip.GetEntry(Companion) != null;
@@ -74,7 +86,7 @@ internal static class Setup
         using (var source = zip.GetEntry("assets/branding/florinida-fr-" + file + ".png").Open())
         using (var image = Image.FromStream(source)) return new Bitmap(image);
     }
-    internal const string ChooseLauncher = "Choose the folder of your runner: LARP, LARP Frontier, VODKA, Vodka Continued, Suspect, Darner, VIctory Bogdy, Mandy or Clancy.";
+    internal const string ChooseLauncher = "Choose the folder of your runner: LARP, LARP Frontier, VODKA, Vodka Continued, Suspect, Darner, VIctory Bogdy, Mandy, Clancy or Tequila.";
     static bool Frontier(string root)
     {
         // A Frontier installation may also include both regular Series scripts.
@@ -96,7 +108,7 @@ internal static class Setup
     // Same rules as Get-FlorinidaLauncher in Install-patrol-runtime.ps1.
     static readonly string[,] Runners = {
         {"larp_runtime.dll","LARP"},{"darner.exe","Darner"},{"victory-amd.exe","VIctory Bogdy"},{"victory-nvidia.exe","VIctory Bogdy"},
-        {@"native\victory-amd.exe","VIctory Bogdy"},{@"native\victory-nvidia.exe","VIctory Bogdy"},{"leonida.exe","Mandy"},{@"bin\clancy.exe","Clancy"} };
+        {@"native\victory-amd.exe","VIctory Bogdy"},{@"native\victory-nvidia.exe","VIctory Bogdy"},{"leonida.exe","Mandy"},{@"bin\clancy.exe","Clancy"},{"tequila.exe","Tequila"} };
     internal static string Launcher(string root)
     {
         if (!Directory.Exists(root)) return null;
@@ -145,7 +157,7 @@ internal static class Setup
         try { foreach (var version in Directory.EnumerateDirectories(Local(@"VIctoryBogdy\launcher\versions"))) add(version); }
         catch (IOException) { } catch (UnauthorizedAccessException) { }
         foreach (var name in new[]{"larp","larp-znver5","larp-bench","larp-diag","vodka","vodka-continued","vodka-launcher",
-            "darner","victory-amd","victory-nvidia","leonida","mandy-launcher","clancy"})
+            "darner","victory-amd","victory-nvidia","leonida","mandy-launcher","clancy","tequila","tequila-launcher"})
         foreach (var process in Process.GetProcessesByName(name))
         using (process) {
             try {

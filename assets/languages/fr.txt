@@ -266,14 +266,14 @@ ten-four. Noted, one in custody.	bien reçu. Un individu interpellé, c'est not�
 dispatch. Status check. Are you code four?	ici le central. Vérification. Êtes-vous code quatre ?
 Code four noted.	Code quatre, c'est noté.
 is not answering a status check. Requesting patrol backup.	ne répond pas à la vérification. Demande de renfort de patrouille.
-Seventeen Adam Four, ten-four. Showing you back in service.	Seventeen Adam Four, bien reçu. Je vous note de retour en service.
-Seventeen Charlie One, copy your traffic stop on Route 1.	Seventeen Charlie One, reçu pour votre contrôle routier sur la route 1.
+Seventeen Adam Four, ten-four. Showing you back in service.	Dix-sept Adam quatre, bien reçu. Je vous note de retour en service.
+Seventeen Charlie One, copy your traffic stop on Route 1.	Dix-sept Charlie un, reçu pour votre contrôle routier sur la route 1.
 Key Lento units, be advised. Road work near the marina entrance until further notice.	Unités de Key Lento, à noter : travaux près de l'entrée de la marina jusqu'à nouvel ordre.
-Seventeen Echo Five, copy. Showing you at the station for a report.	Seventeen Echo Five, reçu. Je vous note au poste pour un rapport.
-Seventeen Adam Four, check the ferry dock for a loose dog. Caller is on scene.	Seventeen Adam Four, allez voir au quai du ferry pour un chien errant. Le requérant est sur place.
-Seventeen Charlie One, your last call is code four. Clear when ready.	Seventeen Charlie One, votre dernière intervention est code quatre. Libérez-vous quand vous êtes prêt.
+Seventeen Echo Five, copy. Showing you at the station for a report.	Dix-sept Echo cinq, reçu. Je vous note au poste pour un rapport.
+Seventeen Adam Four, check the ferry dock for a loose dog. Caller is on scene.	Dix-sept Adam quatre, allez voir au quai du ferry pour un chien errant. Le requérant est sur place.
+Seventeen Charlie One, your last call is code four. Clear when ready.	Dix-sept Charlie un, votre dernière intervention est code quatre. Libérez-vous quand vous êtes prêt.
 All units, the Arrow Gas forecourt cameras are back online.	À toutes les unités, les caméras de la station Arrow Gas sont de nouveau en ligne.
-Seventeen Echo Five, ten-four. Showing you on a meal break.	Seventeen Echo Five, bien reçu. Je vous note en pause repas.
+Seventeen Echo Five, ten-four. Showing you on a meal break.	Dix-sept Echo cinq, bien reçu. Je vous note en pause repas.
 Prisoner transport is en route.	Le fourgon cellulaire est en route.
 roadblock requested. Units are setting up ahead.	barrage demandé. Les unités se mettent en place plus loin.
 Showing you en route to the medical assist.	Je vous note en route pour l'assistance médicale.
@@ -2578,3 +2578,14 @@ Heavy traffic	Circulation dense
 Rain, wet road	Pluie, chaussée mouillée
 Pedestrians nearby	Piétons à proximité
 Driver admitted it	Le conducteur a reconnu les faits
+Stand at the driver's door and pull it open.	Placez-vous à la portière du conducteur et tirez pour l'ouvrir.
+driving on the wrong side of the road	roule à contresens
+Voices stay in English. For voices in this language, add it with speech in the Windows language settings and restart the game.	Les voix restent en anglais. Pour des voix dans cette langue, ajoutez-la avec la synthèse vocale dans les paramètres de langue de Windows, puis relancez le jeu.
+Possible mugging at a cash machine close to you. Look around.	Possible agression à un distributeur de billets près de vous. Regardez autour de vous.
+Possible smash and grab close to you. Look around.	Possible casse éclair près de vous. Regardez autour de vous.
+Possible robbery close to you. Look around.	Possible braquage près de vous. Regardez autour de vous.
+Possible robbery by someone on a scooter close to you. Look around.	Possible vol commis par quelqu'un en scooter près de vous. Regardez autour de vous.
+Possible car crash close to you. Look around.	Possible accident de voiture près de vous. Regardez autour de vous.
+Possible crash with a trapped driver close to you. Look around.	Possible accident avec un conducteur coincé près de vous. Regardez autour de vous.
+Possible bridge jumpers close to you. Look around.	Des gens sautent peut-être d'un pont près de vous. Regardez autour de vous.
+Possible drunk driver on a tractor close to you. Look around.	Possible conducteur ivre sur un tracteur près de vous. Regardez autour de vous.

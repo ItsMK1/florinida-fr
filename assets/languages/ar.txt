@@ -266,14 +266,14 @@ ten-four. Noted, one in custody.	علم. سجلنا توقيف شخص.
 dispatch. Status check. Are you code four?	معك غرفة العمليات. نداء اطمئنان، هل وضعك آمن؟
 Code four noted.	علم، الوضع آمن.
 is not answering a status check. Requesting patrol backup.	لا ترد على نداء الاطمئنان. مطلوب دورية دعم.
-Seventeen Adam Four, ten-four. Showing you back in service.	Seventeen Adam Four، علم. سجلنا عودتك إلى الخدمة.
-Seventeen Charlie One, copy your traffic stop on Route 1.	Seventeen Charlie One، علم بالإيقاف المروري على Route 1.
+Seventeen Adam Four, ten-four. Showing you back in service.	سبعة عشر آدم أربعة، علم. سجلنا عودتك إلى الخدمة.
+Seventeen Charlie One, copy your traffic stop on Route 1.	سبعة عشر تشارلي واحد، علم بالإيقاف المروري على Route 1.
 Key Lento units, be advised. Road work near the marina entrance until further notice.	إلى وحدات Key Lento، للعلم: أعمال طرق قرب مدخل المرسى حتى إشعار آخر.
-Seventeen Echo Five, copy. Showing you at the station for a report.	Seventeen Echo Five، علم. سجلناك في المركز لكتابة تقرير.
-Seventeen Adam Four, check the ferry dock for a loose dog. Caller is on scene.	Seventeen Adam Four، تحقق من كلب طليق عند رصيف العبارة. المبلغ في الموقع.
-Seventeen Charlie One, your last call is code four. Clear when ready.	Seventeen Charlie One، بلاغك الأخير انتهى والوضع آمن. غادر متى كنت جاهزا.
+Seventeen Echo Five, copy. Showing you at the station for a report.	سبعة عشر إيكو خمسة، علم. سجلناك في المركز لكتابة تقرير.
+Seventeen Adam Four, check the ferry dock for a loose dog. Caller is on scene.	سبعة عشر آدم أربعة، تحقق من كلب طليق عند رصيف العبارة. المبلغ في الموقع.
+Seventeen Charlie One, your last call is code four. Clear when ready.	سبعة عشر تشارلي واحد، بلاغك الأخير انتهى والوضع آمن. غادر متى كنت جاهزا.
 All units, the Arrow Gas forecourt cameras are back online.	إلى جميع الوحدات، عادت كاميرات محطة Arrow Gas إلى العمل.
-Seventeen Echo Five, ten-four. Showing you on a meal break.	Seventeen Echo Five، علم. سجلناك في استراحة طعام.
+Seventeen Echo Five, ten-four. Showing you on a meal break.	سبعة عشر إيكو خمسة، علم. سجلناك في استراحة طعام.
 Prisoner transport is en route.	مركبة نقل الموقوفين في الطريق.
 roadblock requested. Units are setting up ahead.	تم طلب حاجز طريق. الوحدات تجهزه في الأمام.
 Showing you en route to the medical assist.	سجلناك في الطريق إلى الحالة الطبية.
@@ -2564,3 +2564,14 @@ Heavy traffic	ازدحام مروري
 Rain, wet road	مطر وطريق مبتل
 Pedestrians nearby	مشاة بالقرب من المكان
 Driver admitted it	أقر السائق بالمخالفة
+Stand at the driver's door and pull it open.	قف عند باب السائق واسحبه لفتحه.
+driving on the wrong side of the road	يقود عكس اتجاه السير
+Voices stay in English. For voices in this language, add it with speech in the Windows language settings and restart the game.	تبقى الأصوات بالإنجليزية. لسماع أصوات بهذه اللغة، أضفها مع ميزة الكلام من إعدادات اللغة في ويندوز ثم أعد تشغيل اللعبة.
+Possible mugging at a cash machine close to you. Look around.	احتمال سطو عند صراف آلي بالقرب منك. انظر حولك.
+Possible smash and grab close to you. Look around.	احتمال كسر واجهة وسرقة بالقرب منك. انظر حولك.
+Possible robbery close to you. Look around.	احتمال سطو بالقرب منك. انظر حولك.
+Possible robbery by someone on a scooter close to you. Look around.	احتمال سطو من شخص على سكوتر بالقرب منك. انظر حولك.
+Possible car crash close to you. Look around.	احتمال حادث سيارة بالقرب منك. انظر حولك.
+Possible crash with a trapped driver close to you. Look around.	احتمال حادث مع سائق محتجز بالقرب منك. انظر حولك.
+Possible bridge jumpers close to you. Look around.	احتمال وجود أشخاص يقفزون من جسر بالقرب منك. انظر حولك.
+Possible drunk driver on a tractor close to you. Look around.	احتمال سائق مخمور على جرار بالقرب منك. انظر حولك.
