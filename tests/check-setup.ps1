@@ -25,9 +25,15 @@ $null=New-Item -Type Directory -Path (Join-Path $frontier 'bin')
 foreach($marker in 'launcher.cmd','bin/larp.exe','bin/launch.ps1','bin/launcher.ps1','bin/tracks.ps1'){
     [IO.File]::WriteAllText((Join-Path $frontier $marker),'')
 }
+# The other runners: the file that identifies each, and Suspect's data folder with its moved copy.
+$runners=[ordered]@{'Better/larp_runtime.dll'='LARP';'Darner/darner.exe'='Darner';'Bogdy/native/victory-amd.exe'='VIctory Bogdy';'Nvidia/victory-nvidia.exe'='VIctory Bogdy'
+    'Mandy/leonida.exe'='Mandy';'Clancy/bin/clancy.exe'='Clancy';'Moved Suspect/readme.txt'='Suspect';'Local/Suspect/readme.txt'='Suspect'}
+foreach($marker in $runners.Keys+'Darner/native/darner.exe'+'Loose/Suspect-Launcher.exe'){$null=New-Item -Type File -Force -Path (Join-Path $qa $marker)}
+[IO.File]::WriteAllText((Join-Path $qa 'Local/Suspect/home.txt'),(Join-Path $qa 'Moved Suspect'))
 function RunSetup([string[]]$Arguments,[bool]$ShouldPass=$true){
     $info=New-Object Diagnostics.ProcessStartInfo
     $info.EnvironmentVariables['APPDATA']=$qa
+    $info.EnvironmentVariables['LOCALAPPDATA']=Join-Path $qa 'Local'
     $info.EnvironmentVariables.Remove('LARP_MODS_DIR') | Out-Null
     $info.FileName=$exe
     $info.Arguments=($Arguments | ForEach-Object {'"'+$_+'"'}) -join ' '
@@ -96,6 +102,21 @@ Require (($detected -split '\r?\n') -contains $second) 'Second launcher was not 
 Require (($detected -split '\r?\n') -contains $vodkaRoot) 'VODKA was not detected.'
 Require (($detected -split '\r?\n') -contains $continued) 'VODKA Continued was not detected.'
 Require ((& .\Install-patrol-runtime.ps1 -LauncherFolder $continued -IdentifyLauncher) -eq 'VODKA') 'The runtime installer does not know VODKA Continued.'
+$realLocal=$env:LOCALAPPDATA
+try{
+    $env:LOCALAPPDATA=Join-Path $qa 'Local'
+    foreach($marker in $runners.Keys){
+        $folder=Join-Path $qa ($marker -replace '/(native/|bin/)?[^/]+$','').Replace('/','\')
+        Require ((& .\Install-patrol-runtime.ps1 -LauncherFolder $folder -IdentifyLauncher) -eq $runners[$marker]) "The runtime installer does not know $folder."
+        $runnerReport=Join-Path $qa 'runner-report.txt'
+        $null=RunSetup @('--report',$folder,$runnerReport)
+        Require ([IO.File]::ReadAllText($runnerReport).Contains('Launcher: '+$runners[$marker])) "Setup does not know $folder."
+        if($marker -notlike 'Local/*'){Require (($detected -split '\r?\n') -contains $folder) "$folder was not detected."}
+    }
+}finally{$env:LOCALAPPDATA=$realLocal}
+Require (($detected -split '\r?\n') -contains (Join-Path $qa 'Local\Suspect')) 'The Suspect data folder was not detected.'
+$null=RunSetup @('--install',(Join-Path $qa 'Darner\native'),$runtime) $false
+$null=RunSetup @('--install',(Join-Path $qa 'Loose'),$runtime) $false
 Require (($detected -split '\r?\n') -notcontains $qa) 'Accepted vodka-launcher.exe without vodka.exe.'
 Require (($detected -split '\r?\n') -contains $frontier) 'Frontier without Series scripts was not detected.'
 Require (($detected -split '\r?\n') -notcontains $hub) 'Accepted launcher.cmd alone.'

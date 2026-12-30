@@ -1921,8 +1921,8 @@ struct TrafficStop {
                 flight.foot.begin(driver,me,now); leftVehicle=true;trafficLocator.vehicle={};
             }
             if(leftVehicle)flight.foot.update(driver,me,now);
-            const bool seen=HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,driver,TRUE,FALSE);
-            if(seen){lastPoint=position(driver); lastSeen=now;}
+            const bool seen=HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,driver,TRUE,FALSE) || unitSees(driver);
+            if(seen){lastPoint=position(driver); lastSeen=now;trafficLocator.seen(now);}
             else if(now-lastSeen>=escapeAfter(me,driver)){report(end(L"Traffic pursuit ended. Driver escaped."));return;}
             if(trafficLocator.expired(driver,now)) pursuitMarker.update("",{},"blip_style_objective");
             else pursuitMarker.update(seen?"Traffic stop runner":"Driver last seen",lastPoint,"blip_style_objective",false,nullptr,true);

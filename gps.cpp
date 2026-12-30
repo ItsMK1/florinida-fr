@@ -1,5 +1,6 @@
 #include "gps.hpp"
 #include "patrol/fleet.hpp"
+#include "patrol/game-image.hpp"
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -14,9 +15,7 @@ bool validDestination(Position p) {
     return std::abs(p.x)<=limit && std::abs(p.y)<=limit && std::abs(p.z)<=limit;
 }
 namespace {
-// VIper waypoint ABI for Scarlett 1.0.2.1. LARP names this mapped image after the
-// original title hash. Check both relevant code sites as well as the image identity.
-constexpr wchar_t imageName[]=L"larp-image-b99f876b74d4a77f.dll";
+// VIper waypoint ABI for Scarlett 1.0.2.1. Check both relevant code sites as well as the image identity.
 constexpr DWORD setterRva=0x022e06e0, managerRva=0x074fc268, getterRva=0x00d8a760;
 constexpr BYTE setterBytes[]={0x48,0x83,0xec,0x38,0xc5,0xfb,0x10,0x02,0x48,0x8d,0x54,0x24,
     0x28,0x4d,0x89,0xc8,0xc5,0xfb,0x11,0x02,0xc5,0xfa,0x11,0x52,0x08,0xe8,0x52,0xfc,0xff,0xff};
@@ -34,7 +33,7 @@ bool accessible(const void* ptr,size_t n,const void* image=nullptr,bool code=fal
     return offset<=region.RegionSize && n<=region.RegionSize-offset;
 }
 BYTE* retailImage() {
-    auto base=reinterpret_cast<BYTE*>(GetModuleHandleW(imageName));
+    auto base=reinterpret_cast<BYTE*>(gameImage());
     if(!base || !accessible(base,sizeof(IMAGE_DOS_HEADER),base)) return nullptr;
     auto dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
     if(dos->e_magic!=IMAGE_DOS_SIGNATURE || dos->e_lfanew<=0 || dos->e_lfanew>0x10000) return nullptr;

@@ -385,7 +385,7 @@ static void paintMenu(HWND game) {
         // Person actions belong to the game's focus list. Keep keyboard
         // shortcuts active without also drawing a second FR prompt.
         const auto menuActions=targetMask&(patrol::BookPrompt|patrol::StopEscortPrompt|
-            patrol::RearLeftPrompt|patrol::RearRightPrompt|patrol::FrontPrompt);
+            patrol::RearLeftPrompt|patrol::RearRightPrompt|patrol::FrontPrompt|patrol::TakeOutPrompt);
         const bool vehicleHint=displayedField.label && !tow && displayedField.car.valid();
         auto reply=closedNotice(); // a live call offer keeps its prompt when feedback joins it
         const bool replying=!reply.empty();

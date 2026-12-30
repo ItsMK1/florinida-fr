@@ -298,10 +298,10 @@ struct PriorityScene {
     }
     void trackDriver(Ped me,Ped driver,ULONGLONG now) {
         // Looking the other way does not lose a driver close by, and neither does a car passing between.
-        const bool inSight=(closeTo(me,driver,60.f) || IS_ENTITY_ON_SCREEN(driver)) && HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,driver,TRUE,FALSE);
+        const bool inSight=(closeTo(me,driver,60.f) || IS_ENTITY_ON_SCREEN(driver)) && HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,driver,TRUE,FALSE) || unitSees(driver);
         if(!inSight && hadVisual && now-sightTime<2500)return;
         if(inSight) {
-            lastSeen=position(driver); sightTime=now;
+            lastSeen=position(driver); sightTime=now;buffaloLocator.seen(now);
             if(!hadVisual) {instruction=L"Dispatch: visual regained."; report(instruction);}
             // PatrolIntel owns timed road and direction reports for all pursuits.
         } else if(hadVisual) {instruction=L"Visual lost. Search the last known street."; report(instruction);}

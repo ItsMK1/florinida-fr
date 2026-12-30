@@ -50,6 +50,18 @@ static void exerciseRadioHotkeys(){
     require(GetPrivateProfileIntW(L"Keyboard",L"FieldAction",0,file)==VK_F9);
     startControlEdit(FieldAction);press(VK_ESCAPE);require(keys[FieldAction]==VK_F9 && !editingControl);
     {
+        // My changed keys: only what differs from the defaults. Hotkeys itself still lists everything.
+        const auto everything=choices(state).size();
+        const auto keptKeys=keys,keptChords=chords;const auto keptRows=rowBindings;const auto keptPads=padRows;
+        defaultKeys=keys;defaultKeys[FieldAction]=VK_NUMPAD0;defaultChords=chords;rowBindings={};padRows={};
+        changePage(Page::Patrol);pick(L"My changed keys");activate();
+        require(menu==Page::Hotkeys && choices(state).size()==1 && choices(state)[0].tool==Tool::EditBinding && choices(state)[0].arg==FieldAction);
+        require(std::wstring(choices(state)[0].label).find(L"F9")!=std::wstring::npos);
+        keys[FieldAction]=VK_NUMPAD0;require(choices(state).size()==1 && choices(state)[0].tool==Tool::Empty);
+        keys=keptKeys;chords=keptChords;rowBindings=keptRows;padRows=keptPads;
+        changePage(Page::Patrol);changePage(Page::Hotkeys);require(choices(state).size()==everything);
+    }
+    {
         // Through the real hook: Enter opens the editor on the tick after its key-down, so its repeat and
         // release arrive while editing. Neither is the new key, and the next Enter still works.
         const auto hook=[](UINT vk,bool down){

@@ -19,6 +19,7 @@ struct Responders {
         if(car->agency){std::string name;for(const wchar_t* c=car->label;*c;++c)name+=static_cast<char>(*c);return name;}
         return car==&::fleet::montagne?"Montagne":car==&::fleet::marked[0]?"Lowline":car==&::fleet::hamlet[0]?"Hamlet Stanier":"Hamlet Granger";
     }
+    static constexpr uint64_t wakePhysics=0x0F1DF8CF8EFCEE52ull,aggression=0x35EFB1C358CE09F7ull;
     static constexpr uint64_t chase=0xC72F525F537C4E24ull,engine=0x3465D18749B305EBull,
         followVehicle=0xF9D91C4903ABA560ull,groundChase=0xFC9C4CACC3F7571Cull,
         chaseGap=0x5341B1229C649BD0ull,
@@ -90,6 +91,7 @@ struct Responders {
         unsigned stuckOrders=0; // drive orders since the car last got closer
         bool movedUp=false;ULONGLONG nextMoveUp=0;
         ULONGLONG nextDrive=0,lastProgress=0,boardSince=0,nextSirenCheck=0;
+        Vector3 hoverAt{};ULONGLONG hoverSince=0;unsigned launches=0; // air unit that has not moved since dispatch
         ULONGLONG nextBoard[2]{};
         std::vector<Ped> additionalPatients;
         float routeBest=10000.f;
@@ -644,6 +646,9 @@ struct Responders {
             const auto old=fitBasePart(car,slot,part);
             if(old && part)removed.push_back({slot,old});
         }
+        // A fresh Lowline is a random civilian version, and six of its ten have no licence plate.
+        if(trim.model==::fleet::marked[0].model)for(const auto& [slot,part]:{std::pair{0xe6190438u,0x00d34c67u},std::pair{0xa239ac32u,0x65bfe5e1u}})
+            if(!fittedSlot(car,slot))vh::invoke<void>(installPart,car,part,FALSE);
         serviceTrim(car,Action::RequestGround,&trim);
         // Check the station trim and the title's slot before fitting each.
         if(vh::runtime.exists(itemSlot))for(const auto& [slot,part]:stationExtras){
@@ -771,6 +776,18 @@ struct Responders {
         combatNote(u,CombatNote::Ended,summary,now);
         u.combatTarget={};u.fight={};u.nextTask=0;
     }
+    // Who fired last, whoever was watching. Eight is more than any scene has.
+    struct Shot {Ped who{};ULONGLONG at=0;};
+    static inline std::array<Shot,8> shots{};
+    static void noteShot(Ped p,ULONGLONG now){
+        auto* slot=&shots[0];
+        for(auto& s:shots){if(s.who==p){slot=&s;break;}if(s.at<slot->at)slot=&s;}
+        *slot={p,now};
+    }
+    static ULONGLONG shotLately(Ped p,ULONGLONG now){
+        for(const auto& s:shots)if(s.who==p && s.at && now-s.at<4000)return s.at;
+        return 0;
+    }
     // Every tick of a ground officer on foot, and watchFire() between ticks. Only a shot seen from a tracked suspect with
     // a firearm authorizes combat. A combat flag, flight or a gun in hand never does.
     // True while the engagement owns the officer's tasks.
@@ -784,10 +801,16 @@ struct Responders {
         const auto sees=[&](Ped p){return HAS_ENTITY_CLEAR_LOS_TO_ENTITY(u.crew,p,TRUE,FALSE)!=0;};
         bool inView=u.combatTarget.valid() && sees(u.combatTarget);
         if(now>=u.combatAfter)for(auto p:withIncidentPeds(trafficStop.driver,suspect)){
-            if(!exists(p) || !vh::invoke<bool>(pedShooting,p))continue;
+            if(!exists(p))continue;
+            // The officer rarely looks at the very instant of a shot. One in the last few seconds counts once they see the shooter.
+            // The shooting flag lingers after they give up: that is never a new shot.
+            const bool justEnded=p==u.endedTarget && now-u.endedAt<500;
+            if(!justEnded && vh::invoke<bool>(pedShooting,p) && !combatOver(u.crew,p))noteShot(p,now);
+            if(!shotLately(p,now))continue;
             // Stay with a shooter in view before turning to another one.
             if(inView && p!=u.combatTarget)continue;
-            if(p==u.endedTarget && now-u.endedAt<500)continue;
+            // After a surrender or a lost gun only a new shot counts, never the one before it.
+            if(p==u.endedTarget && shotLately(p,now)<=u.endedAt)continue;
             if(combatOver(u.crew,p) || !sees(p))continue;
             if(p!=u.combatTarget){
                 if(!IS_PED_ON_FOOT(u.crew) || groundPursuit(me).driver.valid())break;
@@ -796,7 +819,7 @@ struct Responders {
                 u.combatTarget=p;inView=true;
                 combatNote(u,CombatNote::Authorized,"Backup / active shooter confirmed / combat authorized",now);
             }
-            u.threat=p;u.shotAt=now;
+            u.threat=p;u.shotAt=shotLately(p,now);
             break;
         }
         if(!u.combatTarget.valid())return false;
@@ -870,6 +893,33 @@ struct Responders {
         combatNote(u,CombatNote::Ordered,order,now);
         return true;
     }
+    // The aircraft is held still while its version is fitted. A player saw it stay frozen in the air: release it again and
+    // repeat the order, then give up instead of leaving it there. False once the unit is gone.
+    bool launched(Unit& u,Vector3 point,ULONGLONG now){
+        if(u.phase!=Phase::EnRoute)return true;
+        if(!u.hoverSince || distance(point,u.hoverAt)>5.f){u.hoverAt=point;u.hoverSince=now;return true;}
+        if(now-u.hoverSince<4000)return true;
+        u.hoverSince=now;
+        char line[96];
+        sprintf_s(line,"Air support / not moving / release %u of 4 / frozen %d",++u.launches,vh::runtime.exists(frozen)?int(vh::invoke<bool>(frozen,u.car)):-1);
+        fleetSample(line);
+        if(u.launches>4){finish(u);reportUnit(L"Air support could not launch. Request it again.");return false;}
+        if(vh::runtime.exists(freezePosition))vh::invoke<void>(freezePosition,u.car,FALSE);
+        if(vh::runtime.exists(wakePhysics))vh::invoke<void>(wakePhysics,u.car);
+        vh::invoke<void>(engine,u.car,TRUE,TRUE,FALSE);
+        u.nextTask=0;
+        return true;
+    }
+    // Any unit with a clear view of them right now.
+    bool sees(Ped p)const{
+        for(const auto& u:units){
+            if(!exists(u.crew) || !exists(u.car))continue;
+            const auto a=types[u.kind].action;
+            if((a==Action::RequestAir && closeTo(u.car,p,300.f)) || (a==Action::RequestGround && closeTo(u.crew,p,120.f)))
+                if(HAS_ENTITY_CLEAR_LOS_TO_ENTITY(u.crew,p,TRUE,FALSE))return true;
+        }
+        return false;
+    }
     static Ped airTarget(Ped me) {
         const auto runner=activeRunner();
         if(runner.valid())return runner;
@@ -934,10 +984,11 @@ struct Responders {
             const bool moved=u.ahead!=before;
             if(changed || lost || stuck || moved) {
                 vh::invoke<void>(FlightDrive::ability,u.crew,1.f);
+                if(vh::runtime.exists(aggression))vh::invoke<void>(aggression,u.crew,1.f);
                 u.followingVehicle=u.ahead.valid() || !native || (!changed && !moved && vh::runtime.exists(followVehicle));
                 if(!u.followingVehicle){
                     vh::invoke<void>(groundChase,u.crew,driver,0);
-                    if(vh::runtime.exists(chaseGap))vh::invoke<void>(chaseGap,u.crew,15.f);
+                    if(vh::runtime.exists(chaseGap))vh::invoke<void>(chaseGap,u.crew,8.f);
                     u.chaseCheck=now+3500;
                     fleetSample("Backup / native chase / suspect driver");
                 }else{
@@ -2149,9 +2200,10 @@ struct Responders {
         u.marker.update(markerName.c_str(),point,"blip_style_friendly",false,icon(s.action),true,colorFriendly);
         if(s.action==Action::RequestAir) {
             if(GET_PED_IN_VEHICLE_SEAT(u.car,-1)!=u.crew) {finish(u);reportUnit(L"Air support lost the pilot.");return;}
+            if(!launched(u,point,now))return;
             const auto subject=airTarget(me);
             bool sight=false;
-            if(subject!=me && closeTo(u.car,subject,200.f) && point.z-position(subject).z>8.f){
+            if(subject!=me && closeTo(u.car,subject,300.f) && point.z-position(subject).z>8.f){
                 sight=HAS_ENTITY_CLEAR_LOS_TO_ENTITY(u.crew,subject,TRUE,FALSE);
                 if(!sight && !IS_PED_ON_FOOT(subject)){
                     const auto vehicle=GET_VEHICLE_PED_IS_USING(subject,FALSE);
@@ -2161,17 +2213,18 @@ struct Responders {
             }
             if(sight)u.lastSighting=now;
             else if(subject!=me && subject==u.focus && u.visual && now-u.lastSighting<=1500)sight=true;
-            const auto target=sight?subject:me;
+            // Keep flying after them for a while: only the marker needs a clear view.
+            const auto target=sight || (subject!=me && ((u.lastSighting && subject==u.focus && now-u.lastSighting<20000) || closeTo(me,subject,250.f)))?subject:me;
             if(target!=u.focus || now>=u.nextTask) {
                 u.focus=target; u.nextTask=now+8000;
                 vh::invoke<void>(chase,u.crew,target,Vector3{0,-22.f,48.f,0});
             }
             const bool overhead=std::hypot(point.x-position(target).x,point.y-position(target).y)<85.f && point.z-position(target).z>10.f;
             if(overhead && u.phase==Phase::EnRoute) {u.phase=Phase::Working;u.expires=now+240000; reportUnit(L"Air support overhead.");}
-            if(sight!=u.visual)reportUnit(sight?L"Air unit has the suspect in sight.":L"Air unit lost visual. Returning to the requesting officer.");
+            if(sight!=u.visual)reportUnit(sight?L"Air unit has the suspect in sight.":L"Air unit lost visual. Searching.");
             u.visual=sight;
             if(sight)u.expires=now+240000;
-            const bool blip=sight && !chaseMarkerExpired(target);
+            const bool blip=sight && !chaseMarked(target); // a chase has its own marker, kept fresh by this sighting
             u.contactMarker.update(blip?"Air unit sighting":"",blip?position(target):Vector3{},"blip_style_objective",false,nullptr,true);
             return;
         }
@@ -2390,3 +2443,4 @@ struct Responders {
     }
 };
 Responders responders;
+bool unitSees(Ped p){return responders.sees(p);}

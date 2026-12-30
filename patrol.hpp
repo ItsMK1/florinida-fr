@@ -68,7 +68,7 @@ const std::vector<Entry>& uniforms();
 enum Prompt : unsigned { FreezePrompt=1, CuffPrompt=2, EscortPrompt=4, StopEscortPrompt=8, SearchPrompt=16,
     RearLeftPrompt=32, RearRightPrompt=64, FrontPrompt=128, BookPrompt=256, MarkTowPrompt=512,
     // Set only with CuffPrompt, when this exact person is under a freeze order (or the stopped suspect).
-    FrozenPrompt=1024 };
+    FrozenPrompt=1024, TakeOutPrompt=2048 };
 struct TargetPrompt { unsigned mask=0; Ped ped{}; Vehicle car{}; };
 TargetPrompt targetOptions();
 TargetPrompt towMarkOption();

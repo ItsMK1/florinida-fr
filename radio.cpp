@@ -1,5 +1,6 @@
 #include <windows.h>
 #include "patrol/menu-input.hpp"
+#include "patrol/game-image.hpp"
 #include "radial-direction.hpp"
 #include <array>
 #include <deque>
@@ -55,7 +56,7 @@ static_assert(std::size(reflectionLabels)==ffrlight::brightnessCount && std::siz
 
 enum class State { Off, Available, Busy, Offer, EnRoute, Scene, Reported };
 enum class Page { Radio, Tools, Coordinates, Dial, Patrol, Fleet, Armory, Locker, Workshop, Notebook, Board, MDT, Traffic, Requests, Dialogue, Transmissions, Custody, StationServices, Occupants, Lighting, Hotkeys, Dispatch, K9, Scene };
-enum class Tool { None, Show, ShowH, Copy, CopyH, Waypoint, Station, Coordinates, Paste, Submit, Log, Dial, Character, Navigate, PatrolAction, FollowLead, FileLocally, Interview, InspectVehicle, DriverReport, FileOffline, ReadEntry, PreviewCall, Disposition, StandDown, Empty, Terminal, DialogueChoice, ReadTransmission, EditBinding, Department, Soon, BeginShift, SelectUnit, DispatchSetting, LightSetting, K9Command, AgencyGroup, BodyCam, RadarLimit };
+enum class Tool { None, Show, ShowH, Copy, CopyH, Waypoint, Station, Coordinates, Paste, Submit, Log, Dial, Character, Navigate, PatrolAction, FollowLead, FileLocally, Interview, InspectVehicle, DriverReport, FileOffline, ReadEntry, PreviewCall, Disposition, StandDown, Empty, Terminal, DialogueChoice, ReadTransmission, EditBinding, Department, Soon, BeginShift, SelectUnit, DispatchSetting, LightSetting, K9Command, AgencyGroup, BodyCam, RadarLimit, ChangedKeys };
 // Until the unit is assigned, patrol and automatic calls remain off.
 enum class SignIn { Groups, Departments, Station, Callsigns };
 static SignIn signIn=SignIn::Groups;
@@ -203,6 +204,7 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
     static const Choice custodyLink=link(L"Custody and transport",Page::Custody);
     static const Choice stationServices=link(L"Station services",Page::StationServices);
     static const Choice hotkeys=link(L"Hotkeys",Page::Hotkeys);
+    static const Choice changedKeys{L"My changed keys",{},"",Tool::ChangedKeys};
     static std::vector<Choice> stopOptions{action(L"Pull over vehicle ahead",A::TrafficStop),askID,talk,
         link(L"Driver and vehicle",Page::Occupants),link(L"Scene and evidence",Page::Scene),units,mdtLink,action(L"End traffic stop",A::EndTrafficStop),
         action(plateCheckLabel,A::RadioPlate),action(L"Radar and plate reader on / off",A::ToggleRadar),
@@ -228,7 +230,7 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
     }
     static const std::vector<Choice> police{askID,talk,action(L"Order to freeze",A::Freeze),custodyLink,link(L"Driver and vehicle",Page::Occupants),
         link(L"Scene and evidence",Page::Scene),link(L"K9 Patrol",Page::K9),link(L"Emergency lighting",Page::Lighting),mdtLink,
-        stationServices,link(L"Dispatch settings",Page::Dispatch),hotkeys};
+        stationServices,link(L"Dispatch settings",Page::Dispatch),hotkeys,changedKeys};
     // 0.7.0 Test #5: the VIbrant FR presets by their real names; the companion decides availability.
     // Two settings rows follow the presets, so preset order and preset shortcuts are unchanged.
     if(menu==Page::Lighting){
@@ -245,7 +247,7 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
         return lighting;
     }
     static const std::vector<Choice> custody{action(L"Cuff subject",A::Cuff),action(L"Search stopped subject",A::Search),
-        action(L"Walking escort",A::Drag),action(L"Put in car",A::Seat),action(L"Request prisoner pickup",A::Pickup),
+        action(L"Walking escort",A::Drag),action(L"Put in or take out of car",A::Seat),action(L"Request prisoner pickup",A::Pickup),
         action(L"Book at jail intake",A::Book),action(L"Release subject",A::Release)};
     static const std::vector<Choice> facilities{link(L"Vehicle motor pool",Page::Fleet),link(L"Vehicle workshop",Page::Workshop),link(L"Armory",Page::Armory),link(L"Locker",Page::Locker)};
     if(menu==Page::Custody) return custody;
@@ -299,8 +301,8 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
         }
         return rows;
     }();
-    static const std::vector<Choice> off{{L"Go on duty",{},"",Tool::BeginShift},station,notes,hotkeys};
-    static const std::vector<Choice> deskOff{station,notes,hotkeys}; // on duty at the station's own point
+    static const std::vector<Choice> off{{L"Go on duty",{},"",Tool::BeginShift},station,notes,hotkeys,changedKeys};
+    static const std::vector<Choice> deskOff{station,notes,hotkeys,changedKeys}; // on duty at the station's own point
     static const auto signs=[]{
         std::vector<Choice> rows;
         for(const auto& sign:patrolAudio::callsigns)
@@ -491,10 +493,10 @@ enum Control { Toggle, Up, Down, Select, Back, Phone, PhoneBack, Freeze, Cuff, T
 static constexpr const wchar_t* controlNames[]{L"Toggle",L"Up",L"Down",L"Select",L"Back",L"PhoneOpen",L"PhoneBack",L"Freeze",L"Cuff",L"ToolsToggle",L"FleetPickup",
     L"QuickFreeze",L"QuickCuff",L"QuickDrag",L"QuickSeat",L"QuickMDT",L"QuickStop",L"FieldAction",L"MarkTow",L"QuickRadar",L"QuickTackle",L"QuickReady",L"QuickLock",L"Radial"};
 static constexpr const wchar_t* controlLabels[]{L"Open radio",L"Browse up",L"Browse down",L"Select",L"Back",L"Phone open",L"Phone back",L"Context left",L"Context right",L"Coordinate tools",L"Motor pool pickup",
-    L"Freeze",L"Cuff",L"Escort",L"Seat",L"Mobile data terminal",L"Pull over",L"Suggested action",L"Mark empty car for tow",L"ALPR and lidar (driver)",L"Tackle",
+    L"Freeze",L"Cuff",L"Escort",L"Seat / take out",L"Mobile data terminal",L"Pull over",L"Suggested action",L"Mark empty car for tow",L"ALPR and lidar (driver)",L"Tackle",
     L"Ready stance (hand by holster)",L"Lock radar speed (driver)",L"Action wheel"};
 static_assert(std::size(controlNames)==Count && std::size(controlLabels)==Count);
-static std::array<UINT,Count> keys,chords;
+static std::array<UINT,Count> keys,chords,defaultKeys,defaultChords;
 static std::array<bool,Count> held;
 static std::array<bool,256> captured;
 static std::array<bool,256> responseHeld{};
@@ -527,6 +529,7 @@ static ContextButton contextButton(unsigned mask,bool primary) {
         if((mask&SearchPrompt) && (mask&CuffPrompt)) return {Action::Search,L"Search subject"};
         if(mask&FreezePrompt) return {Action::Freeze,L"Order to freeze"};
     } else {
+        if(mask&TakeOutPrompt) return {Action::Seat,L"Take out of car"};
         if(mask&RearLeftPrompt) return {Action::Seat,L"Seat in rear left"};
         if(mask&RearRightPrompt) return {Action::Seat,L"Seat in rear right"};
         if(mask&FrontPrompt) return {Action::Seat,L"Seat in front passenger seat"};
@@ -973,7 +976,7 @@ static void changePage(Page next) {
     if(next==Page::MDT && !patrol::mdcInReach()) {positionNote=mdcElsewhere;return;}
     clearBindingInput();
     conversationWorld=false;
-    if(next==Page::Hotkeys) hotkeysOrigin=menu;
+    if(next==Page::Hotkeys) {hotkeysOrigin=menu;changedKeysOnly=false;}
     if((next==Page::K9 || next==Page::Occupants || next==Page::Scene) && menu!=next) subpageOrigin=menu;
     if(menu==Page::Dialogue && next!=menu) {conversationMenu::leave();radioAudio.endTalk();}
     if(next==Page::Requests && menu!=Page::Transmissions) requestsOrigin=menu;
@@ -1294,6 +1297,7 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
             return;
         case Tool::Terminal: terminal::choose(); return;
         case Tool::EditBinding: startControlEdit(item.arg); return;
+        case Tool::ChangedKeys: changePage(Page::Hotkeys);changedKeysOnly=true;return;
         case Tool::Disposition: {
             const auto reading=readIncident(stop().id);
             if(reading.finished) fileReport(reading.detail);
@@ -2035,6 +2039,7 @@ static DWORD WINAPI run(void* module) {
         XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_LEFT_THUMB};
     static_assert(std::size(defaults)==Count);
     for (size_t i=0;i<Count;++i) {
+        defaultKeys[i]=defaults[i];defaultChords[i]=pads[i];
         keys[i]=keyboardBinding(controlNames[i],defaults[i]);
         chords[i]=binding(L"Controller",controlNames[i],pads[i],65535);
     }
@@ -2099,7 +2104,7 @@ static DWORD WINAPI run(void* module) {
                          binding(L"Audio",L"DialogueVoice",1,1)!=0,binding(L"Audio",L"DispatchVolume",volume,100))) record("Windows speech fallback unavailable");
     if(binding(L"Audio",L"PocketDispatch",1,1) && radioAudio.loadVoice((HMODULE)module))
         record("Dispatch / Pocket TTS voice bank loaded");
-    record("Florinida FR 1.1.0 test 1 / OFF DUTY / D3D12 menu");
+    record("Florinida FR 1.1.0 test 2 / OFF DUTY / D3D12 menu");
     record(menuInput::isVodka() ? "Input / VODKA / local menu and ViceHook controller"
                                 : "Input / LARP / checking optional controller input");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }

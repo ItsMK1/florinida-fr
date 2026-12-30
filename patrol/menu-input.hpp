@@ -84,12 +84,7 @@ struct Adapter {
         storePad(s,now);
         return s;
     }
-    // LARP: never writes a page. Only an open wheel blocks pad navigation.
-    void pump(ULONGLONG now) {
-        publish(now);
-        if(block && wheelHeld(now)) block(2);
-    }
-    // VODKA. Run only on the ViceHook script callback. Release navigation immediately
+    // Run only on the ViceHook script callback. Release navigation immediately
     // when the menu closes, or after 500 ms if the UI stops responding.
     void poll(Page& state,ULONGLONG now) {
         const PadSample s=publish(now);

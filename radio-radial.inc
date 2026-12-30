@@ -57,7 +57,7 @@ inline Slots layout(const patrol::WheelContext& c) {
             if(c.can(A::Talk))s[1]=talk;
             if(c.can(A::Search))s[2]=command(A::Search,L"Search",FlorinidaIconSearchPerson,L"Prisoner");
             if(c.can(A::Drag))s[3]=command(A::Drag,(c.person.mask&patrol::StopEscortPrompt)?L"Stop Escort":L"Escort",FlorinidaIconEscort,L"Prisoner");
-            if(c.can(A::Seat))s[4]=command(A::Seat,L"Seat",FlorinidaIconSeat,L"Prisoner");
+            if(c.can(A::Seat))s[4]=command(A::Seat,(c.person.mask&patrol::TakeOutPrompt)?L"Take Out":L"Seat",FlorinidaIconSeat,L"Prisoner");
             if(c.can(A::RequestEMS))s[7]=command(A::RequestEMS,L"EMS",FlorinidaIconMedical,L"Injured person");
             break;
         case patrol::WheelMode::TrafficStop:

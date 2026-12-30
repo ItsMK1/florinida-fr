@@ -4,13 +4,12 @@ struct PursuitLocator {
     Vehicle vehicle{};
     ULONGLONG until=0;
     void start(Ped ped,Vehicle car,ULONGLONG now) { driver=ped; vehicle=car; until=now+5000; }
+    void seen(ULONGLONG now) { if(driver.valid())until=now+5000; } // the marker stays 5 s after the last sighting
     bool expired(Ped ped,ULONGLONG now) const { return driver.valid() && driver==ped && now>=until; }
 };
 PursuitLocator buffaloLocator,trafficLocator;
-bool chaseMarkerExpired(Ped ped) {
-    const auto now=GetTickCount64();
-    return buffaloLocator.expired(ped,now) || trafficLocator.expired(ped,now);
-}
+bool chaseMarked(Ped ped){return ped.valid() && (buffaloLocator.driver==ped || trafficLocator.driver==ped);}
+bool unitSees(Ped p); // patrol/responders.inc: a backup car or the air unit has them in view
 
 // Out of sight for this long and a driver has escaped. Someone still close by is hiding, not gone.
 ULONGLONG escapeAfter(Ped me,Ped driver){return closeTo(me,driver,120.f)?90000:30000;}

@@ -25,6 +25,25 @@
     }
     custody(Action::Seat,player);
     expect(stage==Custody::Seated && !seatReclaims && !seatIssued && !seatDriver.valid());
+    {
+        // 1.1.0: the same key takes them out again. Not while driving, and they stand still once out.
+        const auto tkMe=officerPosition;const auto tkExits=passengerExits;const auto tkWrites=seatWrites;
+        static decltype(vh::runtime.call) tkCall;static float tkSpeed;tkCall=vh::runtime.call;tkSpeed=0;
+        vh::runtime.call=[]()->uint64_t*{
+            static uint64_t out[4]{};
+            if(current==0x5ACC207E04945AEFull && args[0]==car.a){std::memcpy(out,&tkSpeed,sizeof tkSpeed);return out;}
+            return tkCall();
+        };
+        expect(contextFor(player,Entity{civilian}).mask&TakeOutPrompt);
+        officerPosition.x+=40.f;expect(!(contextFor(player).mask&TakeOutPrompt) && custody(Action::Seat,player).find(L"Stand beside")==0);
+        officerPosition=tkMe;tkSpeed=9.f;expect(custody(Action::Seat,player).find(L"Stop the car")==0 && stage==Custody::Seated);
+        tkSpeed=0;
+        expect(custody(Action::Seat,player)==L"Prisoner stepping out." && passengerExits==tkExits+1);
+        expect(stage==Custody::Cuffed && !transport.valid() && suspect==civilian && cuffedHold.check && seatWrites==tkWrites);
+        monitor(player);expect(stage==Custody::Cuffed && seatWrites==tkWrites); // never put back
+        seated={};occupied=-2;vh::runtime.call=tkCall;stage=Custody::Cuffed;cuffedHold={};
+        custody(Action::Seat,player);expect(stage==Custody::Seated);
+    }
     const auto spHolds=passengerHolds;
     monitor(player); expect(passengerHolds==spHolds);
     officerDriving=true; monitor(player); expect(passengerHolds==spHolds+1 && seatDriver==player);

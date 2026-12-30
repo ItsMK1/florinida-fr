@@ -8,7 +8,7 @@ Patrol Leonida in GTA VI single-player for any of 17 police, sheriff and highway
 
 FFR adapts [CopHolster 0.7.8](https://github.com/dutchxarms/GTA6-Copholster) and K9 Patrol 0.8.20 with permission from **DutchxArms** and uses [VIbrant 0.15.5](https://github.com/properrrr/VIbrant) by **Proper** for emergency lighting. [Full credits](CREDITS.md)
 
-**LARP + LARP Frontier + VODKA** · [Release notes and known issues](RELEASE-NOTES.md) · [Public releases](https://github.com/ItsMK1/florinida-fr/releases)
+**LARP + LARP Frontier + VODKA + Vodka Continued + Suspect + Darner + VIctory Bogdy + Mandy + Clancy** · [Release notes and known issues](RELEASE-NOTES.md) · [Public releases](https://github.com/ItsMK1/florinida-fr/releases)
 
 [First shift](#your-first-shift) · [Controls](#controls) · [Dispatch](#dispatch) · [Traffic stops](#traffic-stops) · [Evidence](#searches-and-evidence) · [Custody](#custody-and-booking) · [MDT](#mobile-data-terminal) · [Support](#troubleshooting)
 
@@ -25,9 +25,16 @@ Use Windows x64 with Scarlett **1.0.2.1**. Both downloads include VIbrant FR and
 
 | Launcher | Folder to select | Fresh ViceHook without ViceMenu | Before starting |
 | --- | --- | --- | --- |
-| LARP | Folder containing `series-x.cmd` or `series-s.cmd` | 0.15.0 | Use your usual profile. |
+| LARP | Folder containing `series-x.cmd` or `series-s.cmd`, or `larp.exe` with `larp_runtime.dll` | 0.15.0 | Use your usual profile. |
 | LARP Frontier | Active installation with `launcher.cmd` and the `bin` folder | 0.15.0 | Select the game installation if you have several tracks. |
 | VODKA or VODKA Continued | Folder containing `vodka.exe` or `vodka-continued.exe` | 0.15.0 | Enable native mods. Check the extra mods folder for an older copy of the plugin. |
+| Suspect | `%LOCALAPPDATA%\Suspect`, or the data folder you chose | 0.15.0 | Not the folder with its launcher: Suspect only reads mods from its data folder. |
+| Darner | Folder containing `darner.exe` | 0.15.0 | Not its inner `native` folder. |
+| VIctory Bogdy | The version folder with `victory-amd.exe` or `victory-nvidia.exe` | 0.15.0 | A new Bogdy version has its own folder. Run Setup again for it. |
+| Mandy | Folder containing `leonida.exe` | 0.15.0 | |
+| Clancy | Folder that contains `bin\clancy.exe` | 0.15.0 | |
+
+Only VODKA has been played with this version. The other runners are detected by Setup, and their players still need to confirm the mod in game.
 
 **Upgrading from 0.6.0?** Setup preserves your existing ViceHook. If F2 patterns are unavailable, check for an older runtime. VIbrant FR needs a VISE host. Use one compatible [ViceHook](https://github.com/0x000NULL/vicehook/releases/tag/v0.15.0) installation and check compatibility with your other mods before changing it.
 
@@ -64,7 +71,7 @@ Once the vehicle is stationary, walk to the driver's window. Use the displayed l
 
 ### 4. Book a suspect or request pickup
 
-For a suspect you intend to arrest, use the person prompts or **Numpad 1** to freeze and **Numpad 2** to cuff. Stand close behind them and wait for **Handcuffs confirmed**. Use **Numpad 3** to escort them to a free passenger door and **Numpad 4** to seat them.
+For a suspect you intend to arrest, use the person prompts or **Numpad 1** to freeze and **Numpad 2** to cuff. Stand close behind them and wait for **Handcuffs confirmed**. Use **Numpad 3** to escort them to a free passenger door and **Numpad 4** to seat them. Stand at their door and press **Numpad 4** again to take them out.
 
 Drive to **Jail intake**. Open **T → Police services → Custody and transport → Book at jail intake**. Choose the charges, read how strong each case is and confirm. For a roadside transfer, choose **Request prisoner pickup** instead and wait for **Prisoner aboard**. If another suspect remains, return to the call before filing its outcome.
 
@@ -74,7 +81,7 @@ Choose **Go off duty**. The notebook records your time on duty, cleared calls, c
 
 ## Controls
 
-These are fresh-install defaults. With Num Lock on, the numeric keypad provides field shortcuts. Use **Police services → Hotkeys** to check your own bindings after an upgrade.
+These are fresh-install defaults. With Num Lock on, the numeric keypad provides field shortcuts. Use **Police services → Hotkeys** to check your own bindings after an upgrade, or **My changed keys** for only the ones you changed.
 
 | Input | Action |
 | --- | --- |

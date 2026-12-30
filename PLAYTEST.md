@@ -124,7 +124,7 @@ Do each one when you reach that part of the shift.
 
 **First shift in Key Lento** · [Controls](#controls) · [Calls](#the-eight-calls) · [Known issues](#what-to-expect) · [Report a problem](#report-a-problem)
 
-One installer covers **LARP, LARP Frontier and VODKA**. A player on VODKA 0.7.3 confirmed radio access, duty and an active Stabbing call after manually reinstalling ViceHook. Frontier still needs a live test. See [Testing](TESTING.md) for test coverage.
+One installer covers **LARP, LARP Frontier, VODKA, Vodka Continued, Suspect, Darner, VIctory Bogdy, Mandy and Clancy**. Only VODKA is confirmed for this build. A player on VODKA 0.7.3 confirmed radio access, duty and an active Stabbing call after manually reinstalling ViceHook. Frontier still needs a live test. See [Testing](TESTING.md) for test coverage.
 
 ## Install or update
 

@@ -30,7 +30,7 @@ internal sealed class SetupWindow : Form
         var banner = new PictureBox {Image = Setup.Artwork("banner"), SizeMode = PictureBoxSizeMode.Zoom,
             BackColor = Color.FromArgb(8,28,48)};
         banner.SetBounds(0,0,744,248); Controls.Add(banner);
-        var label = new Label {Text="LARP, LARP Frontier or VODKA launcher folder", AutoSize=true};
+        var label = new Label {Text="Folder of your runner", AutoSize=true};
         label.Location = new Point(24,264); Controls.Add(label);
         notes.Text="Release notes for "+Setup.Version;
         notes.TextAlign=ContentAlignment.MiddleRight;notes.SetBounds(458,260,260,26);
@@ -109,7 +109,7 @@ internal sealed class SetupWindow : Form
                 (output.Contains("ViceHook repaired.") ? "ViceHook 0.9.1 installed. The old DLL is in mods as a .bak file. " : "")+
                 (launcher=="VODKA" ? "Enable native mods in VODKA. Check the extra mods folder for duplicate copies before launching." :
                     launcher=="LARP Frontier" ? "Start LARP Frontier and press T in free roam." :
-                    "Start your usual LARP launcher.");
+                    "Start the game the way you usually do.");
         } catch(Exception e) {
             confirmingRepair=!repair && action!="Uninstall" && e.Message.StartsWith("ViceHook repair available.",StringComparison.Ordinal);
             lastResult=confirmingRepair ? e.Message : action+" failed. "+e.Message;

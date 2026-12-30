@@ -1,4 +1,5 @@
 #pragma once
+#include "game-image.hpp"
 #include "types.h"
 #include <windows.h>
 #include <cstring>
@@ -28,7 +29,7 @@ struct Engine {
     bool ready(){
         if(failed)return false;
         if(!image){
-            auto base=reinterpret_cast<const BYTE*>(GetModuleHandleW(L"larp-image-b99f876b74d4a77f.dll"));
+            auto base=reinterpret_cast<const BYTE*>(gameImage());
             if(!compatible(base))return false;
             image=base;
         }

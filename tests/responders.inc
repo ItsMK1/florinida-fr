@@ -1617,18 +1617,44 @@ static void exerciseResponders() {
             incidentPeds[0]=original;buffaloLocator={};cuffs=wasCuffed;
         }
         if(spec.action==Action::RequestAir) {
+            {
+                // A player saw it hang in the air. It is released again while it does not move, then given up.
+                static decltype(vh::runtime.call) hangCall;static int hangFree,hangWake;hangCall=vh::runtime.call;hangFree=hangWake=0;
+                vh::runtime.call=[]()->uint64_t*{
+                    static uint64_t none[4]{};
+                    if(current==patrol::freezePosition && args[0]==car.a && !args.at(2)){++hangFree;return none;}
+                    if(current==Responders::wakePhysics){++hangWake;return none;}
+                    return hangCall();
+                };
+                Responders hang;hang.units.assign(1,unit);auto& stuck=hang.units[0];
+                stuck.phase=Responders::Phase::EnRoute;stuck.hoverSince=0;stuck.launches=0;
+                const ULONGLONG from=GetTickCount64();Vector3 at{5,5,60,0};
+                expect(hang.launched(stuck,at,from) && hang.launched(stuck,at,from+3900) && !hangFree);
+                expect(hang.launched(stuck,at,from+4100) && hangFree==1 && hangWake==1 && !stuck.nextTask);
+                at.x+=30.f;expect(hang.launched(stuck,at,from+8300) && hangFree==1); // it flies: left alone
+                for(int again=1;again<=3;++again)expect(hang.launched(stuck,at,from+8300+4000*again) && hangFree==1+again);
+                const auto kept=desired.duty;desired.duty=false;stuck.car=stuck.pursuitCar={};stuck.crew=stuck.partner=stuck.helmetLender={}; // the give-up must not remove the shared unit
+                expect(!hang.launched(stuck,at,from+8300+16000) && hangFree==4);desired.duty=kept;
+                vh::runtime.call=hangCall;
+            }
             padPosition={0,0,50,0};service.nextTick=0;service.update(player,true,shift);
             expect(airOrders>0 && unit.phase==Responders::Phase::Working);
             expect(spec.model==0x58fc7079f9a30abaull && unit.markings && !unit.trimRetries);
             const bool oldCuffs=cuffs;const auto originalActor=incidentPeds[0];cuffs=false;
             incidentPeds[0]=civilian;hasSight=true;service.tick(unit,spec,player,GetTickCount64());
             expect(unit.visual && unit.focus==civilian);
+            expect(service.sees(civilian));hasSight=false;expect(!service.sees(civilian));hasSight=true;
             service.drawSearchlight(true,shift);expect(lightDraws==1);
             hasSight=false;service.tick(unit,spec,player,GetTickCount64()+500);
             expect(unit.visual && unit.focus==civilian);
             unit.lastSighting=GetTickCount64()-2000;service.drawSearchlight(true,shift);expect(lightDraws==1);
             hasSight=false;service.tick(unit,spec,player,GetTickCount64());
-            expect(!unit.visual && unit.focus==player);service.drawSearchlight(true,shift);expect(lightDraws==1);
+            expect(!unit.visual && unit.focus==civilian); // still searching for them
+            {
+                const auto airOfficer=officerPosition;officerPosition.x+=900.f;unit.lastSighting=GetTickCount64()-21000;
+                service.tick(unit,spec,player,GetTickCount64());expect(!unit.visual && unit.focus==player);officerPosition=airOfficer;
+            }
+            service.drawSearchlight(true,shift);expect(lightDraws==1);
             hasSight=true;incidentPeds[0]=originalActor;cuffs=oldCuffs;
         } else {
             padPosition=unit.curb;service.nextTick=0;service.update(player,true,shift);
@@ -2014,6 +2040,7 @@ static void exerciseResponders() {
                 for(auto at=from;at<=to;at+=500)service.tick(who,backupSpec,player,t+at);
             };
             auto armedScene=[&](bool drawn){
+                Responders::shots={};
                 auto made=fresh(Responders::Phase::Working,civilian);
                 incidentPeds[0]=civilian;suspectArmed=suspectFiring=true;officerArmed=drawn;
                 return made;
@@ -2089,10 +2116,19 @@ static void exerciseResponders() {
                 expect(unit.combatTarget==civilian && crewClears==clearsBefore+1 && heldScene==pauses+1 && backupCombat==fights+1);
                 hasSight=true;suspectFiring=false;run(unit,2000,2000);
                 expect(backupCombat==fights+2 && officerFighting);
-                hasSight=false;suspectFiring=true;run(unit,2500,6000);
+                hasSight=false;suspectFiring=true;run(unit,2500,8000);
                 expect(!unit.combatTarget.valid() && !officerFighting && unit.threat==civilian && backupCombat==fights+2);
                 service.work(unit,Action::RequestGround,player);
                 expect(crewWalks==walks && crewClears==clearsBefore+2);
+            }
+            {
+                // A shot fired while no officer was looking still counts for a few seconds, then never again.
+                auto unit=armedScene(true);const auto fights=backupCombat;
+                hasSight=false;run(unit,0,500);suspectFiring=false;
+                expect(backupCombat==fights);
+                hasSight=true;run(unit,2000,2000);expect(backupCombat==fights+1 && unit.combatTarget==civilian);
+                unit=armedScene(true);hasSight=false;run(unit,0,500);suspectFiring=false;hasSight=true;
+                run(unit,5000,5000);expect(backupCombat==fights+1 && !unit.combatTarget.valid());
             }
             // Under order, hands up, restrained, down, disarmed, lost and out of range each stop
             // the fight on the next tick, even while the shooting flag lingers.
@@ -2177,6 +2213,10 @@ static void exerciseResponders() {
                 expect(!r10Unit.combatTarget.valid() && !officerFighting && crewClears==r10Clears+1);
                 busyTask=-1;r10Watch(360);
                 expect(!r10Unit.combatTarget.valid() && backupCombat==r10Fights+1);
+                // Nor does the shot they fired before giving up, however recent. A new one does.
+                suspectFiring=false;r10Fast.nextTick=t+5000;r10Watch(950);
+                expect(!r10Unit.combatTarget.valid() && backupCombat==r10Fights+1);
+                suspectFiring=true;r10Watch(1010);expect(r10Unit.combatTarget==civilian && backupCombat==r10Fights+2);
                 // Lost sight stops the fire at once. Flickering sight neither re-orders nor repeats the pause.
                 r10Arm();r10Fights=backupCombat;r10Clears=crewClears;const auto r10Pauses=heldScene;
                 r10Watch(10);suspectFiring=false;

@@ -44,7 +44,7 @@ internal static class Setup
         using (var source = zip.GetEntry("assets/branding/florinida-fr-" + file + ".png").Open())
         using (var image = Image.FromStream(source)) return new Bitmap(image);
     }
-    internal const string ChooseLauncher = "Choose a LARP (series-x.cmd or series-s.cmd), LARP Frontier (launcher.cmd and bin) or VODKA (vodka.exe or vodka-continued.exe) folder.";
+    internal const string ChooseLauncher = "Choose the folder of your runner: LARP, LARP Frontier, VODKA, Vodka Continued, Suspect, Darner, VIctory Bogdy, Mandy or Clancy.";
     static bool Frontier(string root)
     {
         // A Frontier installation may also include both regular Series scripts.
@@ -52,12 +52,32 @@ internal static class Setup
         return File.Exists(Path.Combine(root, "launcher.cmd")) &&
             new[]{"larp.exe","launch.ps1","launcher.ps1","tracks.ps1"}.All(f => File.Exists(Path.Combine(root,"bin",f)));
     }
+    static string Local(string name) { return Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? "", name); }
+    // Suspect reads mods from its data folder, never from beside its launcher. home.txt names the folder if it was moved.
+    static List<string> SuspectData()
+    {
+        var data = new List<string>{ Local("Suspect"), Local("VIctorySuspect") };
+        try {
+            string moved = Path.Combine(data[0], "home.txt");
+            if (File.Exists(moved)) data.Add((File.ReadLines(moved).FirstOrDefault() ?? "").Trim());
+        } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        return data.Where(p => Regex.IsMatch(p, @"^[a-zA-Z]:[\\/]")).Select(p => p.TrimEnd('\\','/')).ToList();
+    }
+    // Same rules as Get-FlorinidaLauncher in Install-patrol-runtime.ps1.
+    static readonly string[,] Runners = {
+        {"larp_runtime.dll","LARP"},{"darner.exe","Darner"},{"victory-amd.exe","VIctory Bogdy"},{"victory-nvidia.exe","VIctory Bogdy"},
+        {@"native\victory-amd.exe","VIctory Bogdy"},{@"native\victory-nvidia.exe","VIctory Bogdy"},{"leonida.exe","Mandy"},{@"bin\clancy.exe","Clancy"} };
     internal static string Launcher(string root)
     {
         if (!Directory.Exists(root)) return null;
         if (new[]{"vodka.exe","vodka-continued.exe"}.Any(f => File.Exists(Path.Combine(root, f)))) return "VODKA";
         if (Frontier(root)) return "LARP Frontier";
         if (File.Exists(Path.Combine(root, "series-x.cmd")) || File.Exists(Path.Combine(root, "series-s.cmd"))) return "LARP";
+        string folder = Path.GetFullPath(root).TrimEnd('\\','/');
+        if (SuspectData().Contains(folder, StringComparer.OrdinalIgnoreCase)) return "Suspect";
+        // The inner native folder holds a second copy of the program. Mods go beside the outer one.
+        if (Path.GetFileName(folder).Equals("native", StringComparison.OrdinalIgnoreCase)) return null;
+        for (int i = 0; i < Runners.GetLength(0); ++i) if (File.Exists(Path.Combine(root, Runners[i,0]))) return Runners[i,1];
         return null;
     }
     internal static bool Valid(string root) { return Launcher(root) != null; }
@@ -91,7 +111,11 @@ internal static class Setup
                 if (Regex.IsMatch(active, @"^[a-zA-Z]:[\\/]") && Frontier(active)) add(active);
             }
         } catch (IOException) { } catch (UnauthorizedAccessException) { } catch (ArgumentException) { }
-        foreach (var name in new[]{"larp","larp-znver5","larp-bench","larp-diag","vodka","vodka-continued","vodka-launcher"})
+        foreach (var folder in SuspectData()) add(folder);
+        try { foreach (var version in Directory.EnumerateDirectories(Local(@"VIctoryBogdy\launcher\versions"))) add(version); }
+        catch (IOException) { } catch (UnauthorizedAccessException) { }
+        foreach (var name in new[]{"larp","larp-znver5","larp-bench","larp-diag","vodka","vodka-continued","vodka-launcher",
+            "darner","victory-amd","victory-nvidia","leonida","mandy-launcher","clancy"})
         foreach (var process in Process.GetProcessesByName(name))
         using (process) {
             try {

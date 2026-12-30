@@ -62,7 +62,7 @@ WheelContext wheelContextLocked(){
     if(idShift==shift && w.onFoot && !w.stopCar.valid() && w.held.valid() && highlighted==w.held &&
        !(custodyMask&StopEscortPrompt))custodyMask|=EscortPrompt|SearchPrompt;
     const bool atIntake=(custodyMask&BookPrompt) && highlighted==intakeSubject;
-    const bool handling=w.onFoot && (custodyMask&(EscortPrompt|StopEscortPrompt|RearLeftPrompt|RearRightPrompt|FrontPrompt));
+    const bool handling=w.onFoot && (custodyMask&(EscortPrompt|StopEscortPrompt|RearLeftPrompt|RearRightPrompt|FrontPrompt|TakeOutPrompt));
     if(atIntake || (handling && !w.stopPursuit && !w.chaseCar.valid())){
         // The same subject and mask as the field prompt. Never select a different passenger by proximity.
         c.mode=WheelMode::Custody;

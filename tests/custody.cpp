@@ -1640,8 +1640,11 @@ int main(){
             stop.update(player,true,4,startFlight+4500);expect(driveOrders==fleeOrders);
             stop.update(player,true,4,startFlight+6250);expect(driveOrders==fleeOrders+1 && pursuitIndicatorsOff>=4);
             simulatedMission=8;
-            expect(!stop.pursuitMarker.id);
-            trafficSpeed=14;stop.update(player,true,4,startFlight+6500);expect(!stop.pursuitMarker.id);
+            // In view the marker stays. Out of view it lasts five seconds.
+            expect(stop.pursuitMarker.id);
+            trafficSpeed=14;stop.update(player,true,4,startFlight+6500);expect(stop.pursuitMarker.id);
+            {const bool pmSight=hasSight;hasSight=false;trafficLocator.until=startFlight+6600;stop.update(player,true,4,startFlight+6800);
+             expect(!stop.pursuitMarker.id);hasSight=pmSight;}
             expect(cruiseCaps==ambientCaps+1 && driveOverrides==ambientSpeeds+1);
             alive=false;stop.update(player,true,4,startFlight+7000);
             expect(stop.pursuit && claimedDriver && claimedCar);
@@ -1767,7 +1770,7 @@ int main(){
             menuInput::adapter={};
             PadReadLog slowPadLog;
             auto slowPadPump=[&](ULONGLONG tickAt,ULONGLONG took){
-                slowPadMs=took;slowPad.pump(tickAt);slowPadLog.check(slowPad,tickAt);
+                slowPadMs=took;slowPad.poll(menuInput::local,tickAt);slowPadLog.check(slowPad,tickAt);
             };
             fleetSamples.clear();
             slowPadPump(50000,0);slowPadPump(50100,100);expect(fleetSamples.empty()); // 100 ms is not over the limit
@@ -2687,6 +2690,9 @@ evidenceDesk.clear();
                     expect(open==6);
                 }
                 expect(handedOut==std::size(::fleet::statewide));
+                // A player's car came without a licence plate: some police versions leave the plate and its base out.
+                for(const auto& unit: ::fleet::statewide)for(const auto& [slot,part]:unit.base)
+                    if(slot==0xa239ac32u || slot==0xe6190438u)expect(part);
                 // Any other main body leaves a motorcycle invisible.
                 for(const auto& unit: ::fleet::statewide)if(unit.bike())
                     expect(std::find(unit.base.begin(),unit.base.end(),std::pair<unsigned,unsigned>{0xd418625eu,0x8d1271c0u})!=unit.base.end());
@@ -2904,9 +2910,15 @@ evidenceDesk.clear();
         expect(incident.markers[0].markedAt.x!=200.f);
         hasSight=true;actorSpots[0].x=2; incident.update(desired,shift,player);
         expect(incident.hadVisual && incident.markers[0].label=="Fleeing driver");
+        // The marker lasts five seconds after the last sighting and comes back with the next one.
         buffaloLocator.until=GetTickCount64();
         incident.update(desired,shift,player);
-        expect(chaseMarkerExpired(civilian) && !incident.markers[0].id);
+        expect(chaseMarked(civilian) && incident.markers[0].id && buffaloLocator.until>GetTickCount64()+4000);
+        hasSight=false;buffaloLocator.until=GetTickCount64();
+        incident.update(desired,shift,player);
+        expect(!incident.markers[0].id);
+        hasSight=true;incident.update(desired,shift,player);
+        expect(incident.markers[0].id && incident.markers[0].label=="Fleeing driver");
         const auto exitsBefore=passengerExits;
         // Reproduce the divided-road pursuit. Neither a turn, a passing officer,
         // nor streaming another road node should replace the active flight task.

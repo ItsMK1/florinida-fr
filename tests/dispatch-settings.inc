@@ -16,8 +16,8 @@ static void exerciseDispatchSettings(){
     // Reached from Police services: arrests and stops first, settings last.
     changePage(Page::Patrol);
     const auto& police=choices(state);
-    const auto last=police.size()-1;
-    require(std::wstring_view(police[last].label)==L"Hotkeys" && std::wstring_view(police[last-1].label)==L"Dispatch settings");
+    const auto last=police.size()-2;
+    require(std::wstring_view(police[last].label)==L"Hotkeys" && std::wstring_view(police[last-1].label)==L"Dispatch settings" && police[last+1].tool==Tool::ChangedKeys);
     require(police[4].arg==int(Page::Occupants) && police[5].arg==int(Page::Scene) && police[6].arg==int(Page::K9));
     changePage(Page::Scene);require(std::wstring_view(title())==L"SCENE AND EVIDENCE" && choices(state).size()==7);
     tap(VK_LEFT);require(menu==Page::Patrol);
