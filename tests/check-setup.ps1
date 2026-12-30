@@ -331,6 +331,10 @@ $null=RunSetup @('--uninstall',$second)
 Require ([IO.File]::ReadAllText((Join-Path $secondMods 'LeonidaVoices.asi')) -eq 'their own copy') 'Setup changed a voice mod it did not install.'
 $null=RunSetup @('--install',$second)
 $null=RunSetup @('--update',$second,'--voices')
+$kept=@(Get-ChildItem -LiteralPath $secondMods -Filter 'LeonidaVoices.asi.*.bak')
+Require ($kept.Count -eq 1 -and [IO.File]::ReadAllText($kept[0].FullName) -eq 'their own copy') 'Adding our voices lost the player own copy.'
+$null=RunSetup @('--update',$second,'--voices')
+Require (@(Get-ChildItem -LiteralPath $secondMods -Recurse -Filter '*.bak').Count -eq 1) 'Updating our own voices left copies behind.'
 $null=RunSetup @('--uninstall',$second)
 Require (![IO.File]::Exists((Join-Path $secondMods 'LeonidaVoices.asi')) -and [IO.File]::Exists($key)) 'Uninstall left the voices or removed their settings.'
 'PASS: language choice, optional voices, player key kept, separate copy untouched.'

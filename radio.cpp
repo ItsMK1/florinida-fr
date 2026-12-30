@@ -2108,7 +2108,7 @@ static void loadCallouts() {
 static void loadLanguage() {
     wchar_t code[8]{};
     GetPrivateProfileStringW(L"General",L"Language",L"en",code,8,settingsPath.c_str());
-    language::select(language::byCode(code),ownModule);
+    language::select(language::byCode(language::lower(code)),ownModule);
     char line[64];sprintf_s(line,"Language / %ls / %zu texts",language::list[language::selected].code,language::table.size());
     record(line);
 }

@@ -178,6 +178,16 @@ static void exerciseRadioRadial() {
     actionWheel::draw=wheelTestDraw; wheelTestDrawResult=0;
     require(!wheelTestOpen(stopCase,1) && !actionWheel::active() && !actionWheel::paint() && !actionWheel::release() && wheelTestSends==5);
     wheelTestDrawResult=1;
+    // Long translations are shortened to the payload, never written past it.
+    language::load("Scene\tEINSATZORT\nRelease to select\tLoslassen, um zu w\xc3\xa4hlen\nto cancel\tzum Abbrechen\n");language::selected=1;
+    actionWheel::switchHint=L"K";
+    require(wheelTestOpen(stopCase,1) && actionWheel::nextPage() && actionWheel::paint());
+    require(std::wstring_view(wheelTestShown.footer).find(L"EINSATZORT")!=std::wstring_view::npos && wheelTestShown.footer[46]==L'\u2026');
+    language::load("Scene\tEINSATZORT\nRelease to select\tWahl\nto cancel\tEnde\n");
+    require(actionWheel::paint() && wcscmp(wheelTestShown.footer,L"Wahl   K EINSATZORT   Esc Ende")==0); // translated whole, then cut
+    actionWheel::cancel();language::select(0,nullptr);
+    require(wheelTestOpen(stopCase,1) && actionWheel::nextPage() && actionWheel::paint() && wcscmp(wheelTestShown.footer,L"Release to select   K Scene   Esc to cancel")==0);
+    actionWheel::cancel();
 
     actionWheel::draw=savedDraw; actionWheel::snapshot=savedSnapshot; actionWheel::dispatch=savedDispatch;
     actionWheel::directionBegin=savedBegin; actionWheel::directionEnd=savedEnd; actionWheel::directionPoll=savedPoll;

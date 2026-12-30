@@ -18,9 +18,9 @@ bool storyCall()const{return call->incident>=Incident::Drugs;}
 bool withBystanders()const{return attack() || call->incident==Incident::Mugging || isFloridaMan(call->id);}
 // Letting this person go settles their part of the call.
 bool freeToLetGo()const{return call->incident==Incident::Suspicious || (storyCall() && call->incident!=Incident::Mugging);}
-// People who stay where they are for the officer, unless this story made them run.
+// People who stay where they are for the officer, unless this story made them run or one broke free.
 bool waitsForOfficer()const{
-    return !storyRunning && (call->incident==Incident::Domestic || call->incident==Incident::Welfare || call->incident==Incident::Crisis ||
+    return !storyRunning && std::find(brokeFree.begin(),brokeFree.end(),true)==brokeFree.end() && (call->incident==Incident::Domestic || call->incident==Incident::Welfare || call->incident==Incident::Crisis ||
         call->incident==Incident::Crash || call->incident==Incident::Assist);
 }
 const char* storyMarker(size_t i)const{

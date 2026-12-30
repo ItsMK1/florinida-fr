@@ -105,12 +105,12 @@ void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
     if(nearby)++nearbyPasses;
     const bool onScene=exteriorEscape && std::hypot(here.x-anchor.x,here.y-anchor.y)<=exteriorCheckRadius;
     if(!onScene)modelDeadline=0;
+    const bool pair=stabbing || call->incident==Incident::Drugs || call->incident==Incident::Domestic; // both have a part
     // Settle for the actors already standing when slot can't be filled.
     auto startWithPlaced=[&](size_t slot,const char* why) {
         // Never advertise missing actors or start a stabbing without a civilian.
         size_t standing=filled;
         if(!stabbing) for(size_t j=slot+1;j<total;++j) if(exists(incidentPeds[j])) ++standing;
-        const bool pair=stabbing || call->incident==Incident::Drugs || call->incident==Incident::Domestic; // both have a part
         if(standing<(pair?2u:1u)) return false;
         char note[100];
         sprintf_s(note,"Incident / %s / placed %u of %u characters",why,unsigned(standing),unsigned(total));
@@ -158,7 +158,7 @@ void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
         // The map can offer a single landing. Stand the others beside someone already there: spawn() checks the ground.
         // Without this a fight or stabbing waited forever for its second person, and the call looked empty. Shots fired
         // began with one suspect of three. It stops trying after 6 s and starts with the people it has.
-        const bool besideOthers=stabbing || (nearby && !exteriorEscape && nearbyPasses<=12);
+        const bool besideOthers=pair || (nearby && !exteriorEscape && nearbyPasses<=12);
         for(unsigned n=0;!found && besideOthers && filled && n<8;++n) {
             const auto& beside=placed[n%filled];
             const float angle=.7853982f*float(n)+.39f*float(placementPass-1);

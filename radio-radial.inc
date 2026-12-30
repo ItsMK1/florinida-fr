@@ -265,16 +265,18 @@ inline bool paint() {
     if(!isOpen) return false;
     FlorinidaRadialPayload p=wheelPage==WheelPage::K9?composeK9(k9Shown,slots,selected,padMode):
         wheelPage==WheelPage::Scene?composeScene(slots,selected,padMode):compose(shown,slots,selected,padMode);
-    if(switchHint) swprintf_s(p.footer,L"Release to select   %ls %ls   %ls to cancel",switchHint,
+    wchar_t footer[128];wcscpy_s(footer,p.footer); // translated names are longer than the payload's 48
+    if(switchHint) _snwprintf_s(footer,_TRUNCATE,L"Release to select   %ls %ls   %ls to cancel",switchHint,
         wheelPage==WheelPage::Main?L"K9":language::tr(wheelPage==WheelPage::K9?L"Scene":L"Back").c_str(),padMode?L"B":L"Esc");
-    auto local=[](auto& text){
-        auto t=language::tr(text);
+    wcsncpy_s(p.footer,footer,_TRUNCATE);
+    auto local=[](auto& text,const wchar_t* from){
+        auto t=language::tr(from);
         for(size_t gap;t.size()>=std::size(text) && (gap=t.find(L"   "))!=std::wstring::npos;)t.erase(gap,1);
         if(t.size()>=std::size(text))t=t.substr(0,std::size(text)-2)+L"\u2026"; // before the order changes, or Arabic loses its first words
         wcsncpy_s(text,language::visual(t).c_str(),_TRUNCATE);
     };
-    if(language::selected){local(p.context);CharUpperW(p.context); // the renderer only knows A to Z
-        local(p.title);local(p.target);local(p.footer);for(auto& slot:p.slots)local(slot.label);}
+    if(language::selected){local(p.context,p.context);CharUpperW(p.context); // the renderer only knows A to Z
+        local(p.title,p.title);local(p.target,p.target);local(p.footer,footer);for(auto& slot:p.slots)local(slot.label,slot.label);}
     if(!draw || !draw(&p)) { cancel(); return false; }
     visible=true; painted=selected;
     return true;

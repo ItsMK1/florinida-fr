@@ -2042,7 +2042,7 @@ Scene tools	Outils de scène
 Choose a K9 command	Ordres du K9
 K9 ready	K9 prêt
 MAIN	PRINCIPAL
-Release to select	Relâchez pour choisir
+Release to select	Lâchez pour choisir
 to cancel	pour annuler
 Booking target changed. Select the prisoner and open the wheel again.	Cible d'écrou changée. Sélectionnez le détenu et rouvrez la roue.
 That person moved away. Face them and open the wheel again.	La personne s'est éloignée. Faites-lui face et rouvrez la roue.

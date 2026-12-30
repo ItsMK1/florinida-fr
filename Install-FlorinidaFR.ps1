@@ -114,7 +114,7 @@ try {
             $settings=$name -eq 'LeonidaVoices.ini'
             $target=Join-Path $mods $(if($settings){$name}else{$voiceFiles[$name]})
             if($settings -and [IO.File]::Exists($target)){continue}
-            $item=[PSCustomObject]@{Target=$target;Temp="$target.$token.pending";Backup="$target.$token.bak";Replaced=$false;Config=$settings;Original=$null}
+            $item=[PSCustomObject]@{Target=$target;Temp="$target.$token.pending";Backup="$target.$token.bak";Replaced=$false;Config=$settings;Original=$null;Keep=!$voicesOurs}
             $plans+=$item
             [IO.File]::Copy((Join-Path $PSScriptRoot "voices\$name"),$item.Temp)
         }
@@ -154,9 +154,11 @@ try {
     foreach($item in $plans){[IO.File]::Delete($item.Temp)}
     $lock.Dispose()
 }
-foreach($item in $committed){if($item.Replaced -or $item.Removed){[IO.File]::SetAttributes($item.Backup,'Normal');[IO.File]::Delete($item.Backup)}}
+# A Leonida Voices the player installed themself stays beside ours as .bak.
+foreach($item in $committed){if(!$item.Keep -and ($item.Replaced -or $item.Removed)){[IO.File]::SetAttributes($item.Backup,'Normal');[IO.File]::Delete($item.Backup)}}
 if($Voices -eq 'Remove' -and $voicesOurs){Write-Host 'Voices removed. Their settings were kept.'}
 elseif($addVoices){Write-Host 'Voices installed.'}
+if($committed | Where-Object {$_.Keep -and $_.Replaced}){Write-Host 'Your own Leonida Voices files were kept beside the new ones, ending in .bak.'}
 Write-Host "Florinida FR installed in $mods."
 if($launcher -eq 'VODKA'){Write-Host 'Enable native mods in VODKA and launch the game.'}
 elseif($launcher -eq 'LARP Frontier'){Write-Host 'Start LARP Frontier and press T in free roam.'}

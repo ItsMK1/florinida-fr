@@ -2044,8 +2044,8 @@ Scene tools	Einsatzortwerkzeug
 Choose a K9 command	K9-Kommando wählen
 K9 ready	K9 bereit
 MAIN	HAUPT
-Release to select	Loslassen zum Wählen
-to cancel	zum Abbrechen
+Release to select	Loslassen wählt
+to cancel	bricht ab
 Booking target changed. Select the prisoner and open the wheel again.	Einlieferungsziel geändert. Gefangenen wählen und Rad neu öffnen.
 That person moved away. Face them and open the wheel again.	Die Person ist weggegangen. Sieh sie an und öffne das Rad erneut.
 Situation changed. Open the wheel again.	Lage geändert. Öffne das Rad erneut.

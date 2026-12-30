@@ -3,7 +3,7 @@
     struct Thing {Vector3 at{};float heading=0,speed=0;uint64_t in=0;bool dead=false,mission=false,armed=false,cuffed=false;int hp=100;};
     static std::map<uint64_t,Thing> town;
     static uint64_t nextId=5000;
-    static bool red=false;static int hour=12;
+    static bool red=false,oneSpot=false;static int hour=12;
     static std::map<uint64_t,unsigned> calls;
     static float cruiseSet=0,steered=0;
     static uint64_t left=0;
@@ -22,7 +22,7 @@
         const auto number=[](size_t i){float f=0;std::memcpy(&f,&args.at(i),sizeof f);return f;};
         const auto vec=[](size_t i){Vector3 v{};std::memcpy(&v,&args.at(i),sizeof v);return v;};
         switch(current){
-            case 0x75BE663549E37178ull:*reinterpret_cast<Vector3*>(args[3])=vec(0);ret[0]=1;return ret;
+            case 0x75BE663549E37178ull:*reinterpret_cast<Vector3*>(args[3])=oneSpot?Vector3{3.f,0,0,0}:vec(0);ret[0]=1;return ret;
             case 0x34DBCCABDC3002B3ull:*reinterpret_cast<Vector3*>(args[2])=vec(0);*reinterpret_cast<float*>(args[3])=0.f;ret[0]=1;return ret;
             case 0x292E82253C0F6216ull: case 0x272487E09EC3EA2Aull: case 0xD2DC5E5303200848ull: case 0x566D8862467FF9E2ull:
             case 0x03AC94F6EDA40B54ull: ret[0]=1;return ret;
@@ -100,6 +100,15 @@
         one=begin(id,0);go(position(one),900.f);status=pass();
         expect(status.finished && !status.escaped && std::wstring(status.detail).find(L"You left the scene")!=std::wstring::npos);
     }
+    // Someone who broke the cuffs and ran did escape: the call must not say the officer left.
+    one=begin("KL-WELFARE",0);brokeFree[0]=true;at(one).at.x+=900.f;status=pass();
+    expect(std::wstring(status.detail).find(L"You left the scene")==std::wstring::npos);brokeFree[0]=false;
+    // One spot to stand on, found late: the second person of a pair still gets a place beside the first.
+    story.update({},shift,slMe);town.clear();town[slMe.a]={{900.f,0,0,0}};sync(true,"KL-DRUGS",{},true,false,0,2);
+    story.update(desired,shift,slMe);expect(!incidentPeds[0].valid());
+    town[slMe.a].at.x=60.f;story.nearbyPasses=50;oneSpot=true;
+    for(int i=0;i<20 && !story.started;++i){story.retry=story.nextStream=0;story.update(desired,shift,slMe);}
+    expect(story.started && incidentPeds[1].valid());oneSpot=false;
     one=begin("KL-DOMESTIC",99);const auto innocent=incidentPeds[1-story.truth];
     suspect=innocent;stage=Custody::Cuffed;at(innocent).cuffed=true;status=pass();
     expect(status.finished && !(observedCharges(innocent)>>37&1) && std::wstring(status.detail).find(L"other person")!=std::wstring::npos);
