@@ -47,6 +47,8 @@ static std::optional<bool> bookingForTest; // one confirmed intake, taken like t
 static std::optional<bool> mockTakeBooking(){
     return bookingForTest?std::exchange(bookingForTest,std::nullopt):takeBooking();
 }
+static std::optional<IncidentStatus> statusForTest;
+static IncidentStatus testIncidentStatus(const char* id){return statusForTest?*statusForTest:incidentStatus(id);}
 static unsigned lastHandheld=99;
 static void captureHandheld(unsigned wanted){lastHandheld=wanted;setHandheld(wanted);}
 static bool lastMdc=false;
@@ -97,8 +99,10 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #define k9Status mockK9Status
 #define sendK9 mockSendK9
 #define takeBooking mockTakeBooking
+#define incidentStatus testIncidentStatus
 #include "../radio.cpp"
 #undef takeBooking
+#undef incidentStatus
 #undef setHandheld
 #undef wantMdc
 #undef mdcInReach
@@ -988,7 +992,9 @@ static void exerciseCalls() {
         updateFinishedCall({0,0,0},lookout);
         require(notice.find(L"File call outcome")!=notice.npos && notice.find(L"Drive away")==notice.npos);
         updateFinishedCall({900.f,0,0},lookout);require(state==State::Scene);
-        fileReport(L"Suspect escaped. Dispatch issued a lookout.");updateFinishedCall({900.f,0,0},lookout);require(state==State::Available);
+        // Caught far from where it ended: the distance starts again from here.
+        updateFinishedCall({1000.f,0,0},[](const char*){return patrol::IncidentStatus{L"Suspect in custody.",true,true};});require(state==State::Scene);
+        fileReport(L"Suspect escaped. Dispatch issued a lookout.");updateFinishedCall({1200.f,0,0},lookout);require(state==State::Available);
         notice.clear();noticeUntil=0;
     }
     puts("Five active calls, suspended investigations, distance gating, dispatch timing and shift notebook passed.");

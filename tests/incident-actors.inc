@@ -318,6 +318,11 @@
     pickupPassenger={};
     cuffs=true;incident.update(desired,shift,player);
     expect(incidentStatus("KL-STAB").finished && incidentStatus("KL-STAB").detained==1);
+    // Caught again after getting away: custody replaces the lookout on every call.
+    incident.results[0]=PriorityScene::Result::Escaped;suspect=createdActors[0];officer=player;stage=Custody::Cuffed;
+    incident.update(desired,shift,player);
+    expect(incidentStatus("KL-STAB").detained==1 && !incidentStatus("KL-STAB").escaped);
+    suspect={};officer={};stage=Custody::None;
     sync(false,nullptr,{});incident.update(desired,shift,player);
     expect(releases==3 && !incident.actorTarget.valid() && !incidentCivilians[0].valid() && !incidentCivilians[1].valid());
     down={};cuffs=false;

@@ -1131,8 +1131,8 @@ struct PriorityScene {
                 if(call->incident==Incident::Shooting || call->incident==Incident::Fight) {encounterChecks[i]={};encounterChecks[i].released=true;}
             }
             // A wounded actor may recover, be cuffed and enter transport after first being reported down.
-            // A Shots Fired suspect can also be caught after passing the escape boundary.
-            if((result==Result::Down || result==Result::Cleared || (result==Result::Escaped && call->incident==Incident::Shooting)) &&
+            // Anyone can also be caught after passing the escape boundary.
+            if((result==Result::Down || result==Result::Cleared || result==Result::Escaped) &&
                underOrder(ped) && hasCustodyRestraint(ped)) result=Result::Cuffed;
             if(result==Result::Pending) {
                 if(!exists(ped)) result=Result::Escaped;

@@ -1173,7 +1173,9 @@ static void updateFinishedCall(gps::Position here,IncidentReader readIncident=pa
     const bool open=(state==State::EnRoute || state==State::Scene) && stop().incident!=Incident::Report;
     const auto status=open?readIncident(stop().id):patrol::IncidentStatus{};
     if(state!=State::Reported && !status.finished) {finishedAt.reset();finishTold=false;return;}
-    if(!finishedAt) finishedAt=here;
+    // Closing releases the scene, so a suspect the officer is still driving after would be let go:
+    // the distance only starts counting once nobody is on the run.
+    if(!finishedAt || (open && status.escaped)) finishedAt=here;
     if(opened || phoneRequested || gpsStatus==gps::Result::Waiting) return;
     if(open && !finishTold) {
         finishTold=true;
@@ -1182,8 +1184,6 @@ static void updateFinishedCall(gps::Position here,IncidentReader readIncident=pa
         record((std::string(stop().id)+" / finished / "+(status.escaped?"open for the lookout":"closes when the officer leaves")).c_str());
         return;
     }
-    // Closing releases the scene, so a suspect the officer is still driving after would be let go.
-    if(open && status.escaped) return;
     if(std::hypot(here.x-finishedAt->x,here.y-finishedAt->y)<150.f) return;
     if(open) fileReport(status.detail);
     // Only the call's own waypoint is removed, never one the player set.
@@ -1605,7 +1605,7 @@ static void tick() {
                 record("AVAILABLE / jail intake confirmed");
             } else if(*booked && (state==State::Scene || state==State::EnRoute || state==State::Reported)) {
                 const auto reading=patrol::incidentStatus(stop().id);
-                if(state==State::Reported || reading.finished) {
+                if(state==State::Reported || (reading.finished && !reading.escaped)) {
                     if(state!=State::Reported) fileReport(reading.detail);
                     if(assignedWaypoint) {clearingBookedCall=true; route(gps::Action::ClearIfAt);}
                     else closeReport(true);
