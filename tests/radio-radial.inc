@@ -116,6 +116,10 @@ static void exerciseRadioRadial() {
         require(wheelTestOpen(jobCase,5) && wheelTestSlot(5,label,icon,true));
         jobCase.mdc=true;require(wheelTestOpen(jobCase,5) && wheelTestSlot(5,L"Open MDT",FlorinidaIconTablet,true));
     }
+    for(const bool out:{false,true}){
+        auto partnerCase=wheelTestContext(M::OnFoot,{A::Partner},1u);partnerCase.mdc=false;partnerCase.job=A::Partner;partnerCase.partner=out;
+        require(wheelTestOpen(partnerCase,5) && wheelTestSlot(5,out?L"Dismiss Partner":L"Call Partner",out?FlorinidaIconPersonOut:FlorinidaIconEscort,true));
+    }
     footCase.enabled=0x40u; // only Backup: Freeze muted, EMS muted
     require(wheelTestOpen(footCase,7) && wheelTestSlot(1,L"Freeze",FlorinidaIconFreeze,false) && wheelTestSlot(7,L"EMS",FlorinidaIconMedical,false));
     require(!actionWheel::release() && wheelTestSends==3);

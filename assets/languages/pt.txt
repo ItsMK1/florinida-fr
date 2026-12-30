@@ -1,0 +1,2609 @@
+KEY LENTO POLICE	POLÍCIA DE KEY LENTO
+HAMLET POLICE	POLÍCIA DE HAMLET
+VICE CITY POLICE	POLÍCIA DE VICE CITY
+VICE BEACH POLICE	POLÍCIA DE VICE BEACH
+VICE-DALE POLICE	POLÍCIA DE VICE-DALE
+PORT GELLHORN POLICE	POLÍCIA DE PORT GELLHORN
+AMBROSIA POLICE	POLÍCIA DE AMBROSIA
+BELVILLE POLICE	POLÍCIA DE BELVILLE
+CAPRI POLICE	POLÍCIA DE CAPRI
+WANING SANDS POLICE	POLÍCIA DE WANING SANDS
+WATSON BAY POLICE	POLÍCIA DE WATSON BAY
+Kelly County Sheriff	Xerife do Condado de Kelly
+Kelly County	Condado de Kelly
+KELLY SHERIFF	XERIFE DE KELLY
+Leonard County Sheriff	Xerife do Condado de Leonard
+Leonard County	Condado de Leonard
+LEONARD SHERIFF	XERIFE DE LEONARD
+Mariana County Sheriff	Xerife do Condado de Mariana
+Mariana County	Condado de Mariana
+MARIANA SHERIFF	XERIFE DE MARIANA
+Lummox County Sheriff	Xerife do Condado de Lummox
+Lummox County	Condado de Lummox
+LUMMOX SHERIFF	XERIFE DE LUMMOX
+Leonida Highway Patrol	Patrulha Rodoviária de Leonida
+Highway	Rodovia
+HIGHWAY PATROL	POLÍCIA RODOVIÁRIA
+Leonida Park Rangers	Guardas-Parques de Leonida
+Park Ranger	Guarda-Parque
+PARK RANGERS	GUARDAS-PARQUES
+ran a red light	avançou o sinal vermelho
+weaving in the lane	ziguezagueando na faixa
+driving far too slowly	dirigindo devagar demais
+stopped in a traffic lane	parado na faixa de rolamento
+no lights at night	sem faróis à noite
+high beams in traffic	farol alto no trânsito
+driving on a flat tire	rodando com pneu furado
+car not safe for the road	carro sem condições de circular
+illegal U-turn	retorno proibido
+Traffic violation	Infração de trânsito
+Driver	Motorista
+Passenger	Passageiro
+Reporting party	Solicitante
+24/7 clerk	Atendente da 24/7
+Store suspect	Suspeito da loja
+Medical patient	Paciente
+Detained subject	Detido
+Pedestrian	Pedestre
+They drove off before I could settle the pump.	Foram embora antes de eu conseguir cobrar a bomba.
+I kept the pump receipt. It has the sale time and the amount.	Guardei o recibo da bomba. Tem a hora da venda e o valor.
+I saw them leave the store with groceries they hadn't paid for.	Vi saírem da loja com compras que não pagaram.
+I've written down each item that was missing.	Anotei cada item que ficou faltando.
+I used the ATM. I don't know where the wallet went.	Eu usei o caixa eletrônico. Não sei onde a carteira foi parar.
+The machine has a camera. You can check when I was here.	O caixa tem câmera. Dá para ver quando eu estive aqui.
+My parcel was on the porch when the delivery notice came through.	Meu pacote estava na varanda quando chegou o aviso de entrega.
+I can show you the timestamp on the doorbell recording.	Posso mostrar o horário na gravação da campainha.
+I found the boat rail broken this morning.	Encontrei a grade do barco quebrada hoje de manhã.
+The marina manager knows when it was last checked.	O gerente da marina sabe quando foi a última vistoria.
+The vehicle stopped pulling as I reached the forecourt exit.	O veículo perdeu a força quando cheguei à saída do posto.
+It won't move under its own power. I could use a tow.	Ele não anda sozinho. Um guincho viria a calhar.
+I found a sealed cooler after the ferry crew left.	Achei um cooler lacrado depois que a tripulação da balsa saiu.
+There's a ferry sticker on it. I haven't opened it.	Tem um adesivo da balsa nele. Eu não abri.
+I left my cooler at the supermarket after my shift.	Esqueci meu cooler no supermercado depois do turno.
+Check under the handle. There's a dent beside the ferry sticker.	Olhe embaixo da alça. Tem um amassado ao lado do adesivo da balsa.
+Someone scraped my car while we were unloading.	Arranharam meu carro enquanto a gente descarregava.
+There's blue paint on the door. The gas clerk may have seen the van.	Tem tinta azul na porta. O atendente do posto pode ter visto a van.
+A blue delivery van went past with its mirror cracked.	Passou uma van de entregas azul com o retrovisor trincado.
+The pump receipt gives you the time. I couldn't read the plate.	O recibo da bomba mostra a hora. Não consegui ler a placa.
+My keys were on the porch. They were gone when I came back.	Minhas chaves estavam na varanda. Quando voltei, tinham sumido.
+There's a faded pelican on the fob.	O chaveiro tem um pelicano desbotado.
+Someone turned a set of keys in at the desk.	Alguém deixou um molho de chaves no balcão.
+Three keys, a brass tag and a faded pelican fob.	Três chaves, uma plaquinha de latão e um chaveiro de pelicano desbotado.
+Just down the road. Is something wrong?	Só ali na frente. Aconteceu alguma coisa?
+Somewhere I'm now late for, thanks to you.	Para um lugar onde agora estou atrasado, graças ao senhor.
+No. Was it the light? I thought it was still yellow.	Não. Foi o sinal? Achei que ainda estava amarelo.
+You tell me. I was driving just fine.	Me diga o senhor. Eu estava dirigindo direitinho.
+It's mine. Well, it's in my name. I think it's all up to date.	É meu. Bom, está no meu nome. Acho que está tudo em dia.
+It's my car. Run the plate if you don't believe me.	O carro é meu. Consulte a placa se não acredita.
+No! Nothing. I swear.	Não! Nada. Eu juro.
+No. Are you going to ask me that twice?	Não. Vai me perguntar isso duas vezes?
+I wasn't looking. Was I speeding?	Eu não estava olhando. Passei da velocidade?
+Same as everyone else. You just picked me.	Igual a todo mundo. O senhor só escolheu a mim.
+No. Why? What did you hear?	Não. Por quê? O que o senhor ouviu?
+No, and you're not searching my car without a reason.	Não, e o senhor não vai revistar meu carro sem motivo.
+Nothing. I wasn't really paying attention.	Nada. Eu nem estava prestando muita atenção.
+I saw you pull us over for no reason.	Vi o senhor parar a gente sem motivo nenhum.
+We just met, really. I needed a ride.	A gente acabou de se conhecer. Eu precisava de carona.
+Ask the driver.	Pergunte ao motorista.
+Around here? Sort of. I'm just out walking.	Por aqui? Mais ou menos. Só estou dando uma volta.
+Why? Is walking against the law now?	Por quê? Agora andar a pé é proibido?
+Nothing. Just waiting. Is that okay?	Nada. Só esperando. Pode?
+Standing here. Is that a crime?	Estou parado aqui. Isso é crime?
+No. Nothing. Really.	Não. Nada. Sério.
+You'd need a reason to ask me that.	O senhor precisa de um motivo para me perguntar isso.
+No. I don't want to get involved.	Não. Não quero me envolver.
+I didn't see a thing, and I'm busy.	Não vi nada, e estou sem tempo.
+Yeah. Yes. I'm fine. Do I look not fine?	Estou. Sim. Tudo bem. Não pareço bem?
+I was, until you stopped me.	Estava, até o senhor me parar.
+Am I going to jail? Please, just tell me.	Eu vou preso? Por favor, só me diga.
+Yeah. Let me go.	Estou. Me deixe ir.
+It's not what it looks like. I swear.	Não é o que parece. Eu juro.
+I've got nothing to say to you.	Não tenho nada a dizer ao senhor.
+No. Can I go now?	Não. Posso ir agora?
+Are we done here?	Já acabamos?
+Okay. Okay. Thank you. I just get nervous around police.	Tá. Tá bom. Obrigado. É que polícia me deixa nervoso.
+All right. Sorry. It's been a bad day.	Tudo bem. Desculpe. Foi um dia ruim.
+Don't tell me to relax. Just do your job.	Não me mande ficar calmo. Só faça o seu trabalho.
+I already told you. Why are you asking again?	Eu já falei. Por que está perguntando de novo?
+I already answered that.	Já respondi isso.
+Like I said before, that's all there is to it.	Como eu disse antes, é só isso mesmo.
+He told me to empty the register. Then the price sticker fell off his banana.	Ele mandou eu esvaziar o caixa. Aí caiu a etiqueta de preço da banana dele.
+Two of them. One held the banana. The other kept telling him to put it back.	Eram dois. Um segurava a banana. O outro ficava mandando guardar.
+I'm okay. I hit the alarm before I saw what he was holding.	Estou bem. Acionei o alarme antes de ver o que ele segurava.
+We came in for breakfast. This got out of hand.	A gente entrou para tomar café. A coisa saiu do controle.
+Ask my friend whose idea the banana was.	Pergunte ao meu amigo de quem foi a ideia da banana.
+Not really. I took a knock and it hurts, but I can stand.	Mais ou menos. Levei uma pancada e dói, mas consigo ficar em pé.
+I'm okay. Just a bit rattled by what's going on over there.	Estou bem. Só um pouco abalado com o que está rolando ali.
+I'm fine, thanks for checking. Just heading home.	Estou bem, obrigado por perguntar. Só estou indo para casa.
+I'm doing alright, officer. Just passing through.	Tudo certo, seguro. Só estou de passagem.
+No, I'm only a couple of streets from home. Thank you.	Não, estou a poucas ruas de casa. Obrigado.
+I think I know the way. I'll be on my way shortly.	Acho que sei o caminho. Já, já eu vou.
+The traffic stop. Seeing the lights up close made me nervous.	A abordagem. Ver as luzes de perto me deixou nervoso.
+The arrest. I didn't expect to see that on my way past.	A prisão. Não esperava ver aquilo no caminho.
+Yes, I'll head home. It's only a few minutes from here.	Vou para casa, sim. Fica a poucos minutos daqui.
+I'll wait with a friend down the road until I've calmed down.	Vou esperar na casa de um amigo aqui perto até me acalmar.
+Mostly my side. I can move my arms and walk, it's just sore.	Mais do lado. Consigo mexer os braços e andar, só está dolorido.
+If you think it's needed, yes. I'll stay here until they come.	Se o senhor acha preciso, sim. Fico aqui até chegarem.
+I felt faint waiting here. For a moment my vision went blurry.	Quase desmaiei esperando aqui. Por um momento a vista embaçou.
+A few minutes ago. I was standing by the pumps in the heat.	Há poucos minutos. Eu estava perto das bombas, no calor.
+I'm feeling better since the medic saw me. Thank you for staying.	Estou melhor desde que o paramédico me viu. Obrigado por ficar.
+My head feels clearer now. The dizziness has eased.	A cabeça está mais leve agora. A tontura passou um pouco.
+I can hear you. I still feel a little light-headed.	Estou ouvindo. Ainda me sinto um pouco zonzo.
+The medic's checked on me. I told them what happened.	O paramédico já me examinou. Contei o que aconteceu.
+I'll tell the medic about the dizziness.	Vou falar da tontura para o paramédico.
+Thanks for calling them. Could you wait here with me?	Obrigado por chamar. Pode esperar aqui comigo?
+I feel steadier. Please let dispatch know how I'm doing.	Estou mais firme. Avise a central de como estou, por favor.
+Could you ask an ambulance to come and check on me?	Pode pedir uma ambulância para me examinar?
+I'm going to sit in the shade and call someone to pick me up.	Vou sentar na sombra e ligar para alguém me buscar.
+We're picking a friend up at the marina.	Vamos buscar um amigo na marina.
+We just got off work. I'm getting a ride home.	Acabamos de sair do trabalho. Estou pegando carona para casa.
+I'm headed to the marina to pick someone up.	Estou indo à marina buscar uma pessoa.
+I'm on my way home from work.	Estou voltando do trabalho.
+They called a few minutes ago. They're waiting by the dock.	Ligaram há poucos minutos. Estão esperando perto do píer.
+We finished a few minutes ago. I usually take this road.	Terminamos há poucos minutos. Costumo pegar essa rua.
+An old friend. His shift at the docks just ended.	Um velho amigo. O turno dele nas docas acabou agora.
+A friend of ours. We said we'd meet him by the ramp.	Um amigo nosso. Combinamos de encontrar ele perto da rampa.
+I stock shelves at a shop in town. I was on the early shift.	Sou repositor numa loja da cidade. Peguei o turno da manhã.
+I work in a kitchen. We finished cleaning up and left.	Trabalho numa cozinha. Terminamos a limpeza e saímos.
+I saw your lights and pulled over. What happened?	Vi suas luzes e encostei. O que houve?
+I'm not sure why you stopped me, officer.	Não sei por que o senhor me parou.
+I've been driving this car today. You can run the plate.	Estou com este carro o dia todo. Pode consultar a placa.
+I have the paperwork here if you need to check it.	Os documentos estão aqui, se precisar conferir.
+Since I left the house. Nobody else has driven it today.	Desde que saí de casa. Ninguém mais dirigiu hoje.
+It's in the glove box. Should I get it out?	Está no porta-luvas. Posso pegar?
+Just the one. Maybe two. It was hours ago, I think.	Só uma. Talvez duas. Faz horas, eu acho.
+Me? No, no. I'm good to drive, officer. I'm good.	Eu? Não, não. Estou bem para dirigir, seguro. Estou bem.
+I had a beer with lunch. That's all.	Tomei uma cerveja no almoço. Só isso.
+No, officer. Nothing today.	Não, seguro. Hoje nada.
+I don't drink when I have the car.	Eu não bebo quando estou de carro.
+Do I have to? All right. Let me try that again.	Precisa mesmo? Tá bom. Vou tentar de novo.
+Sure. I just blow in here?	Claro. É só soprar aqui?
+About the limit, I think. Maybe a little over.	No limite, eu acho. Talvez um pouco acima.
+I was keeping up with traffic.	Eu estava acompanhando o fluxo.
+There's something in the trunk. I can explain.	Tem uma coisa no porta-malas. Eu posso explicar.
+No. You can look if you want.	Não. Pode olhar se quiser.
+Nothing like that, officer.	Nada disso, seguro.
+We work together. I get a ride home most days.	Trabalhamos juntos. Quase todo dia pego carona.
+We've been friends since school.	Somos amigos desde a escola.
+Meeting a friend. They're running late.	Vou encontrar um amigo. Ele está atrasado.
+Getting some air. It was a long day.	Tomando um ar. O dia foi longo.
+No, just my phone and keys.	Não, só o celular e as chaves.
+Nothing you'd care about, officer.	Nada que interesse ao senhor.
+I was looking out my window when we pulled over.	Eu estava olhando pela janela quando encostamos.
+I was checking my phone. I didn't see much of the road.	Estava mexendo no celular. Quase não vi a rua.
+I saw the lights reflected in the window. That's when I looked back.	Vi as luzes refletidas na janela. Foi aí que olhei para trás.
+Just a message. I looked up when the car slowed down.	Só uma mensagem. Levantei os olhos quando o carro reduziu.
+I live a couple of streets from here.	Moro a umas ruas daqui.
+I'm just passing through town.	Só estou de passagem pela cidade.
+Yes. I saw the whole thing, and I can tell you who did it. Write it down.	Vi, sim. Vi tudo e posso dizer quem foi. Pode anotar.
+I heard traffic, but I didn't see anything I could identify.	Ouvi o trânsito, mas não vi nada que eu possa identificar.
+I've only just got here. I didn't see what happened.	Acabei de chegar. Não vi o que aconteceu.
+I don't know who else got a good look. You'd have to ask them.	Não sei quem mais viu direito. Teria que perguntar.
+I hit the alarm behind the counter when the robbery started.	Acionei o alarme atrás do balcão quando o assalto começou.
+I only saw one person inside, carrying a duffel bag.	Só vi uma pessoa lá dentro, com uma bolsa de viagem.
+Two came in. One of them had a duffel bag.	Entraram dois. Um deles estava com uma bolsa de viagem.
+Three came in together. Only one was carrying a bag.	Entraram três juntos. Só um carregava uma bolsa.
+I couldn't see the lot from the counter. Someone could have been outside.	Do balcão não dava para ver o estacionamento. Podia ter alguém lá fora.
+The one with the bag was closest. I lost sight of the rest behind the shelves.	O da bolsa era o mais perto. Perdi os outros de vista atrás das prateleiras.
+I can talk. I haven't checked on everyone else.	Posso falar. Ainda não vi como estão os outros.
+I was here when the alarm went off. I'll keep my hands up.	Eu estava aqui quando o alarme tocou. Vou ficar de mãos para cima.
+I hear you. I'll stay here, but I don't want to answer questions.	Entendi. Vou ficar aqui, mas não quero responder perguntas.
+I can only tell you what I did. Ask them yourself.	Só posso dizer o que eu fiz. Pergunte a eles.
+I'd like to talk to a lawyer first.	Quero falar com um advogado primeiro.
+I walked in on my own. That's all I'm saying.	Entrei por conta própria. É só o que vou dizer.
+Could you tell me what happens next?	O senhor pode me dizer o que acontece agora?
+I'd like to speak with someone before answering more questions.	Quero falar com alguém antes de responder mais perguntas.
+Yes, please let me call my family. They'll be wondering where I am.	Sim, por favor, me deixe ligar para a família. Vão querer saber onde estou.
+A lawyer, please. I'll wait.	Um advogado, por favor. Eu espero.
+I'll give you my side, but I can't speak for anyone else.	Conto o meu lado, mas não falo por mais ninguém.
+I'd rather not answer questions right now.	Prefiro não responder perguntas agora.
+That's what I remember. I don't want to guess about the rest.	É o que eu lembro. Não quero chutar o resto.
+I don't have anything to add to that.	Não tenho nada a acrescentar.
+I'm listening.	Estou ouvindo.
+Do you have a receipt?	Tem recibo?
+Have you listed the missing items?	Listou os itens que faltam?
+Is there a camera at the ATM?	O caixa eletrônico tem câmera?
+Did you get that on video?	Ficou gravado em vídeo?
+Who knows when the rail was last checked?	Quem sabe da última vistoria da grade?
+Can you move the vehicle?	Consegue mover o veículo?
+Anything distinctive on the cooler?	O cooler tem algo que chame atenção?
+How could I identify your cooler?	Como posso identificar o seu cooler?
+Did the other vehicle leave a mark?	O outro veículo deixou alguma marca?
+Can you narrow down when the van passed?	Sabe dizer mais ou menos quando a van passou?
+Can you describe the key ring?	Como é o chaveiro?
+What specific detail do you remember?	De que detalhe o senhor se lembra?
+Request EMS for this person	Pedir resgate para esta pessoa
+Where does it hurt?	Onde dói?
+Do you want me to get EMS to check you?	Quer que eu chame o resgate para examinar você?
+What rattled you?	O que abalou você?
+Do you have somewhere safe to go?	Tem um lugar seguro para ir?
+Do you need help with anything?	Precisa de ajuda com alguma coisa?
+Where are you headed?	Para onde está indo?
+Do you know why I stopped you?	Sabe por que eu parei você?
+Have you been drinking?	Andou bebendo?
+How fast were you going?	A que velocidade estava?
+Anything illegal in the car?	Tem algo ilegal no carro?
+What did you see from your seat?	O que você viu do seu banco?
+Where were you going?	Para onde vocês iam?
+How do you know the driver?	De onde conhece quem está dirigindo?
+Tell me what happened	Conte o que aconteceu
+Who called in the alarm?	Quem acionou o alarme?
+Is anyone hurt?	Alguém se feriu?
+What happened in the store?	O que aconteceu na loja?
+Do you need anything?	Precisa de alguma coisa?
+Tell me how you felt	Conte como se sentiu
+How do you feel now?	Como está se sentindo?
+Do you want to give an account?	Quer dar o seu relato?
+Are you from around here?	Você é daqui?
+Are you doing okay?	Você está bem?
+What are you doing here?	O que está fazendo aqui?
+Are you carrying anything?	Está portando alguma coisa?
+Reassure them	Tranquilizar
+Did you see what happened?	Viu o que aconteceu?
+When are they expecting you?	Quando esperam você?
+When did your shift end?	Quando acabou seu turno?
+Who are you picking up?	Quem você vai buscar?
+What do you do for work?	Trabalha com o quê?
+What were you checking on your phone?	O que estava vendo no celular?
+What caught your attention?	O que chamou sua atenção?
+Give a breath test	Fazer bafômetro
+Can you identify the vehicle?	Consegue identificar o veículo?
+Where are those papers?	Onde estão esses documentos?
+How long have you had the car today?	Há quanto tempo está com o carro hoje?
+Who else might have seen it?	Quem mais pode ter visto?
+How many came inside?	Quantos entraram?
+Could you see anyone outside?	Viu alguém lá fora?
+Who was closest to you?	Quem estava mais perto de você?
+Was anyone hurt?	Alguém se feriu?
+Do you know the other person?	Conhece a outra pessoa?
+Did you come in alone?	Você entrou sozinho?
+Who would you like to speak to?	Com quem gostaria de falar?
+Is anyone expecting you?	Alguém está esperando você?
+When did it start?	Quando começou?
+How will you get home?	Como vai voltar para casa?
+Talk about the ambulance	Falar da ambulância
+Anything else you want to add?	Quer acrescentar mais alguma coisa?
+Repeat your answer	Repetir a resposta
+Other questions	Outras perguntas
+Conversation ended. The person is no longer available.	Conversa encerrada. A pessoa não está mais disponível.
+EMS not requested. This person isn't waiting for EMS.	Resgate não solicitado. A pessoa não está aguardando resgate.
+EMS not requested. A paramedic is already with this person.	Resgate não solicitado. Já há um paramédico com a pessoa.
+EMS not requested. This person no longer needs treatment.	Resgate não solicitado. A pessoa não precisa mais de atendimento.
+EMS not requested.	Resgate não solicitado.
+Approach the stopped driver or a passenger at their window.	Aproxime-se da janela do motorista ou de um passageiro parado.
+Approach a person on foot and face them. Aim to choose someone in a crowd.	Aproxime-se de um pedestre e olhe para ele. Mire para escolher numa multidão.
+This person is occupied. Try a different contact.	Esta pessoa está ocupada. Tente outra.
+Choose a question.	Escolha uma pergunta.
+ten-eight. Showing you in service. Have a safe shift.	dez-oito. Registrado em serviço. Bom turno.
+All units,	Todas as unidades,
+is in a vehicle pursuit.	está em perseguição veicular.
+copy. One in custody.	entendido. Um sob custódia.
+Copy,	Entendido,
+Code four. Showing you available.	Código quatro. Registrado como disponível.
+ten-seven. Have a good evening.	dez-sete. Boa noite.
+One patrol unit en route.	Uma viatura a caminho.
+Air support is en route.	Apoio aéreo a caminho.
+E M S is en route.	Resgate a caminho.
+Fire crew en route.	Bombeiros a caminho.
+Showing you on scene.	Registrado no local.
+Showing you on a traffic stop.	Registrado em abordagem de trânsito.
+copy. Noted on scene.	entendido. Anotado no local.
+ten-four. Traffic stop noted.	dez-quatro. Abordagem registrada.
+Ten-four,	Dez-quatro,
+Code four. Back in service.	Código quatro. De volta ao serviço.
+ten-four. Noted, one in custody.	dez-quatro. Anotado, um sob custódia.
+dispatch. Status check. Are you code four?	central. Verificação de status. Está código quatro?
+Code four noted.	Código quatro anotado.
+is not answering a status check. Requesting patrol backup.	não responde à verificação de status. Solicitando reforço.
+Seventeen Adam Four, ten-four. Showing you back in service.	Dezessete Adam Quatro, dez-quatro. Registrado de volta ao serviço.
+Seventeen Charlie One, copy your traffic stop on Route 1.	Dezessete Charlie Um, copiada sua abordagem na Route 1.
+Key Lento units, be advised. Road work near the marina entrance until further notice.	Unidades de Key Lento, atenção. Obras na entrada da marina até novo aviso.
+Seventeen Echo Five, copy. Showing you at the station for a report.	Dezessete Echo Cinco, copiado. Registrado na delegacia para relatório.
+Seventeen Adam Four, check the ferry dock for a loose dog. Caller is on scene.	Dezessete Adam Quatro, verifique um cão solto no píer da balsa. Solicitante no local.
+Seventeen Charlie One, your last call is code four. Clear when ready.	Dezessete Charlie Um, seu último chamado está código quatro. Libere quando puder.
+All units, the Arrow Gas forecourt cameras are back online.	Todas as unidades, as câmeras do pátio da Arrow Gas voltaram a funcionar.
+Seventeen Echo Five, ten-four. Showing you on a meal break.	Dezessete Echo Cinco, dez-quatro. Registrado em intervalo de refeição.
+Prisoner transport is en route.	Transporte de presos a caminho.
+roadblock requested. Units are setting up ahead.	bloqueio solicitado. As unidades estão se posicionando à frente.
+Showing you en route to the medical assist.	Registrado a caminho do apoio médico.
+Showing you en route to the robbery in progress.	Registrado a caminho do assalto em andamento.
+Showing you en route to shots fired.	Registrado a caminho dos disparos.
+Showing you responding to the stabbing.	Registrado atendendo ao esfaqueamento.
+Showing you responding to the stolen vehicle.	Registrado atendendo ao veículo roubado.
+Showing you en route.	Registrado a caminho.
+The driver says no to a search. Search again to do it anyway, but the court will throw out what you find.	O motorista nega a revista. Reviste de novo para fazer mesmo assim, mas o tribunal vai anular o que achar.
+at the scene	no local
+Illegal:	Ilegal:
+Vehicle search:	Revista veicular:
+The driver agrees.	O motorista concorda.
+The car is gone.	O carro sumiu.
+Trunk:	Porta-malas:
+Cabin:	Cabine:
+Vehicle is flagged stolen.	Veículo com registro de roubo.
+Stand at the trunk of your patrol car.	Fique no porta-malas da sua viatura.
+filled bag	saco cheio
+filled bags	sacos cheios
+stored in the trunk.	guardados no porta-malas.
+evidence bags taken.	sacos de evidências retirados.
+No evidence within reach.	Nenhuma evidência ao alcance.
+Get evidence bags from the trunk of your patrol car first.	Antes, pegue sacos de evidências no porta-malas da viatura.
+Bagged:	Ensacado:
+bags left. Put it in your trunk.	sacos restantes. Coloque no porta-malas.
+Nobody is linked to it.	Ninguém está ligado a isso.
+No evidence to photograph here.	Não há evidência para fotografar aqui.
+Photo saved as evidence. Items in it:	Foto salva como evidência. Itens nela:
+The knife is on the ground. Collect it as evidence.	A faca está no chão. Recolha como evidência.
+The suspect's gun is on the ground. Collect it as evidence.	A arma do suspeito está no chão. Recolha como evidência.
+Witness statement	Depoimento de testemunha
+given at the scene	dado no local
+Breath test 0.	Bafômetro 0.
+The limit is 0.08. You can arrest the driver for driving under the influence.	O limite é 0.08. Você pode prender o motorista por dirigir embriagado.
+Under the 0.08 limit.	Abaixo do limite de 0.08.
+No alcohol.	Sem álcool.
+at the roadside	na beira da estrada
+over the 0.08 limit	acima do limite de 0.08
+under the limit	abaixo do limite
+Breath test stopped. Stay beside the driver.	Bafômetro interrompido. Fique ao lado do motorista.
+The breath test is still running.	O bafômetro ainda está medindo.
+Breath test: the driver blows until it beeps.	Bafômetro: o motorista sopra até o bipe.
+Stand beside the driver you stopped to give a breath test.	Fique ao lado do motorista abordado para fazer o bafômetro.
+Pull over vehicle ahead	Mandar veículo à frente encostar
+Request coroner for this person	Chamar legista para esta pessoa
+Call EMS for this person	Chamar resgate para esta pessoa
+Request passenger ID	Pedir RG do passageiro
+Request driver's license	Pedir a CNH do motorista
+Ask this person for ID	Pedir identidade a esta pessoa
+Mark vehicle for tow	Marcar veículo p/ guincho
+Dispatch tow for marked vehicle	Enviar guincho ao veículo marcado
+Search stopped vehicle	Revistar veículo parado
+Vice City Motorcycle	Moto de Vice City
+Vice Beach Motorcycle	Moto de Vice Beach
+Vice-Dale Motorcycle	Moto de Vice-Dale
+Capri Motorcycle	Moto de Capri
+Leonard County Motorcycle	Moto de Leonard County
+Lummox County Motorcycle	Moto de Lummox County
+Highway Patrol Motorcycle	Moto da Polícia Rodoviária
+This motorcycle has one set of wheels.	Esta moto tem um único jogo de rodas.
+Could not read the wheels on this vehicle.	Não foi possível ler as rodas deste veículo.
+Could not save this wheel selection.	Não foi possível salvar esta escolha de rodas.
+Wheels saved for future	Rodas salvas para futuros
+Wheel changes unavailable on this build.	Troca de rodas indisponível nesta versão.
+Current wheel item unreadable.	Roda atual ilegível.
+Wheel change unconfirmed. Original wheels requested.	Troca de rodas não confirmada. Rodas originais solicitadas.
+Paint fitting unavailable on this build.	Pintura indisponível nesta versão.
+The vehicle kit did not accept this paint item.	O kit do veículo não aceitou esta pintura.
+No compatible primary paint found. Retry the workshop.	Nenhuma pintura primária compatível. Tente a oficina de novo.
+Patrol white unconfirmed. Check the vehicle paint.	Branco de patrulha não confirmado. Confira a pintura.
+Patrol equipment unconfirmed. Check the vehicle.	Equipamento de patrulha não confirmado. Confira o veículo.
+sheriff black	preto do xerife
+dark green	verde-escuro
+motorcycle paint A	pintura de moto A
+motorcycle paint B	pintura de moto B
+Key Lento Police Lowline	Lowline da Polícia de Key Lento
+Stanier G2 patrol	Stanier G2 de patrulha
+Buffalo patrol	Buffalo de patrulha
+Police Montagne	Montagne da polícia
+Stop in the driver seat at Arrow Gas.	Pare no banco do motorista no Arrow Gas.
+Vehicle service unavailable on this build.	Serviço de veículo indisponível nesta versão.
+Arrow Gas | Vehicle repaired and refueled.	Arrow Gas | Veículo consertado e abastecido.
+Arrow Gas | Repaired. Fuel level unconfirmed.	Arrow Gas | Consertado. Combustível não confirmado.
+Arrow Gas | Tank full. Repair unconfirmed.	Arrow Gas | Tanque cheio. Conserto não confirmado.
+Arrow Gas | Service unconfirmed.	Arrow Gas | Serviço não confirmado.
+Finding clear pedestrian space near the scene.	Procurando espaço livre para pedestres perto da cena.
+Walk a few metres near the marker, clear of parked cars.	Ande alguns metros perto do marcador, longe de carros estacionados.
+Rechecking pedestrian spacing.	Conferindo o espaço dos pedestres.
+Reported person located.	Pessoa relatada localizada.
+Fight located. Stop the attacker.	Briga localizada. Detenha o agressor.
+Knife incident located. Protect the civilians.	Ocorrência com faca localizada. Proteja os civis.
+Multiple suspects located. Account for each suspect.	Vários suspeitos localizados. Dê conta de cada um.
+Shots fired suspect located.	Suspeito dos disparos localizado.
+Suspect surrendering. Approach to cuff.	Suspeito se rendendo. Aproxime-se para algemar.
+Fight in progress. Stop the attacker.	Briga em andamento. Detenha o agressor.
+Knife attack in progress. Protect the civilians.	Ataque com faca em andamento. Proteja os civis.
+Shots fired. Resolve the encounter.	Disparos. Resolva o confronto.
+Cannot read both outfits. Clothes unchanged.	Não foi possível ler os dois trajes. Roupas sem alteração.
+Cannot verify the uniform or face. Clothes unchanged.	Não foi possível verificar o uniforme ou o rosto. Roupas sem alteração.
+Female	Feminino
+uniform is incomplete. Clothes unchanged.	uniforme incompleto. Roupas sem alteração.
+Cannot prepare the uniform. Clothes unchanged.	Não foi possível preparar o uniforme. Roupas sem alteração.
+Cannot fit the uniform to	Não foi possível vestir o uniforme em
+Clothes unchanged.	Roupas sem alteração.
+Uniform check failed. Clothes unchanged.	Falha ao conferir o uniforme. Roupas sem alteração.
+Could not fit the duty belt. Clothes unchanged.	Não foi possível pôr o cinto tático. Roupas sem alteração.
+Could not verify	Não foi possível verificar
+'s appearance. Clothes unchanged.	: aparência não confirmada. Roupas sem alteração.
+Could not remove conflicting clothing. Clothes unchanged.	Não foi possível tirar roupas em conflito. Roupas sem alteração.
+Could not verify the uniform. Clothes unchanged.	Não foi possível verificar o uniforme. Roupas sem alteração.
+Uniform could not load. Clothes unchanged.	O uniforme não carregou. Roupas sem alteração.
+equipped the	vestiu o traje
+Uniform failed. Original outfit restored.	Falha no uniforme. Traje original restaurado.
+Uniform incomplete. Retry Restore story character.	Uniforme incompleto. Tente Restaurar personagem.
+Use Restore story character before dressing	Use Restaurar personagem da história antes de vestir
+Use Restore story character before changing uniform.	Use Restaurar personagem da história antes de trocar de uniforme.
+Switch to	Troque para
+in free roam first.	no modo livre primeiro.
+'s wardrobe is unavailable in this build.	: guarda-roupa indisponível nesta versão.
+Stand at the locker as	Fique no armário jogando como
+uniform could not load.	: uniforme não carregou.
+Put on Cop Jason or Cop Lucia first.	Antes, vista o Jason ou a Lucia de policial.
+Stand at the locker on foot.	Fique a pé diante do armário.
+Cannot read the uniform. Nothing changed.	Não foi possível ler o uniforme. Nada mudou.
+This uniform has no hat in the game.	Este uniforme não tem boné no jogo.
+This uniform has one shirt in the game.	Este uniforme só tem uma camisa no jogo.
+This shirt cannot be changed.	Esta camisa não pode ser trocada.
+This department has no vest.	Este departamento não tem colete.
+That piece did not hold. Previous look restored.	Essa peça não ficou. Visual anterior restaurado.
+The uniform did not hold. Your own clothes were requested back.	O uniforme não ficou. Suas roupas foram pedidas de volta.
+Helmet on.	Capacete posto.
+Helmet off.	Capacete retirado.
+Hat changed.	Boné trocado.
+Hat off.	Boné retirado.
+Shirt changed.	Camisa trocada.
+Vest on.	Colete vestido.
+Vest off.	Colete retirado.
+The game refused the other hats.	O jogo recusou os outros bonés.
+The game refused the other shirt.	O jogo recusou a outra camisa.
+The game refused the vest.	O jogo recusou o colete.
+has no motorcycle unit.	não tem unidade de motos.
+Switch to Jason or Lucia in free roam first.	Antes, troque para Jason ou Lucia no modo livre.
+Your own clothes are not back yet. Try again.	Suas roupas ainda não voltaram. Tente de novo.
+The motorcycle helmet did not fit. Your own clothes were requested back.	O capacete de moto não serviu. Suas roupas foram pedidas de volta.
+motorcycle uniform.	uniforme de motociclista.
+'s original outfit restored.	: traje original restaurado.
+to restore the original outfit.	para restaurar o traje original.
+Waiting to restore	Aguardando restaurar
+'s original outfit.	: traje original.
+K9 on board | Sit unavailable	K9 a bordo | Sentar indisponível
+K9 on board | Sitting	K9 a bordo | Sentado
+Exit failed | Try again	Falha na saída | Tente de novo
+K9 on board	K9 a bordo
+Exit not confirmed | Select Exit to retry	Saída não confirmada | Escolha Sair de novo
+Stop the car before exiting	Pare o carro antes de sair
+K9 exit unavailable	Saída do K9 indisponível
+K9 exiting	K9 saindo
+Exit not confirmed	Saída não confirmada
+K9 could not board | Select Enter to retry	K9 não embarcou | Escolha Entrar de novo
+Enter your car first	Entre no seu carro primeiro
+K9 cannot board a bike	K9 não anda de moto
+Stop to let K9 board	Pare para o K9 embarcar
+Move closer to the car	Chegue mais perto do carro
+K9 is in another vehicle	K9 está em outro veículo
+K9 approaching the car	K9 indo até o carro
+No free passenger seat	Sem banco de passageiro livre
+Seat method unavailable	Método de embarque indisponível
+K9 boarding	K9 embarcando
+K9 boarding.	K9 embarcando.
+K9 already on board.	K9 já está a bordo.
+K9 exiting.	K9 saindo.
+Boarding cancelled	Embarque cancelado
+K9 boarding cancelled.	Embarque do K9 cancelado.
+K9 stays outside.	K9 fica do lado de fora.
+K9 already outside.	K9 já está fora.
+K9 on board.	K9 a bordo.
+Have the K9 exit first.	Mande o K9 sair primeiro.
+K9 could not reach the car	K9 não alcançou o carro
+K9 on board | Front placement	K9 a bordo | Na frente
+K9 on board | Rear placement	K9 a bordo | Atrás
+Seat taken	Banco ocupado
+Entry not confirmed	Entrada não confirmada
+K9 vehicle lost	Veículo do K9 perdido
+Following	Seguindo
+K9 outside	K9 fora
+K9 unavailable	K9 indisponível
+Invalid target | Aim at a person on foot within 100 m	Alvo inválido | Mire em alguém a pé até 100 m
+Tracking	Rastreando
+Contain	Cercar
+Tackle	Derrubar
+Lethal attack | Recall K9	Ataque letal | Chame o K9
+Bite not confirmed | Retrying	Mordida não confirmada | Repetindo
+Holding until cuffs | Recall to stop	Segurando até algemar | Chame para parar
+Spawn K9 ready	K9 pronto para chamar
+K9 unavailable on this build	K9 indisponível nesta versão
+Pose unavailable | Following	Pose indisponível | Seguindo
+Sit failed | Following	Falha ao sentar | Seguindo
+Lie down failed | Following	Falha ao deitar | Seguindo
+Sit	Sentar
+Lie down	Deitar
+Off duty	Fora de serviço
+Shift changed	Turno alterado
+Player unavailable or changed	Jogador indisponível ou alterado
+K9 down or lost | Spawn K9 ready	K9 ferido ou perdido | K9 pronto para chamar
+Target ended	Alvo encerrado
+Stay	Ficar
+K9 unavailable on this build.	K9 indisponível nesta versão.
+Exit the vehicle first.	Saia do veículo primeiro.
+K9 spawn failed. Retry on open ground.	Falha ao chamar o K9. Tente em terreno aberto.
+Stay still on open ground and retry.	Fique parado em terreno aberto e tente de novo.
+Belgian Malinois on duty	Pastor belga malinois em serviço
+K9 on duty.	K9 em serviço.
+Aim at a male Belgian Malinois within 15 m.	Mire em um pastor belga malinois macho até 15 m.
+Existing K9 on duty | gear unchanged	K9 atual em serviço | equipamento igual
+Existing K9 on duty.	K9 atual em serviço.
+K9 healing unavailable on this build.	Cura do K9 indisponível nesta versão.
+The K9 cannot be revived.	O K9 não pode ser reanimado.
+K9 maximum health unavailable.	Vida máxima do K9 indisponível.
+K9 already at full health.	K9 já está com a vida cheia.
+K9 healed.	K9 curado.
+K9 heal not confirmed.	Cura do K9 não confirmada.
+Use the K9 commands.	Use os comandos do K9.
+K9 changed. Check the K9 status and try again.	O K9 mudou. Confira o estado do K9 e tente de novo.
+K9 already on duty.	K9 já está em serviço.
+Spawn K9 first.	Chame o K9 primeiro.
+K9 handler changed.	Condutor do K9 mudou.
+K9 unavailable | Spawn K9 ready	K9 indisponível | K9 pronto para chamar
+K9 unavailable. Spawn or adopt again.	K9 indisponível. Chame ou adote de novo.
+K9 down or lost.	K9 ferido ou perdido.
+K9 auto ride on.	Auto-embarque do K9 ligado.
+K9 auto ride off.	Auto-embarque do K9 desligado.
+K9 follows close.	K9 segue de perto.
+K9 follows at normal distance.	K9 segue à distância normal.
+K9 dismissed | Spawn K9 ready	K9 dispensado | K9 pronto para chamar
+K9 dismissed.	K9 dispensado.
+K9 target changed or not eligible.	Alvo do K9 mudou ou não serve.
+K9 stays.	K9 fica.
+K9 sits.	K9 senta.
+K9 lies down.	K9 deita.
+K9 recalled.	K9 chamado de volta.
+The K9 could not take that order.	O K9 não pôde aceitar essa ordem.
+K9 already holding the subject.	K9 já está segurando o indivíduo.
+K9 tracking.	K9 rastreando.
+K9 containing the subject.	K9 cercando o indivíduo.
+K9 lethal attack.	Ataque letal do K9.
+K9 tackle.	Derrubada do K9.
+K9 target changed. Aim at the person again.	Alvo do K9 mudou. Mire na pessoa de novo.
+Getaway vehicle unavailable. The crew is staying inside.	Carro de fuga indisponível. O bando vai ficar lá dentro.
+Getaway vehicle support unavailable. Request relief.	Sem suporte para carro de fuga. Peça substituição.
+All three getaway spots blocked. Waiting for space.	Os três pontos de fuga estão bloqueados. Esperando espaço.
+Getaway car still loading. Retrying.	Carro de fuga ainda carregando. Tentando de novo.
+Getaway car missed the parking spot. Retrying.	Carro de fuga errou a vaga. Tentando de novo.
+Waiting for the getaway car to become visible.	Esperando o carro de fuga aparecer.
+Getaway vehicle occupied. Checking another spot.	Carro de fuga ocupado. Verificando outro ponto.
+Waiting for the getaway driver.	Esperando o motorista da fuga.
+Waiting for the getaway driver to take the seat.	Esperando o motorista da fuga se sentar.
+Getaway underway. Follow the getaway car.	Fuga em andamento. Siga o carro de fuga.
+Getaway interrupted. Account for the remaining suspects.	Fuga interrompida. Dê conta dos suspeitos restantes.
+Armed standoff outside the store.	Impasse armado em frente à loja.
+Armed standoff at the 24/7.	Impasse armado na 24/7.
+EMS treated the patient. Dispatch can close the medical assist.	O resgate atendeu o paciente. A central pode encerrar o apoio médico.
+Patient recovered before EMS treatment. Report the recovery to dispatch.	O paciente melhorou antes do atendimento. Informe a central.
+The patient died before treatment. Notify dispatch.	O paciente morreu antes do atendimento. Avise a central.
+Patient contact lost. Condition unconfirmed. Notify dispatch.	Contato com o paciente perdido. Estado não confirmado. Avise a central.
+Approach the marked patient. Use Requests > EMS and stay until the crew treats them.	Vá até o paciente marcado. Use Pedidos > Resgate e fique até ser atendido.
+Hands up unconfirmed. Repeat Freeze or release the subject.	Mãos ao alto não confirmadas. Repita Render ou libere a pessoa.
+Partner unavailable on this build.	Parceiro indisponível nesta versão.
+Step out of the car first.	Saia do carro primeiro.
+Partner not ready. Try again.	Parceiro não está pronto. Tente de novo.
+Partner request cancelled.	Pedido de parceiro cancelado.
+Partner could not join you. Try again.	O parceiro não conseguiu vir. Tente de novo.
+Your partner is with you.	Seu parceiro está com você.
+No clear spot beside you. Move and try again.	Sem espaço ao seu lado. Mova-se e tente de novo.
+Let your partner out of the car first.	Deixe seu parceiro sair do carro primeiro.
+Partner dismissed.	Parceiro dispensado.
+Your partner can't ride on a motorcycle.	Seu parceiro não pode ir de moto.
+This vehicle has no seat for your partner.	Este veículo não tem banco para o parceiro.
+The front seat is taken. Your partner waits here.	O banco da frente está ocupado. O parceiro espera aqui.
+Your partner is behind you. Stop to let them catch up.	Seu parceiro ficou para trás. Pare para ele alcançar.
+Your partner is gone. Call them again.	Seu parceiro sumiu. Chame de novo.
+Your partner is down.	Seu parceiro caiu.
+Front	Frente
+Rear	Traseira
+ALPR hit. Plate	Alerta ALPR. Placa
+matches the current vehicle bulletin.	confere com o boletim atual de veículo.
+Streets	Ruas
+near Arrow Gas	perto do Arrow Gas
+near the 24/7	perto da 24/7
+near the marina	perto da marina
+near the residential blocks	perto da área residencial
+near the police station	perto da delegacia
+in Key Lento	em Key Lento
+location unconfirmed	local não confirmado
+All units, BOLO.	Atenção, todos: alerta.
+Shift briefing. BOLO.	Resumo do turno. Veículo procurado.
+plate ending in	placa terminada em
+m ahead,	m à frente,
+Visual lost. Last seen	Visual perdido. Última vez
+Pursuit update.	Perseguição.
+Transport is taking a prisoner to intake.	O transporte está levando um preso para o registro.
+Transport already assigned. Meet the car at the curb.	Transporte já designado. Encontre o carro na calçada.
+Bring a cuffed subject to the curb on foot.	Leve a pé um detido algemado até a calçada.
+Wait for the prisoner to stand before requesting transport.	Espere o preso ficar em pé antes de pedir transporte.
+Transport needs the vehicle and officer spawners.	O transporte precisa dos geradores de veículo e policial.
+Request transport outside beside a road.	Peça o transporte ao ar livre, ao lado de uma rua.
+No clear approach for a transport unit. Try the next curb.	Sem acesso livre para o transporte. Tente a próxima calçada.
+Transport vehicle or officer model could not be loaded. You retain custody.	Modelo do transporte não carregou. O preso continua com você.
+Transport vehicle unavailable. Retry pickup.	Transporte indisponível. Peça a coleta de novo.
+Transport vehicle model could not be confirmed. You retain custody.	Modelo do veículo não confirmado. O preso continua com você.
+Corrections van markings unavailable. You retain custody.	Van prisional sem identificação. O preso continua com você.
+Transport seat unavailable. You retain custody.	Sem lugar no transporte. O preso continua com você.
+Transport officer could not be placed. You retain custody.	Policial do transporte não posicionado. O preso continua com você.
+Transport dispatch cancelled.	Envio do transporte cancelado.
+Transport dispatched. Stay with the prisoner for handoff.	Transporte enviado. Fique com o preso para a entrega.
+Transport tracking ended. Intake unconfirmed.	Rastreio do transporte encerrado. Registro não confirmado.
+Pickup cancelled. No prisoner transferred.	Coleta cancelada. Nenhum preso transferido.
+Prisoner left transport. Intake unconfirmed.	O preso saiu do transporte. Registro não confirmado.
+Transport parked. Officer collecting the prisoner.	Transporte estacionado. Policial buscando o preso.
+Transport escort interrupted. You retain custody.	Escolta do transporte interrompida. O preso continua com você.
+Pickup seat unavailable. You retain custody.	Sem lugar na coleta. O preso continua com você.
+Prisoner aboard. Transport has custody. You can detain another subject.	Preso embarcado, sob custódia do transporte. Você pode deter outro.
+Armed standoff outside the store. Take cover.	Impasse armado em frente à loja. Proteja-se.
+The crew is heading for the getaway car.	O bando está indo para o carro de fuga.
+The 24/7 crew spotted you outside.	O bando da 24/7 viu você lá fora.
+Officer has visual contact at the 24/7.	Policial com contato visual na 24/7.
+Clerk reports a banana. Check both suspects.	Atendente relata uma banana. Verifique os dois suspeitos.
+Dispatch reports a banana at the counter.	A central informa uma banana no balcão.
+Surrender requested. Interview the clerk.	Rendição exigida. Ouça o atendente.
+Surrender requested. Check the counter.	Rendição exigida. Verifique o balcão.
+Robbery suspect fleeing on foot.	Suspeito do assalto fugindo a pé.
+Watch the shop exit for the runner.	Vigie a saída da loja para pegar o fujão.
+Armed accomplice at the counter.	Cúmplice armado no balcão.
+Surrender order given to the accomplice.	Ordem de rendição dada ao cúmplice.
+Dispatch: visual regained.	Central: contato visual retomado.
+Visual lost. Search the last known street.	Contato visual perdido. Procure na última rua vista.
+Approach the assigned location.	Vá até o local indicado.
+Suspect model still loading. Dispatch will retry.	Modelo do suspeito ainda carregando. A central vai tentar de novo.
+No dispatch suspect model available on this build. Request relief.	Sem modelo de suspeito nesta versão. Peça substituição.
+Suspect placement failed. Dispatch will retry.	Falha ao posicionar o suspeito. A central vai tentar de novo.
+Waiting for a clear floor at the 24/7 counter and entrance aisle.	Esperando espaço livre no balcão e na entrada da 24/7.
+Waiting for a confirmed shop floor or street-level floor collision.	Esperando confirmar o piso da loja ou o chão da rua.
+Ground found. Waiting for a confirmed shop interior or ceiling.	Chão encontrado. Esperando confirmar o interior ou o teto da loja.
+Covered outdoor space found. Waiting for shop walls or an interior.	Área coberta externa. Esperando paredes ou o interior da loja.
+Shop floor located. Waiting for room to place both suspects.	Piso da loja localizado. Esperando espaço para os dois suspeitos.
+Armed robbers are holding outside the store. Approach with care.	Assaltantes armados em frente à loja. Aproxime-se com cuidado.
+Robbers spotted outside. Stop the runner and secure the scene.	Assaltantes lá fora. Detenha o fujão e proteja a cena.
+Robbery cancelled. Suspect models did not load.	Assalto cancelado. Os modelos dos suspeitos não carregaram.
+Robbery cancelled. No clear landing outside the shop.	Assalto cancelado. Sem espaço livre em frente à loja.
+Ped spawning unavailable on this build. Request relief.	Criação de pedestres indisponível nesta versão. Peça substituição.
+Patient health interface unavailable on this build. Request relief.	Vida do paciente indisponível nesta versão. Peça substituição.
+Forecourt blocked. Waiting for clear space for the patient.	Pátio bloqueado. Esperando espaço livre para o paciente.
+Patient placement unconfirmed. Dispatch will retry.	Posição do paciente não confirmada. A central vai tentar de novo.
+Could not confirm a living injured patient. Request relief or retry.	Sem paciente vivo confirmado. Peça substituição ou tente de novo.
+Patient located on the forecourt. Approach and request EMS.	Paciente localizado no pátio. Aproxime-se e peça o resgate.
+Waiting for the 24/7 interior to finish loading.	Esperando o interior da 24/7 terminar de carregar.
+Store interior still loading. Dispatch will retry.	Interior da loja ainda carregando. A central vai tentar de novo.
+Waiting for a store suspect to become visible.	Esperando um suspeito da loja aparecer.
+The clerk is inside. Locate the suspects.	O atendente está lá dentro. Localize os suspeitos.
+Armed robbery. Approach the shop entrance on foot.	Assalto à mão armada. Vá a pé até a entrada da loja.
+Vehicle spawner unavailable. Request relief.	Criação de veículos indisponível. Peça substituição.
+Stolen car location occupied. Checking nearby lanes.	Local do carro roubado ocupado. Verificando faixas próximas.
+No clear lane yet. Searching nearby roads.	Ainda sem faixa livre. Procurando nas ruas próximas.
+Waiting for space on Route 1 or the Arrow Gas forecourt.	Esperando espaço na Route 1 ou no pátio do Arrow Gas.
+Suspect vehicle still loading. Dispatch will retry.	Veículo suspeito ainda carregando. A central vai tentar de novo.
+Suspect vehicle missed the road. Dispatch will retry.	Veículo suspeito errou a rua. A central vai tentar de novo.
+Suspect vehicle or driver unavailable. Dispatch will retry.	Veículo ou motorista suspeito indisponível. A central vai tentar de novo.
+Suspect vehicle occupied. Request relief.	Veículo suspeito ocupado. Peça substituição.
+Waiting for the suspect to take the driver's seat.	Esperando o suspeito assumir o volante.
+Reported car located nearby. Follow the vehicle marker.	Carro relatado localizado por perto. Siga o marcador do veículo.
+Stolen car located nearby. Follow the vehicle marker.	Carro roubado localizado por perto. Siga o marcador do veículo.
+Reported car located. Approach the vehicle marker.	Carro relatado localizado. Vá até o marcador do veículo.
+Occupied stolen car located. Approach the vehicle marker.	Carro roubado com ocupante localizado. Vá até o marcador do veículo.
+They are running. Follow on foot.	Estão fugindo. Siga a pé.
+They stopped for you. Freeze them, then talk or search.	Pararam para você. Renda-os, depois converse ou reviste.
+24/7 interior assigned.	Interior da 24/7 atribuído.
+Waiting for street-level collision at the 24/7.	Esperando a colisão da rua na 24/7.
+The clerk is inside the store. Approach to ask about the alarm.	O atendente está dentro da loja. Vá perguntar sobre o alarme.
+Stolen car driver unavailable. Dispatch will retry.	Motorista do carro roubado indisponível. A central vai tentar de novo.
+The driver is fleeing! Keep them in sight.	O motorista está fugindo! Não o perca de vista.
+Stolen car fleeing! Keep the driver in sight.	Carro roubado em fuga! Não perca o motorista de vista.
+Driver is surrendering. Approach to cuff.	O motorista está se rendendo. Aproxime-se para algemar.
+Driver is running. Follow on foot.	O motorista está correndo. Siga a pé.
+One detained. Account for the remaining suspect.	Um detido. Dê conta do outro suspeito.
+You left the scene. Another unit took the call.	Você saiu do local. Outra unidade assumiu o chamado.
+No arrests made. Both people were let go.	Nenhuma prisão. As duas pessoas foram liberadas.
+Drug call closed. One or more people got away.	Ocorrência de drogas encerrada. Alguém escapou.
+Drug call closed. Everyone is accounted for.	Ocorrência de drogas encerrada. Todos foram identificados.
+No arrest made. The person was let go.	Nenhuma prisão. A pessoa foi liberada.
+Suspect escaped. Dispatch issued a lookout.	Suspeito escapou. A central emitiu um alerta.
+Suspect down. Dispatch notified.	Suspeito abatido. Central avisada.
+Suspect in custody.	Suspeito sob custódia.
+Scene cleared. Lookout issued for escaped suspects.	Local liberado. Alerta emitido para os foragidos.
+Suspects accounted for. Check for injuries.	Todos os suspeitos contidos. Verifique se há feridos.
+All suspects in custody.	Todos os suspeitos sob custódia.
+Both robbers escaped. Lookout issued.	Os dois assaltantes escaparam. Alerta emitido.
+Both robbers down. Dispatch notified.	Os dois assaltantes abatidos. Central avisada.
+Both robbers in custody.	Os dois assaltantes sob custódia.
+One robber down. One escaped.	Um assaltante abatido. Um escapou.
+One robber in custody. One down.	Um assaltante sob custódia. Um abatido.
+One robber in custody. One escaped.	Um assaltante sob custódia. Um escapou.
+Traffic stop changed. Open the wheel again.	A abordagem mudou. Abra a roda de novo.
+Traffic stop changed. No vehicle was moved.	A abordagem mudou. Nenhum veículo foi movido.
+Pursuit target changed. Open the wheel again.	Alvo da perseguição mudou. Abra a roda de novo.
+Coroner responding in a Burrito. County markings unconfirmed.	Legista a caminho em um Burrito. Identificação do condado não confirmada.
+Coroner	Legista
+Tow truck	Guincho
+Flatbed	Plataforma
+Finish the current recovery first.	Termine a remoção atual primeiro.
+Stand beside or aim at a stationary civilian car or light truck.	Fique ao lado ou mire num carro ou caminhonete civil parado.
+Vehicle marked. Choose tow truck or flatbed.	Veículo marcado. Escolha guincho ou plataforma.
+Vehicle marked. Have all occupants exit before requesting recovery.	Veículo marcado. Faça todos saírem antes de pedir a remoção.
+blocked after two reroutes. Clear the approach road and request again.	bloqueado após duas novas rotas. Libere o acesso e peça de novo.
+No recovery unit assigned.	Nenhuma unidade de remoção designada.
+The unit has the load and is already departing.	A unidade já está com a carga e de saída.
+Recovery cancelled. Unit released.	Remoção cancelada. Unidade liberada.
+already assigned. Cancel recovery to recall the unit.	já em serviço. Cancele a remoção para chamar de volta.
+Request a recovery unit outside on duty.	Peça a remoção ao ar livre e em serviço.
+Recovery requires vehicle and crew spawning on this build.	A remoção exige criação de veículo e equipe nesta versão.
+Recovery crew or attachment interface unavailable on this build.	Equipe ou engate de remoção indisponível nesta versão.
+Coroner crew movement unavailable on this build.	Movimentação da equipe do legista indisponível nesta versão.
+Carrier deck measurement unavailable on this build.	Medição da plataforma indisponível nesta versão.
+Selected body changed or is out of reach.	O corpo selecionado mudou ou está fora de alcance.
+Marked vehicle unavailable. Mark a stationary vehicle again.	Veículo marcado indisponível. Marque um veículo parado de novo.
+Marked vehicle still occupied. Have everyone exit before recovery.	Veículo marcado ainda ocupado. Faça todos saírem antes da remoção.
+Move within 60 m of the marked vehicle before requesting recovery.	Chegue a até 60 m do veículo marcado antes de pedir a remoção.
+Stand beside or aim at a deceased civilian outdoors.	Fique ao lado ou mire num civil morto ao ar livre.
+Stand beside or aim at an empty, stationary civilian car or light truck.	Fique ao lado ou mire num carro ou caminhonete civil vazio e parado.
+The recovery target is already attached to another entity.	O alvo da remoção já está preso a outra coisa.
+The service vehicle or crew model is unavailable in this build.	Modelo do veículo ou da equipe indisponível nesta versão.
+Recovery dispatch cancelled. Check the scene and try again.	Envio da remoção cancelado. Confira o local e tente de novo.
+No clear loading area nearby.	Sem área livre para carregar por perto.
+No level bay at either end or clear road within 31 m.	Sem vaga plana em nenhuma ponta ou rua livre até 31 m.
+Recovery cancelled. The scene changed while waiting for traffic.	Remoção cancelada. A cena mudou enquanto esperava o trânsito.
+No clear inbound road out of view. Try again from the roadside.	Sem rua livre de chegada fora de vista. Tente da beira da rua.
+No safe truck spawn found on nearby roads. Retry dispatch shortly.	Sem ponto seguro para o caminhão nas ruas próximas. Tente já, já.
+Service vehicle could not reach the approach road.	O veículo de serviço não alcançou o acesso.
+Recovery vehicle model did not match the request.	O modelo do veículo de remoção não bateu com o pedido.
+Tow arm unconfirmed. Vehicle left in place. Request a flatbed.	Braço do guincho não confirmado. Veículo deixado no lugar. Peça a plataforma.
+Recovery bed unavailable. No truck dispatched. Retry or include the log in a report.	Plataforma indisponível. Nenhum caminhão enviado. Tente de novo ou anexe o log ao relatar.
+Recovery conditions changed during vehicle setup. Request cancelled.	As condições mudaram ao preparar o veículo. Pedido cancelado.
+Recovery operator unavailable.	Operador de remoção indisponível.
+Recovery operator model did not match the request.	O modelo do operador não bateu com o pedido.
+Recovery dispatch unconfirmed.	Envio da remoção não confirmado.
+Recovery bed changed during setup. Request a new unit.	A plataforma mudou durante o preparo. Peça outra unidade.
+dispatched. Follow the service-unit blip.	a caminho. Siga o ícone da unidade.
+dispatched. Watch the approach road.	a caminho. Fique de olho no acesso.
+repositioning for a clear loading path.	se reposicionando para abrir caminho de carga.
+waiting for the loading path to clear.	aguardando o caminho de carga ficar livre.
+waiting for space at either end of the vehicle.	aguardando espaço em uma das pontas do veículo.
+No level flatbed confirmed. Vehicle left in place. Request a tow truck.	Sem plataforma nivelada. Veículo deixado no lugar. Peça um guincho.
+No flatbed surface detected. Vehicle left in place. Request a tow truck.	Superfície da plataforma não detectada. Veículo deixado no lugar. Peça um guincho.
+Winch stopped. Check the load and the space behind the truck.	Guincho parado. Confira a carga e o espaço atrás do caminhão.
+Winch lost the vehicle.	O guincho perdeu o veículo.
+loaded. Unit departing.	carregado. Unidade partindo.
+Vehicle did not settle level on the carrier. Recovery cancelled.	O veículo não assentou nivelado. Remoção cancelada.
+Coroner could not reach another casualty. Leaving with those collected.	O legista não alcançou outra vítima. Saindo com as recolhidas.
+Recovery ended without a confirmed removal.	Remoção encerrada sem retirada confirmada.
+Coroner transfer interrupted. Check the remaining patients.	Transferência do legista interrompida. Verifique os demais pacientes.
+Recovery stopped. Target released at the vehicle.	Remoção interrompida. Alvo solto junto ao veículo.
+Recovery load lost. Check the scene.	Carga da remoção perdida. Confira o local.
+cleared the scene with the load.	deixou o local com a carga.
+Coroner load changed before departure.	A carga do legista mudou antes da partida.
+Recovery cancelled. Check that the marked vehicle is still empty and in place.	Remoção cancelada. Confira se o veículo marcado segue vazio e no lugar.
+Recovery cancelled. The marked vehicle is moving.	Remoção cancelada. O veículo marcado está em movimento.
+Recovery cancelled. The selected target changed.	Remoção cancelada. O alvo selecionado mudou.
+Truck equipment changed during loading. Recovery stopped.	O equipamento do caminhão mudou na carga. Remoção interrompida.
+Recovery driver lost the vehicle.	O motorista da remoção perdeu o veículo.
+Recovery truck lost its bed. Vehicle left in place. Request a new unit.	O caminhão perdeu a plataforma. Veículo deixado no lugar. Peça outra unidade.
+Recovery cannot verify the truck's size.	Não foi possível conferir o tamanho do caminhão.
+Recovery driver could not align. Clear a straight approach and request again.	O motorista não conseguiu alinhar. Libere uma aproximação reta e peça de novo.
+Front blocked. Recovery driver is lining up behind the vehicle.	Frente bloqueada. O motorista está alinhando atrás do veículo.
+Recovery driver is lining up with the front of the vehicle.	O motorista está alinhando com a frente do veículo.
+Recovery could not park beside the target.	Não foi possível estacionar ao lado do alvo.
+Recovery cannot verify this vehicle's size.	Não foi possível conferir o tamanho deste veículo.
+No clear approach. Leave space at the front or rear of the marked vehicle.	Sem acesso livre. Deixe espaço na frente ou atrás do veículo marcado.
+Loading path blocked. Clear space around the truck and request again.	Caminho de carga bloqueado. Libere o entorno do caminhão e peça de novo.
+Flatbed transfer cancelled. The load or truck changed.	Carga na plataforma cancelada. A carga ou o caminhão mudou.
+Flatbed could not secure the vehicle.	A plataforma não conseguiu prender o veículo.
+Hook pickup cancelled. Vehicle or crew changed during clearance check.	Engate cancelado. Veículo ou equipe mudou na conferência do espaço.
+Winch could not secure the target.	O guincho não conseguiu prender o alvo.
+Operator connecting vehicle behind tow truck.	Operador engatando o veículo no guincho.
+Recovery operator winching the vehicle aboard.	Operador puxando o veículo para cima.
+Coroner could not collect the body.	O legista não conseguiu recolher o corpo.
+Coroner lost the body during transfer.	O legista perdeu o corpo na transferência.
+Coroner van is occupied. Transfer cancelled.	A van do legista está ocupada. Transferência cancelada.
+Coroner could not secure the body in the van.	O legista não conseguiu prender o corpo na van.
+Coroner returning for another casualty.	Legista voltando para outra vítima.
+Coroner finished collection. Returning to the van.	Legista terminou a coleta. Voltando à van.
+Patrol backup	Reforço policial
+Air support	Apoio aéreo
+EMS	Resgate
+Fire crew	Bombeiros
+Patrol backup vehicle white could not be confirmed.	Cor branca da viatura de reforço não confirmada.
+Air support could not launch. Request it again.	O apoio aéreo não decolou. Peça de novo.
+Responding units stood down.	Unidades de apoio dispensadas.
+Patrol backup is already leaving.	O reforço já está indo embora.
+No responding units assigned.	Nenhuma unidade de apoio designada.
+Unknown service.	Serviço desconhecido.
+Go on duty to request a unit.	Entre em serviço para pedir uma unidade.
+response interfaces unavailable on this build.	: atendimento indisponível nesta versão.
+Reach the marked patient before requesting EMS.	Chegue até o paciente marcado antes de pedir resgate.
+A paramedic is already attending the marked patient.	Um paramédico já está atendendo o paciente marcado.
+Aim at an injured person or stand beside them before requesting EMS.	Mire ou fique ao lado de um ferido antes de pedir resgate.
+Selected patient changed or is outside treatment range.	O paciente mudou ou está fora do alcance de tratamento.
+No clear air approach at this location.	Sem aproximação aérea livre neste local.
+EMS staging blocked. Clear a parking space near the Arrow Gas forecourt and retry.	Ponto do resgate bloqueado. Libere uma vaga perto do pátio do Arrow Gas.
+No clear service road near the patient.	Sem via de serviço livre perto do paciente.
+No clear service road nearby. Request the unit from a curb.	Sem via de serviço livre. Peça a unidade da calçada.
+vehicle or crew model could not be loaded.	: modelo de veículo ou equipe não carregou.
+Service request cancelled.	Pedido de serviço cancelado.
+No clear road for patrol backup near the response target.	Sem rua livre para o reforço perto do destino.
+Responder approach became occupied. Request the unit again.	O acesso ficou ocupado. Peça a unidade de novo.
+vehicle could not be created.	: não foi possível criar o veículo.
+Service vehicle model did not match the request.	O modelo do veículo de serviço não bateu com o pedido.
+Patrol car no longer available.	Viatura não está mais disponível.
+Air support request cancelled.	Pedido de apoio aéreo cancelado.
+EMS could not park safely near the forecourt. Request EMS again.	O resgate não conseguiu parar perto do pátio. Peça de novo.
+EMS parking too close to the patient. Request EMS again.	Ambulância perto demais do paciente. Peça o resgate de novo.
+EMS request cancelled. Patient unavailable.	Pedido de resgate cancelado. Paciente indisponível.
+EMS could not confirm both paramedics at the ambulance. Request EMS again.	Os dois paramédicos não foram confirmados na ambulância. Peça de novo.
+EMS dispatched. Route 1 approach unavailable. Ambulance parked near Arrow Gas. Paramedic approaching on foot.	Resgate enviado. Acesso pela Route 1 indisponível. Ambulância perto do Arrow Gas. Paramédico indo a pé.
+could not assign a driver.	: não foi possível designar um motorista.
+Responder seat assignment failed.	Falha ao acomodar a equipe no veículo.
+crew visibility or passenger seat could not be confirmed. Request again.	: equipe ou banco de passageiro não confirmado. Peça de novo.
+Patrol assignment changed. Request backup again.	A tarefa da viatura mudou. Peça reforço de novo.
+EMS dispatched. Route 1 approach unavailable. Ambulance parked near Arrow Gas. Crew unloading.	Resgate enviado. Acesso pela Route 1 indisponível. Ambulância perto do Arrow Gas. Equipe desembarcando.
+EMS dispatched. Ambulance approaching Arrow Gas on Route 1.	Resgate enviado. Ambulância chegando ao Arrow Gas pela Route 1.
+dispatched. 17A	a caminho. 17A
+en route on a motorcycle.	a caminho de moto.
+en route.	a caminho.
+dispatched. Follow the unit marker.	a caminho. Siga o marcador da unidade.
+response interface unavailable.	: atendimento indisponível.
+EMS reports another medic has the remaining patient.	Resgate: outro paramédico está com o paciente restante.
+EMS reports the remaining patient left the scene.	Resgate: o paciente restante saiu do local.
+EMS reports no further eligible patients at the scene.	Resgate: não há mais pacientes para atender no local.
+EMS moving to the next patient.	Resgate indo ao próximo paciente.
+EMS could not confirm recovery after treatment. Check the patient.	Recuperação não confirmada após o atendimento. Verifique o paciente.
+Patrol backup is watching your suspect.	O reforço está vigiando seu suspeito.
+Backup could not reach the subject. Request another unit.	O reforço não alcançou o indivíduo. Peça outra unidade.
+Patrol backup covering the scene.	Reforço cobrindo o local.
+Fire crew confirms the scene fire is out.	Os bombeiros confirmam que o fogo foi apagado.
+Fire crew could not reach the active fire on foot. Clear the approach and request Fire again.	Os bombeiros não alcançaram o fogo a pé. Libere o acesso e chame de novo.
+EMS patient is mobile.	O paciente já se locomove.
+EMS found the patient recovered.	O resgate encontrou o paciente recuperado.
+Patient left the scene. Recovery unconfirmed.	O paciente saiu do local. Recuperação não confirmada.
+EMS could not reach the patient on foot.	O resgate não alcançou o paciente a pé.
+Paramedic at the patient. Assessing injuries.	Paramédico com o paciente. Avaliando os ferimentos.
+EMS could not confirm the occupant got out. Check the vehicle.	Saída do ocupante não confirmada. Verifique o veículo.
+EMS assisting the occupant out of the vehicle.	O resgate está ajudando o ocupante a sair do veículo.
+EMS revived the patient. Vital signs confirmed.	O resgate reanimou o paciente. Sinais vitais confirmados.
+EMS treated the patient. Health improvement confirmed.	O resgate tratou o paciente. Melhora confirmada.
+EMS departed with both paramedics aboard.	O resgate partiu com os dois paramédicos.
+Patrol backup departed.	O reforço foi embora.
+Patient unavailable or medical call closed.	Paciente indisponível ou chamado médico encerrado.
+is responding. Vehicle livery could not be confirmed.	está atendendo. Pintura do veículo não confirmada.
+lost part of its crew. Request a replacement.	perdeu parte da equipe. Peça substituição.
+Air support lost the pilot.	O apoio aéreo perdeu o piloto.
+Air support overhead.	Apoio aéreo sobre a área.
+Air unit has the suspect in sight.	A aeronave está com o suspeito à vista.
+Air unit lost visual. Searching.	A aeronave perdeu o contato visual. Procurando.
+EMS clearing. Crew returning to the ambulance.	Resgate encerrando. Equipe voltando à ambulância.
+Ground response lost its driver.	A unidade terrestre ficou sem motorista.
+Patrol backup parked. Officer approaching on foot.	Reforço estacionado. Policial indo a pé.
+on scene.	no local.
+Patrol backup could not drive away. Unit stood down.	O reforço não conseguiu sair. Unidade dispensada.
+EMS departure blocked. Unit stood down.	Saída do resgate bloqueada. Unidade dispensada.
+Patrol backup officer down. Request another unit.	Policial do reforço caído. Peça outra unidade.
+Backup officer could not reach you on foot. Unit stood down.	O policial de reforço não alcançou você a pé. Unidade dispensada.
+EMS could not confirm patient recovery.	O resgate não confirmou a recuperação do paciente.
+cleared the scene.	deixou o local.
+could not reach the scene. Unit stood down.	não chegou ao local. Unidade dispensada.
+tracking interface unavailable.	: rastreamento indisponível.
+A spike roadblock is already assigned.	Já há um bloqueio com pregos designado.
+Spikes require an active vehicle pursuit.	Os pregos exigem uma perseguição veicular ativa.
+Keep the moving vehicle in sight for a moment and request again.	Mantenha o veículo à vista por um momento e peça de novo.
+Roadblock object support unavailable.	Objetos de bloqueio indisponíveis.
+Roadblock unavailable on this build.	Bloqueio indisponível nesta versão.
+Roadblock models unavailable.	Modelos do bloqueio indisponíveis.
+No safe roadblock site ahead. Spikes stood down.	Sem ponto seguro para bloqueio à frente. Pregos cancelados.
+Roadblock vehicle livery could not be confirmed.	Pintura da viatura do bloqueio não confirmada.
+Roadblock could not be deployed.	Não foi possível montar o bloqueio.
+Spike roadblock in position.	Bloqueio com pregos posicionado.
+Roadblock stood down. No patrol cars remain.	Bloqueio desfeito. Não restam viaturas.
+Spike roadblock stood down.	Bloqueio com pregos desfeito.
+Spike strip lost. Roadblock stood down.	Faixa de pregos perdida. Bloqueio desfeito.
+Suspect crossed the spike strip.	O suspeito passou pela faixa de pregos.
+Suspect missed the spikes. Strip stays out until you leave the area.	O suspeito desviou dos pregos. A faixa fica até você sair da área.
+Roadblock cancelled. Lost the route.	Bloqueio cancelado. Rota perdida.
+No suitable road ahead. Spikes stood down.	Sem rua adequada à frente. Pregos cancelados.
+Suspect turned away. Spikes stood down.	O suspeito mudou de direção. Pregos cancelados.
+Route changed or site blocked. Spikes stood down.	Rota mudou ou local bloqueado. Pregos cancelados.
+Roadblock site did not clear in time. Spikes stood down.	O local não liberou a tempo. Pregos cancelados.
+Get out of the car to set this down.	Saia do carro para colocar isto.
+All 12 are in use. Remove the cones and barriers first.	Os 12 estão em uso. Retire os cones e barreiras primeiro.
+Cones and barriers unavailable on this build.	Cones e barreiras indisponíveis nesta versão.
+The game has not loaded this item. Try again.	O jogo não carregou este item. Tente de novo.
+No level ground in front of you.	Sem chão plano à sua frente.
+Something is in the way. Step to a clear spot.	Há algo no caminho. Vá para um lugar livre.
+Could not set it down. Try again.	Não foi possível colocar. Tente de novo.
+Barrier set down.	Barreira colocada.
+Cone set down.	Cone colocado.
+of 12 in use.	de 12 em uso.
+No cones or barriers are out.	Não há cones nem barreiras na rua.
+Cones and barriers removed.	Cones e barreiras retirados.
+Vehicle still loading. Dispatch will retry.	Veículo ainda carregando. A central vai tentar de novo.
+Waiting for the driver to take the seat.	Esperando o motorista se sentar.
+Patrol car still loading. Dispatch will retry.	Viatura ainda carregando. A central vai tentar de novo.
+Officer still loading. Dispatch will retry.	Policial ainda carregando. A central vai tentar de novo.
+Crash located. Check the driver.	Acidente localizado. Verifique o motorista.
+Officer located. Park behind the patrol car and talk to them.	Policial localizado. Pare atrás da viatura e fale com o policial.
+broken phone	celular quebrado
+Two people are arguing. Talk to both of them.	Duas pessoas estão discutindo. Fale com as duas.
+Two people are trading something. Get closer.	Duas pessoas estão trocando algo. Chegue mais perto.
+Person located. Walk up and talk to them.	Pessoa localizada. Vá até ela e converse.
+They are sitting alone. Keep your weapon away and walk up slowly.	A pessoa está sentada sozinha. Não mostre a arma e chegue devagar.
+A hold-up. The robber has a gun.	Um assalto. O ladrão está armado.
+The person is safe. No medic is needed.	A pessoa está bem. Não precisa de paramédico.
+Ask what happened	Perguntar o que houve
+Leave with no arrest	Sair sem prender
+Ask if they are okay	Perguntar se está bem
+Talk calmly	Falar com calma
+Check the driver	Verificar motorista
+Pull the door open	Abrir a porta à força
+Talk to the officer	Falar com o policial
+Order the driver out	Mandar sair do carro
+No scene to work on.	Nenhuma cena para atender.
+It got loud, but nobody touched me. I'm fine.	A gente gritou, mas ninguém me tocou. Estou bem.
+We argued about money. That's all it was.	Discutimos por dinheiro. Foi só isso.
+Nothing happened. We just talked. Can you leave now?	Não houve nada. Só conversamos. Pode ir embora agora?
+They hit me and smashed my phone. It's still on the ground.	Me bateram e quebraram meu celular. Ainda está no chão.
+Both people talked. Look at the evidence, then arrest someone or leave with no arrest.	Os dois falaram. Veja as evidências e prenda alguém ou saia sem prender.
+Now talk to the other person.	Agora fale com a outra pessoa.
+Domestic call closed. It was only an argument.	Ocorrência doméstica encerrada. Era só uma discussão.
+Domestic call closed with no arrest. One person was hurt and got no help.	Ocorrência doméstica encerrada sem prisão. Uma pessoa ferida ficou sem ajuda.
+Welfare check closed. You let them go.	Verificação de bem-estar encerrada. Você liberou a pessoa.
+No arrest made.	Nenhuma prisão.
+I'm fine. My phone died, that's all. Thank you for checking.	Estou bem. Meu celular descarregou, só isso. Obrigado por vir ver.
+Welfare check closed. They are okay.	Verificação de bem-estar encerrada. A pessoa está bem.
+I feel dizzy. I don't know how long I've been here.	Estou tonto. Não sei há quanto tempo estou aqui.
+They need a medic. Request EMS and stay with them.	A pessoa precisa de um paramédico. Peça o resgate e fique com ela.
+Who called you? I have to go.	Quem chamou o senhor? Preciso ir.
+They are hiding something. Freeze and search them, or let them go.	Estão escondendo algo. Renda e reviste, ou libere.
+I don't want to talk. Please just leave me alone.	Não quero conversar. Por favor, me deixe em paz.
+Everything went wrong this year. I'm so tired.	Deu tudo errado este ano. Estou tão cansado.
+Okay. Maybe talking to someone would help.	Tá. Talvez conversar com alguém ajude.
+They agreed to get help. A counselor is on the way to meet them.	A pessoa aceitou ajuda. Um psicólogo está a caminho.
+They are listening. Give them a moment, then keep talking.	Está ouvindo você. Dê um momento e continue falando.
+The driver is awake and breathing. The door is jammed.	O motorista está acordado e respirando. A porta está emperrada.
+Pull the door open.	Abra a porta à força.
+Pulling the door open. Stay beside the car.	Forçando a porta. Fique ao lado do carro.
+Officer: The driver has a warrant for armed robbery. Order them out, I'll cover you.	Policial: O motorista tem um mandado por assalto à mão armada. Mande sair, eu dou cobertura.
+Stay behind cover and order the driver out.	Fique protegido e mande o motorista sair.
+Officer: Just a ticket. Watch the car while I finish.	Policial: É só uma multa. Fique de olho no carro enquanto termino.
+Stand by until the officer is done.	Aguarde até o policial terminar.
+Officer: They gave me a fake name. Watch them.	Policial: Me deram um nome falso. Fique de olho.
+Officer: There's an arrest warrant. I'm getting them out now.	Policial: Há um mandado de prisão. Vou tirar do carro agora.
+You: Driver, step out of the car with your hands up!	Você: Motorista, saia do carro com as mãos para cima!
+The driver is getting out. Watch their hands.	O motorista está saindo. Fique de olho nas mãos.
+Walk up to the marked person first.	Vá até a pessoa marcada primeiro.
+Domestic call closed. The right person is in custody.	Ocorrência doméstica encerrada. A pessoa certa está presa.
+Domestic call closed. Nobody was hurt, so this arrest is weak in court.	Ocorrência doméstica encerrada. Ninguém se feriu, então a prisão é fraca no tribunal.
+Domestic call closed. The evidence points to the other person.	Ocorrência doméstica encerrada. As evidências apontam para a outra pessoa.
+Both are running. Follow on foot.	Os dois estão correndo. Siga a pé.
+One is running. The other one stopped.	Um está correndo. O outro parou.
+They stopped for you. Freeze and search them both.	Pararam para você. Renda e reviste os dois.
+Your weapon scares them. Put it away.	Sua arma assusta a pessoa. Guarde-a.
+Slow down. Give them space.	Vá com calma. Dê espaço.
+You let go of the door. Go back and pull it open.	Você soltou a porta. Volte e force de novo.
+The door is open. Help the driver out.	A porta abriu. Ajude o motorista a sair.
+The driver is out of the car. Request EMS and stay with them.	O motorista saiu do carro. Peça o resgate e fique com ele.
+The officer finished the stop. Thanks for the help.	O policial terminou a abordagem. Obrigado pela ajuda.
+The driver is running. Follow on foot.	O motorista está correndo. Siga a pé.
+The driver gave up. Approach to cuff.	O motorista se entregou. Aproxime-se para algemar.
+The driver has a gun! Take cover.	O motorista está armado! Proteja-se.
+The robber is running. Follow on foot.	O ladrão está correndo. Siga a pé.
+The robber gave up. Approach to cuff.	O ladrão se entregou. Aproxime-se para algemar.
+The robber is shooting! Take cover.	O ladrão está atirando! Proteja-se.
+No printed ticket. Write one in the MDC first.	Nenhuma multa impressa. Preencha uma no MDC primeiro.
+Wait while the driver signs.	Espere o motorista assinar.
+Stand beside the driver to hand over the ticket.	Fique ao lado do motorista para entregar a multa.
+Wait for the vehicle to stop.	Espere o veículo parar.
+Here is your written warning. Please sign at the bottom.	Aqui está sua advertência por escrito. Assine embaixo, por favor.
+Sign here, please. It is not an admission of guilt.	Assine aqui, por favor. Não é admissão de culpa.
+Ticket void. The driver is gone.	Multa anulada. O motorista foi embora.
+Stay with the driver while they sign.	Fique com o motorista enquanto assina.
+The driver signed.	O motorista assinou.
+The driver refuses to sign, and this violation requires it. Serve it once more as a final warning.	O motorista se recusa a assinar, e esta infração exige. Entregue mais uma vez como último aviso.
+Refused again. You can arrest the driver for resisting.	Recusou de novo. Você pode prender o motorista por resistência.
+The driver refused to sign. It is noted on the ticket, and they may go.	O motorista se recusou a assinar. Fica anotado na multa, e pode ir.
+The driver is still looking for a safe place. Follow them, or mark one with a pin.	O motorista ainda procura um lugar seguro. Siga-o ou marque um no mapa.
+No active traffic stop.	Nenhuma abordagem ativa.
+The driver is fleeing.	O motorista está fugindo.
+Occupants have been ordered out. The vehicle stays here.	Os ocupantes receberam ordem de sair. O veículo fica aqui.
+Get back in your driver seat first.	Volte ao banco do motorista primeiro.
+The driver is already looking for a spot.	O motorista já está procurando um lugar.
+The driver can't move to a new spot right now.	O motorista não pode mudar de lugar agora.
+Driver moving to a new spot. Follow the vehicle.	Motorista mudando de lugar. Siga o veículo.
+Move cancelled. The vehicle stays here.	Mudança cancelada. O veículo fica aqui.
+No better spot found in time. The vehicle stays here.	Nenhum lugar melhor a tempo. O veículo fica aqui.
+No better spot within reach. The vehicle stays here.	Nenhum lugar melhor ao alcance. O veículo fica aqui.
+Traffic isn't clearing. The vehicle stays here.	O trânsito não libera. O veículo fica aqui.
+The way to the new spot is blocked. The vehicle stays here.	O caminho até o novo lugar está bloqueado. O veículo fica aqui.
+Looking for a better spot ahead.	Procurando um lugar melhor à frente.
+Driver told to pass that spot and find another.	Motorista instruído a passar desse ponto e achar outro.
+Can't read the pin or the road at that spot.	Não foi possível ler o marcador ou a rua nesse ponto.
+That pin is behind the driver. Mark an opening ahead.	Esse marcador está atrás do motorista. Marque uma vaga à frente.
+Mark a spot within 120 m ahead of the driver.	Marque um ponto até 120 m à frente do motorista.
+Mark a pull-off on the driver's right.	Marque um recuo à direita do motorista.
+That spot isn't clear.	Esse ponto não está livre.
+Driver directed through the marked entrance.	Motorista direcionado pela entrada marcada.
+No clear turn into that spot. Mark an opening farther ahead.	Sem conversão livre para esse ponto. Marque uma entrada mais à frente.
+No reachable road edge beside that spot.	Sem beira de rua acessível ao lado desse ponto.
+The driver can't stop safely there.	O motorista não consegue parar ali com segurança.
+The driver can't reach that spot. The vehicle stays here.	O motorista não alcança esse ponto. O veículo fica aqui.
+Driver directed to that spot.	Motorista direcionado a esse ponto.
+Driver ran out of time parking inside the pull-off. Signal again to retry.	O tempo para estacionar no recuo acabou. Sinalize de novo.
+The driver found nowhere safe to stop. Signal them again to retry.	O motorista não achou lugar seguro. Sinalize de novo.
+The driver found no safe spot and drove on. Signal them again to retry.	O motorista não achou lugar seguro e seguiu. Sinalize de novo.
+The driver did not pull over. Traffic stop ended.	O motorista não encostou. Abordagem encerrada.
+Traffic pursuit already active.	Já há uma perseguição de trânsito ativa.
+A traffic stop is already active.	Já há uma abordagem ativa.
+Roadside driving unavailable on this build.	Condução para o acostamento indisponível nesta versão.
+The vehicle ahead changed. Select the new target to stop it.	O veículo à frente mudou. Selecione o novo alvo para pará-lo.
+Follow a civilian vehicle in the same lane within 35 m.	Siga um veículo civil na mesma faixa a até 35 m.
+Unable to read vehicle speed.	Não foi possível ler a velocidade do veículo.
+Traffic stop	Abordagem
+Driver failed to yield. Traffic pursuit active.	O motorista não obedeceu. Perseguição de trânsito ativa.
+Pull-over signal sent. Give the driver room to yield.	Sinal para encostar enviado. Dê espaço ao motorista.
+Pull-over signal sent. Follow the vehicle to the roadside.	Sinal para encostar enviado. Siga o veículo até o acostamento.
+Driver signaled. Follow to the next clear shoulder.	Motorista sinalizado. Siga até o próximo acostamento livre.
+Traffic pursuit stood down.	Perseguição de trânsito cancelada.
+Traffic stop ended.	Abordagem encerrada.
+Traffic pursuit ended. Driver escaped.	Perseguição encerrada. O motorista escapou.
+Traffic pursuit ended. Driver in custody.	Perseguição encerrada. Motorista sob custódia.
+Traffic pursuit ended. Driver down.	Perseguição encerrada. Motorista abatido.
+Vehicle stopped. Approach the driver to run their ID in the MDT.	Veículo parado. Vá até o motorista para consultar a identidade no MDT.
+Wait for an active traffic stop to park.	Espere uma abordagem ativa para estacionar.
+Stand beside the stopped vehicle.	Fique ao lado do veículo parado.
+Seat layout unavailable.	Disposição dos bancos indisponível.
+No occupants in reach.	Nenhum ocupante ao alcance.
+Driver:	Motorista:
+Passenger:	Passageiro:
+Searched	Revistado
+Exit order issued.	Ordem de saída dada.
+No eligible occupant awaiting this order.	Nenhum ocupante aguardando essa ordem.
+Driver trapped in the vehicle. Check the scene.	Motorista preso no veículo. Verifique o local.
+Black	Preto
+Gray	Cinza
+Silver	Prata
+White	Branco
+Red	Vermelho
+Blue	Azul
+Navy	Azul-marinho
+Green	Verde
+Yellow	Amarelo
+Orange	Laranja
+Brown	Marrom
+Tan	Bege
+Purple	Roxo
+Pink	Rosa
+Teal	Verde-azulado
+On	Ligada
+Body camera on. What you find is on video for the court.	Câmera corporal ligada. O que você achar fica em vídeo para o tribunal.
+Body camera off.	Câmera corporal desligada.
+EVENT MARKED:	EVENTO MARCADO:
+Near Sunbelt Hwy	Perto da Sunbelt Hwy
+Near Peach Palm Dr	Perto da Peach Palm Dr
+Near Surfside Dr	Perto da Surfside Dr
+Near Sunset Dr	Perto da Sunset Dr
+Near Ocean Sound Rd	Perto da Ocean Sound Rd
+Brian's marina	Marina do Brian
+The deckhand is waiting by the marina entrance.	O marinheiro está esperando na entrada da marina.
+Meet the deckhand at the marina entrance.	Encontre o marinheiro na entrada da marina.
+The deckhand reads the ferry sticker and describes the dent under the handle. Both match the clerk's receipt.	O marinheiro lê o adesivo da balsa e descreve o amassado sob a alça. Ambos batem com o recibo do atendente.
+Confirm the cooler handoff	Confirmar entrega do cooler
+The deckhand confirmed collection. Dispatch closed the lost-property report.	O marinheiro confirmou a retirada. A central encerrou o registro de achado.
+Speak to the deckhand	Falar com o marinheiro
+The gas clerk saw the van after the collision.	O atendente do posto viu a van depois da batida.
+Meet the second witness at Arrow Gas.	Encontre a segunda testemunha no Arrow Gas.
+The clerk remembers a blue delivery van with a cracked mirror. The pump receipt fixes the time, but the plate is unreadable.	O atendente lembra uma van de entregas azul com o retrovisor trincado. O recibo fixa o horário, mas a placa está ilegível.
+Broadcast the van description	Divulgar descrição da van
+Dispatch circulated the van description and linked both statements to the collision.	A central divulgou a descrição da van e ligou os dois depoimentos à batida.
+Interview the gas clerk	Ouvir o atendente do posto
+Key Lento Police / front entrance	Polícia de Key Lento / entrada principal
+The property desk has a matching set of keys.	O setor de achados tem um molho de chaves igual.
+Meet the property clerk outside Key Lento Police.	Encontre o atendente de achados em frente à Polícia de Key Lento.
+The clerk checks the brass tag against the resident's description. Three keys and a faded pelican fob are on the ring.	O atendente compara a plaquinha com a descrição do morador. São três chaves e um chaveiro de pelicano desbotado.
+Arrange verified collection	Agendar retirada conferida
+The desk held the matching keys for collection by the resident.	O balcão guardou as chaves para o morador retirar.
+Check with the property clerk	Consultar o setor de achados
+Shots fired. Respond to the marked location.	Disparos. Vá ao local marcado.
+Locate the marked suspects and check for injuries.	Localize os suspeitos marcados e verifique se há feridos.
+Account for all marked suspects.	Dê conta de todos os suspeitos marcados.
+Transmit disposition	Transmitir desfecho
+Shots fired response concluded.	Ocorrência de disparos encerrada.
+Stolen car reported.	Carro roubado informado.
+Locate the stolen car. Keep visual contact if it flees.	Localize o carro roubado. Mantenha contato visual se ele fugir.
+Stop the fleeing driver.	Pare o motorista em fuga.
+Stolen car response concluded.	Ocorrência de carro roubado encerrada.
+24/7 Supermarket	Supermercado 24/7
+Armed robbery reported at the 24/7.	Assalto à mão armada na 24/7.
+Approach the entrance on foot and check for a getaway car.	Vá a pé até a entrada e procure um carro de fuga.
+Store alarm response concluded.	Ocorrência de alarme da loja encerrada.
+Fuel theft. The clerk reports a driver left without paying.	Furto de combustível. O atendente diz que alguém saiu sem pagar.
+Meet the reporting clerk at the station entrance on Route 1.	Encontre o atendente na entrada do posto na Route 1.
+The clerk has a receipt with the pump number, sale time and unpaid amount.	O atendente tem um recibo com o número da bomba, a hora e o valor não pago.
+Log unpaid fuel sale	Registrar venda não paga
+Dispatch logged the fuel theft for follow-up.	A central registrou o furto de combustível para apuração.
+Shoplifting report. A customer left with unpaid groceries.	Furto em loja. Um cliente saiu com compras sem pagar.
+Use the Key Lento 24/7 entrance. The manager is the reporting party.	Use a entrada da 24/7 de Key Lento. O gerente é o solicitante.
+The manager has an itemized list and confirms the customer has left.	O gerente tem uma lista dos itens e confirma que o cliente já foi.
+File store loss report	Registrar prejuízo da loja
+Dispatch attached the store's list to the theft report.	A central anexou a lista da loja ao registro de furto.
+ATM at the 24/7	Caixa eletrônico da 24/7
+Wallet theft. The caller saw a possible suspect near the store entrance.	Furto de carteira. A vítima viu um possível suspeito perto da entrada.
+Go to the 24/7 entrance. Approach the marked ATM subject on foot.	Vá à entrada da 24/7. Aproxime-se a pé da pessoa marcada no caixa.
+The caller identified a possible suspect. Request the store's ATM footage.	A vítima apontou um possível suspeito. Peça as imagens do caixa à loja.
+Request footage retention	Pedir guarda das imagens
+Dispatch logged the witness account and the footage request.	A central registrou o relato e o pedido das imagens.
+Homes near Jason's starter house	Casas perto da primeira casa do Jason
+Package theft. A resident saw a parcel taken from their porch.	Furto de encomenda. Um morador viu levarem um pacote da varanda.
+Go to the residential street by Jason's Key Lento house. Use the street-side approach.	Vá à rua residencial da casa do Jason em Key Lento. Chegue pelo lado da rua.
+The resident has the delivery time and a doorbell recording of the missing parcel.	O morador tem o horário da entrega e um vídeo da campainha sobre o pacote sumido.
+Log resident's statement	Registrar relato do morador
+Dispatch recorded the parcel description and the resident's statement.	A central registrou a descrição do pacote e o relato do morador.
+Vandalism. A boat owner found fresh damage at the dock.	Vandalismo. O dono de um barco achou um dano recente no píer.
+Head to the land entrance to Brian's marina in Key Lento.	Vá à entrada por terra da marina do Brian em Key Lento.
+The owner found a broken rail this morning. The marina manager can confirm the last inspection.	O dono achou uma grade quebrada hoje de manhã. O gerente da marina pode confirmar a última vistoria.
+File property damage report	Registrar dano ao patrimônio
+Dispatch recorded the damage and the marina contact.	A central registrou o dano e o contato da marina.
+Arrow Gas / forecourt exit	Arrow Gas / saída do pátio
+Disabled vehicle. A motorist reports a breakdown at the station exit.	Veículo enguiçado. Um motorista relata pane na saída do posto.
+Go to Arrow Gas on Route 1 in Key Lento. Approach the forecourt exit.	Vá ao Arrow Gas na Route 1, em Key Lento. Chegue pela saída do pátio.
+Check the marked vehicle on foot, or pass the driver's account to the tow desk if no vehicle is visible.	Verifique o veículo marcado a pé ou, se não houver veículo, repasse o relato ao guincho.
+Request tow	Pedir guincho
+Dispatch has relayed the tow request.	A central repassou o pedido de guincho.
+Lost medical cooler. A clerk found an insulated bag after the ferry crew left.	Cooler médico perdido. Um atendente achou uma bolsa térmica depois que a tripulação da balsa saiu.
+Meet the reporting clerk at the 24/7 entrance.	Encontre o atendente na entrada da 24/7.
+The sealed cooler has a ferry sticker. A deckhand called from the marina and offered to identify it.	O cooler lacrado tem um adesivo da balsa. Um marinheiro ligou da marina e se ofereceu para identificar.
+Follow the marina lead	Seguir a pista da marina
+Arrange pickup at the store	Agendar retirada na loja
+The clerk secured the cooler and dispatch gave the deckhand the store pickup details.	O atendente guardou o cooler e a central informou a retirada ao marinheiro.
+Speak to the store clerk	Falar com o atendente
+Hit-and-run at the marina. A parked car was sideswiped during unloading.	Batida e fuga na marina. Um carro parado foi raspado durante a descarga.
+Meet the owner at the marina entrance.	Encontre o dono na entrada da marina.
+The owner found blue paint on the door. A fuel receipt puts a possible witness at Arrow Gas.	O dono achou tinta azul na porta. Um recibo de combustível indica uma testemunha no Arrow Gas.
+File the owner's statement	Registrar relato do dono
+Dispatch filed the parked-car damage report. The gas-station witness remains a follow-up lead.	A central registrou o dano ao carro. Falta ouvir a testemunha do posto.
+Take the owner's statement	Ouvir o dono
+Starter house / residential street	Primeira casa / rua residencial
+Missing keys. A resident thinks someone took them from the porch.	Chaves sumidas. Um morador acha que as levaram da varanda.
+Meet the resident on the street outside the starter house.	Encontre o morador na rua em frente à primeira casa.
+The resident describes a pelican fob. Dispatch has a found-property entry with the same description.	O morador descreve um chaveiro de pelicano. A central tem um achado com a mesma descrição.
+Check the property desk	Consultar achados
+Give the resident the case number	Dar o número do caso ao morador
+Dispatch linked both reports. The resident will contact the property desk directly.	A central ligou os dois registros. O morador vai falar direto com o setor de achados.
+Interview the resident	Ouvir o morador
+Arrow Gas / forecourt	Arrow Gas / pátio
+A motorist feels faint after waiting in the heat. The clerk has called for help.	Um motorista passou mal depois de esperar no calor. O atendente pediu ajuda.
+Meet the patient on the Arrow Gas forecourt and request EMS from beside them.	Encontre o paciente no pátio do Arrow Gas e peça o resgate ao lado dele.
+Stay with the marked patient while the ambulance responds.	Fique com o paciente marcado até a ambulância chegar.
+Transmit patient disposition	Informar estado do paciente
+Medical assist concluded.	Apoio médico encerrado.
+Caller reports a person attacking pedestrians with a knife.	Há uma pessoa atacando pedestres com uma faca.
+Find the marked suspect and check on injured civilians.	Ache o suspeito marcado e veja se há civis feridos.
+Resolve the incident and request EMS for casualties.	Resolva a ocorrência e peça resgate para as vítimas.
+Stabbing response concluded.	Ocorrência de esfaqueamento encerrada.
+Caller reports a fight in the street. No weapons seen.	Há uma briga na rua. Nenhuma arma vista.
+Find the marked person and stop the fight.	Ache a pessoa marcada e acabe com a briga.
+Freeze the attacker, check on the others and ask who saw it.	Renda o agressor, veja como estão os outros e pergunte quem viu.
+Fight call concluded.	Ocorrência de briga encerrada.
+Caller reports a person looking into parked cars.	Há uma pessoa espiando carros estacionados.
+Find the marked person and find out what they are doing.	Ache a pessoa marcada e descubra o que está fazendo.
+Freeze them, then talk or search. Let them go if you find nothing.	Renda, depois converse ou reviste. Libere se não achar nada.
+Suspicious person call concluded.	Ocorrência de atitude suspeita encerrada.
+Hit and run reported.	Batida com fuga informada.
+Locate the reported car. Keep visual contact if it flees.	Localize o carro informado. Mantenha contato visual se ele fugir.
+Stop the driver who left the crash.	Pare o motorista que fugiu da batida.
+Hit and run response concluded.	Ocorrência de batida com fuga encerrada.
+Officer down. Shots fired at a patrol unit. All units respond.	Policial caído. Disparos contra uma viatura. Todas as unidades respondam.
+Backup is on the way. Take cover and stop the shooters.	O reforço está a caminho. Proteja-se e detenha os atiradores.
+Account for all marked suspects and get EMS to the officer.	Dê conta dos suspeitos marcados e leve o resgate ao policial.
+Officer down response concluded.	Ocorrência de policial caído encerrada.
+Caller reports a man firing a machine gun at anyone he sees.	Um homem está atirando de metralhadora em quem vê.
+Take cover. He has a heavy weapon and body armor.	Proteja-se. Ele tem arma pesada e colete.
+Stop the gunman and check on the injured.	Detenha o atirador e verifique os feridos.
+Machine gun call concluded.	Ocorrência de metralhadora encerrada.
+A unit is chasing a car and needs help.	Uma unidade está perseguindo um carro e precisa de ajuda.
+Join the pursuit. Keep visual contact.	Entre na perseguição. Mantenha contato visual.
+Pursuit assist concluded.	Apoio à perseguição encerrado.
+Two drivers crashed and are now fighting in the road.	Dois motoristas bateram e agora brigam no meio da rua.
+Freeze the attacker, check on the other driver and clear the cars.	Renda o agressor, veja o outro motorista e libere a pista.
+Road rage call concluded.	Ocorrência de briga de trânsito encerrada.
+Caller saw two people trading something for cash on the street.	Alguém viu duas pessoas trocando algo por dinheiro na rua.
+Approach quietly. They may run when they see you.	Chegue em silêncio. Podem correr quando virem você.
+Freeze and search both people. Check the ground for anything they dropped.	Renda e reviste os dois. Procure no chão o que possam ter largado.
+Drug call concluded.	Ocorrência de drogas encerrada.
+Neighbors hear shouting between two people. One may be hurt.	Vizinhos ouvem gritos entre duas pessoas. Uma pode estar ferida.
+Talk to both people, look at the evidence, then decide.	Fale com os dois, veja as evidências e decida.
+Arrest the person who did it, or leave with no arrest.	Prenda quem fez isso ou saia sem prender.
+Domestic call concluded.	Ocorrência doméstica encerrada.
+A relative has not heard from someone and asks for a check.	Um parente não tem notícias de alguém e pede uma verificação.
+Find the marked person and see if they are okay.	Ache a pessoa marcada e veja se está bem.
+Get them the help they need.	Consiga a ajuda de que ela precisa.
+Welfare check concluded.	Verificação de bem-estar encerrada.
+Caller is worried about a person who is alone and very upset.	Há preocupação com uma pessoa sozinha e muito abalada.
+Walk up slowly, keep your weapon away and give them space.	Chegue devagar, sem mostrar a arma, e dê espaço.
+Talk with them until help arrives.	Converse com a pessoa até a ajuda chegar.
+Crisis call concluded.	Ocorrência de crise encerrada.
+Car crash. The driver is trapped inside.	Acidente de carro. O motorista está preso lá dentro.
+Reach the car, check the driver and free the door.	Chegue ao carro, verifique o motorista e solte a porta.
+Request EMS and stay with the driver.	Peça o resgate e fique com o motorista.
+Crash response concluded.	Ocorrência de acidente encerrada.
+An officer asks for a second unit on a traffic stop.	Um policial pede uma segunda unidade numa abordagem.
+Park behind the patrol car and talk to the officer.	Pare atrás da viatura e fale com o policial.
+Back up the officer until the stop is over.	Dê cobertura até a abordagem acabar.
+Traffic stop assist concluded.	Apoio à abordagem encerrado.
+An officer stopped a wanted driver at gunpoint and needs help.	Um policial parou um procurado sob a mira da arma e precisa de ajuda.
+Take cover beside the patrol car and talk to the officer.	Proteja-se junto à viatura e fale com o policial.
+Order the driver out and take them into custody.	Mande o motorista sair e prenda-o.
+Felony stop concluded.	Abordagem de alto risco encerrada.
+A person is being robbed at gunpoint on the street.	Uma pessoa está sendo assaltada à mão armada na rua.
+Approach carefully. The robber is armed.	Aproxime-se com cuidado. O ladrão está armado.
+Stop the robber and check on the victims.	Detenha o ladrão e verifique as vítimas.
+Street robbery call concluded.	Ocorrência de assalto na rua encerrada.
+A driver was forced out of their car. The suspect is driving away.	Um motorista foi tirado do carro. O suspeito está fugindo com ele.
+Keep visual contact with the stolen car.	Mantenha contato visual com o carro roubado.
+Stop the carjacker.	Detenha o ladrão de carro.
+Carjacking response concluded.	Ocorrência de roubo de carro encerrada.
+reported. Look for the	registrado. Procure o
+Stolen car	Carro roubado
+Hit and run	Atropelamento e fuga
+Unit in pursuit	Unidade em perseguição
+Carjacking	Roubo de carro
+Armed robbery at a gas station. Suspects seen outside.	Assalto à mão armada num posto. Suspeitos vistos do lado de fora.
+Armed robbery at a restaurant or bar. Suspects seen outside.	Assalto à mão armada num bar ou restaurante. Suspeitos vistos fora.
+Armed robbery at a store. Suspects seen outside.	Assalto à mão armada numa loja. Suspeitos vistos do lado de fora.
+Suspects are outside. Watch for a runner or an armed standoff.	Os suspeitos estão fora. Atenção a um fujão ou a um impasse armado.
+Robbery at Arrow Gas. Suspects seen on the forecourt.	Assalto no Arrow Gas. Suspeitos vistos no pátio.
+Robbery at Flip Flop House. Suspects seen outside.	Assalto na Flip Flop House. Suspeitos vistos do lado de fora.
+Intercept the suspects outside. Watch for a runner on foot.	Intercepte os suspeitos lá fora. Atenção a alguém fugindo a pé.
+Try speaking again	Tentar falar de novo
+Run ID by radio	Consultar RG por rádio
+End conversation	Encerrar conversa
+Conversation	Conversa
+No ID returned. Check your distance and try again.	Nenhuma identidade. Confira a distância e tente de novo.
+Making contact...	Fazendo contato...
+Dispatch is checking the ID.	A central está consultando o documento.
+Off	Desligado
+Low	Baixo
+Medium	Médio
+High	Alto
+Normal	Normal
+Shots fired	Disparos
+Stolen car, hit and run	Carro roubado, batida e fuga
+Store alarm	Alarme de loja
+Medical assist	Apoio médico
+Stabbing	Esfaqueamento
+Street fight	Briga de rua
+Suspicious person	Atitude suspeita
+Drug deal	Tráfico de drogas
+Domestic disturbance	Briga doméstica
+Welfare check	Checar bem-estar
+Person in crisis	Pessoa em crise
+Crash, driver trapped	Batida, motorista preso
+Assist an officer	Apoiar um policial
+Street robbery	Assalto na rua
+Changed for this session. Could not save the setting.	Alterado nesta sessão. Não foi possível salvar o ajuste.
+Replay last transmission	Repetir última transmissão
+Offer frequency:	Frequência de chamados:
+Manual only	Só manual
+Dispatch volume up (	Aumentar volume da central (
+Dispatch volume down (	Baixar volume da central (
+Radio chatter:	Conversa no rádio:
+Status check hold:	Espera da checagem:
+Backup on serious calls:	Reforço em casos graves:
+Traffic offenders:	Infratores de trânsito:
+Street encounters:	Flagrantes na rua:
+Plays the last dispatcher message again. Audio only.	Toca de novo a última mensagem da central. Só áudio.
+Time between automatic offers while available. Manual only keeps the board and Request dispatch.	Tempo entre chamados automáticos quando disponível. Só manual mantém o quadro e Pedir chamado.
+Dispatcher voice and tones only. Civilian speech and the store alarm keep their own levels.	Só a voz e os bipes da central. Fala dos civis e alarme da loja têm volume próprio.
+Other units' traffic. Plays only while available on free patrol.	Rádio das outras unidades. Toca só quando disponível em patrulha livre.
+Dispatch checks on you after a quiet spell on a call. Open the radio to answer before the hold ends.	A central checa você após um silêncio num chamado. Abra o rádio e responda antes do fim do prazo.
+One patrol unit is sent when you arrive at shots fired or a robbery.	Uma viatura é enviada quando você chega a disparos ou assalto.
+Drivers who break traffic rules near you on free patrol. Pull them over or let them go.	Motoristas que infringem regras perto de você na patrulha livre. Aborde-os ou deixe passar.
+Crimes that happen near you on free patrol, without a dispatch call.	Crimes que acontecem perto de você na patrulha livre, sem chamado da central.
+Random and automatic offers only. The dispatch board can still assign any call.	Vale só para chamados aleatórios e automáticos. O quadro da central ainda atribui qualquer um.
+Emergency assistance requested.	Ajuda de emergência solicitada.
+Dispatch | Status check. Open the radio to answer.	Central | Checagem de status. Abra o rádio para responder.
+Replaying the last dispatch transmission.	Repetindo a última transmissão da central.
+Dispatch audio is muted. Raise the dispatch volume.	Áudio da central mudo. Aumente o volume da central.
+No dispatch transmission to replay yet.	Ainda não há transmissão para repetir.
+Dispatch	Central
+Windows speech unavailable. Tones and voice bank only.	Voz do Windows indisponível. Só bipes e banco de vozes.
+Audio	Áudio
+Callouts	Chamados
+a gun	uma arma
+a knife	uma faca
+stolen goods	produtos roubados
+forged papers	documentos falsos
+open alcohol	bebida aberta
+bundled cash	maços de dinheiro
+burglary tools	ferramentas de arrombamento
+a failed breath test	um bafômetro reprovado
+on the person	com a pessoa
+in the cabin	na cabine
+in the trunk	no porta-malas
+wallet with bank cards	carteira com cartões de banco
+house keys	chaves de casa
+phone with a cracked screen	celular com a tela trincada
+chewing gum	chiclete
+pay slip and wages in an envelope	holerite e salário num envelope
+prescription pills in their own name	remédios com receita no próprio nome
+pack of cigarettes	maço de cigarros
+bus ticket	passagem de ônibus
+lottery tickets	bilhetes de loteria
+registration papers	documentos do veículo
+insurance card	carteirinha do seguro
+fast food bag	sacola de fast food
+phone charger	carregador de celular
+tire gauge	calibrador
+parking receipts	recibos de estacionamento
+child seat	cadeirinha infantil
+unopened beer	cerveja fechada
+backpack with school books	mochila com livros escolares
+laptop bag	bolsa de notebook
+locked pistol case with a permit	estojo de pistola trancado, com porte
+groceries and a receipt	compras e um recibo
+folded beach towel	toalha de praia dobrada
+first aid kit	kit de primeiros socorros
+paint can	lata de tinta
+small bag of white powder	saquinho com pó branco
+bag of crystals	saco de cristais
+pills with no label	comprimidos sem rótulo
+pills in someone else's name	comprimidos no nome de outra pessoa
+wrapped block of crack	bloco de crack embrulhado
+jar of cannabis	pote de maconha
+bottle of crystals	frasco de cristais
+pistol with no serial number	pistola sem número de série
+loaded pistol under a seat	pistola carregada sob o banco
+open case with a stolen gun	estojo aberto com arma roubada
+three phones that are not theirs	três celulares que não são seus
+wallet in someone else's name	carteira no nome de outra pessoa
+jewelry with store tags	joias com etiquetas da loja
+backpack full of tagged goods	mochila cheia de produtos com etiqueta
+parcel addressed to someone else	pacote endereçado a outra pessoa
+fake driver's license	CNH falsa
+stack of blank ID cards	maço de RGs em branco
+counterfeit parking permit	autorização de estacionamento falsificada
+open bottle of beer	garrafa de cerveja aberta
+half-empty bottle of rum	garrafa de rum pela metade
+hip flask of whiskey	cantil de uísque
+rolls of cash in rubber bands	rolos de dinheiro presos com elástico
+sealed bag of banded cash	saco lacrado com maços de dinheiro
+digital scale with white residue	balança digital com resíduo branco
+crowbar and ski mask	pé de cabra e touca ninja
+lock picks	gazuas
+slim jim and spare plates	chapa de arrombar carro e placas reservas
+beach bucket	baldinho de praia
+drink bottle	garrafinha
+beach bag	bolsa de praia
+fuel can	galão
+car jack	macaco de carro
+cool box	caixa térmica
+gym bag	bolsa de academia
+Strong	Forte
+Fair	Razoável
+Weak	Fraca
+officer's report	relatório do policial
+officer saw it	visto pelo policial
+photo or video	foto ou vídeo
+seen but not collected	visto, mas não recolhido
+thrown out, the search was not lawful	anulada, a revista foi ilegal
+in evidence	apreendido
+no jail time	sem prisão
+6 months probation	6 meses de condicional
+in jail	de cadeia
+in prison	de prisão
+TRAFFIC	TRÂNSITO
+TOW SERVICE	GUINCHO
+CUSTODY	CUSTÓDIA
+D-pad Left	Direcional esq.
+D-pad Right	Direcional dir.
+Request tow truck	Pedir guincho
+GPS unavailable for this game build.	GPS indisponível nesta versão do jogo.
+GPS is not ready. Return to gameplay and retry.	O GPS não está pronto. Volte ao jogo e tente de novo.
+GPS change could not be confirmed. Retry.	Mudança no GPS não confirmada. Tente de novo.
+The game did not process the GPS request. Retry.	O jogo não processou o pedido de GPS. Tente de novo.
+Updating GPS...	Atualizando GPS...
+Ground height unavailable. Retry in free roam.	Altura do chão indisponível. Tente no modo livre.
+Set a GPS waypoint first.	Marque um destino no GPS primeiro.
+Teleport confirmed.	Teleporte confirmado.
+LIGHTS	LUZES
+SIREN	SIRENE
+HORN	BUZINA
+BEAM	FAROL
+NEXT PAGE:	PRÓXIMA PÁGINA:
+Hide XYZ	Ocultar XYZ
+Hide XYZH	Ocultar XYZH
+DRIVER LICENSE	CARTEIRA DE MOTORISTA
+PHOTO	FOTO
+Unavailable	Indisponível
+CLASS	CATEGORIA
+ADDRESS	ENDEREÇO
+DATE OF BIRTH	NASCIMENTO
+SEX	SEXO
+HEIGHT	ALTURA
+ISSUED	EMISSÃO
+EXPIRES	VALIDADE
+RESTRICTIONS	RESTRIÇÕES
+ENDORSEMENTS	OBSERVAÇÕES
+STATE OF LEONIDA   /   MOTOR VEHICLE DIVISION	ESTADO DE LEONIDA   /   DEPARTAMENTO DE TRÂNSITO
+Enter / Right   Verify in MDT	Enter / Direita   Conferir no MDT
+Enter / Right   Verify by radio	Enter / Direita   Conferir por rádio
+Left   Back	Esquerda   Voltar
+In call  /  Pursuit	Em chamado  /  Perseguição
+Busy	Ocupado
+Available	Disponível
+In call	Em chamado
+STATUS	STATUS
+Mark for tow	Marcar p/ guincho
+Mobile data terminal	Terminal de dados móvel
+RECORDS DESK	CENTRAL DE REGISTROS
+Overview	Visão geral
+Persons	Pessoas
+Vehicle plates	Placas
+Court docket	Pauta do tribunal
+UNIT STATUS	STATUS DA UNIDADE
+Tab  Desks     ↑↓  Browse     Enter  Select     ←  Back	Tab  Seções     ↑↓  Navegar     Enter  Selecionar     ←  Voltar
+↑↓  Browse     Enter  Select     ←  Back	↑↓  Navegar     Enter  Selecionar     ←  Voltar
+EVIDENCE PHOTO	FOTO DE EVIDÊNCIA
+SCENE	CENA
+Repair and refuel	Consertar e abastecer
+DUTY	SERVIÇO
+Go on duty	Entrar em serviço
+STATION	DELEGACIA
+Armory, locker and vehicles	Arsenal, armário e veículos
+ARMORY	ARSENAL
+Weapons	Armas
+LOCKER	ARMÁRIO
+Uniforms	Uniformes
+WORKSHOP	OFICINA
+Vehicle upgrades	Melhorias do veículo
+MOTOR POOL	FROTA
+Patrol vehicles	Viaturas
+Set Motor pool pickup in Hotkeys	Defina a tecla da frota em Atalhos
+Go on duty in the radio	Entre em serviço pelo rádio
+Station services	Serviços da delegacia
+Florinida FR.log write failed	Falha ao gravar Florinida FR.log
+Up/Down  Browse     Right/Enter/LMB  Select     Left  Back	Cima/Baixo  Navegar     Direita/Enter/LMB  Selecionar     Esquerda  Voltar
+Requesting identification.	Pedindo identificação.
+Missing:	Faltando:
+Verify in MDT	Conferir no MDT
+Verify by radio	Conferir por rádio
+LICENSE VERIFICATION	VERIFICAÇÃO DE CNH
+No ID has been presented this shift.	Nenhum documento apresentado neste turno.
+TRUE  /  Presented ID matches the licensing record.	VERDADEIRO  /  O documento confere com o registro.
+FALSE  /  Presented ID does not match the licensing record.	FALSO  /  O documento não confere com o registro.
+Presented name	Nome apresentado
+License number	Número da CNH
+Expiration	Validade
+Open matched person record	Abrir ficha correspondente
+JAIL INTAKE / CHARGES	REGISTRO NA CADEIA / ACUSAÇÕES
+Select all applicable charges.	Selecione todas as acusações cabíveis.
+Continue to review	Seguir para revisão
+REVIEW BOOKING	REVISAR FICHAMENTO
+How strong each charge is, from the evidence on file.	A força de cada acusação, segundo as evidências registradas.
+Confirm jail booking	Confirmar fichamento
+Confirm prisoner pickup	Confirmar coleta do preso
+Run stopped subject ID	Consultar RG do abordado
+Verify last presented ID	Conferir último documento
+Search names	Buscar nomes
+Run a plate	Consultar placa
+PERSON SEARCH	BUSCA DE PESSOA
+PLATE LOOKUP	CONSULTA DE PLACA
+Search by name or ID	Buscar por nome ou RG
+Look up driver of vehicle ahead	Consultar motorista à frente
+On-screen keyboard	Teclado na tela
+Browse all people	Ver todas as pessoas
+Run entered plate	Consultar placa digitada
+Run plate of vehicle ahead	Consultar placa à frente
+Done	Pronto
+Space or hyphen	Espaço ou hífen
+CHOOSE CHARACTER	ESCOLHER CARACTERE
+Space	Espaço
+NAME RESULTS	NOMES ENCONTRADOS
+matching records.	registros encontrados.
+VEHICLE REGISTRATION	REGISTRO DO VEÍCULO
+Plate	Placa
+Registered to	Registrado para
+Unconfirmed	Não confirmado
+Insurance	Seguro
+Registration	Licenciamento
+Tags	Selo
+BOLO	Alerta
+Active bulletin	Alerta ativo
+Make	Marca
+Model	Modelo
+Color	Cor
+Registered owner	Proprietário
+View registered owner	Ver proprietário
+Identify stopped driver	Identificar motorista
+PERSON RECORD	FICHA DA PESSOA
+Active warrants	Mandados ativos
+Prior convictions	Condenações anteriores
+Pending criminal charges	Acusações criminais pendentes
+Traffic citations	Multas de trânsito
+Written warnings	Advertências por escrito
+Issue a ticket	Aplicar multa
+Give a written warning	Dar advertência por escrito
+File a criminal charge	Registrar acusação criminal
+View case history	Ver histórico de casos
+Evidence on file	Evidências registradas
+Warrant history	Histórico de mandados
+Registered vehicles	Veículos registrados
+Owned	Possui
+No criminal convictions on file.	Sem condenações criminais.
+Select a conviction for the court record.	Selecione uma condenação para ver o processo.
+No warrants on file.	Sem mandados.
+Select a warrant to view its criminal case.	Selecione um mandado para ver o processo criminal.
+REQUEST ARREST WARRANT	PEDIR MANDADO DE PRISÃO
+Record a court warrant for criminal case #	Registrar mandado judicial no processo criminal nº
+Confirm warrant request	Confirmar pedido de mandado
+Back	Voltar
+WRITTEN WARNING	ADVERTÊNCIA ESCRITA
+TRAFFIC CITATION	MULTA DE TRÂNSITO
+Minor violations only. No fine and no court.	Só infrações leves. Sem multa nem tribunal.
+Choose the kind of violation.	Escolha o tipo de infração.
+You saw:	Você viu:
+Court	Tribunal
+Print	Imprimir
+Posted limit:	Limite da via:
+Speed:	Velocidade:
+Crash: Yes	Batida: Sim
+Crash: No	Batida: Não
+Comments:	Observações:
+CRIMINAL CHARGE	ACUSAÇÃO CRIMINAL
+No evidence for this person.	Sem evidências para esta pessoa.
+What the court will see. Used evidence belongs to an earlier arrest.	O que o tribunal verá. Evidência já usada é de uma prisão anterior.
+Statement	Depoimento
+Thrown out	Anulada
+Collected	Recolhida
+Not collected	Não recolhida
+on camera	em vídeo
+REVIEW FILING	REVISAR ACUSAÇÃO
+Confirm and schedule hearing	Confirmar e marcar audiência
+PERSON CASE HISTORY	HISTÓRICO DE PROCESSOS
+No cases on file.	Sem processos.
+Select a case for its hearing and result.	Selecione um processo para ver audiência e resultado.
+COURT CASE #	PROCESSO Nº
+Hearing	Audiência
+Not guilty	Inocente
+Fine waived	Multa anulada
+Guilty	Culpado
+Pending	Pendente
+Sentence:	Sentença:
+Why:	Motivo:
+the jury had doubts	o júri teve dúvidas
+Case strength	Força do caso
+of 100	de 100
+Warrant	Mandado
+Refresh case status	Atualizar processo
+Records unavailable. Check that the mods folder is writable, then reopen the MDT.	Registros indisponíveis. Veja se a pasta mods permite gravação e reabra o MDT.
+Could not retrieve the presented license. Try again.	Não foi possível obter o documento. Tente de novo.
+Select a cuffed prisoner before booking.	Selecione um preso algemado antes de fichar.
+Booking records unavailable. Check the MDT database and retry.	Registros de fichamento indisponíveis. Verifique o banco do MDT.
+Dispatch to patrol.	Central para patrulha.
+License confirmed.	CNH confirmada.
+No active warrants.	Sem mandados ativos.
+One active warrant on file.	Um mandado ativo registrado.
+active warrants on file.	mandados ativos registrados.
+The presented ID does not match the licensing record.	O documento apresentado não confere com o registro.
+Vehicle reported stolen.	Veículo com queixa de roubo.
+Active bulletin on this plate.	Alerta ativo para esta placa.
+Expired	Vencido
+Tags expired.	Selo vencido.
+Active	Ativo
+Insured	Segurado
+Plate comes back clear.	A placa não tem pendências.
+Registration and insurance are valid.	Licenciamento e seguro em dia.
+Registration active.	Licenciamento em dia.
+Registration suspended.	Licenciamento suspenso.
+Insurance valid.	Seguro em dia.
+Insurance lapsed.	Seguro vencido.
+No warrants on the registered owner.	Proprietário sem mandados.
+Registered owner has an active warrant.	O proprietário tem um mandado ativo.
+License valid.	CNH válida.
+License expired.	CNH vencida.
+Copy, stand by for plate check.	Copiado, aguarde a consulta da placa.
+Serve the ticket you printed first. Both would get the same number.	Entregue antes a multa impressa. As duas teriam o mesmo número.
+Run the parked car's plate first.	Consulte antes a placa do carro estacionado.
+This is not the person you stopped. Ask the driver for ID, then write it from their record.	Não é a pessoa abordada. Peça o documento ao motorista e preencha pela ficha.
+Left on the vehicle	Deixada no veículo
+Ticket left on the vehicle.	Multa deixada no veículo.
+Warning printed. Take it to the driver, then choose Serve on the wheel.	Advertência impressa. Leve ao motorista e escolha Entregar na roda.
+Ticket printed. Take it to the driver, then choose Serve on the wheel.	Multa impressa. Leve ao motorista e escolha Entregar na roda.
+The evidence could not be saved. Check the MDT database.	Não foi possível salvar a evidência. Verifique o banco do MDT.
+REFUSED TO SIGN	RECUSOU ASSINAR
+Signed	Assinada
+The ticket could not be saved. Check the MDT database.	Não foi possível salvar a multa. Verifique o banco do MDT.
+Select at least one charge.	Selecione ao menos uma acusação.
+Request sent. Awaiting intake confirmation.	Pedido enviado. Aguardando confirmação do registro.
+Stop or cuff a subject first, or use Ask for ID beside a civilian.	Aborde ou algeme alguém antes, ou use Pedir identidade junto a um civil.
+Reading the vehicle ahead.	Lendo o veículo à frente.
+Enter 1 to 12 plate characters.	Digite de 1 a 12 caracteres da placa.
+Records request failed. Check storage and retry.	Falha na consulta. Verifique o armazenamento e tente de novo.
+No readable plate. Enter the visible plate manually.	Placa ilegível. Digite a placa visível manualmente.
+Nobody is driving the vehicle ahead.	Ninguém está dirigindo o veículo à frente.
+Dispatch could not check the registration.	A central não conseguiu consultar o registro.
+Could not open the vehicle registration.	Não foi possível abrir o registro do veículo.
+Name or record number:	Nome ou número da ficha:
+Type the plate you can see:	Digite a placa que você vê:
+Speeding	Velocidade
+Failure to yield	Não dar preferência
+Driver fled the signaled traffic stop	Fugiu da ordem de parada
+Unsafe operation	Condução perigosa
+Vehicle theft	Furto de veículo
+Identified at the wheel of the reported stolen car	Identificado ao volante do carro com queixa de roubo
+Evading arrest	Fuga da prisão
+Fled from the officer	Fugiu do policial
+Armed robbery	Roubo à mão armada
+Armed suspect engaged the officer inside the alarmed store	Suspeito armado enfrentou o policial dentro da loja com alarme
+Assault	Agressão
+Witnessed the suspect attack another person	Visto atacando outra pessoa
+Aggravated assault	Lesão corporal grave
+Attempted murder	Tentativa de homicídio
+Homicide	Homicídio
+Resisting arrest	Resistência à prisão
+Identified at the wheel of the car reported in a hit and run	Identificado ao volante do carro de uma batida com fuga
+Burglary	Invasão com furto
+Theft	Furto
+Property damage	Dano ao patrimônio
+Running a red light	Avanço de sinal vermelho
+Failure to stop	Não parar quando obrigatório
+Unsafe lane change	Troca de faixa perigosa
+Improper turn	Conversão irregular
+Following too closely	Não manter distância
+Wrong-way driving	Dirigir na contramão
+Driving without lights	Dirigir sem faróis
+Expired tags	Selo vencido
+Suspended registration	Licenciamento suspenso
+Lapsed insurance	Seguro vencido
+Blocking a driveway	Bloquear entrada de garagem
+Illegal parking	Estacionamento irregular
+Drug possession	Posse de drogas
+Drug dealing	Tráfico de drogas
+Illegal gun possession	Porte ilegal de arma
+Possession of stolen property	Receptação
+Forged documents	Documentos falsos
+Driving under the influence	Dirigir embriagado
+Street racing	Racha
+Saw the driver race	Visto disputando racha
+Reckless driving	Direção imprudente
+Saw the driver endanger others	Visto colocando outros em risco
+Saw the driver taken from the car	Motorista visto sendo tirado do carro
+Saw the robbery	Assalto presenciado
+Domestic battery	Violência doméstica
+Assault on an officer	Agressão a policial
+Attacked an officer	Atacou um policial
+Disorderly conduct	Perturbação da ordem
+Saw the disturbance	Perturbação presenciada
+Criminal threats	Ameaça
+Trespassing	Invasão
+Public intoxication	Embriaguez em público
+Child endangerment	Pôr criança em risco
+Driving on a suspended license	Dirigir com CNH suspensa
+Obstructing an officer	Obstrução ao policial
+Discharging a firearm in public	Disparo de arma em público
+Saw the shots fired	Disparos presenciados
+Your totals:	Seus totais:
+charges filed,	acusações registradas,
+Fine issued	Multa aplicada
+Finish the current patrol action first.	Termine a ação de patrulha atual primeiro.
+Additional unit queued for dispatch.	Mais uma unidade na fila da central.
+This request is already pending.	Este pedido já está pendente.
+Dispatch queue full. Wait for a unit acknowledgment.	Fila da central cheia. Aguarde uma unidade confirmar.
+Request queued for dispatch.	Pedido na fila da central.
+Jail	Cadeia
+Service pistol - Klose K17	Pistola de serviço - Klose K17
+Shocker stun gun	Arma de choque
+Baton	Cassetete
+Pump action shotgun	Escopeta de repetição
+Flashlight	Lanterna
+Carbine rifle	Carabina
+Robbery dispatch	Chamado de assalto
+Wanted-level control unavailable on this build.	Controle do nível de procurado indisponível nesta versão.
+Intake cancelled. Subject unavailable.	Registro cancelado. Indivíduo indisponível.
+This subject is required by another script.	Outro script precisa deste indivíduo.
+Prisoner transfer unavailable on this build.	Transferência de preso indisponível nesta versão.
+Choose charges in the booking screen first.	Escolha as acusações na tela de fichamento primeiro.
+MDT could not file charges. Intake paused; subject retained.	O MDT não registrou as acusações. Registro pausado; detido mantido.
+Charges filed. Intake transfer unconfirmed; retry with the same charges.	Acusações registradas. Transferência não confirmada; repita com as mesmas.
+Prisoner booked. Charges and hearing dates are in the MDT.	Preso fichado. Acusações e audiências estão no MDT.
+Running tackle. Stay on the subject.	Correndo para derrubar. Fique no indivíduo.
+Put the phone away to tackle.	Guarde o celular para derrubar.
+Wait for the arrest to finish.	Espere a prisão terminar.
+Tackle on foot only.	Só dá para derrubar a pé.
+Run at the person to tackle.	Corra até a pessoa para derrubar.
+Finish the current stop or handoff first.	Termine a abordagem ou entrega atual primeiro.
+No one to tackle ahead within reach. Run straight at the person.	Ninguém ao alcance à frente. Corra direto até a pessoa.
+Stand beside the car to take the prisoner out.	Fique ao lado do carro para tirar o preso.
+Stop the car to take the prisoner out.	Pare o carro para tirar o preso.
+Prisoner stepping out.	Preso saindo do carro.
+Target changed or out of reach.	O alvo mudou ou saiu do alcance.
+Passenger door changed. Try again.	A porta do passageiro mudou. Tente de novo.
+Step outside to order a civilian to freeze.	Saia do carro para mandar um civil parar.
+No civilian within 7 m. Face or aim at a person on foot.	Nenhum civil até 7 m. Olhe ou mire em alguém a pé.
+That subject is already under an order.	Esse indivíduo já está sob uma ordem.
+Freeze order repeated.	Ordem de parada repetida.
+Freeze order repeated. Approach to cuff.	Ordem de parada repetida. Aproxime-se para algemar.
+Freeze order issued.	Ordem de parada dada.
+Move closer or finish the current handoff first.	Chegue mais perto ou termine a entrega atual primeiro.
+Subject released.	Indivíduo liberado.
+Target changed. Aim at the stopped person.	O alvo mudou. Mire na pessoa parada.
+Finish the current arrest or handoff first. Freeze remains active.	Termine a prisão ou entrega atual primeiro. A ordem continua.
+Stand beside a living subject outside a vehicle to cuff.	Fique ao lado de alguém vivo, fora de veículo, para algemar.
+An arrest is already in progress.	Já há uma prisão em andamento.
+No subject. Issue a freeze order first.	Sem indivíduo. Dê a ordem de parada primeiro.
+Subject already in custody or arrest in progress.	Indivíduo já sob custódia ou sendo preso.
+Aim at the current subject, or order this person to freeze first.	Mire no indivíduo atual ou mande esta pessoa parar primeiro.
+Cuffing downed subject. Waiting for confirmation.	Algemando indivíduo caído. Aguardando confirmação.
+Arrest task started. Waiting for cuffs.	Prisão iniciada. Aguardando as algemas.
+Stop the subject or confirm handcuffs before searching.	Pare o indivíduo ou confirme as algemas antes de revistar.
+Stand beside the subject on foot to search.	Fique a pé ao lado do indivíduo para revistar.
+Search found:	A revista achou:
+Wait for the game to confirm handcuffs.	Espere o jogo confirmar as algemas.
+Wait for the subject to be put down.	Espere o indivíduo ser colocado no chão.
+Transport assigned. Leave the prisoner for the collecting officer.	Transporte designado. Deixe o preso para o policial da coleta.
+Subject assigned to a passenger seat.	Indivíduo designado a um banco de passageiro.
+Escort ended.	Condução encerrada.
+Stand beside the cuffed subject outside the vehicle.	Fique ao lado do detido algemado, fora do veículo.
+Use the game's Pick up prompt for an injured subject.	Use o comando Pegar do jogo para um indivíduo ferido.
+Put down the item in your hands before escorting.	Largue o item das mãos antes de conduzir.
+Subject is attached or held. Wait for release.	Indivíduo preso ou seguro. Aguarde soltarem.
+Carry task is busy. Wait and retry.	Ação de carregar ocupada. Espere e tente de novo.
+Escort unavailable. Wait for the arrest to finish and try again.	Condução indisponível. Espere a prisão terminar e tente de novo.
+Walking escort requested.	Condução a pé solicitada.
+Securing the passenger seat.	Acomodando no banco do passageiro.
+Wait for the subject to be put down before seating.	Espere o indivíduo ser colocado no chão antes de embarcar.
+Bring the subject within reach of the passenger door.	Leve o indivíduo até a porta do passageiro.
+Wait for the prisoner beside the door.	Espere o preso junto à porta.
+No eligible passenger seat is free.	Nenhum banco de passageiro livre.
+No stopped vehicle within 7 m of the escort.	Nenhum veículo parado até 7 m da condução.
+No vehicle within 7 m of the escort.	Nenhum veículo até 7 m da condução.
+That seat is taken by the K9. Choose another door.	O K9 está nesse banco. Escolha outra porta.
+That seat is held for another prisoner. Choose another door.	Esse banco está reservado a outro preso. Escolha outra porta.
+Passenger seat unavailable. Escort resumed.	Banco indisponível. Condução retomada.
+Passenger placement unconfirmed. Check the subject.	Embarque não confirmado. Verifique o indivíduo.
+Subject is still being moved.	O indivíduo ainda está sendo movido.
+Subject seated in front passenger seat.	Indivíduo colocado no banco da frente.
+Subject seated in rear passenger seat.	Indivíduo colocado no banco de trás.
+Bring the subject to the jail intake.	Leve o indivíduo ao registro da cadeia.
+Wait for the subject to be put down before booking.	Espere o indivíduo ser colocado no chão antes de fichar.
+Passenger seat lost. Check the subject before continuing transport.	Banco perdido. Verifique o indivíduo antes de seguir.
+Could not verify a prisoner's cuffs after put-down.	Não foi possível conferir as algemas depois de descer o preso.
+Subject broke free. Pursue and cuff again.	O indivíduo se soltou. Persiga e algeme de novo.
+Subject resisted. Arrest interrupted. Try again.	O indivíduo resistiu. Prisão interrompida. Tente de novo.
+Tackle unavailable or interrupted. No cuffs applied.	Derrubada indisponível ou interrompida. Sem algemas.
+Subject retained. Could not verify cuffs after put-down.	Indivíduo mantido. Algemas não confirmadas após descer.
+Freeze ended. Subject unavailable.	Ordem de parada encerrada. Indivíduo indisponível.
+Arrest cancelled. Another interaction took priority.	Prisão cancelada. Outra interação teve prioridade.
+Arrest cancelled. Check the subject and try again.	Prisão cancelada. Verifique o indivíduo e tente de novo.
+Native interaction still active. Handoff cancelled.	Interação do jogo ainda ativa. Entrega cancelada.
+Handcuffs confirmed.	Algemas confirmadas.
+Arrest timed out. No handoff made.	A prisão demorou demais. Nada foi entregue.
+Game did not confirm cuffs. Target the subject again to retry.	O jogo não confirmou as algemas. Mire de novo para repetir.
+Subject escaped.	O indivíduo escapou.
+Escort interrupted. Return to the cuffed subject.	Condução interrompida. Volte ao detido algemado.
+Finish the arrest or escort first, then request this item.	Termine a prisão ou condução antes de pedir este item.
+Equipment unavailable for this game build.	Equipamento indisponível nesta versão do jogo.
+Inventory refused this item. Check carry capacity.	O inventário recusou o item. Verifique a capacidade.
+Inventory did not confirm issue.	O inventário não confirmou a entrega.
+Item issued. Ammo capacity unavailable.	Item entregue. Capacidade de munição indisponível.
+Item issued. Ammo refill unconfirmed.	Item entregue. Recarga não confirmada.
+Item issued. Reserve ammo full.	Item entregue. Munição reserva cheia.
+Item issued.	Item entregue.
+Already in your story character.	Você já está com seu personagem da história.
+Waiting for the player to restore the uniform.	Esperando o jogador restaurar o uniforme.
+Story character unavailable. Retry restoration.	Personagem da história indisponível. Tente de novo.
+Story character switch unconfirmed. Retry.	Troca de personagem não confirmada. Tente de novo.
+Story character restored.	Personagem da história restaurado.
+Motorcycle uniform	Uniforme de moto
+Change hat	Trocar boné
+Change shirt	Trocar camisa
+Vest on / off	Colete: pôr/tirar
+Finish the stop or arrest before restoring your character.	Termine a abordagem ou prisão antes de restaurar o personagem.
+Finish the stop and stand at the locker on foot.	Termine a abordagem e fique a pé diante do armário.
+Police model switching unavailable in this build.	Troca de modelo policial indisponível nesta versão.
+Police model unavailable in this build.	Modelo policial indisponível nesta versão.
+Character changed. Retry at the locker.	O personagem mudou. Tente de novo no armário.
+Already wearing this police model.	Você já está com este modelo policial.
+Wait for Jason or Lucia in free roam before changing uniform.	Aguarde Jason ou Lucia no modo livre para trocar de uniforme.
+Police model could not load.	O modelo policial não carregou.
+Restore	Restaurar
+'s outfit before switching.	: restaure o traje antes de trocar.
+Game declined the police model switch.	O jogo recusou a troca de modelo policial.
+Police model equipped.	Modelo policial equipado.
+Scene contact unavailable: ViceHook has no ped spawner.	Contato da cena indisponível: o ViceHook não cria pedestres.
+Approach the call marker on foot to meet the contact.	Vá a pé até o marcador do chamado para achar o contato.
+Walk a few steps near the marker to give the contact room.	Ande uns passos perto do marcador para dar espaço ao contato.
+Possible ATM suspect on scene. Approach the subject marker.	Possível suspeito do caixa no local. Vá até o marcador.
+Reporting party on scene. Approach the contact marker.	Solicitante no local. Vá até o marcador do contato.
+Scene contact could not spawn. Dispatch will retry.	Não foi possível criar o contato. A central vai tentar de novo.
+Drive a patrol car onto the workshop point.	Leve uma viatura até o ponto da oficina.
+No compatible patrol equipment for this vehicle.	Nenhum equipamento de patrulha compatível com este veículo.
+Factory finish. This kit exposes no editable primary paint.	Pintura de fábrica. Este kit não permite pintura primária.
+Primary paint fitted and confirmed.	Pintura primária aplicada e confirmada.
+This vehicle has no roof light bar.	Este veículo não tem giroflex.
+A motorcycle has no place for the scanner.	Moto não tem lugar para o scanner.
+No verified police scanner for this preset.	Sem scanner policial verificado para este modelo.
+This department has one livery for this car.	Este departamento só tem uma pintura para este carro.
+The game has no police livery for this car.	O jogo não tem pintura policial para este carro.
+Patrol livery already fitted.	Pintura de patrulha já aplicada.
+This vehicle equipment slot is unavailable.	Este encaixe de equipamento está indisponível.
+Scanner hardware removed.	Scanner retirado.
+Scanner hardware fitted.	Scanner instalado.
+Equipment removed.	Equipamento retirado.
+Equipment fitted.	Equipamento instalado.
+The game did not confirm the equipment change.	O jogo não confirmou a troca de equipamento.
+Unknown lighting preset.	Padrão de luzes desconhecido.
+Take the driver seat of your issued patrol vehicle.	Assuma o volante da sua viatura designada.
+VIbrant FR is still checking this vehicle. Try again shortly.	O VIbrant FR ainda está verificando o veículo. Tente já, já.
+VIbrant FR doesn't support this vehicle. Native lighting only.	O VIbrant FR não suporta este veículo. Só luzes originais.
+VIbrant FR is unavailable. Native lighting only.	VIbrant FR indisponível. Só luzes originais.
+VIbrant FR isn't loaded. Native lighting only.	VIbrant FR não carregado. Só luzes originais.
+VIbrant FR hasn't checked this vehicle yet. Try again shortly.	O VIbrant FR ainda não verificou o veículo. Tente já, já.
+isn't available on this vehicle.	não está disponível neste veículo.
+No VIbrant FR presets on this vehicle.	Nenhum padrão do VIbrant FR neste veículo.
+selected. Turn on the emergency lights with N.	selecionado. Ligue as luzes de emergência com N.
+Step outside and approach the person or their window.	Saia do carro e vá até a pessoa ou a janela dela.
+Stand beside the person or their window and face them. Aim to choose between people.	Fique ao lado da pessoa ou da janela e olhe para ela. Mire para escolher.
+ID request cancelled. Shift ended.	Pedido de identidade cancelado. Turno encerrado.
+Subject presented identification.	O indivíduo apresentou identificação.
+Dispatch. No patrol unit available. Try again shortly.	Central. Nenhuma viatura disponível. Tente já, já.
+Plate scanner	Leitor de placas
+Rear plate scanner	Leitor de placas traseiro
+Radar lock	Radar travado
+plate unread	placa não lida
+Transport dispatched.	Transporte enviado.
+Prisoner is in escort or transport.	O preso está em condução ou transporte.
+Finish the current arrest or handoff first.	Termine a prisão ou entrega atual primeiro.
+That person is not in your custody.	Essa pessoa não está sob sua custódia.
+Cuffs kept. Pause, then press again to release.	Algemas mantidas. Pause e aperte de novo para soltar.
+Freeze released.	Ordem de parada retirada.
+Subject is in custody. Use the cuff key.	O indivíduo está sob custódia. Use a tecla de algemar.
+Go on duty first.	Entre em serviço primeiro.
+Player unavailable. Retry in free roam.	Jogador indisponível. Tente no modo livre.
+Order this person to freeze first.	Mande esta pessoa parar primeiro.
+Take the driver seat of a patrol vehicle.	Assuma o volante de uma viatura.
+ALPR and lidar on.	ALPR e lidar ligados.
+ALPR and lidar off.	ALPR e lidar desligados.
+Radar lock released.	Radar destravado.
+Turn on the radar in your patrol car first.	Ligue o radar da viatura primeiro.
+No moving vehicle on the radar.	Nenhum veículo em movimento no radar.
+Locked	Travado
+Field target changed. Face the person or vehicle and try again.	O alvo mudou. Olhe para a pessoa ou veículo e tente de novo.
+The stopped vehicle cannot be moved right now.	O veículo parado não pode ser movido agora.
+GPS pin changed. No vehicle was moved.	O marcador do GPS mudou. Nenhum veículo foi movido.
+No vehicle directly ahead or stopped alongside.	Nenhum veículo logo à frente ou parado ao lado.
+The vehicle ahead changed. Open the wheel again.	O veículo à frente mudou. Abra a roda de novo.
+Plate unreadable. Enter the visible plate in the MDT.	Placa ilegível. Digite a placa visível no MDT.
+Plate read:	Placa lida:
+Vehicle changed. Aim at the one to search and try again.	O veículo mudou. Mire no que vai revistar e tente de novo.
+Stand beside a stationary civilian vehicle to search it.	Fique ao lado de um veículo civil parado para revistar.
+location is unset in Florinida FR-station.ini.	: local não definido em Florinida FR-station.ini.
+Go to the	Vá até
+Booking subject changed. Select the prisoner again.	O fichado mudou. Selecione o preso de novo.
+Select at least one criminal charge.	Selecione ao menos uma acusação criminal.
+Charges already filed. Retry the original booking.	Acusações já registradas. Repita o fichamento original.
+Vehicle spawning unavailable in this runtime.	Criação de veículos indisponível neste ambiente.
+Fleet ignition or ownership interface unavailable on this build.	Ignição ou posse da frota indisponível nesta versão.
+Set MotorPoolSpawn in Florinida FR-station.ini.	Defina MotorPoolSpawn em Florinida FR-station.ini.
+Station patrol vehicle ready. Original police kit retained.	Viatura da delegacia pronta. Kit policial original mantido.
+Station vehicle selected. Driver seat unconfirmed.	Veículo da delegacia selecionado. Banco do motorista não confirmado.
+Step clear of the vehicle pad.	Saia de cima da vaga da frota.
+Vehicle pad occupied.	Vaga da frota ocupada.
+Vehicle request cancelled. Officer unavailable.	Pedido de veículo cancelado. Policial indisponível.
+Fleet model did not load. Select another vehicle or retry.	Modelo da frota não carregou. Escolha outro ou tente de novo.
+Vehicle request cancelled. Return to the pickup.	Pedido de veículo cancelado. Volte ao ponto de retirada.
+Marked vehicle equipment unavailable in this build.	Equipamento de veículo identificado indisponível nesta versão.
+Vehicle pad blocked. Move the cars outside the motor pool.	Vaga bloqueada. Tire os carros de fora da frota.
+Vehicle pad blocked. No clear parking space confirmed.	Vaga bloqueada. Nenhum espaço livre confirmado.
+The game declined this vehicle model.	O jogo recusou este modelo de veículo.
+Game did not confirm the factory police kit, wheels, livery and light bar.	Kit policial, rodas, pintura e giroflex de fábrica não confirmados.
+Game did not confirm patrol	O jogo não confirmou a patrulha
+on this	neste
+Request the vehicle again.	Peça o veículo de novo.
+Vehicle on pad. Officer unavailable for pickup.	Veículo na vaga. Policial indisponível para retirar.
+Vehicle on pad. Driver seat occupied.	Veículo na vaga. Banco do motorista ocupado.
+Vehicle ready. You are in the driver seat.	Veículo pronto. Você está ao volante.
+Vehicle issued. Rechecking patrol white.	Veículo entregue. Conferindo o branco de patrulha.
+Driver seat unconfirmed. Check the vehicle pad.	Banco do motorista não confirmado. Verifique a vaga.
+Winch interface unavailable.	Interface do guincho indisponível.
+A service interface is unavailable on this build.	Uma interface de serviço está indisponível nesta versão.
+Scene interface unavailable on this build. Request relief.	Interface de cena indisponível nesta versão. Peça substituição.
+Siren and wanted-level control stopped. Restart the game to continue.	Controle de sirene e procurado parado. Reinicie o jogo.
+Patrol script restarted. Anyone in custody was released.	Script de patrulha reiniciado. Quem estava detido foi solto.
+Patrol script stopped. Restart the game to continue.	Script de patrulha parado. Reinicie o jogo para continuar.
+Holster	Coldre
+Locations	Locais
+(missing)	(ausente)
+Fleet	Frota
+Cop Jason	Jason policial
+Cop Lucia	Lucia policial
+Restore story character	Restaurar personagem da história
+Serve the printed ticket first.	Entregue a multa impressa primeiro.
+The driver is gone.	O motorista foi embora.
+Waiting for the compatible patrol runtime and story gameplay.	Esperando o runtime de patrulha compatível e o modo história.
+Patrol waiting for ViceHook and story gameplay.	Patrulha esperando o ViceHook e o modo história.
+Use the traffic stop menu to move the vehicle.	Use o menu de abordagem para mover o veículo.
+Invalid intake action.	Ação de registro inválida.
+Wheel target changed. Open the wheel again.	O alvo da roda mudou. Abra a roda de novo.
+RADIO	RÁDIO
+Alt + row	Alt + linha
+Enter Select	Enter Selecionar
+F2 Cycle	F2 Alternar
+F3 / Y Bind	F3 / Y Atribuir
+Keyboard	Teclado
+Unbound	Sem tecla
+Key	Tecla
+No controller	Sem controle
+Left stick click	Clique anal. esq.
+Right stick click	Clique anal. dir.
+D-pad Up	Direcional cima
+D-pad Down	Direcional baixo
+Police motor pool | Press	Frota policial | Aperte
+for vehicles	para os veículos
+Police motor pool | Station services	Frota policial | Serviços da delegacia
+Y starts controller binding. Choose another.	Y inicia a atribuição no controle. Escolha outro.
+D-pad Left and Right are target actions. Choose another.	Direcional esq. e dir. são ações de alvo. Escolha outro.
+Conflicts with	Conflita com
+Choose another.	Escolha outro.
+Rear tow (flatbed)	Guincho plataforma
+Tow truck (hook)	Guincho de lança
+Search and evidence	Revista e evidências
+Occupants and searches	Ocupantes e revistas
+Driver and vehicle	Motorista e veículo
+Search nearby vehicle	Revistar veículo próximo
+Place cone	Colocar cone
+Place barrier	Colocar barreira
+Remove cones and barriers	Retirar cones e barreiras
+Photograph evidence	Fotografar evidência
+Collect evidence	Recolher evidência
+Take evidence bags	Pegar sacos de evidências
+Toggle ALPR and lidar	Ligar/desligar ALPR e lidar
+Toggle scanner hardware	Pôr/tirar scanner
+Put in car	Pôr no carro
+Put in or take out of car	Pôr ou tirar do carro
+Pattern / Default	Padrão / Original
+Pattern / Scene	Padrão / Cena
+Pattern / Cruise	Padrão / Ronda
+Pattern / Parked	Padrão / Parado
+Pattern / Pursuit	Padrão / Perseguição
+F (native)	F (nativo)
+Every key is on its default	Todas as teclas estão no padrão
+]. Press a key or pad buttons. Esc/Y cancel, Del clears key, hold Y clears pad.	]. Aperte tecla ou botões. Esc/Y cancela, Del apaga a tecla, segurar Y apaga o controle.
+Tow works on foot. You can share this key with ALPR and lidar. F also enables tow at the doors.	O guincho funciona a pé. Pode dividir a tecla com ALPR e lidar. F também chama o guincho nas portas.
+Settings rows cannot be bound.	Linhas de ajustes não podem receber tecla.
+Choose an action to bind.	Escolha uma ação para atribuir.
+Choose a replacement for this navigation key.	Escolha outra para esta tecla de navegação.
+That key is unavailable. Choose another.	Essa tecla está indisponível. Escolha outra.
+Binding kept.	Atribuição mantida.
+That key is already bound. Choose another.	Essa tecla já está em uso. Escolha outra.
+Could not save hotkeys to the mod settings.	Não foi possível salvar os atalhos.
+Shortcut cleared.	Atalho apagado.
+Shortcut saved:	Atalho salvo:
+Choose a replacement for this navigation button.	Escolha outro para este botão de navegação.
+Could not save the controller binding to the mod settings.	Não foi possível salvar o botão do controle.
+Controller	Controle
+Controller saved:	Controle salvo:
+Controller binding cleared.	Botão do controle apagado.
+Binding cancelled.	Atribuição cancelada.
+No action with that row number.	Nenhuma ação com esse número de linha.
+Action	Ação
+release Alt to select.	solte Alt para selecionar.
+Release to bind	Solte para atribuir
+Release to clear the controller binding.	Solte para apagar o botão do controle.
+Release to cancel. Keep holding Y to clear the controller binding.	Solte para cancelar. Segure Y para apagar o botão do controle.
+Person in reach	Pessoa ao alcance
+Nobody in reach	Ninguém ao alcance
+Talk	Falar
+Person ahead	Pessoa à frente
+Face a person first	Olhe para alguém
+Open MDT	Abrir MDT
+Records and reports	Registros e relatórios
+Next Step	Próximo passo
+At this scene	Nesta cena
+Serve	Entregar
+Hand over the ticket	Entregar a multa
+Photograph the evidence	Fotografar a evidência
+Collect	Recolher
+Bag the evidence	Ensacar a evidência
+Bags	Sacos
+Store or take bags	Guardar ou pegar sacos
+Dismiss Partner	Dispensar parceiro
+Your partner leaves	Seu parceiro sai
+Call Partner	Chamar parceiro
+An officer joins you	Um policial se junta
+Backup	Reforço
+Ground unit	Unidade em solo
+Book at Jail	Fichar na cadeia
+Review charges in MDT	Revisar no MDT
+Request ID	Pedir RG
+Prisoner	Preso
+Search	Revistar
+Stop Escort	Parar condução
+Escort	Conduzir
+Take Out	Tirar
+Seat	Embarcar
+Injured person	Pessoa ferida
+Driver Out	Motorista, saia
+Find a new spot	Buscar outra vaga
+Move the stopped vehicle	Mover o veículo parado
+Search Vehicle	Revistar carro
+Stopped vehicle	Veículo parado
+Marked vehicle	Veículo marcado
+End Stop	Liberar
+Release the driver	Liberar o motorista
+Run Plate	Ver placa
+Vehicle plate	Placa do veículo
+Cuff	Algemar
+Frozen subject	Indivíduo rendido
+Freeze	Render
+Pull Over	Encostar
+Vehicle ahead	Veículo à frente
+Radar	Radar
+Radar and plate reader	Radar e leitor de placas
+Lock Speed	Travar radar
+Fastest car, or release	O mais rápido, ou soltar
+Air unit	Aeronave
+Roadblock	Bloqueio
+Suspect vehicle	Veículo suspeito
+On foot	A pé
+Patrol	Patrulha
+Pursuit	Perseguição
+Choose an action	Escolha uma ação
+Jail intake	Registro na cadeia
+Not available now	Indisponível agora
+Aimed suspect	Suspeito na mira
+Aim at a suspect first	Mire num suspeito antes
+No K9 deployed	Nenhum K9 em campo
+K9 is in the car	K9 está no carro
+K9 at your side	K9 ao seu lado
+Recall K9	Chamar K9
+Call the dog to heel	Chamar o cão para junto
+Spawn K9	Criar K9
+Flat ground nearby	Chão plano por perto
+Step out on foot first	Saia a pé primeiro
+Track	Rastrear
+Adopt K9	Adotar K9
+Dog in front of you	Cão à sua frente
+Aim at a police dog	Mire num cão policial
+Exit Car	Sair do carro
+Stop before the dog exits	Pare antes de o cão sair
+Enter Car	Entrar no carro
+Board the patrol car	Subir na viatura
+In front of you	À sua frente
+Cabin, or trunk from behind	Cabine, ou porta-malas atrás
+Breath Test	Bafômetro
+The driver you stopped	O motorista abordado
+Remove Cones	Tirar cones
+All cones and barriers	Todos os cones e barreiras
+From your patrol car's trunk	Do porta-malas da viatura
+Scene tools	Itens de cena
+Choose a K9 command	Escolha um comando K9
+K9 ready	K9 pronto
+MAIN	INÍCIO
+Release to select	Solte p/ escolher
+to cancel	para cancelar
+Booking target changed. Select the prisoner and open the wheel again.	Alvo do fichamento mudou. Selecione o preso e abra a roda de novo.
+That person moved away. Face them and open the wheel again.	A pessoa se afastou. Olhe para ela e abra a roda de novo.
+Situation changed. Open the wheel again.	A situação mudou. Abra a roda de novo.
+Radar auto lock: Off	Trava auto. do radar: não
+Radar auto lock: over 30 mph	Trava auto. do radar: acima de 30 mph
+Radar auto lock: over 40 mph	Trava auto. do radar: acima de 40 mph
+Radar auto lock: over 50 mph	Trava auto. do radar: acima de 50 mph
+Radar auto lock: over 60 mph	Trava auto. do radar: acima de 60 mph
+Radar auto lock: over 70 mph	Trava auto. do radar: acima de 70 mph
+Radar auto lock: over 80 mph	Trava auto. do radar: acima de 80 mph
+Radar auto lock: over 90 mph	Trava auto. do radar: acima de 90 mph
+Radar auto lock: over 100 mph	Trava auto. do radar: acima de 100 mph
+Siren volume: 25%	Volume da sirene: 25%
+Siren volume: 50%	Volume da sirene: 50%
+Siren volume: 75%	Volume da sirene: 75%
+Siren volume: 100%	Volume da sirene: 100%
+Siren box: Hidden	Caixa da sirene: oculta
+Siren box: Shown	Caixa da sirene: visível
+Reflections: Off	Reflexos: desligados
+Reflections: Low	Reflexos: baixos
+Reflections: Medium	Reflexos: médios
+Reflections: High	Reflexos: altos
+Light reach: Short	Alcance da luz: curto
+Light reach: Medium	Alcance da luz: médio
+Light reach: Long	Alcance da luz: longo
+Body camera on / off	Ligar/desligar câmera
+No transmissions this shift	Sem transmissões neste turno
+Officer down	Policial caído
+Man with a machine gun	Homem com metralhadora
+Assist on a pursuit	Apoio em perseguição
+Road rage	Briga de trânsito
+Assist on a felony stop	Apoio em alto risco
+Assist on a traffic stop	Apoio em abordagem
+No cleared calls yet	Nenhum chamado encerrado
+Radio plate check	Consultar placa por rádio
+Use GPS pin for stop	Usar GPS para parar
+Adopt focused dog	Adotar cão em foco
+Heal K9	Curar K9
+Track target	Rastrear alvo
+Contain target	Cercar alvo
+Tackle target	Derrubar alvo
+Attack target (lethal)	Atacar alvo (letal)
+Load K9 into vehicle	Embarcar K9 no veículo
+Unload K9	Desembarcar K9
+Toggle auto ride	Embarque automático
+Toggle follow distance	Distância de seguir
+Dismiss K9	Dispensar K9
+Shift notebook	Caderno do turno
+Police services	Serviços policiais
+Request assistance	Pedir apoio
+Talk to person	Falar com a pessoa
+Airship	Dirigível
+Fire department	Corpo de bombeiros
+Load onto flatbed	Carregar na plataforma
+Radio traffic	Tráfego do rádio
+Dismiss responding units	Dispensar unidades
+Cancel recovery	Cancelar remoção
+Motorcycle backup	Reforço de moto
+Roadblock with spikes	Bloqueio com pregos
+Partner, call or dismiss	Parceiro: chamar/dispensar
+Ask for ID	Pedir identidade
+Custody and transport	Custódia e transporte
+Hotkeys	Atalhos
+My changed keys	Minhas teclas alteradas
+Scene and evidence	Cena e evidências
+End traffic stop	Encerrar abordagem
+Radar and plate reader on / off	Ligar/desligar radar e leitor
+Lock or release radar speed	Travar/soltar radar
+K9 Patrol	Patrulha K9
+Order driver out	Mandar motorista sair
+Order passengers out	Mandar passageiros saírem
+Search stopped occupants	Revistar ocupantes
+Serve printed ticket	Entregar multa impressa
+Store or take evidence bags	Guardar ou pegar sacos
+Order to freeze	Mandar parar
+Emergency lighting	Luzes de emergência
+Dispatch settings	Ajustes da central
+Cuff subject	Algemar indivíduo
+Search stopped subject	Revistar indivíduo
+Walking escort	Condução a pé
+Request prisoner pickup	Pedir coleta do preso
+Book at jail intake	Fichar na cadeia
+Release subject	Liberar indivíduo
+Vehicle motor pool	Frota de veículos
+Vehicle workshop	Oficina de veículos
+Next livery	Próxima pintura
+Fit patrol livery	Aplicar pintura policial
+Paint: Patrol white	Pintura: branco patrulha
+Paint: Midnight black	Pintura: preto meia-noite
+Paint: Navy	Pintura: marinho
+Paint: Silver	Pintura: prata
+Toggle roof light bar	Pôr/tirar giroflex
+Change patrol wheels	Trocar rodas de patrulha
+Use this car's wheels for new units	Usar estas rodas em novas
+No verified items	Nenhum item verificado
+Show XYZ	Mostrar XYZ
+Show XYZH	Mostrar XYZH
+Copy current XYZ	Copiar XYZ atual
+Copy current XYZH	Copiar XYZH atual
+TP to waypoint	TP ao marcador
+TP to coords	TP a coords
+Log my XYZ	Registrar meu XYZ
+Teleport	Teleporte
+Paste XYZ	Colar XYZ
+Type with D-pad	Digitar com direcional
+Teleport to Station	Teleporte à delegacia
+Go off duty	Sair de serviço
+Police	Polícia
+Sheriff	Xerife
+Request dispatch	Pedir chamado
+Set busy	Ficar ocupado
+Dispatch board	Quadro da central
+Set available	Ficar disponível
+Accept call	Aceitar chamado
+Decline call	Recusar chamado
+Set call waypoint again	Remarcar o chamado no GPS
+File call outcome	Registrar desfecho
+Request relief and stand down	Pedir substituição e sair
+Radio report	Relatório por rádio
+Clear scene	Liberar local
+Check suspect status	Ver estado do suspeito
+Check patient status	Ver estado do paciente
+Inspect marked vehicle	Ver veículo marcado
+Request tow from driver report	Pedir guincho pelo relato
+Retry clearing waypoint	Tentar limpar marcador
+Close report (GPS unconfirmed)	Fechar relatório (sem GPS)
+ASSISTANCE	APOIO
+TOOLS	FERRAMENTAS
+CALL OFFER	CHAMADO
+EN ROUTE	A CAMINHO
+ON SCENE	NO LOCAL
+REPORT FILED	RELATÓRIO FEITO
+Choose a control to rebind by key or controller. F3 or Y binds any radio row. F2 cycles patterns in Emergency lighting.	Escolha um controle para reatribuir. F3 ou Y atribui qualquer linha. F2 alterna padrões em Luzes de emergência.
+No K9 with you. Spawn one or adopt a dressed Malinois in focus.	Sem K9 com você. Crie um ou adote um malinois equipado em foco.
+F2 cycles presets.	F2 alterna os padrões.
+N cycles siren stages.	N alterna os estágios da sirene.
+Lights, siren, tone, horn and turn signals have their own keys while you drive. See Hotkeys.	Luzes, sirene, tom, buzina e setas têm teclas próprias ao dirigir. Veja Atalhos.
+Needs a VIbrant FR build with reflected light. Off keeps the light bar alone.	Exige VIbrant FR com luz refletida. Desligado, fica só o giroflex.
+Reflected light is unavailable. VIbrant FR could not verify the light functions or stopped them. The light bar is unaffected.	Luz refletida indisponível. O VIbrant FR não verificou as funções de luz ou as parou. O giroflex não é afetado.
+VIbrant FR refused this setting. Nothing is drawn.	O VIbrant FR recusou este ajuste. Nada é desenhado.
+Reflected light is following the confirmed red and blue flashes on your unit.	A luz refletida segue os flashes vermelhos e azuis confirmados na sua viatura.
+Waiting for a confirmed VIbrant FR pattern on your unit. DVI Ultra presets and Amber Sweep add no reflected light.	Esperando um padrão VIbrant FR confirmado. Os padrões DVI Ultra e Amber Sweep não refletem luz.
+Off by default. Adds red and blue light around your own unit, timed to confirmed VIbrant FR flashes.	Desligado por padrão. Põe luz vermelha e azul em volta da viatura, no ritmo dos flashes do VIbrant FR.
+Manage the detained person.	Cuide da pessoa detida.
+Choose a station facility.	Escolha um setor da delegacia.
+Approach the driver or the vehicle.	Vá até o motorista ou o veículo.
+Stand at the evidence, your trunk or a clear spot.	Fique junto à evidência, ao porta-malas ou num ponto livre.
+Select a service for your scene.	Escolha um serviço para a cena.
+Select a transmission to read it in full.	Selecione uma transmissão para ler na íntegra.
+Send the stopped driver on to another roadside spot.	Mande o motorista abordado para outro ponto da via.
+Mark a clear spot ahead on the right on your map, then select this row.	Marque no mapa um ponto livre à direita, à frente, e selecione esta linha.
+The radar locks the first car above this speed, with its plate. The row above releases it.	O radar trava o primeiro carro acima desta velocidade, com a placa. A linha de cima solta.
+Follow the vehicle to a stop, then approach the window.	Siga o veículo até parar e vá até a janela.
+Choose a call to hear the briefing. Accept or decline on the radio.	Escolha um chamado para ouvir o resumo. Aceite ou recuse no rádio.
+Select a cleared call to read its disposition.	Selecione um chamado encerrado para ler o desfecho.
+Face a civilian on foot for a stop. Cuff from arm's reach.	Olhe para um civil a pé para abordar. Algeme à distância de um braço.
+Highlight a vehicle and confirm to collect it on the pad.	Destaque um veículo e confirme para retirá-lo na vaga.
+Use this service at its configured station location.	Use este serviço no local configurado da delegacia.
+Up/down picks a character. Right enters it. Left returns.	Cima/baixo escolhe o caractere. Direita insere. Esquerda volta.
+Type X, Y, Z or paste a copied position.	Digite X, Y, Z ou cole uma posição copiada.
+Position and travel	Posição e viagem
+patrol. Dispatch is standing by.	patrulha. A central está a postos.
+Dispatch is holding calls.	A central está segurando chamados.
+Nearest marker:	Marcador mais próximo:
+Approach the reporting party and take a statement. Dispatch can relay it if the contact is unavailable.	Vá até o solicitante e colha o depoimento. A central pode repassar se o contato não estiver disponível.
+Choose police, sheriff or highway patrol.	Escolha polícia, xerife ou polícia rodoviária.
+This department is coming soon.	Este departamento chega em breve.
+Choose your department.	Escolha seu departamento.
+Choose your unit.	Escolha sua unidade.
+Go on duty at the clock icon inside the station.	Entre em serviço no ícone de relógio dentro da delegacia.
+Start here or travel to the station.	Comece aqui ou vá até a delegacia.
+Toggle	Alternar
+Up	Cima
+Down	Baixo
+Select	Selecionar
+Radial	Roda
+Open radio	Abrir rádio
+Browse up	Subir
+Browse down	Descer
+Phone open	Abrir celular
+Phone back	Voltar no celular
+Context left	Contexto esq.
+Context right	Contexto dir.
+Coordinate tools	Coordenadas
+Motor pool pickup	Retirada da frota
+Seat / take out	Embarcar / tirar
+Suggested action	Ação sugerida
+Mark empty car for tow	Marcar carro p/ guincho
+ALPR and lidar (driver)	ALPR e lidar (motorista)
+Ready stance (hand by holster)	Prontidão (mão no coldre)
+Lock radar speed (driver)	Travar radar (motorista)
+Action wheel	Roda de ações
+Emergency lights (driver)	Luzes de emergência (motorista)
+Siren on / off (driver)	Ligar/desligar sirene (motorista)
+Siren tone, hold: manual (driver)	Tom da sirene, segure: manual (motorista)
+Air horn, hold (driver)	Buzina a ar, segure (motorista)
+Second siren (driver)	Segunda sirene (motorista)
+Left turn signal (driver)	Seta esquerda (motorista)
+Right turn signal (driver)	Seta direita (motorista)
+Hazard lights, hold (driver)	Pisca-alerta, segure (motorista)
+High beams (driver)	Farol alto (motorista)
+Dispatch | Y Accept / N Decline	Central | Y Aceitar / N Recusar
+Escort subject	Conduzir indivíduo
+Search subject	Revistar indivíduo
+Take out of car	Tirar do carro
+Seat in rear left	Pôr atrás à esquerda
+Seat in rear right	Pôr atrás à direita
+Seat in front passenger seat	Pôr no banco da frente
+Clipboard needs three numbers: X, Y, Z.	A área de transferência precisa de três números: X, Y, Z.
+Clipboard busy. Try again.	Área de transferência ocupada. Tente de novo.
+Prisoner:	Preso:
+The stopped vehicle cannot be moved now.	O veículo parado não pode ser movido agora.
+No stopped vehicle can be moved right now.	Nenhum veículo parado pode ser movido agora.
+Set a GPS pin on a clear roadside spot first.	Primeiro marque no GPS um ponto livre na beira da via.
+That pin is your dispatch route. Mark a roadside spot first.	Esse marcador é a rota do chamado. Marque antes um ponto na via.
+Put the phone away before opening the menu.	Guarde o celular antes de abrir o menu.
+LARP trainer input is unavailable or incompatible. Check the launcher build.	Entrada do trainer LARP indisponível ou incompatível. Verifique a versão do launcher.
+Close the other trainer menu first.	Feche antes o menu do outro trainer.
+Go on duty to work with a K9.	Entre em serviço para trabalhar com um K9.
+K9 command refused.	Comando do K9 recusado.
+The MDC is in your patrol car. Sit in the front seat, or stay near your motorcycle.	O MDC fica na viatura. Sente no banco da frente ou fique perto da moto.
+Fight	Briga
+Domestic	Doméstica
+Crash	Batida
+Finish the traffic pursuit before requesting dispatch.	Termine a perseguição de trânsito antes de pedir chamado.
+All random callout types are off. Choose a call from the board.	Todos os chamados aleatórios estão desligados. Escolha um no quadro.
+Near you	Perto de você
+Scene cleared. Report added to the shift notebook.	Local liberado. Relatório no caderno do turno.
+Report filed. Check the remaining waypoint on the map.	Relatório registrado. Veja o marcador restante no mapa.
+Shift ended. Dispatch route released.	Turno encerrado. Rota do chamado liberada.
+Shift ended. Check the remaining waypoint on the map.	Turno encerrado. Veja o marcador restante no mapa.
+Keep looking, or use File call outcome on the radio.	Continue procurando ou use Registrar desfecho no rádio.
+Drive away to close the call.	Afaste-se de carro para encerrar o chamado.
+Waiting for a player position. Retry in free roam.	Esperando a posição do jogador. Tente no modo livre.
+last sighting	último avistamento
+m to the	m até o
+Approach within 40 m.	Chegue a até 40 m.
+Show	Mostrar
+Volume	Volume
+Lighting	Iluminação
+General	Geral
+Relief requested. Unit stood down.	Substituição pedida. Unidade dispensada.
+Clear a scene to add the first report.	Libere um local para registrar o primeiro relatório.
+No parked vehicle identified. Take the driver's report or check the forecourt again.	Nenhum veículo parado identificado. Ouça o motorista ou veja o pátio de novo.
+Vehicle	Veículo
+m away. Stand within 5 m on foot to inspect.	m de distância. Chegue a 5 m a pé para inspecionar.
+Officer checked the parked vehicle and confirmed the pickup location for the tow desk.	O policial viu o carro parado e confirmou o local de retirada ao guincho.
+Dispatch sent the driver's reported location to the tow desk. Vehicle inspection pending.	A central passou ao guincho o local informado pelo motorista. Falta inspecionar o veículo.
+m away. Move within 6 m to speak.	m de distância. Chegue a 6 m para falar.
+Dispatch callback:	Retorno da central:
+Requesting vehicle...	Pedindo veículo...
+No compatible item has been identified for this category.	Nenhum item compatível identificado nesta categoria.
+Enter three valid numbers, for example -2143, -5226, 3.5.	Digite três números válidos, por exemplo -2143, -5226, 3.5.
+Set MotorPool in Florinida FR-station.ini to use station travel.	Defina MotorPool em Florinida FR-station.ini para viajar à delegacia.
+Heading unavailable. Use Copy current XYZ.	Direção indisponível. Use Copiar XYZ atual.
+Copied	Copiado
+Player position unavailable. Retry in free roam.	Posição do jogador indisponível. Tente no modo livre.
+New location:	Novo local:
+min on duty	min em serviço
+calls cleared	chamados encerrados
+traffic pursuits ended	perseguições encerradas
+ID checks	consultas de RG
+prisoners booked	presos fichados
+End-of-shift report	Relatório de fim de turno
+Use the icons inside the station for that.	Para isso, use os ícones dentro da delegacia.
+That radio action is unavailable here.	Essa ação do rádio não está disponível aqui.
+That action is unavailable here.	Essa ação não está disponível aqui.
+ARREST	PRISÃO
+Jail intake confirmed. Charges and hearings are in the MDT.	Registro na cadeia confirmado. Acusações e audiências estão no MDT.
+Traffic stop pursuit	Perseguição da abordagem
+Reporting party statement received.	Depoimento do solicitante recebido.
+km to	km até
+m to	m até
+On scene. Keep the reported car in sight.	No local. Não perca o carro informado de vista.
+On scene. Join the pursuit.	No local. Entre na perseguição.
+On scene. Keep the stolen car in sight.	No local. Não perca o carro roubado de vista.
+On scene. Check for injured civilians.	No local. Veja se há civis feridos.
+On scene. Talk to the officer.	No local. Fale com o policial.
+On scene. Keep your weapon away and walk up slowly.	No local. Não mostre a arma e chegue devagar.
+On scene. Find the marked person.	No local. Ache a pessoa marcada.
+On scene. Intercept the suspects outside.	No local. Intercepte os suspeitos lá fora.
+On scene. Approach the 24/7 on foot.	No local. Vá a pé até a 24/7.
+On scene. Check the radio for your assignment.	No local. Veja sua tarefa no rádio.
+Player position unavailable	Posição do jogador indisponível
+H unavailable	H indisponível
+CHECK	DÍGITO
+DIGIT	VERIF.
+LEONIDA UNIFORM TRAFFIC WARNING	ADVERTÊNCIA DE TRÂNSITO UNIFORME DE LEONIDA
+LEONIDA UNIFORM TRAFFIC CITATION	AUTO DE INFRAÇÃO DE TRÂNSITO DE LEONIDA
+STATE OF	ESTADO DE
+CITY (IF APPLICABLE)	CIDADE (SE HOUVER)
+(4) OTHER	(4) OUTRO
+IN THE COURT DESIGNATED BELOW THE UNDERSIGNED CERTIFIES THAT HE/SHE HAS	NO TRIBUNAL ABAIXO DESIGNADO, O ABAIXO ASSINADO CERTIFICA QUE TEM
+JUST AND REASONABLE GROUNDS TO BELIEVE THAT ON	MOTIVOS JUSTOS E RAZOÁVEIS PARA CRER QUE EM
+COMPLAINT	QUEIXA
+(RETAINED BY COURT)	(VIA DO TRIBUNAL)
+DAY OF WEEK	DIA DA SEMANA
+MONTH	MÊS
+DAY	DIA
+YEAR	ANO
+TIME	HORA
+NAME (PRINT) FIRST	NOME (LETRA DE FORMA) PRIMEIRO
+MIDDLE	DO MEIO
+LAST	ÚLTIMO
+STREET	RUA
+CITY	CIDADE
+STATE	ESTADO
+ZIP CODE	CEP
+TELEPHONE NUMBER	TELEFONE
+DATE OF BIRTH  MO	DATA DE NASC.  MÊS
+HGT	ALT.
+LICENSE	CNH
+NUMBER	NÚMERO
+CDL LICENSE	CNH COMERCIAL
+YES	SIM
+NO	NÃO
+YR. LICENSE EXP.	ANO VALID. CNH
+IF COMMERCIAL MTR	SE VEÍC. COMERCIAL
+VEH "X" HERE	MARQUE "X" AQUI
+YR. VEHICLE	ANO VEÍCULO
+STYLE	TIPO
+IF PLACARDED HAZARDOUS	SE CARGA PERIGOSA
+MATERIAL "X" HERE	MARQUE "X" AQUI
+VEHICLE LICENSE NO.	PLACA DO VEÍCULO
+TRAILER TAG NO.	PLACA DO REBOQUE
+YEAR TAG EXPIRES	ANO VENC. SELO
+IF COMPANION CITATION(S)	SE HOUVER OUTRO(S) AUTO(S)
+"X" HERE	"X" AQUI
+UPON A PUBLIC STREET OR HIGHWAY, OR OTHER LOCATION, NAMELY	EM VIA PÚBLICA, RODOVIA OU OUTRO LOCAL, A SABER
+MILES	MILHAS
+DID UNLAWFULLY COMMIT THE FOLLOWING OFFENSE. CHECK ONLY ONE OFFENSE EACH CITATION.	COMETEU ILEGALMENTE A SEGUINTE INFRAÇÃO. MARQUE SÓ UMA INFRAÇÃO POR AUTO.
+UNLAWFUL SPEED	VELOCIDADE ILEGAL
+MPH    SPEED APPLICABLE	MPH    LIMITE APLICÁVEL
+INTERSTATE	INTERESTADUAL
+4-LANE HWY WITH 20 FT. MEDIAN OUTSIDE BUS. OR RES. DIST	RODOVIA 4 FAIXAS, CANTEIRO 20 PÉS, FORA DE ÁREA COM. OU RES.
+CARELESS DRIVING	DIREÇÃO DESCUIDADA
+SAFETY BELT VIOLATION	INFRAÇÃO DO CINTO DE SEGURANÇA
+EXPIRED DRIVER LICENSE	CNH VENCIDA
+VIOLATION OF TRAFFIC CONTROL DEVICE	DESRESPEITO À SINALIZAÇÃO
+IMPROPER OR UNSAFE EQUIPMENT	EQUIPAMENTO IRREGULAR OU INSEGURO
+(4) MONTHS OR LESS	(4) MESES OU MENOS
+VIOLATION OF RIGHT-OF-WAY	DESRESPEITO À PREFERÊNCIA
+EXPIRED TAG	SELO VENCIDO
+MORE THAN (4) MONTHS	MAIS DE (4) MESES
+IMPROPER LANE CHANGE OR COURSE	TROCA DE FAIXA OU RUMO IRREGULAR
+SIX (6) MONTHS OR LESS	SEIS (6) MESES OU MENOS
+NO VALID DRIVER LICENSE	SEM CNH VÁLIDA
+IMPROPER PASSING	ULTRAPASSAGEM IRREGULAR
+MORE THAN SIX (6) MONTHS	MAIS DE SEIS (6) MESES
+LICENSE SUSPENDED OR REVOKED	CNH SUSPENSA OU CASSADA
+CHILD RESTRAINT	CADEIRINHA INFANTIL
+NO PROOF OF INSURANCE	SEM COMPROVANTE DE SEGURO
+FAILURE TO STOP AT SIGNAL	NÃO PARAR NO SINAL
+DRIVING UNDER THE INFLUENCE OF ALCOHOLIC BEVERAGES, CHEMICAL OR CONTROLLED SUBSTANCES	DIRIGIR SOB INFLUÊNCIA DE BEBIDAS ALCOÓLICAS OU SUBSTÂNCIAS QUÍMICAS OU CONTROLADAS
+OTHER VIOLATIONS OR COMMENTS PERTAINING TO THE OFFENSE	OUTRAS INFRAÇÕES OU OBSERVAÇÕES SOBRE A OCORRÊNCIA
+AGGRESSIVE DRIVING	DIREÇÃO AGRESSIVA
+IN VIOLATION OF STATE STATUTE	EM VIOLAÇÃO DA LEI ESTADUAL
+SECTION	SEÇÃO
+CIVIL PENALTY	PENALIDADE CIVIL
+WARNING, NO FINE	ADVERTÊNCIA, SEM MULTA
+INJURY TO ANOTHER	LESÃO A OUTREM
+SERIOUS INJURY	LESÃO GRAVE
+FATAL	FATAL
+CRIMINAL VIOLATION. COURT APPEARANCE REQUIRED AS INDICATED BELOW	INFRAÇÃO PENAL. COMPARECIMENTO AO TRIBUNAL EXIGIDO CONFORME ABAIXO
+INFRACTION. COURT APPEARANCE REQUIRED AS INDICATED BELOW	INFRAÇÃO. COMPARECIMENTO AO TRIBUNAL EXIGIDO CONFORME ABAIXO
+INFRACTION WHICH DOES NOT REQUIRE APPEARANCE IN COURT	INFRAÇÃO QUE NÃO EXIGE COMPARECIMENTO AO TRIBUNAL
+COURT INFORMATION	DADOS DO TRIBUNAL
+NOT REQUIRED	NÃO EXIGIDO
+SEE THE MDT DOCKET	VEJA A PAUTA NO MDT
+DATE AND TIME	DATA E HORA
+LEONIDA COUNTY COURT	TRIBUNAL DO CONDADO DE LEONIDA
+ARREST DELIVERED TO	PRESO ENTREGUE A
+DATE	DATA
+I AGREE AND PROMISE TO COMPLY AND ANSWER TO THE CHARGES AND INSTRUCTIONS SPECIFIED IN THIS CITATION. I UNDERSTAND	CONCORDO E PROMETO CUMPRIR E RESPONDER ÀS ACUSAÇÕES E INSTRUÇÕES DESTE AUTO. ENTENDO QUE
+MY SIGNATURE IS NOT AN ADMISSION OF GUILT OR WAIVER OF RIGHTS.	MINHA ASSINATURA NÃO É ADMISSÃO DE CULPA NEM RENÚNCIA DE DIREITOS.
+X  SIGNATURE OF VIOLATOR (SIGNATURE IS REQUIRED IF INFRACTION REQUIRES APPEARANCE IN COURT)	X  ASSINATURA DO INFRATOR (OBRIGATÓRIA SE A INFRAÇÃO EXIGIR COMPARECIMENTO AO TRIBUNAL)
+Officer	Policial
+RANK - SIGNATURE OF OFFICER	PATENTE - ASSINATURA DO POLICIAL
+ID NO.	Nº ID
+TROOP UNIT	UNIDADE
+Under the 0.08 limit	Abaixo do limite de 0.08
+No alcohol	Sem álcool
+The driver is blowing	O motorista está soprando
+The driver's details are filled in for you.	Os dados do motorista já vêm preenchidos.
+↑↓ Browse    Enter Change    ← Back	↑↓ Navegar    Enter Mudar    ← Voltar
+Moving violations	Infrações em movimento
+Equipment	Equipamento
+Papers	Documentos
+Safety	Segurança
+Parking	Estacionamento
+Motorcycles and bicycles	Motos e bicicletas
+Trucks and commercial	Caminhões e comerciais
+Pedestrians and crossings	Pedestres e faixas
+Speeding 1-9 mph over	Excesso de 1-9 mph
+Speeding 10-19 mph over	Excesso de 10-19 mph
+Speeding 20-29 mph over	Excesso de 20-29 mph
+Speeding 30 mph or more over	Excesso de 30 mph ou mais
+Speeding in a school zone	Excesso em área escolar
+Too fast for conditions	Rápido demais para as condições
+Impeding traffic by driving too slowly	Atrapalhar o trânsito por lentidão
+Failure to slow for an emergency vehicle	Não reduzir diante de veículo de emergência
+Speeding in a work zone	Excesso em área de obras
+Running a stop sign	Avançar placa de pare
+Failure to yield right of way	Não dar preferência
+Phone in hand while driving	Celular na mão ao dirigir
+Turning right on red without stopping	Conversão no vermelho sem parar
+Running a yellow light unsafely	Passar no amarelo com risco
+Blocking an intersection	Bloquear cruzamento
+Failure to signal	Não sinalizar
+Weaving through traffic	Ziguezaguear no trânsito
+Driving on the shoulder	Trafegar no acostamento
+Driving on a sidewalk	Trafegar na calçada
+Driving over a median	Passar por cima do canteiro
+Straddling two lanes	Ocupar duas faixas
+Passing in a no-passing zone	Ultrapassar em local proibido
+Passing on the right	Ultrapassar pela direita
+Failure to keep right	Não se manter à direita
+Failure to obey a traffic control device	Desobedecer à sinalização
+Failure to obey an officer	Desobedecer a um policial
+Failure to yield to an emergency vehicle	Não dar passagem a veículo de emergência
+Passing a stopped school bus	Passar ônibus escolar parado
+Running a railroad signal	Avançar sinal ferroviário
+Unsafe backing	Marcha à ré perigosa
+Cutting off another driver	Fechar outro motorista
+Brake checking	Frear para intimidar
+Burnout or stunt driving	Cantar pneu ou manobra perigosa
+Coasting out of gear	Descer em ponto morto
+Following an emergency vehicle	Seguir veículo de emergência
+Driving through a closed road	Passar por via interditada
+Using a bus lane	Usar faixa de ônibus
+Wearing headphones while driving	Dirigir com fones de ouvido
+Driving while drowsy	Dirigir com sono
+Obstructed driver view	Visão do motorista obstruída
+Leaving the scene of a minor crash	Deixar o local de batida leve
+Broken tail light	Lanterna traseira quebrada
+Illegal window tint	Película ilegal nos vidros
+Loud exhaust	Escapamento barulhento
+Unsafe tires	Pneus em mau estado
+Obscured license plate	Placa encoberta
+Broken headlight	Farol quebrado
+Broken brake light	Luz de freio quebrada
+Broken turn signal	Seta quebrada
+No license plate light	Sem luz de placa
+No license plate displayed	Sem placa
+Improper use of high beams	Uso indevido de farol alto
+Unauthorized emergency lights	Luzes de emergência não autorizadas
+Illegal colored lights	Luzes coloridas ilegais
+Cracked windshield	Para-brisa trincado
+Missing windshield	Sem para-brisa
+Missing side mirror	Sem retrovisor
+Broken horn	Buzina quebrada
+Defective brakes	Freios com defeito
+Body damage with sharp edges	Lataria com pontas cortantes
+Missing bumper	Sem para-choque
+Unsafe suspension height	Altura de suspensão insegura
+Smoking exhaust	Escapamento soltando fumaça
+Leaking fluids	Vazamento de fluidos
+Loud music from a vehicle	Som alto no veículo
+Hood or trunk not secured	Capô ou porta-malas solto
+Missing door	Sem porta
+Unroadworthy vehicle	Veículo sem condições de circular
+Expired license	CNH vencida
+No valid license	Sem CNH válida
+License not carried	Não portar a CNH
+Registration not carried	Não portar o documento do veículo
+Wrong address on license	Endereço errado na CNH
+Tags belong to another vehicle	Selo de outro veículo
+Altered license plate	Placa adulterada
+License class violation	Categoria da CNH incompatível
+License restriction violation	Descumprir restrição da CNH
+Allowing an unlicensed driver	Permitir motorista sem CNH
+No insurance	Sem seguro
+No seat belt	Sem cinto de segurança
+Child not restrained	Criança sem cadeirinha
+No motorcycle helmet	Sem capacete
+Unsecured load	Carga solta
+Passenger without a seat belt	Passageiro sem cinto
+Riding in a truck bed	Passageiro na caçamba
+Too many passengers	Excesso de passageiros
+Passenger hanging out of a window	Passageiro pendurado na janela
+Open door in traffic	Porta aberta no trânsito
+Animal loose in the vehicle	Animal solto no veículo
+Child left alone in a vehicle	Criança sozinha no veículo
+Open container of alcohol	Bebida alcoólica aberta
+Littering from a vehicle	Jogar lixo do veículo
+Throwing an object from a vehicle	Arremessar objeto do veículo
+Towing without safety chains	Rebocar sem correntes de segurança
+Load blocking the driver view	Carga tapando a visão
+Parked by a fire hydrant	Estacionado junto a hidrante
+No parking zone	Estacionamento proibido
+Disabled space without a permit	Vaga de PcD sem credencial
+Parked on a sidewalk	Estacionado na calçada
+Parked on a crosswalk	Estacionado na faixa de pedestres
+Parked facing traffic	Estacionado na contramão
+Double parking	Fila dupla
+Parked in a bus stop	Estacionado no ponto de ônibus
+Parked in a loading zone	Estacionado em área de carga
+Parked in a fire lane	Estacionado na via de bombeiros
+Parked too close to a corner	Estacionado perto demais da esquina
+Parked on private property	Estacionado em propriedade privada
+Expired parking meter	Parquímetro vencido
+Abandoned vehicle	Veículo abandonado
+Engine running unattended	Motor ligado sem ninguém
+Blocking traffic	Obstruir o trânsito
+Motorcycle lane splitting	Moto no corredor
+Motorcycle wheelie	Empinar moto
+No motorcycle endorsement	CNH sem categoria de moto
+No eye protection on a motorcycle	Sem proteção ocular na moto
+Passenger under age on a motorcycle	Passageiro menor na moto
+Bicycle without lights	Bicicleta sem luzes
+Bicycle against traffic	Bicicleta na contramão
+Holding on to a moving vehicle	Pegar rabeira em veículo
+Overweight vehicle	Veículo com excesso de peso
+Truck on a restricted road	Caminhão em via restrita
+Logbook violation	Irregularidade no diário de bordo
+No commercial license	Sem CNH comercial
+Failed safety inspection	Reprovado na inspeção de segurança
+Load spilling on the road	Carga caindo na pista
+Hazardous load without placards	Carga perigosa sem sinalização
+Oversize load without a permit	Carga excedente sem autorização
+Jaywalking	Atravessar fora da faixa
+Crossing against the signal	Atravessar no sinal fechado
+Walking on the highway	Andar a pé na rodovia
+Standing in the roadway	Parado na pista
+Hitchhiking where prohibited	Pedir carona em local proibido
+Failure to yield to a pedestrian	Não dar preferência a pedestre
+Blocking a crosswalk	Bloquear a faixa de pedestres
+None	Nenhuma
+Driver was cooperative	Motorista cooperou
+Driver was argumentative	Motorista discutiu
+Heavy traffic	Trânsito intenso
+Rain, wet road	Chuva, pista molhada
+Pedestrians nearby	Pedestres por perto
+Driver admitted it	Motorista admitiu

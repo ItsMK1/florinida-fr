@@ -13,13 +13,13 @@ static void exerciseCatalog(const mdt::Text& owner,Pick pick) {
     require(records.query("SELECT plate,fine,evidence,verdict FROM cases WHERE person=? AND offense='Blocking traffic' ORDER BY id DESC LIMIT 1",{owner})
         ==mdt::Rows{{L"AB12",L"100",L"Citation KLPD-000002",L"Fine issued"}});
     require(terminal::back()); pick(L"File a criminal charge");
-    require(terminal::items.size()==18);
+    require(terminal::items.size()==32);
     // Drive the controller's published D-pad bits through the normal menu handler.
     const auto saved=chords;
     chords[Down]=XINPUT_GAMEPAD_DPAD_DOWN; chords[Select]=XINPUT_GAMEPAD_DPAD_RIGHT;
     auto pad=[](LONG button){page->buttons=button;tick();page->buttons=0;tick();};
     for(size_t i=1;i<terminal::items.size();++i)pad(1L<<7);
-    expectRow(L"Driving under the influence"); pad(1L<<9);
+    expectRow(L"Discharging a firearm in public"); pad(1L<<9);
     chords=saved;
     require(terminal::screen()==S::Confirm);
 

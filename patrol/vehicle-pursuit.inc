@@ -79,7 +79,7 @@ struct FlightDrive {
         takingExit=true;
         checkExitAt=now+6000;
     }
-    unsigned pendingObservation=0;
+    uint64_t pendingObservation=0;
     Ped officer{};
     Ped keptDriver{}; // Told to keep the escape task. The owner clears it on release.
     static void keep(Ped ped,bool value) {
@@ -126,7 +126,7 @@ struct FlightDrive {
                  estimated?"vehicle estimate":"script fallback",missionSpeed,missionSpeed*2.23694f);
         fleetSample(order);
     }
-    void start(Ped ped,Vehicle car,Ped pursuer,ULONGLONG now,unsigned evidenceMask) {
+    void start(Ped ped,Vehicle car,Ped pursuer,ULONGLONG now,uint64_t evidenceMask) {
         *this={};
         officer=pursuer;pendingObservation=evidenceMask;
         progressPoint=position(car);progressAt=now;nextSample=now+2000;

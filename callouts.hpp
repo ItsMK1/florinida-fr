@@ -11,7 +11,10 @@
 #include <string_view>
 
 // In Key Lento every destination is a surveyed town point. Elsewhere calls are drawn from state-sites.hpp near the officer.
-enum class Incident { Report, Shooting, Pursuit, StoreAlarm, Medical, Stabbing, Fight, Suspicious };
+enum class Incident { Report, Shooting, Pursuit, StoreAlarm, Medical, Stabbing, Fight, Suspicious,
+    Drugs, Domestic, Welfare, Crisis, Crash, Assist, Mugging, Count }; // 1.1.0. Appended: settings and tests use the order.
+// Drawn on any street near the officer. The others have fixed places.
+inline constexpr bool onStreet(Incident type){return type!=Incident::Report && type!=Incident::StoreAlarm && type!=Incident::Medical;}
 
 namespace dispatchSites {
 inline constexpr unsigned maxActors=15;
@@ -230,11 +233,56 @@ inline constexpr TownCall keyLentoCalls[]{
     // The stolen car scene with another report and charge.
     {"KL-HITRUN","Dispatch - hit and run",dispatchSites::sites.front().point,L"Key Lento",
      L"Hit and run reported.",L"Locate the reported car. Keep visual contact if it flees.",
-     L"Stop the driver who left the crash.",L"Transmit disposition",L"Hit and run response concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Pursuit}
+     L"Stop the driver who left the crash.",L"Transmit disposition",L"Hit and run response concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Pursuit},
+    {"KL-OFFICER","Dispatch - officer down",dispatchSites::sites.front().point,L"Key Lento",
+     L"Officer down. Shots fired at a patrol unit. All units respond.",L"Backup is on the way. Take cover and stop the shooters.",
+     L"Account for all marked suspects and get EMS to the officer.",L"Transmit disposition",L"Officer down response concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Shooting},
+    {"KL-FLORIDA","Dispatch - man with a machine gun",dispatchSites::sites.front().point,L"Key Lento",
+     L"Caller reports a man firing a machine gun at anyone he sees.",L"Take cover. He has a heavy weapon and body armor.",
+     L"Stop the gunman and check on the injured.",L"Transmit disposition",L"Machine gun call concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Shooting},
+    {"KL-CHASE","Dispatch - assist on a pursuit",dispatchSites::sites.front().point,L"Key Lento",
+     L"A unit is chasing a car and needs help.",L"Join the pursuit. Keep visual contact.",
+     L"Stop the fleeing driver.",L"Transmit disposition",L"Pursuit assist concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Pursuit},
+    {"KL-RAGE","Dispatch - road rage",dispatchSites::sites.front().point,L"Key Lento",
+     L"Two drivers crashed and are now fighting in the road.",L"Find the marked person and stop the fight.",
+     L"Freeze the attacker, check on the other driver and clear the cars.",L"Transmit disposition",L"Road rage call concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Fight},
+    {"KL-DRUGS","Dispatch - drug deal",dispatchSites::sites.front().point,L"Key Lento",
+     L"Caller saw two people trading something for cash on the street.",L"Approach quietly. They may run when they see you.",
+     L"Freeze and search both people. Check the ground for anything they dropped.",L"Transmit disposition",L"Drug call concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Drugs},
+    {"KL-DOMESTIC","Dispatch - domestic disturbance",dispatchSites::sites.front().point,L"Key Lento",
+     L"Neighbors hear shouting between two people. One may be hurt.",L"Talk to both people, look at the evidence, then decide.",
+     L"Arrest the person who did it, or leave with no arrest.",L"Transmit disposition",L"Domestic call concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Domestic},
+    {"KL-WELFARE","Dispatch - welfare check",dispatchSites::sites.front().point,L"Key Lento",
+     L"A relative has not heard from someone and asks for a check.",L"Find the marked person and see if they are okay.",
+     L"Get them the help they need.",L"Transmit disposition",L"Welfare check concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Welfare},
+    {"KL-CRISIS","Dispatch - person in crisis",dispatchSites::sites.front().point,L"Key Lento",
+     L"Caller is worried about a person who is alone and very upset.",L"Walk up slowly, keep your weapon away and give them space.",
+     L"Talk with them until help arrives.",L"Transmit disposition",L"Crisis call concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Crisis},
+    {"KL-CRASH","Dispatch - crash with a trapped driver",dispatchSites::sites.front().point,L"Key Lento",
+     L"Car crash. The driver is trapped inside.",L"Reach the car, check the driver and free the door.",
+     L"Request EMS and stay with the driver.",L"Transmit disposition",L"Crash response concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Crash},
+    {"KL-ASSIST","Dispatch - assist on a traffic stop",dispatchSites::sites.front().point,L"Key Lento",
+     L"An officer asks for a second unit on a traffic stop.",L"Park behind the patrol car and talk to the officer.",
+     L"Back up the officer until the stop is over.",L"Transmit disposition",L"Traffic stop assist concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Assist},
+    {"KL-FELONY","Dispatch - assist on a felony stop",dispatchSites::sites.front().point,L"Key Lento",
+     L"An officer stopped a wanted driver at gunpoint and needs help.",L"Take cover beside the patrol car and talk to the officer.",
+     L"Order the driver out and take them into custody.",L"Transmit disposition",L"Felony stop concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Assist},
+    {"KL-MUG","Dispatch - street robbery",dispatchSites::sites.front().point,L"Key Lento",
+     L"A person is being robbed at gunpoint on the street.",L"Approach carefully. The robber is armed.",
+     L"Stop the robber and check on the victims.",L"Transmit disposition",L"Street robbery call concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Mugging},
+    {"KL-JACK","Dispatch - carjacking",dispatchSites::sites.front().point,L"Key Lento",
+     L"A driver was forced out of their car. The suspect is driving away.",L"Keep visual contact with the stolen car.",
+     L"Stop the carjacker.",L"Transmit disposition",L"Carjacking response concluded.",nullptr,nullptr,nullptr,nullptr,Incident::Pursuit}
 };
 
 inline constexpr bool isShopRobbery(std::string_view id){return id=="KL-ALARM";}
 inline constexpr bool isHitAndRun(std::string_view id){return id=="KL-HITRUN";}
+inline constexpr bool isPursuitAssist(std::string_view id){return id=="KL-CHASE";}
+inline constexpr bool isOfficerDown(std::string_view id){return id=="KL-OFFICER";}
+inline constexpr bool isFloridaMan(std::string_view id){return id=="KL-FLORIDA";}
+inline constexpr bool isRoadRage(std::string_view id){return id=="KL-RAGE";}
+inline constexpr bool isCarjacking(std::string_view id){return id=="KL-JACK";}
+inline constexpr bool isFelonyStop(std::string_view id){return id=="KL-FELONY";}
 
 inline const TownCall* townStopById(std::string_view id) {
     for(const auto& call:keyLentoCalls) {
@@ -298,16 +346,16 @@ public:
         auto sceneInRange=[&](size_t s){return !here || dispatchSites::inRange(scenePoint(s),*here);};
         const bool otherShop=away || (!sceneInRange(0) && !sceneInRange(1) && !sceneInRange(2) &&
             dispatchSites::anyInRange(dispatchSites::stateShops,*here));
-        if(away && (type==Incident::Pursuit || type==Incident::Shooting || type==Incident::Stabbing || type==Incident::Fight || type==Incident::Suspicious)){
-            // People gather on busy streets. A stolen car can be on any road.
-            const bool busy=type!=Incident::Pursuit && std::any_of(std::begin(dispatchSites::stateRoads),std::end(dispatchSites::stateRoads),
+        if(away && onStreet(type)){
+            // People gather on busy streets. A car can be on any road.
+            const bool busy=type!=Incident::Pursuit && type!=Incident::Crash && type!=Incident::Assist && std::any_of(std::begin(dispatchSites::stateRoads),std::end(dispatchSites::stateRoads),
                 [&](const dispatchSites::Road& r){return r.busy && dispatchSites::inRange(r.site.point,*here) && dispatchSites::fresh(r,lastRoad);});
             const auto& road=dispatchSites::drawNear(dispatchSites::stateRoads,*here,lastRoad,rng,
                 [busy](const dispatchSites::Road& r){return !busy || r.busy;});
             chosen.destination=road.site.point;
             chosen.location=dispatchSites::stateAreas[road.area];
-        } else if(type==Incident::Pursuit || type==Incident::Shooting || type==Incident::Stabbing || type==Incident::Fight || type==Incident::Suspicious){
-            auto& rotation=type==Incident::Pursuit?cars:type==Incident::Shooting?shots:type==Incident::Fight?fights:type==Incident::Suspicious?persons:stabbings;
+        } else if(onStreet(type)){
+            auto& rotation=rotations[size_t(type)];
             auto site=rotation.draw(rng);
             // Keep the rotation, skipping points out of range. With none in range, any will do.
             for(size_t skip=1;here && skip<2*dispatchSites::sites.size() && !dispatchSites::inRange(dispatchSites::sites[site].point,*here);++skip)
@@ -324,8 +372,8 @@ public:
                     text[i]=std::wstring(what)+L" reported. Look for the "+stolen::cars[i].name+L".";
                 return text;
             };
-            static const auto thefts=name(L"Stolen car"),crashes=name(L"Hit and run");
-            chosen.report=(isHitAndRun(chosen.id)?crashes:thefts)[chosen.carIndex].c_str();
+            static const auto thefts=name(L"Stolen car"),crashes=name(L"Hit and run"),chases=name(L"Unit in pursuit"),jacked=name(L"Carjacking");
+            chosen.report=(isHitAndRun(chosen.id)?crashes:isPursuitAssist(chosen.id)?chases:isCarjacking(chosen.id)?jacked:thefts)[chosen.carIndex].c_str();
         } else if(type==Incident::StoreAlarm && otherShop){
             const auto& shop=dispatchSites::drawNear(dispatchSites::stateShops,*here,lastShop,rng,[](const auto&){return true;});
             chosen.destination=shop.site.point;
@@ -350,15 +398,32 @@ public:
             }
             chosen.actorCount=std::uniform_int_distribution<unsigned>(1,3)(rng);
         } else if(type==Incident::Shooting){
-            chosen.actorCount=std::uniform_int_distribution<unsigned>(1,dispatchSites::maxShooters)(rng);
+            chosen.actorCount=isFloridaMan(chosen.id)?1u:std::uniform_int_distribution<unsigned>(isOfficerDown(chosen.id)?2u:1u,isOfficerDown(chosen.id)?4u:dispatchSites::maxShooters)(rng);
         }
+        return true;
+    }
+    // Something the officer comes across on patrol, not a dispatch offer: close by, but not in view yet.
+    bool encounter(gps::Point here) {
+        static constexpr std::string_view kinds[]{"KL-MUG","KL-JACK","KL-RAGE","KL-DRUGS","KL-FIGHT"};
+        std::vector<size_t> on;
+        for(size_t i=0;i<std::size(keyLentoCalls);++i)
+            if(enabled(keyLentoCalls[i].incident) && std::find(std::begin(kinds),std::end(kinds),keyLentoCalls[i].id)!=std::end(kinds))on.push_back(i);
+        if(on.empty()) return false;
+        const size_t index=on[std::uniform_int_distribution<size_t>(0,on.size()-1)(rng)];
+        std::vector<std::pair<gps::Point,const wchar_t*>> spots;
+        auto add=[&](gps::Point p,const wchar_t* area){const auto m=dispatchSites::metres(p,here);if(m>=90.f && m<=320.f)spots.push_back({p,area});};
+        if(dispatchSites::inTown(here))for(const auto& s:dispatchSites::sites)add(s.point,L"Key Lento");
+        else for(const auto& r:dispatchSites::stateRoads)add(r.site.point,dispatchSites::stateAreas[r.area]);
+        if(spots.empty() || !choose(index,here)) return false;
+        const auto& spot=spots[std::uniform_int_distribution<size_t>(0,spots.size()-1)(rng)];
+        chosen.destination=spot.first;chosen.location=spot.second;
         return true;
     }
     // The place was drawn when the call was offered. Answered later, the officer can already be standing on it, and
     // the scene would appear in front of them. The same call then moves to another street. Fixed places stay.
     bool moveAway(gps::Point here) {
         const auto type=chosen.incident;
-        if(type!=Incident::Pursuit && type!=Incident::Shooting && type!=Incident::Stabbing && type!=Incident::Fight && type!=Incident::Suspicious) return false;
+        if(!onStreet(type)) return false;
         if(dispatchSites::metres(chosen.destination,here)>=dispatchSites::callClose) return false;
         const auto before=chosen;
         if(!choose(current,here)) return false;
@@ -373,8 +438,8 @@ private:
     size_t current=std::size(keyLentoCalls);
     // Menu previews can ask for active() before the first offer.
     TownCall chosen=keyLentoCalls[0];
-    dispatchSites::Rotation cars,shots,stabbings,fights,persons;
-    std::array<bool,size_t(Incident::Suspicious)+1> enabledTypes{true,true,true,true,true,true,true,true};
+    std::array<dispatchSites::Rotation,size_t(Incident::Count)> rotations{};
+    std::array<bool,size_t(Incident::Count)> enabledTypes=[]{std::array<bool,size_t(Incident::Count)> on;on.fill(true);return on;}();
     size_t nextShop=0;
     const dispatchSites::Road* lastRoad=nullptr;
     const dispatchSites::Shop* lastShop=nullptr;

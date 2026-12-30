@@ -11,7 +11,7 @@ struct MedicalScene {
 
     unsigned assignmentFor(unsigned shiftId) const {
         std::lock_guard<std::mutex> lock(gate);
-        return desired.duty && desired.accepted && desired.incident=="KL-MED" && shift==shiftId?desired.assignment:0;
+        return desired.duty && desired.accepted && (desired.incident=="KL-MED" || desired.incident=="KL-WELFARE" || desired.incident=="KL-CRASH") && shift==shiftId?desired.assignment:0;
     }
     Ped targetFor(unsigned id,unsigned shiftId) const {
         if(!id || id!=assignment || shiftId!=generation || assignmentFor(shiftId)!=id ||

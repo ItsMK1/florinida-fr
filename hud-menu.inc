@@ -4,6 +4,16 @@ static void (*screenItems)(float,float,float,float)=nullptr; // the following it
 static FlorinidaDashFn dashUnits=nullptr; // the radar and plate reader; null in an older renderer
 static void (*cameraMark)(float,float,float,float)=nullptr;
 static bool hudVisible;
+// Every text the mod paints goes through here: translated, then shaped for the renderer.
+static const HudApi* translatedHud(const HudApi* renderer){
+    static const HudApi* real;
+    static HudApi api;
+    real=renderer;api=*renderer;
+    api.text=[](const wchar_t* value,float x,float y,float scale,uint32_t color,int align,int font){
+        real->text(language::drawn(value).c_str(),x,y,scale,color,align,font);
+    };
+    return &api;
+}
 // In 1080p pixels. Both units and the gaps under them take dashHeight above the status strip.
 static float dashWidth(float sx){return (std::min)(400.f,.92f/sx);}
 static float dashHeight(float sx){return dashWidth(sx)*(FlorinidaRadarAspect+FlorinidaReaderAspect)+12;}
@@ -70,7 +80,8 @@ static float hudAdvance(wchar_t c,float px) {
     if(wcschr(L"MWmw@%&#",c)) return .92f*px;
     return (iswupper(c)?.74f:.61f)*px;
 }
-static std::wstring fitLabel(const std::wstring& label,float width,float px) {
+static std::wstring fitLabel(const std::wstring& source,float width,float px) {
+    const auto label=language::tr(source);
     float used=0;
     size_t end=0;
     for(;end<label.size();++end) {
@@ -82,6 +93,7 @@ static std::wstring fitLabel(const std::wstring& label,float width,float px) {
     return label.substr(0,end)+L"…";
 }
 static std::vector<std::wstring> wrapHud(std::wstring value,float width,float px,size_t maxLines) {
+    value=language::tr(value);
     std::vector<std::wstring> lines;
     while(!value.empty() && lines.size()<maxLines) {
         float used=0;
@@ -256,6 +268,7 @@ static void paintMenu(HWND game) {
         hud->text(value.c_str(),(left+x)*sx,top*sy,pixels/(1080.f*.06f),color,align,font);
     };
     auto note=[&](std::wstring value,uint32_t color){
+        value=language::tr(value);
         while(!value.empty()){
             size_t n=(std::min)(value.size(),size_t(43));
             if(n<value.size()){
@@ -432,6 +445,8 @@ static void paintMenu(HWND game) {
             cards.notice(cardLeft,0,fieldCards::accentDispatch,cardHeader(section),body,true);
         }
         else if(shown!=Tool::None) hint=liveXYZ; // Developer coordinates keep their plain readout.
+        else if(nearStep && pickupAvailable() && keys[FleetPickup])
+            cards.action(cardLeft,cardY,fieldCards::accentDispatch,cardHeader(L"SCENE"),nearStep,keyLabel(keys[FleetPickup]));
         else if(nearGas && pickupAvailable() && keys[FleetPickup])
             cards.action(cardLeft,cardY,fieldCards::accentDispatch,cardHeader(L"ARROW GAS"),L"Repair and refuel",keyLabel(keys[FleetPickup]));
         else if(patrol::ownPoints()){

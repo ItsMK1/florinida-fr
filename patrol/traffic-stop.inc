@@ -1,4 +1,6 @@
 // Operates on the patrol script fiber. Only a civilian driving in front of the officer is eligible.
+bool offenderHolds(Entity e);    // bad-drivers.inc: claimed by us, free to pull over
+void offenderHandOver(Entity e);
 struct TrafficStop {
     Vehicle vehicle{};
     Ped driver{},owner{},contact{};
@@ -92,7 +94,7 @@ struct TrafficStop {
         float best=36.f,nearestAt=36.f;
         for(auto car:transportCandidates(me,position(me),refresh)) {
             if(car==cruiser || !exists(car) || IS_ENTITY_DEAD(car)) continue;
-            const bool barred=forStop && (car==reservedTransportCar() || IS_ENTITY_A_MISSION_ENTITY(car));
+            const bool barred=forStop && (car==reservedTransportCar() || (IS_ENTITY_A_MISSION_ENTITY(car) && !offenderHolds(car)));
             if(barred && !plate) continue;
             const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(cruiser,position(car));
             if(!ahead(local)) continue;
@@ -104,7 +106,7 @@ struct TrafficStop {
             }
             auto ped=GET_PED_IN_VEHICLE_SEAT(car,-1);
             if(forStop && (!exists(ped) || IS_PED_A_PLAYER(ped) || !IS_PED_HUMAN(ped) || IS_PED_DEAD_OR_DYING(ped,FALSE) ||
-               IS_ENTITY_A_MISSION_ENTITY(ped) || underOrder(ped) || isIncidentPed(ped))) continue;
+               (IS_ENTITY_A_MISSION_ENTITY(ped) && !offenderHolds(ped)) || underOrder(ped) || isIncidentPed(ped))) continue;
             target={car,ped}; best=local.y;
         }
         if(plate) *plate=nearest;
@@ -1797,6 +1799,7 @@ struct TrafficStop {
             const auto details=describePlate(target,plate);
             reportUnit(L"Traffic stop / "+plate+L" / "+details.color+L" "+details.make+L" "+details.model);
         }
+        offenderHandOver(target);
         vehicle=target; driver=closest; owner=me; generation=shiftId; pursuit=flee; startAt=position(target);
         {std::lock_guard<std::mutex> lock(gate); activeTrafficStop=true;}
         lastProgress=GetTickCount64();deadline=lastProgress+searchLimit;nextCheck=0;parked=false;crept=false;creepUntil=0;

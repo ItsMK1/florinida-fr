@@ -189,7 +189,7 @@ static void startRowEdit(){
     const auto& row=rows[selected];
     if(row.tool==Tool::EditBinding){startControlEdit(row.arg);return;}
     // Settings labels change with their value, so a label binding could never match again.
-    if(row.tool==Tool::DispatchSetting || row.tool==Tool::LightSetting || row.tool==Tool::RadarLimit){positionNote=L"Settings rows cannot be bound.";return;}
+    if(row.tool==Tool::DispatchSetting || row.tool==Tool::LightSetting || row.tool==Tool::RadarLimit || row.tool==Tool::Language){positionNote=L"Settings rows cannot be bound.";return;}
     if(row.tool==Tool::Empty || row.tool==Tool::Soon || !*row.label) {positionNote=L"Choose an action to bind.";return;}
     clearBindingInput();
     editingRow=RowBinding{menu,row.label};

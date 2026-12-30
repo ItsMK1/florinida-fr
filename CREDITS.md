@@ -16,6 +16,8 @@ The project owner supplied the handset image and the Key Lento Police Department
 
 - **Infinitedynamo** created [Infinite Vehicle Control](https://github.com/Infinitedynamo/Inf_Vehcontrol). With permission, FFR adapts its siren box, keys and turn signal behavior (1.3.2) as native C++. FFR does not include its script.
 
+- **ssyst3m** created [Leonida Voices](https://github.com/ssyst3mfr/leonida-voices) (GPL-3.0). With permission, Setup can add an FFR edition with Spanish, German and Arabic, and a guard that leaves people in FFR's hands alone. Its [changes](voices/FFR-CHANGES.md), [notices](voices/THIRD-PARTY.md) and source are in the `voices` folder.
+
 ## Radar design
 
 The radar and body camera overlays imitate real equipment. Florinida FR is a fan project and is not affiliated with or endorsed by the makers of STALKER radar or Axon.

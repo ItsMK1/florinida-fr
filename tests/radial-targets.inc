@@ -56,7 +56,8 @@
     currentFieldHint={Action::AskID,whPerson,{},L"Ask this person for ID",whOn};
     idShift=whOn;aimOptions=FreezePrompt|CuffPrompt;highlighted=whPerson;highlightedCar={};
     const auto whFoot=wheelContext();
-    expect(whFoot.mode==WheelMode::OnFoot && whFoot.generation==whOn && whFoot.count==9); // Talk is the last one
+    expect(whFoot.mode==WheelMode::OnFoot && whFoot.generation==whOn && whFoot.count==10 && whFoot.slot(Action::Talk)==8 &&
+           whFoot.job==Action::Partner && whFoot.can(Action::Partner) && !whFoot.partner); // away from a car the MDC slot calls the partner
     expect(whFoot.slot(Action::AskID)==0 && whFoot.slot(Action::RequestEMS)==7 && whFoot.slot(Action::TrafficStop)<0);
     expect(whFoot.can(Action::AskID) && whFoot.can(Action::Freeze) && whFoot.can(Action::RequestGround));
     // CuffPrompt alone means no freeze yet: no wheel Cuff.
@@ -159,7 +160,7 @@
     confirmedTowMark=whTow;
     currentFieldHint={Action::AskID,whPerson,whCar,L"Request driver's license",whOn,true};
     const auto whStop=wheelContext();
-    expect(whStop.mode==WheelMode::TrafficStop && whStop.count==8 && (whStop.enabled&0x7Fu)==0x7Fu && whStop.plate==whCar);
+    expect(whStop.mode==WheelMode::TrafficStop && whStop.count==9 && whStop.slot(Action::Partner)==8 && (whStop.enabled&0x7Fu)==0x7Fu && whStop.plate==whCar);
     expect(sendWheel(Action::AskID,whStop) && pending->doorCar==whCar && pending->target==whPerson && pending->fromField);
     // Execution: AskID for a stop that is not the one running now.
     expect(trafficStop.vehicle!=whCar && act(*pending,player)==L"Traffic stop changed. Open the wheel again.");

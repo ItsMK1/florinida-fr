@@ -15,6 +15,7 @@
 #include "callouts.hpp"
 #include "patrol.hpp"
 #include "siren-box.hpp"
+#include "language.hpp"
 #include "mdt.hpp"
 #include "patrol-audio.hpp"
 #include "patrol/cuff-audio.hpp"
@@ -62,7 +63,7 @@ static_assert(std::size(reflectionLabels)==ffrlight::brightnessCount && std::siz
 
 enum class State { Off, Available, Busy, Offer, EnRoute, Scene, Reported };
 enum class Page { Radio, Tools, Coordinates, Dial, Patrol, Fleet, Armory, Locker, Workshop, Notebook, Board, MDT, Traffic, Requests, Dialogue, Transmissions, Custody, StationServices, Occupants, Lighting, Hotkeys, Dispatch, K9, Scene };
-enum class Tool { None, Show, ShowH, Copy, CopyH, Waypoint, Station, Coordinates, Paste, Submit, Log, Dial, Character, Navigate, PatrolAction, FollowLead, FileLocally, Interview, InspectVehicle, DriverReport, FileOffline, ReadEntry, PreviewCall, Disposition, StandDown, Empty, Terminal, DialogueChoice, ReadTransmission, EditBinding, Department, Soon, BeginShift, SelectUnit, DispatchSetting, LightSetting, K9Command, AgencyGroup, BodyCam, RadarLimit, ChangedKeys };
+enum class Tool { None, Show, ShowH, Copy, CopyH, Waypoint, Station, Coordinates, Paste, Submit, Log, Dial, Character, Navigate, PatrolAction, FollowLead, FileLocally, Interview, InspectVehicle, DriverReport, FileOffline, ReadEntry, PreviewCall, Disposition, StandDown, Empty, Terminal, DialogueChoice, ReadTransmission, EditBinding, Department, Soon, BeginShift, SelectUnit, DispatchSetting, LightSetting, K9Command, AgencyGroup, BodyCam, RadarLimit, ChangedKeys, Language };
 // Until the unit is assigned, patrol and automatic calls remain off.
 enum class SignIn { Groups, Departments, Station, Callsigns };
 static SignIn signIn=SignIn::Groups;
@@ -70,6 +71,7 @@ static agency::Group agencyGroup=agency::Group::Police;
 static const patrolAudio::Callsign* unit=nullptr;
 static constexpr wchar_t dialCharacters[]=L"0123456789-.,<";
 static size_t dialIndex;
+static HMODULE ownModule;
 static Page menu=Page::Radio;
 static size_t selected;
 struct Choice { const wchar_t* label; State next{}; const char* event=""; Tool tool=Tool::None; int arg=0; uint64_t key=0; };
@@ -113,14 +115,21 @@ static std::deque<CaseEntry> notebook;
 static std::vector<Choice> notebookRows,boardRows;
 static std::wstring subjectOf(const TownCall& call) {
     switch(call.incident) {
-        case Incident::Shooting: return L"Shots fired";
-        case Incident::Pursuit: return isHitAndRun(call.id)?L"Hit and run":L"Stolen car";
+        case Incident::Shooting: return isOfficerDown(call.id)?L"Officer down":isFloridaMan(call.id)?L"Man with a machine gun":L"Shots fired";
+        case Incident::Pursuit: return isHitAndRun(call.id)?L"Hit and run":isPursuitAssist(call.id)?L"Assist on a pursuit":isCarjacking(call.id)?L"Carjacking":L"Stolen car";
         case Incident::StoreAlarm: return L"Store alarm";
         case Incident::Stabbing: return L"Stabbing";
-        case Incident::Fight: return L"Street fight";
+        case Incident::Fight: return isRoadRage(call.id)?L"Road rage":L"Street fight";
         case Incident::Suspicious: return L"Suspicious person";
         case Incident::Medical: return L"Medical assist";
-        case Incident::Report: break;
+        case Incident::Drugs: return L"Drug deal";
+        case Incident::Domestic: return L"Domestic disturbance";
+        case Incident::Welfare: return L"Welfare check";
+        case Incident::Crisis: return L"Person in crisis";
+        case Incident::Crash: return L"Crash, driver trapped";
+        case Incident::Assist: return isFelonyStop(call.id)?L"Assist on a felony stop":L"Assist on a traffic stop";
+        case Incident::Mugging: return L"Street robbery";
+        case Incident::Report: case Incident::Count: break;
     }
     std::wstring report=call.report;
     return report.substr(0,report.find(L'.'));
@@ -203,7 +212,8 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
         action(L"EMS",A::RequestEMS),action(L"Fire department",A::RequestFire),
         action(L"Mark vehicle for tow",A::MarkTowVehicle),action(L"Tow truck (hook)",A::Tow),action(L"Load onto flatbed",A::Flatbed),action(L"Coroner",A::Coroner),
         link(L"Radio traffic",Page::Transmissions),action(L"Dismiss responding units",A::DismissResponders),
-        action(L"Cancel recovery",A::CancelRecovery),action(L"Motorcycle backup",A::RequestGround,patrol::MotorcycleBackup),action(L"Roadblock with spikes",A::Roadblock)};
+        action(L"Cancel recovery",A::CancelRecovery),action(L"Motorcycle backup",A::RequestGround,patrol::MotorcycleBackup),action(L"Roadblock with spikes",A::Roadblock),
+        action(L"Partner, call or dismiss",A::Partner)};
     if(menu==Page::Requests) return assistance;
     static const Choice stopLink=link(L"Traffic stop",Page::Traffic);
     static const auto askID=action(L"Ask for ID",A::AskID);
@@ -234,9 +244,10 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
         for(auto& row:rows)if(row.tool==Tool::RadarLimit)row.label=radarLimitLabels[radarLimitStep];
         return rows;
     }
-    static const std::vector<Choice> police{askID,talk,action(L"Order to freeze",A::Freeze),custodyLink,link(L"Driver and vehicle",Page::Occupants),
+    static std::vector<Choice> police{askID,talk,action(L"Order to freeze",A::Freeze),custodyLink,link(L"Driver and vehicle",Page::Occupants),
         link(L"Scene and evidence",Page::Scene),link(L"K9 Patrol",Page::K9),link(L"Emergency lighting",Page::Lighting),mdtLink,
-        stationServices,link(L"Dispatch settings",Page::Dispatch),hotkeys,changedKeys};
+        stationServices,link(L"Dispatch settings",Page::Dispatch),hotkeys,changedKeys,{L"Language",{},"",Tool::Language}};
+    police.back().label=language::list[language::selected].row;
     // 0.7.0 Test #5: the VIbrant FR presets by their real names; the companion decides availability.
     // Two settings rows follow the presets, so preset order and preset shortcuts are unchanged.
     if(menu==Page::Lighting){
@@ -536,6 +547,7 @@ static std::wstring settingsPath;
 static HWND panel;
 static bool opened,logFailed,wasFocused,phoneRequested;
 static bool nearPickup,nearGas;
+static const wchar_t* nearStep=nullptr; // patrol::scenePrompt
 static std::optional<patrol::Site> deskSite; // the station point the player stands at, for departments that use them
 // Off duty only the duty point works. On duty the others do.
 static bool deskReady() { return deskSite && (state==State::Off)==(*deskSite==patrol::Duty); }
@@ -568,7 +580,7 @@ static ULONGLONG noticeUntil;
 using MenuPage=menuInput::Page;
 static MenuPage* page;
 static bool ownsHold;
-static bool pickupAvailable() { return (nearPickup || nearGas) && !opened && !ownsHold && !phoneRequested; }
+static bool pickupAvailable() { return (nearPickup || nearGas || nearStep) && !opened && !ownsHold && !phoneRequested; }
 static MenuPage* findPage() {
     if(menuInput::isVodka()) return &menuInput::local;
     auto p=reinterpret_cast<MenuPage*>(0x5A524F580000ull);
@@ -1028,7 +1040,9 @@ static void travel(gps::Action action,gps::Position p={}) {
 // [Callouts] in Florinida FR.ini. Applies to automatic and random offers only.
 static constexpr std::pair<Incident,const wchar_t*> calloutKeys[]{
     {Incident::Shooting,L"ShotsFired"},{Incident::Pursuit,L"StolenCar"},{Incident::StoreAlarm,L"RobberyInProgress"},
-    {Incident::Medical,L"MedicalAssist"},{Incident::Stabbing,L"Stabbing"},{Incident::Fight,L"Fight"},{Incident::Suspicious,L"SuspiciousPerson"}};
+    {Incident::Medical,L"MedicalAssist"},{Incident::Stabbing,L"Stabbing"},{Incident::Fight,L"Fight"},{Incident::Suspicious,L"SuspiciousPerson"},
+    {Incident::Drugs,L"DrugDeal"},{Incident::Domestic,L"Domestic"},{Incident::Welfare,L"WelfareCheck"},{Incident::Crisis,L"PersonInCrisis"},
+    {Incident::Crash,L"Crash"},{Incident::Assist,L"AssistOfficer"},{Incident::Mugging,L"StreetRobbery"}};
 static void scheduleOffer(ULONGLONG now) {
     // All types off is the same safe state as OfferIntervalSeconds=0: manual dispatch only.
     nextOffer=offerSeconds && dispatch().anyEnabled()?now+1000ull*offerSeconds:0;
@@ -1068,7 +1082,7 @@ static void offerCall(bool automatic,std::optional<size_t> requested={}) {
     if(const auto* street=dispatchSites::offerStreet(call)) briefing+=std::wstring(L" ")+street->text+L".";
     logTransmission(briefing);
     // 0.6.0: urgent incidents get the three-tone priority alert instead of the chime.
-    const bool urgent=call.incident==Incident::Shooting || call.incident==Incident::Stabbing || call.incident==Incident::StoreAlarm;
+    const bool urgent=call.incident==Incident::Shooting || call.incident==Incident::Stabbing || call.incident==Incident::StoreAlarm || call.incident==Incident::Mugging;
     radioAudio.offer(briefing,true,patrolAudio::callScript(call),urgent);
     selected=0;
     nextOffer=0;
@@ -1084,6 +1098,28 @@ static void checkIncoming(ULONGLONG now,bool inWorld) {
        !opened && !ownsHold && !phoneRequested && !patrol::trafficStopActive() && !patrol::prisonerRiding() &&
        gpsStatus!=gps::Result::Waiting)
         offerCall(true);
+}
+// Something happening near the officer on free patrol. It starts at once: nobody has to answer the radio first.
+static bool encounters=true;
+static ULONGLONG nextEncounter=0;
+static std::mt19937 encounterRng{std::random_device{}()};
+static void route(gps::Action action);
+static void updateEncounters(ULONGLONG now,bool inWorld,gps::Position p) {
+    if(!encounters || state!=State::Available) {nextEncounter=0;return;}
+    if(!nextEncounter) {nextEncounter=now+1000ull*std::uniform_int_distribution<unsigned>(240,480)(encounterRng);return;}
+    if(now<nextEncounter || !inWorld || opened || ownsHold || phoneRequested || patrol::trafficStopActive() || patrol::prisonerRiding() ||
+       gpsStatus==gps::Result::Waiting) return;
+    nextEncounter=now+20000;
+    if(!dispatch().encounter({p.x,p.y})) return;
+    nextEncounter=0;
+    followUpStop=nullptr;interviewed=false;filedOutcome=nullptr;spawnLogged=false;
+    finishedAt.reset();finishTold=false;nextOffer=0;assignedWaypoint.reset();
+    state=State::EnRoute;selected=0;
+    const auto& call=dispatch().active();
+    logTransmission(subjectOf(call)+L". "+call.report);
+    record((std::string(call.id)+" / street encounter").c_str());
+    route(gps::Action::Place);
+    notice=L"Near you / "+subjectOf(call)+L". "+call.report;noticeUntil=now+9000;
 }
 static void transmitUnit(patrolAudio::DispatchLine line);
 #include "dispatch-settings.inc"
@@ -1237,13 +1273,17 @@ static float arrivalDistance(gps::Position here,const patrol::IncidentStatus& st
         return static_cast<float>(status.nearestMetres);
     return std::hypot(here.x-stop().destination.x,here.y-stop().destination.y);
 }
+static ULONGLONG moreUnits=0; // a second car for an officer down, once the first request was answered
 static bool checkArrival(gps::Position here,const patrol::IncidentStatus& status) {
     if(state!=State::EnRoute || !status.started || status.finished || gpsStatus==gps::Result::Waiting) return false;
     const auto origin=std::hypot(here.x-stop().destination.x,here.y-stop().destination.y);
     if(!(origin<=40.f || arrivalDistance(here,status)<=40.f)) return false;
     enterScene(true);
-    if(autoBackup && (stop().incident==Incident::Shooting || stop().incident==Incident::StoreAlarm)) {
+    // An officer down brings every unit, and a pursuit assist already has one.
+    const bool everyone=isOfficerDown(stop().id) || isPursuitAssist(stop().id);
+    if(everyone || (autoBackup && (stop().incident==Incident::Shooting || stop().incident==Incident::StoreAlarm))) {
         patrol::send(patrol::Action::RequestGround);
+        moreUnits=isOfficerDown(stop().id)?GetTickCount64()+12000:0;
         record("Dispatch / serious call / patrol backup requested");
     }
     return true;
@@ -1304,6 +1344,14 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
     noteRadioActivity();
     switch(item.tool) {
         case Tool::DispatchSetting: changeDispatchSetting(item.arg); return;
+        case Tool::Language: {
+            language::select((language::selected+1)%std::size(language::list),ownModule);
+            const auto& now=language::list[language::selected];
+            const bool saved=!settingsPath.empty() && WritePrivateProfileStringW(L"General",L"Language",now.code,settingsPath.c_str());
+            if(!saved)positionNote=L"Changed for this session. Could not save the setting.";
+            char line[48];sprintf_s(line,"Language / %ls / %s",now.code,saved?"saved":"session only");record(line);
+            return;
+        }
         case Tool::LightSetting: changeLightSetting(item.arg); return;
         case Tool::BodyCam: toggleBodyCam(); return;
         case Tool::RadarLimit:
@@ -1470,7 +1518,7 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
                 logTransmission(line);
             }
             record((std::string(stop().id)+" / accepted").c_str());
-            transmitUnit(patrolAudio::accepted(isHitAndRun(stop().id)?Incident::Report:stop().incident));
+            transmitUnit(patrolAudio::accepted(isHitAndRun(stop().id) || isPursuitAssist(stop().id)?Incident::Report:stop().incident));
         }
         state=State::EnRoute;
         selected=0;
@@ -1767,7 +1815,7 @@ static void tick() {
         updateWelfare(GetTickCount64(),inWorld,p);
         // Record changes only. Keep diagnostics out of the radio and voice queue.
         static std::wstring lastSceneState;
-        if(inWorld && state==State::Scene && (stop().incident==Incident::Shooting || stop().incident==Incident::Stabbing || stop().incident==Incident::Fight || stop().incident==Incident::Suspicious)){
+        if(inWorld && state==State::Scene && onStreet(stop().incident) && stop().incident!=Incident::Pursuit){
             const auto sceneState=patrol::incidentStatus(stop().id);
             if(sceneState.started && sceneState.detail!=lastSceneState){
                 lastSceneState=sceneState.detail;
@@ -1783,13 +1831,18 @@ static void tick() {
             else swprintf_s(distance,L"%.0f m to %ls",metres,target);
             routeDistance=distance;
             if(checkArrival(p,status) && !opened && !phoneRequested) inform(
-                stop().incident==Incident::Pursuit?(isHitAndRun(stop().id)?L"On scene. Keep the reported car in sight.":L"On scene. Keep the stolen car in sight."):
+                stop().incident==Incident::Pursuit?(isHitAndRun(stop().id)?L"On scene. Keep the reported car in sight.":isPursuitAssist(stop().id)?L"On scene. Join the pursuit.":L"On scene. Keep the stolen car in sight."):
                 stop().incident==Incident::Stabbing || stop().incident==Incident::Fight?L"On scene. Check for injured civilians.":
-                stop().incident==Incident::Suspicious?L"On scene. Find the marked person.":
+                stop().incident==Incident::Assist?L"On scene. Talk to the officer.":
+                stop().incident==Incident::Crisis?L"On scene. Keep your weapon away and walk up slowly.":
+                stop().incident==Incident::Suspicious || (stop().incident>=Incident::Drugs && stop().incident<Incident::Count)?L"On scene. Find the marked person.":
                 stop().incident==Incident::StoreAlarm?(dispatchSites::exteriorShop(stop().destination)?L"On scene. Intercept the suspects outside.":L"On scene. Approach the 24/7 on foot."):L"On scene. Check the radio for your assignment.");
         } else routeDistance.clear();
         if(inWorld) updateFinishedCall(p);
+        updateEncounters(GetTickCount64(),inWorld,p);
+        if(moreUnits && GetTickCount64()>=moreUnits) {moreUnits=0;if(state==State::Scene && isOfficerDown(stop().id))patrol::send(patrol::Action::RequestGround);}
         if(nearPickup!=nearby) { nearPickup=nearby;  }
+        nearStep=inWorld && (state==State::Scene || state==State::EnRoute)?patrol::scenePrompt.load():nullptr;
         nearGas=inWorld && state!=State::Off && patrol::gasServiceAvailable();
     }
     if(shown!=Tool::None && GetTickCount64()>=nextXYZ) {
@@ -1928,7 +1981,8 @@ static void tick() {
         else patrol::send(act);
     }
     else if(edge(FleetPickup) && pickupAvailable() && (state!=State::Off || deskReady())) {
-        if(nearGas)patrol::send(patrol::Action::GasService);
+        if(nearStep)patrol::send(patrol::Action::SceneStep);
+        else if(nearGas)patrol::send(patrol::Action::GasService);
         else if(patrol::ownPoints()) {
             if(deskReady()) {
                 const auto at=*deskSite;
@@ -2051,10 +2105,18 @@ static void loadCallouts() {
         dispatch().setEnabled(calloutKeys[at].first,on);
     }
 }
+static void loadLanguage() {
+    wchar_t code[8]{};
+    GetPrivateProfileStringW(L"General",L"Language",L"en",code,8,settingsPath.c_str());
+    language::select(language::byCode(code),ownModule);
+    char line[64];sprintf_s(line,"Language / %ls / %zu texts",language::list[language::selected].code,language::table.size());
+    record(line);
+}
 static DWORD WINAPI run(void* module) {
     wchar_t path[32768];
     DWORD n=GetModuleFileNameW((HMODULE)module,path,32768);
     if (!n || n>=32768) return 1;
+    ownModule=static_cast<HMODULE>(module);
     directory.assign(path,n);
     directory.resize(directory.find_last_of(L"\\/")+1);
     settingsPath=directory+L"Florinida FR.ini";
@@ -2064,6 +2126,8 @@ static DWORD WINAPI run(void* module) {
     chatterLevel=Chatter(binding(L"Dispatch",L"RadioChatter",1,3));
     welfareHoldSeconds=binding(L"Dispatch",L"WelfareHoldSeconds",60,600);
     autoBackup=binding(L"Dispatch",L"AutoBackup",0,1)!=0;
+    encounters=binding(L"Dispatch",L"StreetEncounters",1,1)!=0;
+    patrol::badDriverLevel=binding(L"Dispatch",L"TrafficOffenders",2,3);
     bodyCam.on=binding(L"BodyCam",L"On",0,1)!=0;
     radarLimitStep=binding(L"Radar",L"AutoLock",0,UINT(std::size(radarLimits)-1));
     patrol::setRadarLimit(radarLimits[radarLimitStep]);
@@ -2123,6 +2187,8 @@ static DWORD WINAPI run(void* module) {
     if(renderer) { auto symbol=GetProcAddress(renderer,"StartFlorinidaHudV3"); memcpy(&start,&symbol,sizeof(start)); }
     if(start) hud=start((directory+L"Florinida FR-render.log").c_str());
     if(!hud) {record("D3D12 menu renderer unavailable; menu input disabled"); return 1;}
+    hud=translatedHud(hud);
+    loadLanguage();
     patrol::PortraitCapture capture=nullptr;
     auto photoExport=GetProcAddress(renderer,"FlorinidaPortrait");
     memcpy(&capture,&photoExport,sizeof(capture));patrol::configurePortrait(capture);
@@ -2152,7 +2218,7 @@ static DWORD WINAPI run(void* module) {
                          binding(L"Audio",L"DialogueVoice",1,1)!=0,binding(L"Audio",L"DispatchVolume",volume,100))) record("Windows speech fallback unavailable");
     if(binding(L"Audio",L"PocketDispatch",1,1) && radioAudio.loadVoice((HMODULE)module))
         record("Dispatch / Pocket TTS voice bank loaded");
-    record("Florinida FR 1.1.0 test 3 / OFF DUTY / D3D12 menu");
+    record("Florinida FR 1.1.0 test 4 / OFF DUTY / D3D12 menu");
     record(menuInput::isVodka() ? "Input / VODKA / local menu and ViceHook controller"
                                 : "Input / LARP / checking optional controller input");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }
@@ -2177,6 +2243,8 @@ static DWORD WINAPI run(void* module) {
     radioAudio.stop();
     return 0;
 }
+// Leonida Voices asks this before it orders anyone about. 1: that person or car is FFR's. 2: the player is on duty.
+extern "C" __declspec(dllexport) int FfrPersonClaimedV1(uint64_t a,uint64_t b){return patrol::personClaimed(a,b);}
 BOOL WINAPI DllMain(HINSTANCE module,DWORD reason,LPVOID) {
     if (reason==DLL_PROCESS_ATTACH) {
         HANDLE worker=CreateThread(nullptr,0,run,module,0,nullptr);

@@ -113,6 +113,9 @@ struct Responders {
         ULONGLONG endedAt=0;
         Engagement fight{};
         std::array<ULONGLONG,static_cast<size_t>(CombatNote::Count)> noteAfter{};
+        // On foot with nobody to chase: the held person this officer looks after, or their post by the scene.
+        SceneWatch watch{};
+        Ped minding{};
         // Fire crew only: this crew has read an active fire at its scene.
         bool fireSeen=false;
         // Ground units only. Survives a new curb for the same moving subject.
@@ -179,6 +182,8 @@ struct Responders {
         for(const auto& u:units) if(u.crew==p || u.partner==p)return true;
         return false;
     }
+
+    bool unitCar(Vehicle v) const {return v.valid() && std::any_of(units.begin(),units.end(),[&](const Unit& u){return u.car==v;});}
 
     static void finish(Unit& u) {
         u.marker.update("",{},"blip_style_mission");
@@ -1524,6 +1529,30 @@ struct Responders {
         if(remaining+1.f<u.bestWalk){u.bestWalk=remaining;u.lastFootProgress=now;}
         return now-u.lastFootProgress>=40000;
     }
+    bool mindedByOther(const Unit& mine,Ped p) const {
+        return std::any_of(units.begin(),units.end(),[&](const Unit& u){
+            return &u!=&mine && u.car.valid() && u.phase==Phase::Working && u.minding==p && p.valid();});
+    }
+    // Nobody to chase or cover. True while the officer walks or looks after someone the player left.
+    bool standBy(Unit& u,ULONGLONG now) {
+        const Ped left=nearestLeft(position(u.crew),45.f,[&](Ped p){return mindedByOther(u,p);});
+        if(left.valid()){
+            if(u.watch.who!=left){
+                fleetSample("Backup / watching a held suspect");
+                reportUnit(L"Patrol backup is watching your suspect.");u.reportedContact=true;
+            }
+            u.minding=left;u.watch.cover(u.crew,left,now);
+            u.expires=now+120000;u.nextTask=now+1500;return true;
+        }
+        if(u.watch.who.valid())u.watch={};
+        if((!u.watch.chosen || distance(u.watch.around,u.scene)>10.f) && u.watch.choose(u.crew,u.scene,[&](Vector3 spot){
+            return std::any_of(units.begin(),units.end(),[&](const Unit& other){
+                return &other!=&u && other.car.valid() && other.watch.placed && distance(other.watch.post,spot)<4.f;});
+        }))fleetSample("Backup / taking a post by the scene");
+        if(u.watch.walkOut(u.crew,now)){u.nextTask=now+1500;return true;}
+        TASK_PAUSE(u.crew,3000);
+        return false;
+    }
     void work(Unit& u,Action action,Ped me) {
         if(action==Action::RequestGround) {
             Ped watch=activeRunner();
@@ -1546,6 +1575,9 @@ struct Responders {
                 watch=trafficStop.driver;
             const bool outOfSight=!watch.valid() && unseen.valid();
             if(outOfSight)watch=unseen;
+            // One officer for each held person. The others look after somebody else or take a post.
+            if(leftStanding(watch) && mindedByOther(u,watch))watch={};
+            u.minding=watch;
             const bool shooter=exists(watch) && watch==u.threat && !yielding(watch);
             if(shooter && (GetTickCount64()<u.combatAfter || !HAS_ENTITY_CLEAR_LOS_TO_ENTITY(u.crew,watch,TRUE,FALSE))){
                 // Hidden, or the officer could not engage. Contain from here.
@@ -1555,6 +1587,7 @@ struct Responders {
             }
             if(exists(watch)){
                 u.expires=GetTickCount64()+120000;
+                u.watch={};
                 const auto officerAt=position(u.crew),subjectAt=position(watch);
                 const auto gap=distance(officerAt,subjectAt);
                 // Cover an armed subject from a distance instead of walking into them.
@@ -1584,7 +1617,7 @@ struct Responders {
             }else{
                 u.approachTarget={};
                 if(closeTo(u.crew,me,30.f))u.expires=GetTickCount64()+120000;
-                TASK_PAUSE(u.crew,3000);
+                if(standBy(u,GetTickCount64()))return;
             }
             if(!u.reportedContact){reportUnit(L"Patrol backup covering the scene.");u.reportedContact=true;}
             return;
@@ -2445,3 +2478,8 @@ struct Responders {
 };
 Responders responders;
 bool unitSees(Ped p){return responders.sees(p);}
+const ::fleet::Trim& sceneUnit(){const auto own=::fleet::units();return own.empty()?::fleet::marked[0]:*own.front();}
+bool fitSceneCar(Vehicle car,const ::fleet::Trim& trim,unsigned generation){
+    return Responders::fitStationUnit(car,trim,generation,::fleet::hasAppearance) ||
+        (!trim.agency && Responders::readyForKit(car,trim,generation) && fitMarkedTrim(car,trim,::fleet::hasAppearance,stationPreset,true));
+}

@@ -1,0 +1,349 @@
+// Included in PriorityScene. 1.1.0 calls that are settled by talking, looking and helping, not only by an arrest.
+// The next step shows as a prompt near the person or the car (Action::SceneStep). What really happened is rolled once.
+enum class Step { None, TalkFirst, TalkSecond, NoArrest, TalkWelfare, TalkCrisis, CheckDriver, FreeDoor, TalkOfficer, OrderOut };
+static constexpr uint64_t openDoor=0x5B98DBEDAAF31C6Dull,wearDown=0x74B9AB107423A466ull,windowOut=0xEA0D220E8BA0EA5Dull,
+    sitScenario=0xEDD6EAB0ADB4ABC9ull,writeVital=0xC3357AF4A6E5DEC9ull;
+static constexpr unsigned curbScenario=0x88755249u; // sits on the ground, crying
+static constexpr unsigned heavyGun=0xF2FB85F4u;     // Goodwin LMG 6, Weapon-definitions.csv
+
+unsigned truth=0,calm=0,told=0;       // told: bit per person who gave their account
+ULONGLONG storyAt=0,storyNote=0;
+bool storyArmed=false,storyRunning=false,patientPhase=false,leavingCar=false;
+const wchar_t* storyEnd=nullptr;
+std::array<Vehicle,2> sceneCars{};
+std::array<FootFlight,2> storyFlights{};
+
+bool storyCall()const{return call->incident>=Incident::Drugs;}
+// Two bystanders share these scenes: victims of the attacker, or people in the gunman's way.
+bool withBystanders()const{return attack() || call->incident==Incident::Mugging || isFloridaMan(call->id);}
+// Letting this person go settles their part of the call.
+bool freeToLetGo()const{return call->incident==Incident::Suspicious || (storyCall() && call->incident!=Incident::Mugging);}
+// People who stay where they are for the officer, unless this story made them run.
+bool waitsForOfficer()const{
+    return !storyRunning && (call->incident==Incident::Domestic || call->incident==Incident::Welfare || call->incident==Incident::Crisis ||
+        call->incident==Incident::Crash || call->incident==Incident::Assist);
+}
+const char* storyMarker(size_t i)const{
+    switch(call->incident){
+        case Incident::Drugs: return i?"Possible drug deal 2":"Possible drug deal 1";
+        case Incident::Domestic: return i?"Domestic call / person 2":"Domestic call / person 1";
+        case Incident::Welfare: return "Welfare check";
+        case Incident::Crisis: return "Person in crisis";
+        case Incident::Crash: return "Trapped driver";
+        case Incident::Mugging: return "Robbery suspect";
+        default: return "Stopped driver";
+    }
+}
+void storyReset(){
+    scenePrompt=nullptr;
+    if(call && storyCall() && exists(vehicle) && vh::runtime.exists(handbrake))vh::invoke<void>(handbrake,vehicle,FALSE);
+    for(auto& c:sceneCars){if(exists(c))SET_VEHICLE_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&c));c={};}
+    truth=calm=told=0;storyAt=storyNote=0;
+    storyArmed=storyRunning=patientPhase=leavingCar=false;storyEnd=nullptr;storyFlights={};
+}
+// One person or car beside the four-model spawner above. False while a model still loads; setup tries again.
+Ped scenePerson(uint64_t model,Vector3 spot,float heading)const{
+    Ped made{};
+    if(!vh::runtime.spawnPed || !vh::runtime.spawnPed(model,spot,heading,&made) || !exists(made))return {};
+    vh::invoke<void>(0x37B27ED0E86B4B03ull,made,TRUE);
+    if(vh::runtime.exists(blockAmbientEvents))vh::invoke<void>(blockAmbientEvents,made,TRUE);
+    return made;
+}
+Vehicle sceneCar(uint64_t model,Vector3 spot,float heading)const{
+    Vehicle made{};
+    if(!vh::runtime.spawn || !vh::runtime.spawn(model,spot,heading,&made) || !exists(made))return {};
+    vh::invoke<void>(0x37B27ED0E86B4B03ull,made,TRUE);
+    return made;
+}
+static Vector3 beside(Vector3 p,float heading,float right,float ahead){
+    return {p.x+right*std::cos(heading)-ahead*std::sin(heading),p.y+right*std::sin(heading)+ahead*std::cos(heading),p.z,0};
+}
+void wreck(Vehicle c,float health)const{
+    if(vh::runtime.exists(wearDown))vh::invoke<void>(wearDown,c,health);
+    if(vh::runtime.exists(windowOut))vh::invoke<void>(windowOut,c,1);
+}
+// Crash and assist: a car with its driver, and for an assist the patrol car and officer behind it.
+void roadsideSetup(Ped me,Vector3 here,Vector3 anchor){
+    const bool crash=call->incident==Incident::Crash;
+    auto& stopped=vehicle;
+    if(!exists(stopped)){
+        alignas(16) Vector3 road{};alignas(16) float heading=0;
+        if(!clearRoad(anchor,here,road,heading,true)){instruction=L"No clear lane yet. Searching nearby roads.";return;}
+        // At the right edge of the lane, a wreck across it.
+        const auto spot=beside(road,heading,crash?.8f:2.2f,0.f);
+        stopped=sceneCar(stolen::cars[carIndex].model,spot,crash?heading+.7f:heading);
+        if(!exists(stopped)){instruction=L"Vehicle still loading. Dispatch will retry.";return;}
+        incidentVehicle=stopped;
+        if(vh::runtime.exists(handbrake))vh::invoke<void>(handbrake,stopped,TRUE);
+        if(crash)wreck(stopped,.2f);
+    }
+    if(!current())return;
+    if(!exists(incidentPeds[0])){
+        if(!spawn(0,GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(stopped,{-2.f,0,0,0}),GET_ENTITY_HEADING(stopped)))return;
+        if(!exists(stopped) || !exists(incidentPeds[0]))return;
+        if(vh::runtime.exists(blockAmbientEvents))vh::invoke<void>(blockAmbientEvents,incidentPeds[0],TRUE);
+    }
+    if(GET_PED_IN_VEHICLE_SEAT(stopped,-1)!=incidentPeds[0]){
+        SET_PED_INTO_VEHICLE(incidentPeds[0],stopped,-1);
+        if(GET_PED_IN_VEHICLE_SEAT(stopped,-1)!=incidentPeds[0]){instruction=L"Waiting for the driver to take the seat.";return;}
+    }
+    if(!crash){
+        const auto& unit=sceneUnit();
+        const float heading=GET_ENTITY_HEADING(stopped);
+        if(!exists(sceneCars[0])){
+            sceneCars[0]=sceneCar(unit.model,GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(stopped,{.3f,-9.f,0,0}),heading);
+            if(!exists(sceneCars[0])){instruction=L"Patrol car still loading. Dispatch will retry.";return;}
+            fitSceneCar(sceneCars[0],unit,generation);
+            if(!current() || !exists(sceneCars[0]))return;
+            if(vh::runtime.exists(PatrolSiren::setLights))vh::invoke<void>(PatrolSiren::setLights,sceneCars[0],TRUE);
+        }
+        if(!exists(incidentCivilians[0])){
+            // Beside the driver's window, or behind his own door when the stop is a dangerous one.
+            const bool felony=isFelonyStop(call->id);
+            incidentCivilians[0]=scenePerson(agency::current().male,felony?GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(sceneCars[0],{-1.9f,.6f,0,0}):
+                GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(stopped,{-1.9f,-.6f,0,0}),heading);
+            if(!exists(incidentCivilians[0])){instruction=L"Officer still loading. Dispatch will retry.";return;}
+        }
+        TASK_TURN_PED_TO_FACE_ENTITY(incidentCivilians[0],incidentPeds[0],-1,0.f,0.f,0.f);
+        const unsigned roll=evidenceDraw(100);
+        truth=isFelonyStop(call->id)?(roll<60?2u:roll<82?1u:3u):roll<45?0u:roll<70?1u:roll<88?2u:3u; // calm, runs, gives up, armed
+    }
+    started=true;
+    instruction=crash?L"Crash located. Check the driver.":L"Officer located. Park behind the patrol car and talk to them.";
+    report(instruction);
+    (void)me;
+}
+// After the people stand there: who they are and what the scene looks like.
+void storyStarted(Ped me){
+    const auto one=incidentPeds[0],two=incidentPeds[1];
+    switch(call->incident){
+        case Incident::Domestic:
+            truth=evidenceDraw(100)<30?2u:evidenceDraw(2);
+            TASK_TURN_PED_TO_FACE_ENTITY(one,two,-1,0.f,0.f,0.f);TASK_TURN_PED_TO_FACE_ENTITY(two,one,-1,0.f,0.f,0.f);
+            if(truth<2)sceneClue(L"broken phone",position(incidentPeds[1-truth]),incidentPeds[truth]);
+            instruction=L"Two people are arguing. Talk to both of them.";break;
+        case Incident::Drugs:
+            TASK_TURN_PED_TO_FACE_ENTITY(one,two,-1,0.f,0.f,0.f);TASK_TURN_PED_TO_FACE_ENTITY(two,one,-1,0.f,0.f,0.f);
+            instruction=L"Two people are trading something. Get closer.";break;
+        case Incident::Welfare: truth=evidenceDraw(3);instruction=L"Person located. Walk up and talk to them.";break; // fine, ill, hiding something
+        case Incident::Crisis:
+            if(vh::runtime.exists(sitScenario))vh::invoke<void>(sitScenario,one,curbScenario,0,FALSE,0u,-1.f,FALSE);
+            instruction=L"They are sitting alone. Keep your weapon away and walk up slowly.";break;
+        case Incident::Mugging:
+            for(auto victim:incidentCivilians)if(exists(victim))TASK_HANDS_UP(victim,-1,one,-1,0);
+            if(exists(incidentCivilians[0]))TASK_TURN_PED_TO_FACE_ENTITY(one,incidentCivilians[0],-1,0.f,0.f,0.f);
+            if(!IS_PED_ARMED(one,4))gps::queueWeapon(one,shotPresets[0],24);
+            truth=evidenceDraw(100);instruction=L"A hold-up. The robber has a gun.";break;
+        default: break;
+    }
+    // The hurt officer and the crashed cars dress the scene. The call goes on without them.
+    float heading=0;Vector3 spot{};
+    if(isOfficerDown(call->id)){
+        if(safeFloor(GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(one,{0,9.f,0,0}),spot,0))
+            incidentCivilians[0]=scenePerson(agency::current().male,spot,GET_ENTITY_HEADING(one));
+        if(exists(incidentCivilians[0]))vh::invoke<void>(MedicalScene::setHealth,incidentCivilians[0],0,Entity{},FALSE,FALSE);
+    }else if(isRoadRage(call->id) && clearRoad(position(one),position(me),spot,heading)){
+        for(size_t i=0;i<sceneCars.size();++i){
+            sceneCars[i]=sceneCar(stolen::cars[(carIndex+i*3+1)%stolen::cars.size()].model,beside(spot,heading,0.f,i?5.6f:0.f),heading+(i?.35f:0.f));
+            if(exists(sceneCars[i])){wreck(sceneCars[i],.4f);if(vh::runtime.exists(handbrake))vh::invoke<void>(handbrake,sceneCars[i],TRUE);}
+        }
+    }else if(isFloridaMan(call->id) && vh::runtime.exists(writeVital))vh::invoke<void>(writeVital,one,100.f,1);
+}
+static bool loose(Ped p){return exists(p) && !IS_PED_DEAD_OR_DYING(p,FALSE) && !underOrder(p) && !hasCustodyRestraint(p);}
+void settle(size_t i,const wchar_t* end=nullptr){
+    if(results[i]==Result::Pending)results[i]=Result::Cleared;
+    if(end)storyEnd=end;
+}
+void say(const wchar_t* text){instruction=text;report(text);}
+// They need a medic: from here the medical call's own rules decide when it is over.
+void handToMedics(const wchar_t* text){
+    medicalScene.patient=std::exchange(incidentPeds[0],Ped{});
+    results[0]=Result::Cleared;
+    if(medicalScene.prepare(assignment,generation)){patientPhase=true;say(text);}
+    else storyEnd=L"The person is safe. No medic is needed.";
+}
+// The step the officer can take from where they stand.
+Step stepHere(Ped me)const{
+    if(!IS_PED_ON_FOOT(me) || patientPhase || storyEnd)return Step::None;
+    const auto one=incidentPeds[0],two=incidentPeds[1];
+    const auto beside_=[&](Ped p,float reach){return loose(p) && closeTo(me,p,reach);};
+    const auto now=GetTickCount64();
+    switch(call->incident){
+        case Incident::Domestic:
+            if(!(told&1) && beside_(one,2.6f) && (!beside_(two,2.6f) || (told&2) || distance(position(me),position(one))<=distance(position(me),position(two))))return Step::TalkFirst;
+            if(!(told&2) && beside_(two,2.6f))return Step::TalkSecond;
+            return told==3 && (beside_(one,3.f) || beside_(two,3.f))?Step::NoArrest:Step::None;
+        case Incident::Welfare: return !beside_(one,2.8f)?Step::None:!told?Step::TalkWelfare:truth==2 && !storyRunning?Step::NoArrest:Step::None;
+        case Incident::Crisis: return beside_(one,5.f) && now>=storyAt?Step::TalkCrisis:Step::None;
+        case Incident::Crash: return !exists(vehicle) || !closeTo(me,one,3.2f) || storyAt || leavingCar?Step::None:told?Step::FreeDoor:Step::CheckDriver;
+        case Incident::Assist:
+            if(!told)return exists(incidentCivilians[0]) && closeTo(me,incidentCivilians[0],3.f)?Step::TalkOfficer:Step::None;
+            return told==1 && isFelonyStop(call->id) && beside_(one,16.f)?Step::OrderOut:Step::None;
+        default: return Step::None;
+    }
+}
+static const wchar_t* promptOf(Step s){
+    switch(s){
+        case Step::TalkFirst: case Step::TalkSecond: return L"Ask what happened";
+        case Step::NoArrest: return L"Leave with no arrest";
+        case Step::TalkWelfare: return L"Ask if they are okay";
+        case Step::TalkCrisis: return L"Talk calmly";
+        case Step::CheckDriver: return L"Check the driver";
+        case Step::FreeDoor: return L"Pull the door open";
+        case Step::TalkOfficer: return L"Talk to the officer";
+        case Step::OrderOut: return L"Order the driver out";
+        default: return nullptr;
+    }
+}
+void driverOut(){
+    leavingCar=true;
+    if(vh::runtime.exists(handbrake))vh::invoke<void>(handbrake,vehicle,TRUE);
+    TASK_LEAVE_VEHICLE(incidentPeds[0],vehicle,0,{},0,0);
+    storyAt=GetTickCount64()+4000;
+}
+std::wstring takeStep(Ped me){
+    if(!call || !started || !current())return L"No scene to work on.";
+    const auto step=stepHere(me);
+    const auto now=GetTickCount64();
+    const auto one=incidentPeds[0];
+    const auto turn=[&](Ped p){TASK_TURN_PED_TO_FACE_ENTITY(me,p,1200,0.f,0.f,0.f);};
+    // The person who did it plays it down. The other one says what happened.
+    const auto account=[&](unsigned who)->const wchar_t*{
+        if(truth==2)return who?L"It got loud, but nobody touched me. I'm fine.":L"We argued about money. That's all it was.";
+        return truth==who?L"Nothing happened. We just talked. Can you leave now?":L"They hit me and smashed my phone. It's still on the ground.";
+    };
+    const wchar_t* text=nullptr;
+    switch(step){
+        case Step::TalkFirst: case Step::TalkSecond:{
+            const unsigned who=step==Step::TalkSecond;
+            turn(incidentPeds[who]);told|=1u<<who;
+            text=account(who);
+            instruction=told==3?L"Both people talked. Look at the evidence, then arrest someone or leave with no arrest.":L"Now talk to the other person.";
+            break;}
+        case Step::NoArrest:
+            if(call->incident==Incident::Domestic){
+                settle(1);settle(0,truth==2?L"Domestic call closed. It was only an argument.":L"Domestic call closed with no arrest. One person was hurt and got no help.");
+            }else settle(0,L"Welfare check closed. You let them go.");
+            text=L"No arrest made.";break;
+        case Step::TalkWelfare:
+            turn(one);told=1;
+            if(!truth){text=L"I'm fine. My phone died, that's all. Thank you for checking.";settle(0,L"Welfare check closed. They are okay.");}
+            else if(truth==1){text=L"I feel dizzy. I don't know how long I've been here.";handToMedics(L"They need a medic. Request EMS and stay with them.");}
+            else{
+                reportedPerson=one;
+                text=L"Who called you? I have to go.";
+                storyRunning=evidenceDraw(2)==0;
+                if(storyRunning)storyFlights[0].begin(one,me,now);
+                instruction=storyRunning?L"They are running. Follow on foot.":L"They are hiding something. Freeze and search them, or let them go.";
+            }
+            break;
+        case Step::TalkCrisis:{
+            turn(one);
+            static constexpr const wchar_t* lines[]{L"I don't want to talk. Please just leave me alone.",
+                L"Everything went wrong this year. I'm so tired.",L"Okay. Maybe talking to someone would help."};
+            text=lines[(std::min)(calm,2u)];storyAt=now+7000;
+            if(++calm>=std::size(lines)){
+                CLEAR_PED_TASKS(one,TRUE,FALSE);TASK_TURN_PED_TO_FACE_ENTITY(one,me,-1,0.f,0.f,0.f);
+                settle(0,L"They agreed to get help. A counselor is on the way to meet them.");
+            }else instruction=L"They are listening. Give them a moment, then keep talking.";
+            break;}
+        case Step::CheckDriver: turn(one);told=1;text=L"The driver is awake and breathing. The door is jammed.";instruction=L"Pull the door open.";break;
+        case Step::FreeDoor: turn(one);storyAt=now+6000;text=L"Pulling the door open. Stay beside the car.";instruction=text;break;
+        case Step::TalkOfficer:
+            turn(incidentCivilians[0]);
+            if(isFelonyStop(call->id)){told=1;text=L"Officer: The driver has a warrant for armed robbery. Order them out, I'll cover you.";instruction=L"Stay behind cover and order the driver out.";}
+            else{
+                told=2;
+                if(!truth){text=L"Officer: Just a ticket. Watch the car while I finish.";storyAt=now+15000;instruction=L"Stand by until the officer is done.";}
+                else{text=truth==1?L"Officer: They gave me a fake name. Watch them.":L"Officer: There's an arrest warrant. I'm getting them out now.";instruction=text;driverOut();}
+            }
+            break;
+        case Step::OrderOut: told=2;text=L"You: Driver, step out of the car with your hands up!";instruction=L"The driver is getting out. Watch their hands.";driverOut();break;
+        default: return L"Walk up to the marked person first.";
+    }
+    char line[96];sprintf_s(line,"%s / step %u / story %u",call->id,unsigned(step),truth);fleetSample(line);
+    scenePrompt=nullptr;
+    return text;
+}
+// Once a tick while the scene runs. True when it published the state itself.
+bool storyTick(Ped me){
+    const auto now=GetTickCount64();
+    const auto one=incidentPeds[0];
+    if(patientPhase){
+        scenePrompt=nullptr;
+        instruction=medicalScene.assess();
+        const bool done=medicalScene.outcome!=MedicalScene::Outcome::Waiting;
+        nearestMetres=-1;
+        if(done)markers[0].update("",{},"blip_style_objective");
+        else{
+            const auto p=position(medicalScene.patient);
+            nearestMetres=static_cast<int>(std::lround((std::min)(distance(position(me),p),99999.f)));
+            markers[0].update("Medical patient",p,"blip_style_objective",false,"blip_plus",true);
+        }
+        publish(instruction,done);
+        return true;
+    }
+    scenePrompt=promptOf(stepHere(me));
+    switch(call->incident){
+        case Incident::Domestic:
+            for(unsigned i=0;i<2;++i)if(results[i]==Result::Pending && underOrder(incidentPeds[i]) && hasCustodyRestraint(incidentPeds[i])){
+                results[i]=Result::Cuffed;settle(1-i);
+                if(truth==i)witnessed(incidentPeds[i],1ull<<37);
+                storyEnd=truth==i?L"Domestic call closed. The right person is in custody.":truth==2?L"Domestic call closed. Nobody was hurt, so this arrest is weak in court.":
+                    L"Domestic call closed. The evidence points to the other person.";
+            }
+            break;
+        case Incident::Drugs:
+            if(!approached && (closeTo(me,one,14.f) || closeTo(me,incidentPeds[1],14.f))){
+                approached=true;unsigned running=0;
+                for(size_t i=0;i<2;++i)if(loose(incidentPeds[i])){
+                    if(evidenceDraw(100)<45){storyFlights[i].begin(incidentPeds[i],me,now);witnessed(incidentPeds[i],1u<<4);++running;}
+                    else TASK_TURN_PED_TO_FACE_ENTITY(incidentPeds[i],me,4000,0.f,0.f,0.f);
+                }
+                say(running==2?L"Both are running. Follow on foot.":running?L"One is running. The other one stopped.":L"They stopped for you. Freeze and search them both.");
+            }
+            for(size_t i=0;i<2;++i)if(results[i]==Result::Pending)storyFlights[i].update(incidentPeds[i],me,now);
+            break;
+        case Incident::Welfare: if(results[0]==Result::Pending)storyFlights[0].update(one,me,now);break;
+        case Incident::Crisis:
+            if(loose(one) && results[0]==Result::Pending && closeTo(me,one,12.f) && now>=storyNote &&
+               (IS_PED_ARMED(me,4) || (IS_PED_ON_FOOT(me) && GET_ENTITY_SPEED(me)>3.5f))){
+                storyNote=now+6000;storyAt=now+5000;if(calm)--calm;
+                say(IS_PED_ARMED(me,4)?L"Your weapon scares them. Put it away.":L"Slow down. Give them space.");
+            }
+            break;
+        case Incident::Crash:
+            if(storyAt && !leavingCar && !closeTo(me,one,4.f)){storyAt=0;say(L"You let go of the door. Go back and pull it open.");}
+            else if(storyAt && !leavingCar && now>=storyAt){
+                if(vh::runtime.exists(openDoor))vh::invoke<void>(openDoor,vehicle,0,FALSE,TRUE);
+                driverOut();say(L"The door is open. Help the driver out.");
+            }else if(leavingCar && exists(one)){
+                if(IS_PED_ON_FOOT(one))handToMedics(L"The driver is out of the car. Request EMS and stay with them.");
+                else if(now>=storyAt)driverOut();
+            }
+            break;
+        case Incident::Assist:
+            if(told==2 && !truth && now>=storyAt)settle(0,L"The officer finished the stop. Thanks for the help.");
+            else if(leavingCar && !storyRunning && loose(one)){
+                if(!IS_PED_ON_FOOT(one)){if(now>=storyAt)driverOut();break;}
+                storyRunning=true;
+                if(truth==1){storyFlights[0].begin(one,me,now);witnessed(one,1u<<4);say(L"The driver is running. Follow on foot.");}
+                else if(truth==2){sceneCompliance[0].start(one,me,now);surrenderMask|=1u;say(L"The driver gave up. Approach to cuff.");}
+                else{storyArmed=true;say(L"The driver has a gun! Take cover.");}
+            }
+            if(storyRunning && truth==1 && results[0]==Result::Pending)storyFlights[0].update(one,me,now);
+            break;
+        case Incident::Mugging:
+            if(!approached && closeTo(me,one,25.f) && loose(one)){
+                approached=true;witnessed(one,1ull<<36);
+                for(auto victim:incidentCivilians)if(exists(victim))CLEAR_PED_TASKS(victim,TRUE,FALSE);
+                if(truth<45){storyFlights[0].begin(one,me,now);say(L"The robber is running. Follow on foot.");}
+                else if(truth<75){sceneCompliance[0].start(one,me,now);surrenderMask|=1u;say(L"The robber gave up. Approach to cuff.");}
+                else{storyArmed=true;say(L"The robber is shooting! Take cover.");}
+            }
+            if(approached && truth<45 && results[0]==Result::Pending)storyFlights[0].update(one,me,now);
+            break;
+        default: break;
+    }
+    return false;
+}

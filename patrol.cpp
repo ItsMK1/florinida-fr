@@ -18,6 +18,7 @@
 #include <random>
 #include <utility>
 #include "patrol/store-alarm.hpp"
+#include "violations.hpp"
 #include "patrol/prompt-label.hpp"
 #include "patrol/task-confirmation.hpp"
 #include "siren-box.hpp"
@@ -27,6 +28,8 @@
 
 namespace patrol {
 using namespace api;
+std::atomic<unsigned> badDriverLevel{2};
+std::atomic<const wchar_t*> scenePrompt{nullptr};
 namespace {
 struct Dispatch { bool duty=false; std::string incident; gps::Point point{}; bool accepted=false; unsigned assignment=0; bool onScene=false; unsigned carIndex=0,actorCount=1; };
 struct Request { Action action; uint64_t key; unsigned shift; Ped target{}; bool aimed=false; Vehicle doorCar{}; BookingForm form{}; bool fromField=false; bool fromWorld=false; bool fromFocus=false; bool fromWheel=false;
@@ -62,7 +65,7 @@ void queueUnitEvent(UnitEvent event) {
 // Test 13. Each successfully dispatched service unit, radio or shortcut,
 // gets exactly one dispatcher reply. Refusals and later updates never queue.
 std::deque<Action> serviceDispatches;
-std::vector<std::pair<Ped,unsigned>> observations;
+std::vector<std::pair<Ped,uint64_t>> observations;
 // The printed ticket on its way to the script fiber, and what became of it. Under gate.
 bool ticketOut=false;
 unsigned ticketShift=0;
@@ -82,7 +85,7 @@ bool scenePlaced(unsigned assignment);          // its suspects are standing the
 unsigned evidenceDraw(unsigned n);
 bool caughtWith(Ped who);                       // something illegal was found on them or in their car
 bool stolenRisk(Vehicle car);                   // one draw: the driver of a stolen car is likelier to run
-void witnessed(Ped who,unsigned mask){
+void witnessed(Ped who,uint64_t mask){
     std::lock_guard<std::mutex> lock(gate);
     if(!desired.duty || !who.valid())return;
     for(auto& entry:observations)if(entry.first==who){entry.second|=mask;return;}
@@ -528,6 +531,10 @@ void leaveStopHold(Ped p);
 // patrol/k9.inc: the live FFR K9, and a passenger slot it holds (attached dogs leave the seat "free").
 bool k9Dog(Ped p);
 bool k9SeatReserved(Vehicle car,int seat);
+// patrol/partner.inc: the AI partner, and whether the front seat is kept for them (the dog then rides in the back).
+bool partnerPed(Ped p);
+bool partnerFront();
+std::atomic<bool> partnerOut{false};
 bool k9Holding(Ped p); // a live K9 is holding this living person: flight retries wait
 bool eligible(Ped me,Ped p,float range,TargetUse use=TargetUse::Freeze) {
     return p!=me && !serviceCrew(p) && exists(p) && IS_ENTITY_A_PED(p) && !IS_PED_A_PLAYER(p) && IS_PED_HUMAN(p) &&
@@ -2241,7 +2248,11 @@ struct FleetModel {
     }
 };
 constexpr uint64_t getPart=0x5F92584040AFFA8Bull, installPart=0xF8D9720AB9633C40ull;
+bool fitSceneCar(Vehicle car,const ::fleet::Trim& trim,unsigned generation); // after responders.inc
+const ::fleet::Trim& sceneUnit();
+void sceneClue(const wchar_t* what,Vector3 at,Ped who); // evidence.inc
 #include "patrol/priority-scenes.inc"
+PriorityScene* activeScene=nullptr; // the patrol script's own scene, for orders that arrive through act()
 #include "patrol/shop-doors.inc"
 constexpr unsigned liverySlot=0x805d8f10, roofSlot=0x3b15e7e2;
 constexpr uint64_t applyFactoryPreset=0x6641A3E95C5A9BCFull,possiblePresets=0xC16C62D9131B10A7ull;
@@ -2536,6 +2547,7 @@ TrafficStop trafficStop;
 bool heldAtStop(Ped p){return trafficStop.holds(p);}
 void leaveStopHold(Ped p){trafficStop.handOver(p);}
 void backupTransmission(unsigned generation,unsigned number,bool unavailable);
+#include "patrol/scene-watch.inc"
 #include "patrol/responders.inc"
 bool nearbyRoster(Ped me,std::vector<Ped>& roster){return Responders::readNearbyPeds(me,roster);}
 bool PickupUnit::locateApproach(Ped me,Vector3& curbPoint,Vector3& start,float& heading){
@@ -2598,8 +2610,9 @@ std::wstring requestPattern(PatrolSiren& control,Ped me,Vehicle issued,uint64_t 
     fleetSample(event);
     return std::wstring(lightPresets[next-1])+(lit?L" selected.":L" selected. Turn on the emergency lights with N.");
 }
-bool serviceCrew(Ped p) {return p.valid() && (responders.crewMember(p) || p==recoveryUnit.driver || p==transportUnit.driver || k9Dog(p));}
+bool serviceCrew(Ped p) {return p.valid() && (responders.crewMember(p) || p==recoveryUnit.driver || p==transportUnit.driver || k9Dog(p) || partnerPed(p));}
 #include "patrol/k9.inc"
+#include "patrol/partner.inc"
 bool underTreatment(Ped p){return responders.treating(p);}
 bool recoveryPending(Ped patient){return responders.awaitingRecovery(patient);}
 // Release a held victim when EMS no longer treats or queues them, or off duty.
@@ -2752,6 +2765,8 @@ std::wstring askID(Ped me,Ped pinned,unsigned generation,bool fromWorld=false) {
     return L"Subject presented identification.";
 }
 #include "patrol/patrol-intel.inc"
+#include "patrol/bad-drivers.inc"
+#include "patrol/game-events.inc"
 #include "patrol/roadblock.inc"
 #include "patrol/scene-props.inc"
 #include "patrol/ticket.inc"
@@ -3035,6 +3050,7 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
     if(!exists(me) || IS_PED_DEAD_OR_DYING(me,FALSE)) return L"Player unavailable. Retry in free roam.";
     if(const wchar_t* changed=wheelStale(r)) return changed;
     if(k9Action(r.action)) return k9.command(r,me,GetTickCount64());
+    if(r.action==Action::Partner) return aiPartner.toggle(me,r.shift);
     // A native Cuff row, one kept through a blink, or its Space fallback acts only on the person
     // frozen right now. Explicit Cuff keys and tackle do not come through here (fromFocus).
     if(r.fromFocus && r.action==Action::Cuff && !frozenNow(r.target)){
@@ -3114,6 +3130,7 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
         case Action::CollectEvidence: return evidenceDesk.collect(me,GetTickCount64());
         case Action::Photograph: return evidenceDesk.photograph(me,GetTickCount64());
         case Action::BreathTest: return breathTest(me,r.target);
+        case Action::SceneStep: return activeScene?activeScene->takeStep(me):L"No scene to work on.";
         case Action::PlaceCone: return sceneProps.place(me,SceneProps::cone,r.shift);
         case Action::PlaceBarrier: return sceneProps.place(me,SceneProps::barrier,r.shift);
         case Action::ClearSceneProps: return sceneProps.removeAll();
@@ -3165,7 +3182,7 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
         // Not towable(): it refuses the last car the officer used and every car the mod holds, also the one that fled a stop.
         auto searchable=[&](Vehicle v){
             return exists(v) && vh::invoke<bool>(RecoveryUnit::isVehicle,v) && !MdcScreen::policeCar(v) && v!=reservedTransportCar() &&
-                (!IS_ENTITY_A_MISSION_ENTITY(v) || v==trafficStop.vehicle || v==evidenceDesk.stopCar || v==incidentVehicle) &&
+                (!IS_ENTITY_A_MISSION_ENTITY(v) || offenderHolds(v) || v==trafficStop.vehicle || v==evidenceDesk.stopCar || v==incidentVehicle) &&
                 IS_PED_ON_FOOT(me) && closeTo(me,v,5.f) && GET_ENTITY_SPEED(v)<=1.f;
         };
         const auto aimed=fieldTarget();
@@ -3531,13 +3548,16 @@ const char* focusPressRefusal(Ped me,const FieldHint& press,bool fromKey,const F
     if(!vh::runtime.exists(usingVehicle) || GET_VEHICLE_PED_IS_USING(me,FALSE).valid())return "entering or in a vehicle";
     return nullptr;
 }
+#include "patrol/claims.inc"
 void run() {
+    activeScene=nullptr;
     { std::lock_guard<std::mutex> lock(gate); online=true; }
     bool firstPlayer=true;
     Marker callMarker,prisonMarker,jailMarker,motorPoolMarker,lockerMarker,armoryMarker,workshopMarker,dutyMarker;
     StationMap stationMap;
     CallScene scene;
-    PriorityScene priority;
+    PriorityScene priority; activeScene=&priority; scriptThread=GetCurrentThreadId();
+    struct SceneScope{~SceneScope(){activeScene=nullptr;}} sceneScope; // a fault unwinds this script
     ShopDoors shopDoors;
     RoadsideSurvey roadside;
     WorldInteraction interaction; FocusActions focusActions;
@@ -3701,6 +3721,12 @@ void run() {
             if(lastMissing!=missing.id)reportUnit(L"K9 unavailable on this build.");
             lastMissing=missing.id;
         }
+        try { aiPartner.tick(PLAYER_PED_ID(),now.duty,generation,GetTickCount64()); }
+        catch(const vh::Missing& missing) {
+            try{aiPartner.end("function missing");}catch(const vh::Missing&){}
+            if(lastMissing!=missing.id)reportUnit(L"Partner unavailable on this build.");
+            lastMissing=missing.id;
+        }
         if(roadblock.car.valid()){
             try { roadblock.tick(now.duty,generation,priority,GetTickCount64()); }
             catch(const vh::Missing& missing){
@@ -3768,6 +3794,13 @@ void run() {
             } catch(const vh::Missing& missing) {
                 if(lastMissing!=missing.id){fleetSample("Patrol intel / unavailable interface");lastMissing=missing.id;}
             }
+            try {
+                if(now.duty)gameEvents.tick(GetTickCount64());
+                badDrivers.tick(PLAYER_PED_ID(),now.duty,generation,!now.accepted && !priority.call && !trafficStop.driver.valid() && stage==Custody::None,GetTickCount64());
+            } catch(const vh::Missing&) {
+                try{badDrivers.release("interface unavailable",false);}catch(const vh::Missing&){badDrivers.forget();}
+                badDriverLevel=0;
+            }
         }
         patrolStep="MDC laptop";
         try{mdcScreen.tick(PLAYER_PED_ID(),now.duty);}
@@ -3832,6 +3865,7 @@ void closeMdcNamed(){
     try{mdcScreen.unmount();}catch(...){}
     try{ticketPrinter.stop("script stopped");}catch(...){}
     try{stationDoors.release();}catch(...){}
+    try{aiPartner.end("script stopped");}catch(...){}
     padWanted=0;
     try{gearVisual.cleanup("script stopped");}catch(...){}
     try{evidenceDesk.clear();}catch(...){}
@@ -4075,7 +4109,11 @@ bool mdcInReach(){return mdcSeat.load();}
 bool printerShown(){return GetTickCount64()-printerStamp.load()<250;}
 MdcView mdcView(){return GetTickCount64()-mdcStamp.load()<250?mdcState.load():MdcView::Tablet;}
 void configurePortrait(PortraitCapture capture){std::lock_guard<std::mutex> lock(gate);capturePortrait=capture;}
-unsigned observedCharges(Ped who){
+int seenViolation(){return seenByOfficer;}
+int personClaimed(uint64_t a,uint64_t b){
+    try{return claimState({a,b});}catch(const vh::Missing&){return 1;}
+}
+uint64_t observedCharges(Ped who){
     std::lock_guard<std::mutex> lock(gate);
     for(const auto& entry:observations)if(entry.first==who)return entry.second;
     return 0;

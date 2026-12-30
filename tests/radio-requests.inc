@@ -8,7 +8,7 @@ static void exerciseRadioRequests() {
     const std::pair<const wchar_t*,A> orders[]{
         {L"Patrol backup",A::RequestGround},{L"Airship",A::RequestAir},{L"EMS",A::RequestEMS},
         {L"Fire department",A::RequestFire},{L"Tow truck (hook)",A::Tow},{L"Load onto flatbed",A::Flatbed},{L"Coroner",A::Coroner},
-        {L"Roadblock with spikes",A::Roadblock}
+        {L"Roadblock with spikes",A::Roadblock},{L"Partner, call or dismiss",A::Partner}
     };
     const auto previousCall=followUpStop;
     state=State::Available;gpsStatus=gps::Result::Idle;menu=Page::Radio;opened=true;

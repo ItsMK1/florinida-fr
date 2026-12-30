@@ -16,11 +16,26 @@ static void exerciseDispatchSettings(){
     // Reached from Police services: arrests and stops first, settings last.
     changePage(Page::Patrol);
     const auto& police=choices(state);
-    const auto last=police.size()-2;
+    const auto last=police.size()-3;
     require(std::wstring_view(police[last].label)==L"Hotkeys" && std::wstring_view(police[last-1].label)==L"Dispatch settings" && police[last+1].tool==Tool::ChangedKeys);
     require(police[4].arg==int(Page::Occupants) && police[5].arg==int(Page::Scene) && police[6].arg==int(Page::K9));
     changePage(Page::Scene);require(std::wstring_view(title())==L"SCENE AND EVIDENCE" && choices(state).size()==7);
     tap(VK_LEFT);require(menu==Page::Patrol);
+    // The language row is last, saves its code and changes what is painted, never the rows themselves.
+    {
+        require(police[last+2].tool==Tool::Language && std::wstring_view(police[last+2].label)==L"Language: English");
+        selected=last+2;startRowEdit();require(!editingRow);positionNote.clear();
+        activate(); // no language files inside the test program: English stays, but the choice is not lost to a crash
+        wchar_t code[8]{};GetPrivateProfileStringW(L"General",L"Language",L"",code,8,file);
+        require(std::wstring_view(code)==L"en" && !language::selected);
+        const auto plain=choices(state)[0].label;
+        language::load("Ask for ID\tDemander les papiers\nHotkeys\t\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85\n");
+        const HudApi* direct=&captureHud;
+        hud=translatedHud(direct);selected=last;drawn.clear();paintMenu(testForeground());hud=nullptr;
+        require(std::find(drawn.begin(),drawn.end(),L"\uFEE1\uFEFC\uFEB3")!=drawn.end()); // joined and right to left
+        require(std::find(drawn.begin(),drawn.end(),L"Hotkeys")==drawn.end() && choices(state)[0].label==plain);
+        language::select(0,nullptr);
+    }
     selected=last-1;activate();
     require(menu==Page::Dispatch && std::wstring_view(title())==L"DISPATCH SETTINGS");
     require(choices(state).size()==size_t(FirstCalloutRow)+std::size(calloutKeys));

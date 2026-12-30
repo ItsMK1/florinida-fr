@@ -34,7 +34,7 @@ static void checkHostMenu(bool vodka) {
         require(std::wstring(cardHeader(L"DISPATCH")).rfind(L"HPD  /  ",0)==0);
         menu=Page::Patrol;
         for(const auto& row:choices(state))require(!(row.tool==Tool::Navigate && row.arg==int(Page::StationServices)));
-        require(choices(state).size()==12);
+        require(choices(state).size()==13);
         menu=Page::Locker;require(choices(state).size()==7 && std::wstring_view(choices(state)[0].label)==L"Hamlet patrol (M)");
         menu=Page::Fleet;require(choices(state).size()==2 && choices(state)[0].key==0xbf0a70c52349c98full);
         closeRadio();tick(); // the tick after closing gives the game its input back

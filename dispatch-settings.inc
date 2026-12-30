@@ -3,6 +3,7 @@
 enum class Chatter : unsigned { Off, Low, Medium, High };
 static Chatter chatterLevel=Chatter::Low;
 static constexpr const wchar_t* chatterNames[]{L"Off",L"Low",L"Medium",L"High"};
+static constexpr const wchar_t* offenderNames[]{L"Off",L"Low",L"Normal",L"High"};
 static constexpr unsigned offerSteps[]{0,60,90,120,180,300,600};
 static constexpr unsigned holdSteps[]{0,30,60,90,120};
 // Seconds after the status check before backup is sent. Zero turns the check off.
@@ -11,9 +12,10 @@ static unsigned welfareHoldSeconds=60;
 static unsigned welfareIdleMinutes=5;
 // One ground unit without asking, on arrival at shots fired or a robbery. Off unless switched on.
 static bool autoBackup=false;
-static constexpr const wchar_t* calloutLabels[]{L"Shots fired",L"Stolen car, hit and run",L"Store alarm",L"Medical assist",L"Stabbing",L"Street fight",L"Suspicious person"};
+static constexpr const wchar_t* calloutLabels[]{L"Shots fired",L"Stolen car, hit and run",L"Store alarm",L"Medical assist",L"Stabbing",L"Street fight",L"Suspicious person",
+    L"Drug deal",L"Domestic disturbance",L"Welfare check",L"Person in crisis",L"Crash, driver trapped",L"Assist an officer",L"Street robbery"};
 static_assert(std::size(calloutLabels)==std::size(calloutKeys));
-enum DispatchRow : int { ReplayRow, FrequencyRow, VolumeUpRow, VolumeDownRow, ChatterRow, HoldRow, AutoBackupRow, FirstCalloutRow };
+enum DispatchRow : int { ReplayRow, FrequencyRow, VolumeUpRow, VolumeDownRow, ChatterRow, HoldRow, AutoBackupRow, OffenderRow, EncounterRow, FirstCalloutRow };
 
 static bool saveDispatchSetting(const wchar_t* section,const wchar_t* key,unsigned value,const char* what) {
     const auto text=std::to_wstring(value);
@@ -37,6 +39,8 @@ static const std::vector<Choice>& dispatchSettingsRows() {
     dispatchLabels.push_back(std::wstring(L"Radio chatter: ")+chatterNames[unsigned(chatterLevel)]);
     dispatchLabels.push_back(L"Status check hold: "+(welfareHoldSeconds?std::to_wstring(welfareHoldSeconds)+L" s":std::wstring(L"Off")));
     dispatchLabels.push_back(std::wstring(L"Backup on serious calls: ")+(autoBackup?L"On":L"Off"));
+    dispatchLabels.push_back(std::wstring(L"Traffic offenders: ")+offenderNames[(std::min)(patrol::badDriverLevel.load(),3u)]);
+    dispatchLabels.push_back(std::wstring(L"Street encounters: ")+(encounters?L"On":L"Off"));
     for(size_t i=0;i<std::size(calloutKeys);++i)
         dispatchLabels.push_back(std::wstring(calloutLabels[i])+(dispatch().enabled(calloutKeys[i].first)?L": On":L": Off"));
     dispatchRows.clear();
@@ -52,6 +56,8 @@ static const wchar_t* dispatchSettingsDetail(size_t row) {
         case ChatterRow: return L"Other units' traffic. Plays only while available on free patrol.";
         case HoldRow: return L"Dispatch checks on you after a quiet spell on a call. Open the radio to answer before the hold ends.";
         case AutoBackupRow: return L"One patrol unit is sent when you arrive at shots fired or a robbery.";
+        case OffenderRow: return L"Drivers who break traffic rules near you on free patrol. Pull them over or let them go.";
+        case EncounterRow: return L"Crimes that happen near you on free patrol, without a dispatch call.";
         default: return L"Random and automatic offers only. The dispatch board can still assign any call.";
     }
 }
@@ -201,6 +207,14 @@ static void changeDispatchSetting(int row) {
         case AutoBackupRow:
             autoBackup=!autoBackup;
             saveDispatchSetting(L"Dispatch",L"AutoBackup",autoBackup?1u:0u,"backup on serious calls");
+            break;
+        case OffenderRow:
+            patrol::badDriverLevel=(patrol::badDriverLevel+1)%4;
+            saveDispatchSetting(L"Dispatch",L"TrafficOffenders",patrol::badDriverLevel,"traffic offenders");
+            return;
+        case EncounterRow:
+            encounters=!encounters;
+            saveDispatchSetting(L"Dispatch",L"StreetEncounters",encounters?1u:0u,"street encounters");
             return;
         default: {
             const auto index=size_t(row-FirstCalloutRow);

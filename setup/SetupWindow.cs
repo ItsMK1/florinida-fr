@@ -8,6 +8,8 @@ using System.Windows.Forms;
 internal sealed class SetupWindow : Form
 {
     readonly ComboBox folders = new ComboBox();
+    readonly ComboBox languages = new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName="Language"};
+    readonly CheckBox voices = new CheckBox {AccessibleName="AI voices"};
     readonly Label status = new Label();
     readonly LinkLabel notes = new LinkLabel();
     readonly Button install = new Button(), update = new Button(), remove = new Button();
@@ -24,7 +26,7 @@ internal sealed class SetupWindow : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI", 10);
         BackColor = Color.FromArgb(245,247,248);
-        ClientSize = new Size(744, 504);
+        ClientSize = new Size(744, 568);
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
         var banner = new PictureBox {Image = Setup.Artwork("banner"), SizeMode = PictureBoxSizeMode.Zoom,
@@ -44,20 +46,31 @@ internal sealed class SetupWindow : Form
                 if (dialog.ShowDialog(this)==DialogResult.OK) folders.Text=dialog.SelectedPath;
             }
         };
-        AddButton(install,"Install",24,339,108); AddButton(update,"Update",143,339,108);
-        AddButton(remove,"Uninstall",262,339,108); AddButton(report,"Create bug report…",523,339,195);
-        AddButton(cancel,"Cancel",381,339,96);
+        var languageLabel = new Label {Text="Language", AutoSize=true, Location=new Point(24,338)}; Controls.Add(languageLabel);
+        languages.Items.AddRange(Setup.LanguageNames); languages.SetBounds(104,334,150,32); Controls.Add(languages);
+        voices.Text="Add AI voices (optional). You talk to people with your microphone. Needs your own free Gemini key. What you say is sent to Google.";
+        voices.SetBounds(276,329,442,48); voices.CheckAlign=voices.TextAlign=ContentAlignment.TopLeft;
+        voices.Visible=Setup.HasVoices; Controls.Add(voices);
+        AddButton(install,"Install",24,391,108); AddButton(update,"Update",143,391,108);
+        AddButton(remove,"Uninstall",262,391,108); AddButton(report,"Create bug report…",523,391,195);
+        AddButton(cancel,"Cancel",381,391,96);
         cancel.Click+=delegate {confirmingRemoval=confirmingRepair=false;RefreshActions();};
         install.Click += async delegate { await Apply("Install"); };
         update.Click += async delegate { await Apply("Update"); };
         remove.Click += async delegate { await Apply("Uninstall"); };
         report.Click += delegate { try { ShowReport(); } catch(Exception e) { MessageBox.Show(this,e.Message,Text); } };
-        status.SetBounds(24,397,694,97); status.AccessibleRole=AccessibleRole.StatusBar; Controls.Add(status);
-        folders.TextChanged += delegate { confirmingRemoval=confirmingRepair=false;lastResult=null;RefreshActions(); };
+        status.SetBounds(24,449,694,109); status.AccessibleRole=AccessibleRole.StatusBar; Controls.Add(status);
+        folders.TextChanged += delegate { confirmingRemoval=confirmingRepair=false;lastResult=null;if(Setup.Installed(folders.Text))ShowChoices();RefreshActions(); };
         FormClosing += delegate(object sender, FormClosingEventArgs e){ if(busy)e.Cancel=true; };
         foreach (var folder in Setup.Discover(AppDomain.CurrentDomain.BaseDirectory)) folders.Items.Add(folder);
         if (folders.Items.Count==1) folders.SelectedIndex=0;
-        RefreshActions();
+        ShowChoices();RefreshActions();
+    }
+    // What the selected folder has now.
+    void ShowChoices()
+    {
+        languages.SelectedIndex=Setup.CurrentLanguage(folders.Text);
+        voices.Checked=Setup.VoicesInstalled(folders.Text);
     }
     void AddButton(Button button,string title,int x,int y,int width)
     {
@@ -74,9 +87,9 @@ internal sealed class SetupWindow : Form
         install.Text=confirmingRepair && !present ? "Repair" : "Install";
         update.Text=confirmingRepair && present ? "Repair" : "Update";
         remove.Text=confirmingRemoval?"Confirm":"Uninstall";
-        folders.Enabled=browse.Enabled=report.Enabled=notes.Enabled=!busy;
+        folders.Enabled=browse.Enabled=report.Enabled=notes.Enabled=languages.Enabled=voices.Enabled=!busy;
         if (busy) return;
-        if(confirmingRemoval){status.Text="Remove Florinida FR from the selected folder? Confirm to remove the plugin, HUD and VIbrant FR companion. Your settings, MDT records and shared runtime will be kept.";return;}
+        if(confirmingRemoval){status.Text="Remove Florinida FR from the selected folder? Confirm to remove the plugin, HUD, VIbrant FR companion and the AI voices added by Setup. Your settings, MDT records and shared runtime will be kept.";return;}
         if(!valid){
             status.Text=folders.Items.Count>1 && folders.Text.Length==0 ?
                 "Multiple installations found. Select the one you want." : Setup.ChooseLauncher;
@@ -100,16 +113,21 @@ internal sealed class SetupWindow : Form
         if(action=="Uninstall" && !confirmingRemoval){confirmingRemoval=true;RefreshActions();return;}
         bool repair=confirmingRepair;
         confirmingRemoval=confirmingRepair=false;
+        string language=Setup.LanguageCodes[languages.SelectedIndex];
+        bool? speak=Setup.HasVoices ? voices.Checked : (bool?)null;
         busy=true;RefreshActions();status.Text=action+" in progress…";UseWaitCursor=true;
         try {
-            string output=await Task.Run(()=>Setup.Change(action,root,null,repair));
+            string output=await Task.Run(()=>Setup.Change(action,root,null,repair,speak));
+            if(action!="Uninstall")Setup.SetLanguage(root,language);
             Setup.Remember(root);
             lastResult= action=="Uninstall" ? "Uninstalled. Settings, records and shared runtime kept." :
                 (action=="Update" ? "Updated to " : "Installed ")+Setup.Version+". "+
                 (output.Contains("ViceHook repaired.") ? "ViceHook 0.9.1 installed. The old DLL is in mods as a .bak file. " : "")+
                 (launcher=="VODKA" ? "Enable native mods in VODKA. Check the extra mods folder for duplicate copies before launching." :
                     launcher=="LARP Frontier" ? "Start LARP Frontier and press T in free roam." :
-                    "Start the game the way you usually do.");
+                    "Start the game the way you usually do.")+
+                (action!="Uninstall" && speak==true ? " Voices: press F1 in the game to add your Gemini key, then hold B to talk." : "");
+            if(action=="Uninstall")ShowChoices();
         } catch(Exception e) {
             confirmingRepair=!repair && action!="Uninstall" && e.Message.StartsWith("ViceHook repair available.",StringComparison.Ordinal);
             lastResult=confirmingRepair ? e.Message : action+" failed. "+e.Message;

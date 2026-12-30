@@ -296,7 +296,44 @@ if($ViceHookReleases){
 }
 $null=RunSetup @('--install',$second,$runtime)
 Require ((Hash (Join-Path $second 'mods/Florinida FR.dll')) -eq (Hash (Join-Path $project 'out/Florinida FR.dll'))) 'Series S installation failed.'
+$secondMods=Join-Path $second 'mods'
+$secondIni=Join-Path $secondMods 'Florinida FR.ini'
+Require (![IO.File]::Exists((Join-Path $secondMods 'LeonidaVoices.asi'))) 'Voices were installed without being asked for.'
+[IO.File]::AppendAllText($secondIni,"`r`n; my own note`r`n")
+$null=RunSetup @('--update',$second,'--language=xx') $false
+$null=RunSetup @('--update',$second,'--language=ar','--voices')
+$text=[IO.File]::ReadAllText($secondIni)
+Require ($text -match '(?m)^Language=ar\s*$' -and $text.Contains('; my own note')) 'The language was not saved, or other settings changed.'
+$voiceNames='LeonidaVoices.asi','LeonidaVoices/anims.tsv','LeonidaVoices/scenarios.tsv','LeonidaVoices/districts.tsv','LeonidaVoices/SOURCE.txt','LeonidaVoices/LICENSE','LeonidaVoices/THIRD-PARTY.md','LeonidaVoices/LICENSES.txt','LeonidaVoices/FFR-CHANGES.md'
+foreach($name in $voiceNames){Require ((Hash (Join-Path $secondMods $name)) -eq (Hash (Join-Path $project ('voices/'+[IO.Path]::GetFileName($name))))) "Voices: $name missing or different."}
+# The player's key and memories are theirs. An update refreshes only the program.
+$key=Join-Path $secondMods 'LeonidaVoices.ini'
+[IO.File]::WriteAllText($key,'my key')
+[IO.File]::WriteAllText((Join-Path $secondMods 'LeonidaVoices/memory.txt'),'mine')
+[IO.File]::WriteAllText((Join-Path $secondMods 'LeonidaVoices.asi'),'older voices')
+$null=RunSetup @('--update',$second)
+Require ((Hash (Join-Path $secondMods 'LeonidaVoices.asi')) -eq (Hash (Join-Path $project 'voices/LeonidaVoices.asi'))) 'The update left old voices.'
+Require ([IO.File]::ReadAllText($secondIni) -match '(?m)^Language=ar\s*$') 'The update changed the language.'
+# Removal is part of the same all-or-nothing change: a file in use brings every one back.
+$lock=[IO.File]::Open((Join-Path $secondMods 'LeonidaVoices/districts.tsv'),'Open','Read','None')
+try{$null=RunSetup @('--update',$second,'--no-voices') $false}finally{$lock.Dispose()}
+foreach($name in $voiceNames){Require ([IO.File]::Exists((Join-Path $secondMods $name))) "A failed removal lost $name."}
+[IO.File]::SetAttributes($secondIni,'ReadOnly')
+$null=RunSetup @('--update',$second,'--language=ar','--no-voices')
+[IO.File]::SetAttributes($secondIni,'Normal')
+foreach($name in $voiceNames){Require (![IO.File]::Exists((Join-Path $secondMods $name))) "Removing voices left $name."}
+Require ([IO.File]::ReadAllText($key) -eq 'my key' -and [IO.File]::Exists((Join-Path $secondMods 'LeonidaVoices/memory.txt'))) 'Removing voices touched the player files.'
+# A copy the player installed on their own stays.
+[IO.File]::WriteAllText((Join-Path $secondMods 'LeonidaVoices.asi'),'their own copy')
+$null=RunSetup @('--update',$second)
+$null=RunSetup @('--update',$second,'--no-voices')
 $null=RunSetup @('--uninstall',$second)
+Require ([IO.File]::ReadAllText((Join-Path $secondMods 'LeonidaVoices.asi')) -eq 'their own copy') 'Setup changed a voice mod it did not install.'
+$null=RunSetup @('--install',$second)
+$null=RunSetup @('--update',$second,'--voices')
+$null=RunSetup @('--uninstall',$second)
+Require (![IO.File]::Exists((Join-Path $secondMods 'LeonidaVoices.asi')) -and [IO.File]::Exists($key)) 'Uninstall left the voices or removed their settings.'
+'PASS: language choice, optional voices, player key kept, separate copy untouched.'
 Require (!(Test-Path -LiteralPath (Join-Path $second 'mods/Florinida FR.dll'))) 'Series S uninstall left the plugin behind.'
 'PASS: Series S-only launcher install and removal.'
 $null=RunSetup @('--install',$target,$exe) $false

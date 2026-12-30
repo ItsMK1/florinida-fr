@@ -56,7 +56,11 @@ $timer=New-Object Windows.Forms.Timer
 try {
     if($win.Text -cne "Florinida FR Setup $version"){throw "Unexpected public installer title: $($win.Text)"}
     $win.ShowInTaskbar=$false;$win.Opacity=0;$win.Show()
-    $folders=$win.Controls | Where-Object {$_ -is [Windows.Forms.ComboBox]}
+    $folders=$win.Controls | Where-Object {$_ -is [Windows.Forms.ComboBox] -and $_.AccessibleName -ne 'Language'}
+    $languages=$win.Controls | Where-Object {$_.AccessibleName -eq 'Language'}
+    $voices=$win.Controls | Where-Object {$_.AccessibleName -eq 'AI voices'}
+    $folders.Text='"C:\Games\LARP"' # Explorer's Copy as path
+    if($languages.Items.Count -ne 6 -or $languages.SelectedIndex -lt 0 -or $voices.Checked){throw 'Unexpected language or voice defaults.'}
     $status=$win.Controls | Where-Object {$_.AccessibleRole -eq 'StatusBar'}
     $folders.Text=$frontier
     if(!(Button 'Install').Enabled -or !$status.Text.Contains('LARP Frontier detected') -or !$status.Text.Contains($larpHookText)){throw 'Missing Frontier setup guidance.'}
@@ -67,10 +71,14 @@ try {
     (Button 'Install').PerformClick()
     PumpUntil {$status.Text.StartsWith('Installed ')}
     CheckCompanion $frontierMods
+    if([IO.Directory]::Exists((Join-Path $frontierMods 'LeonidaVoices'))){throw 'Voices were installed without being asked for.'}
     $frontierEnv=Join-Path $frontier 'env.ini'
     if(!$status.Text.Contains('LARP Frontier') -or [IO.File]::ReadAllText($frontierEnv).Trim() -cne 'LARP_TRAINER=1'){throw 'Frontier GUI did not enable trainer input.'}
+    $languages.SelectedIndex=5;$voices.Checked=$true
     (Button 'Update').PerformClick()
     PumpUntil {$status.Text.StartsWith('Updated ')}
+    if([IO.File]::ReadAllText((Join-Path $frontierMods 'Florinida FR.ini')) -notmatch '(?m)^Language=ar\s*$' -or
+        ![IO.File]::Exists((Join-Path $frontierMods 'LeonidaVoices.asi'))){throw 'The window did not save the language or add the voices.'}
     if([IO.File]::ReadAllText($frontierEnv).Trim() -cne 'LARP_TRAINER=1'){throw 'Frontier update duplicated trainer input.'}
     (Button 'Uninstall').PerformClick();(Button 'Confirm').PerformClick()
     PumpUntil {$status.Text.StartsWith('Uninstalled.')}

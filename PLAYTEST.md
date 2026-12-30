@@ -1,5 +1,14 @@
 # Florinida FR 1.0.0 field guide
 
+## 1.1.0 test 4, not played yet
+
+1. **Traffic offenders.** Patrol in traffic for ten minutes. A message should name what a driver ahead really did. Pull them over and check that the ticket page lists it first.
+2. **Street encounters.** Stay Available. Something should start near you within about eight minutes.
+3. **New calls.** Take each one from the dispatch board. Follow the **E** prompt. Check that people stand in sensible places and that the call ends with the right message.
+4. **AI partner.** Call a partner, drive, get out, freeze someone, then dismiss. Repeat with a dog and a prisoner. Request backup at a quiet call.
+5. **Languages.** Switch through all six on the radio, then open the MDC, the ticket form and the wheel. Look for cut-off or untranslated text. Have a native speaker read Arabic.
+6. **AI voices.** Install with the box ticked, add your own key and talk to a driver you stopped. They must not walk or drive off. Then clear the box and update.
+
 ## Priority checks
 
 ### Not confirmed in game yet
@@ -211,7 +220,7 @@ These are fresh-install defaults. Updates preserve custom bindings. Turn on Num 
 - **Ask for ID** and **Talk to person** open the roadside interaction. Under **Driver and vehicle**, order the driver and passengers out separately, search occupants or check the vehicle's cabin and trunk. Cabin and trunk contents are simulated. Use **End traffic stop** when finished and check that the driver leaves.
 - **Num 9** shows the automatic plate reader and front, rear and patrol speeds in mph. Passive reads are quiet. Request a radio plate check for a spoken response. **Request assistance → Radio traffic** keeps the most recent 24 transmissions.
 - In the **MDT**, use **Tab** to switch desks. Compare the presented ID with the person record. Some IDs are false. Check registration, insurance, alerts, warrants and history. The registered owner can be someone other than the driver. Use the top-row **5** when typing to avoid toggling the terminal.
-- Choose from **39 violations** and **18 jail charges**. For booking, select the charges, check how strong each case is and confirm intake. Check the court docket and return after the hearing to review the verdict and history. Records are local to the installation.
+- Choose from **152 violations** and **32 jail charges**. For booking, select the charges, check how strong each case is and confirm intake. Check the court docket and return after the hearing to review the verdict and history. Records are local to the installation.
 
 ## Custody and responding units
 

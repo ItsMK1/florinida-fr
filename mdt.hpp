@@ -57,7 +57,21 @@ inline constexpr Offense offenses[]{
     {L"Illegal gun possession",0},
     {L"Possession of stolen property",0},
     {L"Forged documents",0},
-    {L"Driving under the influence",0}
+    {L"Driving under the influence",0},
+    {L"Street racing",0,L"Saw the driver race"},
+    {L"Reckless driving",0,L"Saw the driver endanger others"},
+    {L"Carjacking",0,L"Saw the driver taken from the car"},
+    {L"Street robbery",0,L"Saw the robbery"},
+    {L"Domestic battery",0},
+    {L"Assault on an officer",0,L"Attacked an officer"},
+    {L"Disorderly conduct",0,L"Saw the disturbance"},
+    {L"Criminal threats",0},
+    {L"Trespassing",0},
+    {L"Public intoxication",0},
+    {L"Child endangerment",0},
+    {L"Driving on a suspended license",0},
+    {L"Obstructing an officer",0},
+    {L"Discharging a firearm in public",0,L"Saw the shots fired"}
 };
 inline constexpr uint64_t criminalCharges() {
     static_assert(std::size(offenses)<=64);
@@ -220,7 +234,7 @@ public:
                        shown.issued,shown.sex,shown.height,shown.licenseClass,shown.restrictions,shown.endorsements}).empty();
     }
     // Everything not yet used in an earlier arrest of this person. seen: observation bits, by offense index.
-    evidence::Proof proofFor(const Text& person,size_t offense,unsigned seen) {
+    evidence::Proof proofFor(const Text& person,size_t offense,uint64_t seen) {
         evidence::Proof proof;
         for(const auto& r:query("SELECT kind,collected,photo,lawful,witness FROM evidence WHERE person=? AND used IS NULL",{person})) {
             const auto kind=evidence::bit(static_cast<unsigned>(std::stoul(r[0])));
@@ -229,15 +243,15 @@ public:
             if(lawful && r[2]==L"1")proof.photo|=kind;
             proof.witness|=r[4]==L"1";
         }
-        proof.seen=offense<32 && (seen&(1u<<offense));
+        proof.seen=offense<64 && (seen&(1ull<<offense));
         proof.priors=std::stoi(historyCounts(person)[0]);
         return proof;
     }
-    evidence::Finding weigh(const Text& person,size_t offense,unsigned seen) {
+    evidence::Finding weigh(const Text& person,size_t offense,uint64_t seen) {
         return evidence::weigh(offense,proofFor(person,offense,seen));
     }
     // One criminal charge. The strength, and the sentence if guilty, are settled when it is filed.
-    Text file(const Text& person,const Text& plate,size_t offense,unsigned seen,time_t now,unsigned minutes) {
+    Text file(const Text& person,const Text& plate,size_t offense,uint64_t seen,time_t now,unsigned minutes) {
         if(offense>=std::size(offenses) || offenses[offense].fine)throw std::invalid_argument("Unknown criminal charge");
         const auto proof=proofFor(person,offense,seen);
         const auto finding=evidence::weigh(offense,proof);
@@ -316,7 +330,7 @@ public:
               {std::to_wstring(now),person,caseId,std::to_wstring(now)});
         return sqlite3_changes(db)==1;
     }
-    void fileBooking(const Text& person,uint64_t charges,unsigned seen,time_t now,unsigned minutes) {
+    void fileBooking(const Text& person,uint64_t charges,uint64_t seen,time_t now,unsigned minutes) {
         if(!charges || (charges&~criminalCharges())) throw std::invalid_argument("Invalid booking charges");
         query("BEGIN IMMEDIATE");
         try {

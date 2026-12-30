@@ -22,6 +22,11 @@ try {
         Copy-Item -LiteralPath "assets/audio/$name" -Destination "out/$name" -Force
         $resources+=('{0} RCDATA "{1}"' -f $id++,$name)
     }
+    $id=570
+    foreach($code in 'fr','es','de','pt','ar'){ # language::list order
+        Copy-Item -LiteralPath "assets/languages/$code.txt" -Destination "out/language-$code.txt" -Force
+        $resources+=('{0} RCDATA "language-{1}.txt"' -f $id++,$code)
+    }
     # The repository's public bank is embedded by default. -DispatchBank still overrides it.
     $defaultBank='assets/audio/Florinida FR.dispatch'
     if(!$DispatchBank -and [IO.File]::Exists((Join-Path $PSScriptRoot $defaultBank))){$DispatchBank=$defaultBank}

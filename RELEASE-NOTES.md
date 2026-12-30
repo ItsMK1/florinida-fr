@@ -1,10 +1,34 @@
-# Florinida FR 1.1.0 test 3 (1.1.0.3)
+# Florinida FR 1.1.0 test 4 (1.1.0.4)
 
-This is a test build, not a public release. Only VODKA has been played. Please check whether it works on your runner.
+This is a test build, not a public release. Nobody has played these features yet. Only VODKA has been played with earlier 1.1.0 tests.
 
-- **New:** a siren box with its own keys, taking prisoners out of the car, **My changed keys** and a suspect marker in chases.
-- **Changed:** backup shoots back and drives harder. A stuck helicopter recovers.
-- **Fixed:** missing license plates.
+**On patrol**
+
+- **Traffic offenders.** On free patrol, a driver near your police car may speed, run a red light, weave, crawl, block a lane, drive without lights, with high beams, on a flat tire or in a wrecked car, or make an illegal U-turn. You get a message when you see it. Pull them over, or let them go.
+- **152 violations** to ticket, up from 39.
+- **Street encounters.** A street robbery, carjacking, road rage, drug deal or fight can happen close to you without a dispatch call.
+- **13 new calls.** Officer down, a man with a machine gun, assist on a pursuit, on a traffic stop and on a felony stop, drug deal, domestic disturbance, welfare check, person in crisis, crash with a trapped driver, road rage, street robbery and carjacking. Press **E** for the next step when a prompt shows.
+
+**Units**
+
+- **AI partner.** Call one from **Request assistance** or the wheel. They follow you, ride in front, watch people you hold and shoot back.
+- **Backup** watches held suspects or takes a post at the scene instead of standing beside you.
+
+**Languages and voices**
+
+- **English, French, Spanish, German, Portuguese and Arabic.** Choose in Setup or on the radio under **Police services**. Map labels, spoken dispatch and place names stay English.
+- **AI voices (optional).** Setup can add an FFR edition of Leonida Voices, with Arabic, Spanish and German added. Off unless you tick it. It needs your own free Gemini key. What you say and details of the scene are sent to Google, and the conversation text is kept in a log on your PC.
+
+**From tests 1 to 3**
+
+- A siren box with its own keys, taking prisoners out of the car, **My changed keys**, a suspect marker in chases, backup that shoots back, booking at any jail, calls that close by themselves and support for more runners.
+
+**Known limits**
+
+- A traffic light's color cannot be read. A light that turns green just after the car leaves still counts as red.
+- Drivers going the wrong way are not included, because it could not be confirmed reliably.
+- The game's own random events are only written to the log. They cannot be turned into calls yet.
+- Freeing the trapped driver has no animation of its own.
 
 After testing, open Setup, pick your folder and choose **Create bug report**.
 

@@ -29,7 +29,7 @@ try {
     if((Get-Content -Raw 'hud-menu.inc') -match 'L"Talk"|L"H"'){throw 'FR Talk overlay is drawn again.'}
     if((Get-Content -Raw 'patrol\focus-actions.inc') -notmatch '\(CuffPrompt\|FrozenPrompt\)\)==\(CuffPrompt\|FrozenPrompt\)\)add\(Action::Cuff\)'){throw 'Native Cuff row is not gated on a freeze.'}
     # The startup marker identifies the release.
-    if((Get-Content -Raw 'radio.cpp') -notmatch 'record\("Florinida FR 1\.1\.0 test 3 / OFF DUTY / D3D12 menu"\)'){throw 'Stale startup marker.'}
+    if((Get-Content -Raw 'radio.cpp') -notmatch 'record\("Florinida FR 1\.1\.0 test 4 / OFF DUTY / D3D12 menu"\)'){throw 'Stale startup marker.'}
     # 0.7.0 Test #7 native Talk trial: only XML-listed groups: 54E757F4 with 7C4E820A, then B45525E9 with F0D89AC9.
     if((Get-Content -Raw 'patrol\focus-actions.inc') -notmatch 'talkDefinitions\[\]=\{0x54E757F4u,0xB45525E9u\},talkKeys\[\]=\{0x7C4E820Au,0xF0D89AC9u\}'){throw 'Native Talk slot is not the verified 54E757F4/7C4E820A.'}
     # 0.7.0 Test #8: the Talk row (drawn on R in Test 7) is offered again for the person H would talk to.
@@ -38,6 +38,8 @@ try {
     $code+=' '+((Get-Content -Raw 'patrol\transport-kit.inc') -replace 'static constexpr uint64_t (?:model|guard)=0x[0-9a-f]{16}ull;','')
     $code+=' '+(Get-Content -Raw 'patrol\cuff-prop.inc','patrol\station-icons.inc')
     $code+=' '+(Get-Content -Raw 'patrol\officer-calm.inc','patrol\station-doors.inc','patrol\siren-box.inc')
+    # 1.1.0: street life, the partner and the longer calls.
+    $code+=' '+(Get-Content -Raw 'patrol\bad-drivers.inc','patrol\game-events.inc','patrol\partner.inc','patrol\scene-stories.inc','patrol\scene-watch.inc','patrol\ride-talk.inc')
     # 0.7.0 Test #1: running tackle (IS_PED_RUNNING, IS_PED_SPRINTING are new here).
     $code+=' '+(Get-Content -Raw 'patrol\tackle.inc')
     $code+=' '+(Get-Content -Raw 'patrol\gas-service.inc','patrol\patrol-intel.inc')
@@ -102,6 +104,8 @@ try {
     $env:TKFR_CHECK_IMAGE=$image
     cmd /d /c 'call "%TKFR_VCVARS%" >nul && cl /nologo /W4 /WX /std:c++17 /EHsc /DUNICODE /D_UNICODE tests\custody.cpp gps.cpp /Foout\patrol-test\ /Feout\patrol-test\custody.exe user32.lib /link /stack:16777216 && cl /nologo /W4 /WX /std:c++17 /EHsc /DUNICODE /D_UNICODE tests\confirm.cpp gps.cpp patrol.cpp /Foout\patrol-test\ /Feout\patrol-test\confirm.exe user32.lib gdi32.lib && out\patrol-test\confirm.exe'
     if($LASTEXITCODE){throw "Patrol simulation or input check failed ($LASTEXITCODE)."}
+    cmd /d /c 'call "%TKFR_VCVARS%" >nul && cl /nologo /W4 /WX /std:c++17 /EHsc /utf-8 tests\language.cpp /Foout\patrol-test\ /Feout\patrol-test\language.exe user32.lib && out\patrol-test\language.exe'
+    if($LASTEXITCODE){throw "Language check failed ($LASTEXITCODE)."}
     foreach($name in 'larp','vodka','vodka-continued'){
         $kind=$name -replace '-continued$'
         $probe=Join-Path $out "$name.exe"

@@ -508,7 +508,7 @@ std::wstring talkAction(const Request& request,Ped me,bool (*appearanceReady)(Ve
         if(next.role==TalkRole::Pedestrian){
             const auto* scene=state.accepted && state.onScene?townStopById(state.incident):nullptr;
             next.sawIt=!next.variant && scene && scenePlaced(state.assignment) &&
-                distance(position(who),{state.point.x,state.point.y,position(who).z,0})<100.f && (scene->incident==Incident::Shooting || scene->incident==Incident::Stabbing || scene->incident==Incident::Fight || scene->incident==Incident::StoreAlarm);
+                distance(position(who),{state.point.x,state.point.y,position(who).z,0})<100.f && (scene->incident==Incident::Shooting || scene->incident==Incident::Stabbing || scene->incident==Incident::Fight || scene->incident==Incident::Mugging || scene->incident==Incident::StoreAlarm);
             // Actual conditions around this person: injury, then police activity close by.
             if(responders.needsCare(who))next.welfare=WelfareState::Hurt;
             else if(trafficStop.driver.valid() && trafficStop.driver!=who && exists(trafficStop.vehicle) && closeTo(who,trafficStop.vehicle,30.f)){

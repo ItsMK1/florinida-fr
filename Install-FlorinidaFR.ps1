@@ -1,6 +1,8 @@
 param([Alias('LarpFolder')][string]$LauncherFolder, [switch]$SkipPatrolRuntime,
     [ValidateSet('Auto','Install','Update','Uninstall')][string]$Operation='Auto',
-    [string]$RuntimeFile,[switch]$RepairViceHook)
+    [string]$RuntimeFile,[switch]$RepairViceHook,
+    # Leonida Voices, FFR edition: optional. Keep updates it when this package put it there.
+    [ValidateSet('Keep','Add','Remove')][string]$Voices='Keep')
 $ErrorActionPreference='Stop'
 if(!$LauncherFolder){$LauncherFolder=Read-Host 'Folder of your runner (LARP, VODKA, Suspect, Darner or another supported one)'}
 $root=(Resolve-Path -LiteralPath $LauncherFolder).Path
@@ -26,6 +28,16 @@ foreach($name in $binaries+$configs+$data){
 # plugin when shipped; removed on uninstall whenever present. A core-only package leaves an existing copy alone.
 $companionName='VIbrantFR.asi'
 $companion=@($companionName | Where-Object {[IO.File]::Exists((Join-Path $PSScriptRoot $_))})
+# The note beside its data tells our edition from a copy the player installed on their own, which is never touched
+# unless they ask for ours. Its settings hold the player's own key: written once, never replaced or removed.
+$voiceData='LeonidaVoices'
+$voiceNote=Join-Path $mods "$voiceData\FFR-CHANGES.md"
+$voiceFiles=[ordered]@{'LeonidaVoices.asi'='LeonidaVoices.asi'}
+foreach($name in 'anims.tsv','scenarios.tsv','districts.tsv','SOURCE.txt','LICENSE','THIRD-PARTY.md','LICENSES.txt','FFR-CHANGES.md'){$voiceFiles[$name]="$voiceData\$name"}
+$voicesShipped=[IO.File]::Exists((Join-Path $PSScriptRoot 'voices\LeonidaVoices.asi'))
+$voicesOurs=[IO.File]::Exists($voiceNote)
+if($Voices -eq 'Add' -and !$voicesShipped){throw 'This package has no voices.'}
+$addVoices=$voicesShipped -and ($Voices -eq 'Add' -or ($Voices -eq 'Keep' -and $voicesOurs))
 [IO.Directory]::CreateDirectory($mods) | Out-Null
 $lockPath=Join-Path $mods 'Florinida FR.install.lock'
 $lock=[IO.FileStream]::new($lockPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::ReadWrite,
@@ -66,7 +78,7 @@ try {
     if($Operation -eq 'Uninstall'){
         $removed=@()
         try {
-            foreach($name in $present+@($data+$companionName | Where-Object {[IO.File]::Exists((Join-Path $mods $_))})){
+            foreach($name in $present+@($data+$companionName+@(if($voicesOurs){$voiceFiles.Values}) | Where-Object {[IO.File]::Exists((Join-Path $mods $_))})){
                 $target=Join-Path $mods $name
                 [IO.File]::Move($target,"$target.$token.bak")
                 $removed+=$target
@@ -96,6 +108,17 @@ try {
         $plans+=$item
         [IO.File]::Copy($source,$item.Temp)
     }
+    if($addVoices){
+        [IO.Directory]::CreateDirectory((Join-Path $mods $voiceData)) | Out-Null
+        foreach($name in @($voiceFiles.Keys)+'LeonidaVoices.ini'){
+            $settings=$name -eq 'LeonidaVoices.ini'
+            $target=Join-Path $mods $(if($settings){$name}else{$voiceFiles[$name]})
+            if($settings -and [IO.File]::Exists($target)){continue}
+            $item=[PSCustomObject]@{Target=$target;Temp="$target.$token.pending";Backup="$target.$token.bak";Replaced=$false;Config=$settings;Original=$null}
+            $plans+=$item
+            [IO.File]::Copy((Join-Path $PSScriptRoot "voices\$name"),$item.Temp)
+        }
+    }
     if($launcher -eq 'LARP Frontier'){
         $inputPlan=New-FrontierInputPlan $root $token
         if($inputPlan){$plans+=$inputPlan}
@@ -110,11 +133,20 @@ try {
         } else {[IO.File]::Move($item.Temp,$item.Target)}
         $committed+=$item
     }
+    if($Voices -eq 'Remove' -and $voicesOurs){
+        foreach($name in $voiceFiles.Values){
+            $target=Join-Path $mods $name
+            if(![IO.File]::Exists($target)){continue}
+            [IO.File]::Move($target,"$target.$token.bak")
+            $committed+=[PSCustomObject]@{Target=$target;Backup="$target.$token.bak";Replaced=$false;Removed=$true}
+        }
+    }
     if(!$SkipPatrolRuntime){& $runtimeInstaller @runtimeArgs}
 } catch {
     [Array]::Reverse($committed)
     foreach($item in $committed){
-        if($item.Replaced){[IO.File]::Replace($item.Backup,$item.Target,[System.Management.Automation.Language.NullString]::Value)}
+        if($item.Removed){[IO.File]::Move($item.Backup,$item.Target)}
+        elseif($item.Replaced){[IO.File]::Replace($item.Backup,$item.Target,[System.Management.Automation.Language.NullString]::Value)}
         else {[IO.File]::Delete($item.Target)}
     }
     throw
@@ -122,7 +154,9 @@ try {
     foreach($item in $plans){[IO.File]::Delete($item.Temp)}
     $lock.Dispose()
 }
-foreach($item in $committed){if($item.Replaced){[IO.File]::Delete($item.Backup)}}
+foreach($item in $committed){if($item.Replaced -or $item.Removed){[IO.File]::SetAttributes($item.Backup,'Normal');[IO.File]::Delete($item.Backup)}}
+if($Voices -eq 'Remove' -and $voicesOurs){Write-Host 'Voices removed. Their settings were kept.'}
+elseif($addVoices){Write-Host 'Voices installed.'}
 Write-Host "Florinida FR installed in $mods."
 if($launcher -eq 'VODKA'){Write-Host 'Enable native mods in VODKA and launch the game.'}
 elseif($launcher -eq 'LARP Frontier'){Write-Host 'Start LARP Frontier and press T in free roam.'}

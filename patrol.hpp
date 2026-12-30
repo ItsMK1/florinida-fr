@@ -34,7 +34,11 @@ enum class Action { Freeze, Cuff, Drag, Seat, Release, Book, Spawn, Issue, Wear,
     // 0.8.2: breath test for the stopped driver, without going through Talk. Appended likewise.
     BreathTest,
     // 0.8.2: hold the fastest car on the radar, with its plate. Appended likewise.
-    LockRadar };
+    LockRadar,
+    // 1.1.0: the next step of a call that is settled by talking or helping. Appended likewise.
+    SceneStep,
+    // 1.1.0: call or dismiss the AI partner. Appended likewise.
+    Partner };
 // 0.7.0 Test #5: VIbrant FR presets, key n = presets36[n-1] in vibrant/preset_pack.hpp.
 inline constexpr const wchar_t* lightPresets[]{L"W Split",L"Crossfire",L"W Double",L"W SigAlert",L"W Comet",L"W Action",
     L"FS Double 80",L"FS Double120",L"FS Triple90",L"FS Quad75",L"FS Legend",L"Amber Sweep",L"DVI Sync",L"DVI Ultra 12",L"DVI Ultra"};
@@ -100,7 +104,11 @@ uint64_t photoTaken(); // tick of the last evidence photo
 struct BreathView { uint64_t since=0,done=0; int bac=0; };
 inline constexpr unsigned breathRaiseMs=5000,breathBlowMs=5000,breathReadMs=4000,printMs=3000;
 BreathView breathTester();
-unsigned observedCharges(Ped subject);
+uint64_t observedCharges(Ped subject);
+int personClaimed(uint64_t a,uint64_t b); // for other mods, see patrol/claims.inc
+extern std::atomic<const wchar_t*> scenePrompt; // what SceneStep would do now, or null
+extern std::atomic<unsigned> badDriverLevel; // 0 off to 3 high
+int seenViolation(); // what the officer saw the stopped driver do, an index of violations::list, or -1
 Ped bookingSubject();
 std::wstring submitBooking(Action action,Ped subject,BookingForm form);
 // Present only on confirmed intake. True identifies the currently accepted assignment's prisoner.
@@ -178,6 +186,7 @@ struct WheelContext {
     bool mdc=true;                      // the MDC is in reach: front seat of a police car
     Action job=Action::Release;         // on foot, the paperwork or evidence step to take here; Release: none
     bool inCar=false;                   // TrafficStop: the officer is in a driver's seat
+    bool partner=false;                 // the AI partner is on duty: job Partner dismisses them
     int slot(Action a) const { for(unsigned i=0;i<count && i<sectors.size();++i) if(sectors[i]==a) return int(i); return -1; }
     bool can(Action a) const { const int i=slot(a); return i>=0 && ((enabled>>i)&1u)!=0; }
 };

@@ -562,6 +562,12 @@ void LoadFonts(Chain& c, ImGuiIO& io) {
         ImFontConfig cfg;
         cfg.OversampleH = 2;
         c.fonts[i] = io.Fonts->AddFontFromFileTTF(path.c_str(), 0.0f, &cfg);
+        // Bahnschrift and Consolas have no Arabic letters. Segoe UI fills in whatever a face lacks.
+        const std::string fill = fonts + kFiles[draw::kFontBold];
+        if (i > draw::kFontBold && c.fonts[i] && GetFileAttributesA(fill.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            cfg.MergeMode = true;
+            io.Fonts->AddFontFromFileTTF(fill.c_str(), 0.0f, &cfg);
+        }
     }
     if (!c.fonts[draw::kFontRegular]) c.fonts[draw::kFontRegular] = io.Fonts->AddFontDefaultVector();
     SHVI_LOG("overlay: fonts %s / %s / %s", c.fonts[0] ? "regular" : "-", c.fonts[1] ? "bold" : "-", c.fonts[2] ? "display" : "-");

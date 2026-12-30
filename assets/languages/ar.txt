@@ -1,0 +1,2566 @@
+ran a red light	تجاوز الإشارة الحمراء
+weaving in the lane	يترنح داخل مساره
+driving far too slowly	يقود ببطء شديد
+stopped in a traffic lane	متوقف وسط مسار السير
+no lights at night	يقود ليلا دون أضواء
+high beams in traffic	يستخدم الضوء العالي وسط السير
+driving on a flat tire	يقود بإطار مثقوب
+car not safe for the road	سيارة غير صالحة للسير
+illegal U-turn	دوران ممنوع للخلف
+Traffic violation	مخالفة مرورية
+Driver	السائق
+Passenger	الراكب
+Reporting party	مقدم البلاغ
+24/7 clerk	موظف متجر 24/7
+Store suspect	مشتبه به في المتجر
+Medical patient	المريض
+Detained subject	شخص موقوف
+Pedestrian	أحد المارة
+They drove off before I could settle the pump.	انطلق بسيارته قبل أن أحاسبه على الوقود.
+I kept the pump receipt. It has the sale time and the amount.	احتفظت بإيصال المضخة. فيه وقت البيع والمبلغ.
+I saw them leave the store with groceries they hadn't paid for.	رأيته يخرج من المتجر ومعه مشتريات لم يدفع ثمنها.
+I've written down each item that was missing.	كتبت قائمة بكل ما ينقص.
+I used the ATM. I don't know where the wallet went.	استخدمت جهاز الصراف، ولا أعرف أين ذهبت المحفظة.
+The machine has a camera. You can check when I was here.	في الجهاز كاميرا، ويمكنك التأكد من وقت وجودي هنا.
+My parcel was on the porch when the delivery notice came through.	كان طردي عند الباب حين وصلني إشعار التسليم.
+I can show you the timestamp on the doorbell recording.	يمكنني أن أريك الوقت المسجل في كاميرا الجرس.
+I found the boat rail broken this morning.	وجدت حاجز القارب مكسورا هذا الصباح.
+The marina manager knows when it was last checked.	مدير المرسى يعرف موعد آخر فحص له.
+The vehicle stopped pulling as I reached the forecourt exit.	فقدت السيارة عزمها عند وصولي إلى مخرج المحطة.
+It won't move under its own power. I could use a tow.	لا تتحرك وحدها. أحتاج إلى شاحنة سحب.
+I found a sealed cooler after the ferry crew left.	وجدت حافظة تبريد مغلقة بعد مغادرة طاقم العبارة.
+There's a ferry sticker on it. I haven't opened it.	عليها ملصق العبارة. لم أفتحها.
+I left my cooler at the supermarket after my shift.	نسيت حافظة التبريد في المتجر بعد انتهاء دوامي.
+Check under the handle. There's a dent beside the ferry sticker.	انظر تحت المقبض. ستجد انبعاجا بجانب ملصق العبارة.
+Someone scraped my car while we were unloading.	خدش أحدهم سيارتي ونحن ننزل الأغراض.
+There's blue paint on the door. The gas clerk may have seen the van.	على الباب آثار طلاء أزرق. ربما رأى موظف المحطة الشاحنة.
+A blue delivery van went past with its mirror cracked.	مرت شاحنة توصيل زرقاء ومرآتها مكسورة.
+The pump receipt gives you the time. I couldn't read the plate.	إيصال المضخة يبين الوقت. لم أتمكن من قراءة اللوحة.
+My keys were on the porch. They were gone when I came back.	كانت مفاتيحي عند الباب، وحين عدت لم أجدها.
+There's a faded pelican on the fob.	في الميدالية صورة بجعة باهتة.
+Someone turned a set of keys in at the desk.	سلم أحدهم مجموعة مفاتيح إلى المكتب.
+Three keys, a brass tag and a faded pelican fob.	ثلاثة مفاتيح وقطعة نحاسية وميدالية عليها بجعة باهتة.
+Just down the road. Is something wrong?	إلى مكان قريب من هنا. هل هناك مشكلة؟
+Somewhere I'm now late for, thanks to you.	إلى موعد تأخرت عنه الآن بسببك.
+No. Was it the light? I thought it was still yellow.	لا. هل هي الإشارة؟ ظننتها ما زالت صفراء.
+You tell me. I was driving just fine.	أخبرني أنت. كنت أقود بشكل سليم.
+It's mine. Well, it's in my name. I think it's all up to date.	إنها لي. أقصد أنها باسمي. أظن أن أوراقها كلها سارية.
+It's my car. Run the plate if you don't believe me.	هذه سيارتي. افحص اللوحة إن كنت لا تصدقني.
+No! Nothing. I swear.	لا! لا شيء. أقسم لك.
+No. Are you going to ask me that twice?	لا. هل ستسألني السؤال نفسه مرتين؟
+I wasn't looking. Was I speeding?	لم أنتبه. هل تجاوزت السرعة؟
+Same as everyone else. You just picked me.	مثل سرعة الجميع، لكنك اخترتني أنا.
+No. Why? What did you hear?	لا. لماذا؟ ماذا قيل لك؟
+No, and you're not searching my car without a reason.	لا، ولن تفتش سيارتي من دون سبب.
+Nothing. I wasn't really paying attention.	لا شيء. لم أكن منتبها في الحقيقة.
+I saw you pull us over for no reason.	رأيتك توقفنا بلا سبب.
+We just met, really. I needed a ride.	تعارفنا للتو. كنت أحتاج إلى من يوصلني.
+Ask the driver.	اسأل السائق.
+Around here? Sort of. I'm just out walking.	من هنا؟ تقريبا. خرجت لأتمشى فقط.
+Why? Is walking against the law now?	لماذا؟ هل صار المشي مخالفا للقانون؟
+Nothing. Just waiting. Is that okay?	لا شيء. أنتظر فقط. هل في ذلك مشكلة؟
+Standing here. Is that a crime?	أقف هنا. هل هذه جريمة؟
+No. Nothing. Really.	لا. لا شيء. حقا.
+You'd need a reason to ask me that.	تحتاج إلى سبب لتسألني هذا السؤال.
+No. I don't want to get involved.	لا. لا أريد أن أتدخل.
+I didn't see a thing, and I'm busy.	لم أر شيئا، ووقتي ضيق.
+Yeah. Yes. I'm fine. Do I look not fine?	نعم، نعم. أنا بخير. هل يبدو علي غير ذلك؟
+I was, until you stopped me.	كنت بخير إلى أن أوقفتني.
+Am I going to jail? Please, just tell me.	هل سأدخل السجن؟ أرجوك، أخبرني فقط.
+Yeah. Let me go.	نعم. دعني أذهب.
+It's not what it looks like. I swear.	الأمر ليس كما يبدو. أقسم لك.
+I've got nothing to say to you.	ليس عندي ما أقوله لك.
+No. Can I go now?	لا. هل يمكنني الذهاب الآن؟
+Are we done here?	هل انتهينا؟
+Okay. Okay. Thank you. I just get nervous around police.	حسنا، حسنا. شكرا لك. أتوتر فقط بوجود الشرطة.
+All right. Sorry. It's been a bad day.	حسنا. آسف. كان يومي سيئا.
+Don't tell me to relax. Just do your job.	لا تطلب مني أن أهدأ. قم بعملك فقط.
+I already told you. Why are you asking again?	قلت لك من قبل. لماذا تسأل مجددا؟
+I already answered that.	أجبت عن هذا السؤال من قبل.
+Like I said before, that's all there is to it.	كما قلت سابقا، هذا كل ما في الأمر.
+He told me to empty the register. Then the price sticker fell off his banana.	أمرني بإفراغ الصندوق، ثم سقط ملصق السعر عن الموزة التي يحملها.
+Two of them. One held the banana. The other kept telling him to put it back.	اثنان. أحدهما يحمل موزة، والآخر يطلب منه مرارا أن يعيدها.
+I'm okay. I hit the alarm before I saw what he was holding.	أنا بخير. ضغطت زر الإنذار قبل أن أرى ما في يده.
+We came in for breakfast. This got out of hand.	جئنا لتناول الفطور، ثم خرج الأمر عن السيطرة.
+Ask my friend whose idea the banana was.	اسأل صديقي عن صاحب فكرة الموزة.
+Not really. I took a knock and it hurts, but I can stand.	ليس تماما. تلقيت ضربة وهي تؤلمني، لكنني أستطيع الوقوف.
+I'm okay. Just a bit rattled by what's going on over there.	أنا بخير. أربكني قليلا ما يحدث هناك.
+I'm fine, thanks for checking. Just heading home.	أنا بخير، شكرا لسؤالك. في طريقي إلى البيت.
+I'm doing alright, officer. Just passing through.	أنا بخير، حضرة الضابط. مجرد عابر سبيل.
+No, I'm only a couple of streets from home. Thank you.	لا، بيتي على بعد شارعين فقط. شكرا لك.
+I think I know the way. I'll be on my way shortly.	أظن أنني أعرف الطريق. سأمضي بعد قليل.
+The traffic stop. Seeing the lights up close made me nervous.	مشهد إيقاف السيارة. رؤية أضواء الشرطة عن قرب وترتني.
+The arrest. I didn't expect to see that on my way past.	عملية القبض. لم أتوقع أن أرى ذلك في طريقي.
+Yes, I'll head home. It's only a few minutes from here.	نعم، سأذهب إلى البيت. يبعد دقائق قليلة من هنا.
+I'll wait with a friend down the road until I've calmed down.	سأنتظر عند صديق قريب من هنا حتى أهدأ.
+Mostly my side. I can move my arms and walk, it's just sore.	جنبي أكثر شيء. أستطيع تحريك ذراعي والمشي، لكنه يؤلمني.
+If you think it's needed, yes. I'll stay here until they come.	إن كنت ترى ذلك ضروريا، فنعم. سأبقى هنا حتى يصلوا.
+I felt faint waiting here. For a moment my vision went blurry.	شعرت بالإغماء وأنا أنتظر هنا، وتشوش بصري للحظة.
+A few minutes ago. I was standing by the pumps in the heat.	قبل دقائق قليلة. كنت أقف عند المضخات تحت الحر.
+I'm feeling better since the medic saw me. Thank you for staying.	تحسنت بعد أن فحصني المسعف. شكرا لبقائك معي.
+My head feels clearer now. The dizziness has eased.	ذهني أصفى الآن، وخف الدوار.
+I can hear you. I still feel a little light-headed.	أسمعك. ما زلت أشعر بدوار خفيف.
+The medic's checked on me. I told them what happened.	فحصني المسعف وأخبرته بما حدث.
+I'll tell the medic about the dizziness.	سأخبر المسعف عن الدوار.
+Thanks for calling them. Could you wait here with me?	شكرا لاتصالك بهم. هل يمكنك أن تنتظر معي هنا؟
+I feel steadier. Please let dispatch know how I'm doing.	توازني أفضل الآن. أرجو أن تبلغ غرفة العمليات بحالتي.
+Could you ask an ambulance to come and check on me?	هل يمكنك طلب الإسعاف ليفحصني؟
+I'm going to sit in the shade and call someone to pick me up.	سأجلس في الظل وأتصل بمن يأتي ليأخذني.
+We're picking a friend up at the marina.	ذاهبون لإحضار صديق من المرسى.
+We just got off work. I'm getting a ride home.	انتهى دوامنا للتو، وسيوصلني إلى البيت.
+I'm headed to the marina to pick someone up.	أنا ذاهب إلى المرسى لإحضار شخص.
+I'm on my way home from work.	أنا عائد من العمل إلى البيت.
+They called a few minutes ago. They're waiting by the dock.	اتصلوا قبل دقائق. ينتظرون عند الرصيف البحري.
+We finished a few minutes ago. I usually take this road.	انتهينا قبل دقائق. أسلك هذا الطريق عادة.
+An old friend. His shift at the docks just ended.	صديق قديم. انتهت مناوبته في الميناء للتو.
+A friend of ours. We said we'd meet him by the ramp.	صديق لنا. اتفقنا أن نلتقي به عند المنزلق.
+I stock shelves at a shop in town. I was on the early shift.	أرتب البضائع في متجر بالمدينة. كانت مناوبتي الصباحية.
+I work in a kitchen. We finished cleaning up and left.	أعمل في مطبخ. أنهينا التنظيف وخرجنا.
+I saw your lights and pulled over. What happened?	رأيت أضواءك فتوقفت. ماذا حدث؟
+I'm not sure why you stopped me, officer.	لا أعرف لماذا أوقفتني، حضرة الضابط.
+I've been driving this car today. You can run the plate.	أقود هذه السيارة منذ الصباح. يمكنك فحص اللوحة.
+I have the paperwork here if you need to check it.	الأوراق معي هنا إن أردت التحقق منها.
+Since I left the house. Nobody else has driven it today.	منذ خرجت من البيت. لم يقدها أحد غيري اليوم.
+It's in the glove box. Should I get it out?	إنها في درج السيارة. هل أخرجها؟
+Just the one. Maybe two. It was hours ago, I think.	كأس واحدة فقط، وربما اثنتان. كان ذلك قبل ساعات على ما أظن.
+Me? No, no. I'm good to drive, officer. I'm good.	أنا؟ لا، لا. أستطيع القيادة، حضرة الضابط. أنا بخير.
+I had a beer with lunch. That's all.	شربت كأس بيرة مع الغداء. هذا كل شيء.
+No, officer. Nothing today.	لا، حضرة الضابط. لا شيء اليوم.
+I don't drink when I have the car.	لا أشرب حين تكون السيارة معي.
+Do I have to? All right. Let me try that again.	هل أنا مضطر؟ حسنا. دعني أحاول مرة أخرى.
+Sure. I just blow in here?	بالتأكيد. أنفخ هنا فقط؟
+About the limit, I think. Maybe a little over.	عند الحد المسموح على ما أظن، وربما أعلى قليلا.
+I was keeping up with traffic.	كنت أسير بسرعة السيارات من حولي.
+There's something in the trunk. I can explain.	في صندوق السيارة شيء. يمكنني أن أشرح.
+No. You can look if you want.	لا. يمكنك أن تنظر إن أردت.
+Nothing like that, officer.	لا شيء من ذلك، حضرة الضابط.
+We work together. I get a ride home most days.	نعمل معا، ويوصلني إلى البيت في معظم الأيام.
+We've been friends since school.	نحن أصدقاء منذ أيام المدرسة.
+Meeting a friend. They're running late.	أنتظر صديقا، وقد تأخر.
+Getting some air. It was a long day.	أستنشق بعض الهواء. كان يوما طويلا.
+No, just my phone and keys.	لا، هاتفي ومفاتيحي فقط.
+Nothing you'd care about, officer.	لا شيء يهمك، حضرة الضابط.
+I was looking out my window when we pulled over.	كنت أنظر من نافذتي حين توقفنا.
+I was checking my phone. I didn't see much of the road.	كنت أتصفح هاتفي، فلم أنتبه كثيرا إلى الطريق.
+I saw the lights reflected in the window. That's when I looked back.	رأيت انعكاس الأضواء على الزجاج، فالتفت إلى الخلف.
+Just a message. I looked up when the car slowed down.	رسالة فقط. رفعت رأسي حين أبطأت السيارة.
+I live a couple of streets from here.	أسكن على بعد شارعين من هنا.
+I'm just passing through town.	أنا عابر سبيل في المدينة فقط.
+Yes. I saw the whole thing, and I can tell you who did it. Write it down.	نعم. رأيت كل شيء، وأستطيع أن أخبرك من الفاعل. اكتب ما أقوله.
+I heard traffic, but I didn't see anything I could identify.	سمعت حركة السيارات، لكنني لم أر شيئا يمكنني تمييزه.
+I've only just got here. I didn't see what happened.	وصلت للتو. لم أر ما حدث.
+I don't know who else got a good look. You'd have to ask them.	لا أعرف من رأى الأمر بوضوح غيري. عليك أن تسألهم.
+I hit the alarm behind the counter when the robbery started.	ضغطت زر الإنذار خلف الطاولة حين بدأ السطو.
+I only saw one person inside, carrying a duffel bag.	رأيت شخصا واحدا فقط في الداخل، ومعه حقيبة كبيرة.
+Two came in. One of them had a duffel bag.	دخل اثنان، ومع أحدهما حقيبة كبيرة.
+Three came in together. Only one was carrying a bag.	دخل ثلاثة معا، وكان واحد منهم فقط يحمل حقيبة.
+I couldn't see the lot from the counter. Someone could have been outside.	لم أكن أرى الموقف من عند الطاولة. ربما كان أحدهم في الخارج.
+The one with the bag was closest. I lost sight of the rest behind the shelves.	كان صاحب الحقيبة هو الأقرب. غاب الباقون عن نظري خلف الرفوف.
+I can talk. I haven't checked on everyone else.	أستطيع الكلام. لم أطمئن على الآخرين بعد.
+I was here when the alarm went off. I'll keep my hands up.	كنت هنا حين انطلق الإنذار. سأبقي يدي مرفوعتين.
+I hear you. I'll stay here, but I don't want to answer questions.	أسمعك. سأبقى هنا، لكنني لا أريد الإجابة عن الأسئلة.
+I can only tell you what I did. Ask them yourself.	لا أستطيع أن أخبرك إلا بما فعلته أنا. اسألهم بنفسك.
+I'd like to talk to a lawyer first.	أريد التحدث إلى محام أولا.
+I walked in on my own. That's all I'm saying.	دخلت وحدي. هذا كل ما سأقوله.
+Could you tell me what happens next?	هل يمكنك أن تخبرني بما سيحدث الآن؟
+I'd like to speak with someone before answering more questions.	أود التحدث إلى أحد قبل أن أجيب عن أسئلة أخرى.
+Yes, please let me call my family. They'll be wondering where I am.	نعم، أرجوك دعني أتصل بعائلتي. سيقلقون علي.
+A lawyer, please. I'll wait.	أريد محاميا من فضلك. سأنتظر.
+I'll give you my side, but I can't speak for anyone else.	سأحكي لك ما حدث من جهتي، لكنني لا أتكلم نيابة عن أحد.
+I'd rather not answer questions right now.	أفضل ألا أجيب عن الأسئلة الآن.
+That's what I remember. I don't want to guess about the rest.	هذا ما أتذكره، ولا أريد أن أخمن الباقي.
+I don't have anything to add to that.	ليس عندي ما أضيفه إلى ذلك.
+I'm listening.	أنا أسمعك.
+Do you have a receipt?	هل معك إيصال؟
+Have you listed the missing items?	هل كتبت قائمة بالمفقودات؟
+Is there a camera at the ATM?	هل توجد كاميرا عند الصراف؟
+Did you get that on video?	هل سجلت ذلك بالفيديو؟
+Who knows when the rail was last checked?	من يعرف موعد آخر فحص للحاجز؟
+Can you move the vehicle?	هل يمكنك تحريك المركبة؟
+Anything distinctive on the cooler?	هل في الحافظة علامة مميزة؟
+How could I identify your cooler?	كيف أتعرف على حافظة التبريد؟
+Did the other vehicle leave a mark?	هل تركت المركبة الأخرى أثرا؟
+Can you narrow down when the van passed?	هل يمكنك تحديد وقت مرور الشاحنة؟
+Can you describe the key ring?	هل يمكنك وصف ميدالية المفاتيح؟
+What specific detail do you remember?	ما التفصيل المحدد الذي تتذكره؟
+Request EMS for this person	طلب الإسعاف لهذا الشخص
+Where does it hurt?	أين موضع الألم؟
+Do you want me to get EMS to check you?	هل تريد أن أطلب الإسعاف لفحصك؟
+What rattled you?	ما الذي أربكك؟
+Do you have somewhere safe to go?	هل لديك مكان آمن تذهب إليه؟
+Do you need help with anything?	هل تحتاج إلى أي مساعدة؟
+Where are you headed?	إلى أين أنت ذاهب؟
+Do you know why I stopped you?	هل تعرف لماذا أوقفتك؟
+Have you been drinking?	هل شربت الكحول؟
+How fast were you going?	كم كانت سرعتك؟
+Anything illegal in the car?	هل في السيارة شيء مخالف للقانون؟
+What did you see from your seat?	ماذا رأيت من مقعدك؟
+Where were you going?	إلى أين كنت ذاهبا؟
+How do you know the driver?	ما علاقتك بالسائق؟
+Tell me what happened	أخبرني بما حدث
+Who called in the alarm?	من بلغ عن الإنذار؟
+Is anyone hurt?	هل هناك مصابون؟
+What happened in the store?	ماذا حدث في المتجر؟
+Do you need anything?	هل تحتاج إلى شيء؟
+Tell me how you felt	صف لي ما شعرت به
+How do you feel now?	كيف تشعر الآن؟
+Do you want to give an account?	هل تريد الإدلاء بإفادتك؟
+Are you from around here?	هل أنت من سكان المنطقة؟
+Are you doing okay?	هل أنت بخير؟
+What are you doing here?	ماذا تفعل هنا؟
+Are you carrying anything?	هل تحمل معك شيئا؟
+Reassure them	طمأنة الشخص
+Did you see what happened?	هل رأيت ما حدث؟
+When are they expecting you?	متى ينتظرون وصولك؟
+When did your shift end?	متى انتهت مناوبتك؟
+Who are you picking up?	من الذي ستحضره؟
+What do you do for work?	ما عملك؟
+What were you checking on your phone?	ماذا كنت تتصفح في هاتفك؟
+What caught your attention?	ما الذي لفت انتباهك؟
+Give a breath test	إجراء اختبار النفس
+Can you identify the vehicle?	هل يمكنك وصف المركبة؟
+Where are those papers?	أين تلك الأوراق؟
+How long have you had the car today?	منذ متى والسيارة معك اليوم؟
+Who else might have seen it?	من غيرك ربما رأى ذلك؟
+How many came inside?	كم شخصا دخل؟
+Could you see anyone outside?	هل رأيت أحدا في الخارج؟
+Who was closest to you?	من كان الأقرب إليك؟
+Was anyone hurt?	هل أصيب أحد؟
+Do you know the other person?	هل تعرف الشخص الآخر؟
+Did you come in alone?	هل دخلت وحدك؟
+Who would you like to speak to?	إلى من تريد أن تتحدث؟
+Is anyone expecting you?	هل ينتظرك أحد؟
+When did it start?	متى بدأ ذلك؟
+How will you get home?	كيف ستعود إلى البيت؟
+Talk about the ambulance	الحديث عن الإسعاف
+Anything else you want to add?	هل تريد إضافة شيء آخر؟
+Repeat your answer	كرر إجابتك
+Other questions	أسئلة أخرى
+Conversation ended. The person is no longer available.	انتهت المحادثة. لم يعد الشخص موجودا.
+EMS not requested. This person isn't waiting for EMS.	لم يتم طلب الإسعاف. هذا الشخص لا ينتظر الإسعاف.
+EMS not requested. A paramedic is already with this person.	لم يتم طلب الإسعاف. يوجد مسعف مع هذا الشخص.
+EMS not requested. This person no longer needs treatment.	لم يتم طلب الإسعاف. لم يعد هذا الشخص بحاجة إلى علاج.
+EMS not requested.	لم يتم طلب الإسعاف.
+Approach the stopped driver or a passenger at their window.	اقترب من السائق المتوقف أو من أحد الركاب عند نافذته.
+Approach a person on foot and face them. Aim to choose someone in a crowd.	اقترب من شخص على قدميه وواجهه. صوب نحوه لاختياره وسط الزحام.
+This person is occupied. Try a different contact.	هذا الشخص مشغول. جرب شخصا آخر.
+Choose a question.	اختر سؤالا.
+ten-eight. Showing you in service. Have a safe shift.	علم. أنت الآن في الخدمة. نتمنى لك مناوبة آمنة.
+All units,	إلى جميع الوحدات،
+is in a vehicle pursuit.	في مطاردة مركبة.
+copy. One in custody.	علم. تم توقيف شخص.
+Copy,	علم،
+Code four. Showing you available.	الوضع آمن. سجلناك متاحا.
+ten-seven. Have a good evening.	علم. أنت الآن خارج الخدمة. طابت ليلتك.
+One patrol unit en route.	وحدة دورية في الطريق.
+Air support is en route.	الدعم الجوي في الطريق.
+E M S is en route.	الإسعاف في الطريق.
+Fire crew en route.	فرقة الإطفاء في الطريق.
+Showing you on scene.	سجلنا وصولك إلى الموقع.
+Showing you on a traffic stop.	سجلناك في إيقاف مروري.
+copy. Noted on scene.	علم. سجلنا وصولك إلى الموقع.
+ten-four. Traffic stop noted.	علم. سجلنا الإيقاف المروري.
+Ten-four,	علم،
+Code four. Back in service.	الوضع آمن. عدت إلى الخدمة.
+ten-four. Noted, one in custody.	علم. سجلنا توقيف شخص.
+dispatch. Status check. Are you code four?	معك غرفة العمليات. نداء اطمئنان، هل وضعك آمن؟
+Code four noted.	علم، الوضع آمن.
+is not answering a status check. Requesting patrol backup.	لا ترد على نداء الاطمئنان. مطلوب دورية دعم.
+Seventeen Adam Four, ten-four. Showing you back in service.	Seventeen Adam Four، علم. سجلنا عودتك إلى الخدمة.
+Seventeen Charlie One, copy your traffic stop on Route 1.	Seventeen Charlie One، علم بالإيقاف المروري على Route 1.
+Key Lento units, be advised. Road work near the marina entrance until further notice.	إلى وحدات Key Lento، للعلم: أعمال طرق قرب مدخل المرسى حتى إشعار آخر.
+Seventeen Echo Five, copy. Showing you at the station for a report.	Seventeen Echo Five، علم. سجلناك في المركز لكتابة تقرير.
+Seventeen Adam Four, check the ferry dock for a loose dog. Caller is on scene.	Seventeen Adam Four، تحقق من كلب طليق عند رصيف العبارة. المبلغ في الموقع.
+Seventeen Charlie One, your last call is code four. Clear when ready.	Seventeen Charlie One، بلاغك الأخير انتهى والوضع آمن. غادر متى كنت جاهزا.
+All units, the Arrow Gas forecourt cameras are back online.	إلى جميع الوحدات، عادت كاميرات محطة Arrow Gas إلى العمل.
+Seventeen Echo Five, ten-four. Showing you on a meal break.	Seventeen Echo Five، علم. سجلناك في استراحة طعام.
+Prisoner transport is en route.	مركبة نقل الموقوفين في الطريق.
+roadblock requested. Units are setting up ahead.	تم طلب حاجز طريق. الوحدات تجهزه في الأمام.
+Showing you en route to the medical assist.	سجلناك في الطريق إلى الحالة الطبية.
+Showing you en route to the robbery in progress.	سجلناك في الطريق إلى السطو الجاري.
+Showing you en route to shots fired.	سجلناك في الطريق إلى بلاغ إطلاق النار.
+Showing you responding to the stabbing.	سجلنا استجابتك لبلاغ الطعن.
+Showing you responding to the stolen vehicle.	سجلنا استجابتك لبلاغ المركبة المسروقة.
+Showing you en route.	سجلناك في الطريق.
+The driver says no to a search. Search again to do it anyway, but the court will throw out what you find.	السائق يرفض التفتيش. اختر التفتيش مجددا للمتابعة رغم رفضه، لكن المحكمة ستستبعد ما تعثر عليه.
+at the scene	في الموقع
+Illegal:	ممنوعات:
+Vehicle search:	تفتيش المركبة:
+The driver agrees.	السائق موافق.
+The car is gone.	لم تعد السيارة موجودة.
+Trunk:	الصندوق:
+Cabin:	المقصورة:
+Vehicle is flagged stolen.	المركبة مبلغ عن سرقتها.
+Stand at the trunk of your patrol car.	قف عند صندوق سيارة الدورية.
+filled bag	كيس ممتلئ
+filled bags	أكياس ممتلئة
+stored in the trunk.	في صندوق السيارة الآن.
+evidence bags taken.	أكياس أدلة أصبحت معك.
+No evidence within reach.	لا توجد أدلة في متناولك.
+Get evidence bags from the trunk of your patrol car first.	خذ أولا أكياس الأدلة من صندوق سيارة الدورية.
+Bagged:	وضع في الكيس:
+bags left. Put it in your trunk.	أكياس متبقية. ضع الكيس في صندوق سيارتك.
+Nobody is linked to it.	لا يرتبط بأي شخص.
+No evidence to photograph here.	لا توجد هنا أدلة لتصويرها.
+Photo saved as evidence. Items in it:	حفظت الصورة ضمن الأدلة. الأغراض الظاهرة فيها:
+The knife is on the ground. Collect it as evidence.	السكين على الأرض. اجمعها ضمن الأدلة.
+The suspect's gun is on the ground. Collect it as evidence.	سلاح المشتبه به على الأرض. اجمعه ضمن الأدلة.
+Witness statement	إفادة شاهد
+given at the scene	أخذت في الموقع
+Breath test 0.	نتيجة اختبار النفس 0.
+The limit is 0.08. You can arrest the driver for driving under the influence.	الحد المسموح 0.08. يمكنك القبض على السائق بتهمة القيادة تحت التأثير.
+Under the 0.08 limit.	أقل من الحد 0.08.
+No alcohol.	لا أثر للكحول.
+at the roadside	على جانب الطريق
+over the 0.08 limit	أعلى من الحد 0.08
+under the limit	أقل من الحد
+Breath test stopped. Stay beside the driver.	توقف اختبار النفس. ابق بجانب السائق.
+The breath test is still running.	اختبار النفس ما زال جاريا.
+Breath test: the driver blows until it beeps.	اختبار النفس: ينفخ السائق حتى يصدر الجهاز صوتا.
+Stand beside the driver you stopped to give a breath test.	قف بجانب السائق الذي أوقفته لإجراء اختبار النفس.
+Pull over vehicle ahead	إيقاف المركبة التي أمامك
+Request coroner for this person	طلب الطبيب الشرعي لهذا الشخص
+Call EMS for this person	طلب الإسعاف لهذا الشخص
+Request passenger ID	طلب هوية الراكب
+Request driver's license	طلب رخصة القيادة
+Ask this person for ID	طلب هوية هذا الشخص
+Mark vehicle for tow	تحديد المركبة للسحب
+Dispatch tow for marked vehicle	طلب سحب المركبة المحددة
+Search stopped vehicle	تفتيش المركبة المتوقفة
+This motorcycle has one set of wheels.	لهذه الدراجة النارية طقم عجلات واحد فقط.
+Could not read the wheels on this vehicle.	تعذرت قراءة عجلات هذه المركبة.
+Could not save this wheel selection.	تعذر حفظ اختيار العجلات.
+Wheels saved for future	حفظت العجلات للوحدات القادمة من
+Wheel changes unavailable on this build.	تغيير العجلات غير متاح في هذا الإصدار.
+Current wheel item unreadable.	تعذرت قراءة العجلات الحالية.
+Wheel change unconfirmed. Original wheels requested.	لم يتأكد تغيير العجلات. طلبت إعادة العجلات الأصلية.
+Paint fitting unavailable on this build.	تغيير الطلاء غير متاح في هذا الإصدار.
+The vehicle kit did not accept this paint item.	لا تقبل تجهيزات المركبة هذا الطلاء.
+No compatible primary paint found. Retry the workshop.	لم يعثر على طلاء أساسي متوافق. حاول مجددا في الورشة.
+Patrol white unconfirmed. Check the vehicle paint.	لم يتأكد طلاء الدورية الأبيض. تحقق من طلاء المركبة.
+Patrol equipment unconfirmed. Check the vehicle.	لم تتأكد تجهيزات الدورية. تحقق من المركبة.
+sheriff black	أسود الشريف
+dark green	أخضر داكن
+motorcycle paint A	طلاء الدراجة A
+motorcycle paint B	طلاء الدراجة B
+Stop in the driver seat at Arrow Gas.	توقف في محطة Arrow Gas وابق في مقعد السائق.
+Vehicle service unavailable on this build.	خدمة المركبات غير متاحة في هذا الإصدار.
+Arrow Gas | Vehicle repaired and refueled.	Arrow Gas | تم إصلاح المركبة وتعبئة الوقود.
+Arrow Gas | Repaired. Fuel level unconfirmed.	Arrow Gas | تم الإصلاح. لم يتأكد مستوى الوقود.
+Arrow Gas | Tank full. Repair unconfirmed.	Arrow Gas | الخزان ممتلئ. لم يتأكد الإصلاح.
+Arrow Gas | Service unconfirmed.	Arrow Gas | لم تتأكد الخدمة.
+Finding clear pedestrian space near the scene.	جار البحث عن مكان خال للمشاة قرب الموقع.
+Walk a few metres near the marker, clear of parked cars.	تحرك بضعة أمتار قرب العلامة بعيدا عن السيارات المتوقفة.
+Rechecking pedestrian spacing.	جار التحقق مجددا من المساحة المتاحة للمشاة.
+Reported person located.	تم العثور على الشخص المبلغ عنه.
+Fight located. Stop the attacker.	تم تحديد مكان الشجار. أوقف المعتدي.
+Knife incident located. Protect the civilians.	تم تحديد مكان حادثة الطعن. احم المدنيين.
+Multiple suspects located. Account for each suspect.	تم رصد عدة مشتبه بهم. تعامل معهم جميعا.
+Shots fired suspect located.	تم رصد مطلق النار.
+Suspect surrendering. Approach to cuff.	المشتبه به يستسلم. اقترب لتقييده.
+Fight in progress. Stop the attacker.	شجار جار. أوقف المعتدي.
+Knife attack in progress. Protect the civilians.	هجوم بسكين جار الآن. احم المدنيين.
+Shots fired. Resolve the encounter.	إطلاق نار. تعامل مع الموقف.
+Cannot read both outfits. Clothes unchanged.	تعذرت قراءة الزيين. لم تتغير الملابس.
+Cannot verify the uniform or face. Clothes unchanged.	تعذر التحقق من الزي أو الوجه. لم تتغير الملابس.
+Female	نسائي
+uniform is incomplete. Clothes unchanged.	الزي غير مكتمل. لم تتغير الملابس.
+Cannot prepare the uniform. Clothes unchanged.	تعذر تجهيز الزي. لم تتغير الملابس.
+Cannot fit the uniform to	تعذر ضبط الزي على
+Clothes unchanged.	لم تتغير الملابس.
+Uniform check failed. Clothes unchanged.	فشل فحص الزي. لم تتغير الملابس.
+Could not fit the duty belt. Clothes unchanged.	تعذر تركيب حزام الخدمة. لم تتغير الملابس.
+Could not verify	تعذر التحقق من مظهر
+'s appearance. Clothes unchanged.	. لم تتغير الملابس.
+Could not remove conflicting clothing. Clothes unchanged.	تعذرت إزالة الملابس المتعارضة. لم تتغير الملابس.
+Could not verify the uniform. Clothes unchanged.	تعذر التحقق من الزي. لم تتغير الملابس.
+Uniform could not load. Clothes unchanged.	تعذر تحميل الزي. لم تتغير الملابس.
+equipped the	الآن بزي
+Uniform failed. Original outfit restored.	فشل ارتداء الزي. أعيدت الملابس الأصلية.
+Uniform incomplete. Retry Restore story character.	الزي غير مكتمل. اختر استعادة شخصية القصة مجددا.
+Use Restore story character before dressing	اختر استعادة شخصية القصة قبل تغيير ملابس
+Use Restore story character before changing uniform.	اختر استعادة شخصية القصة قبل تغيير الزي.
+Switch to	انتقل أولا إلى
+in free roam first.	في وضع التجوال الحر.
+'s wardrobe is unavailable in this build.	: خزانة الملابس غير متاحة في هذا الإصدار.
+Stand at the locker as	قف عند الخزانة بشخصية
+uniform could not load.	تعذر تحميل الزي.
+Put on Cop Jason or Cop Lucia first.	ارتد أولا زي Cop Jason أو Cop Lucia.
+Stand at the locker on foot.	قف عند الخزانة على قدميك.
+Cannot read the uniform. Nothing changed.	تعذرت قراءة الزي. لم يتغير شيء.
+This uniform has no hat in the game.	لا توجد في اللعبة قبعة لهذا الزي.
+This uniform has one shirt in the game.	لا يوجد في اللعبة سوى قميص واحد لهذا الزي.
+This shirt cannot be changed.	لا يمكن تغيير هذا القميص.
+This department has no vest.	لا توجد سترة واقية لهذه الإدارة.
+That piece did not hold. Previous look restored.	لم تثبت القطعة. أعيد المظهر السابق.
+The uniform did not hold. Your own clothes were requested back.	لم يثبت الزي. طلبت إعادة ملابسك الأصلية.
+Helmet on.	لبست الخوذة.
+Helmet off.	خلعت الخوذة.
+Hat changed.	تغيرت القبعة.
+Hat off.	خلعت القبعة.
+Shirt changed.	تغير القميص.
+Vest on.	لبست السترة.
+Vest off.	خلعت السترة.
+The game refused the other hats.	لم تقبل اللعبة القبعات الأخرى.
+The game refused the other shirt.	لم تقبل اللعبة القميص الآخر.
+The game refused the vest.	لم تقبل اللعبة السترة الواقية.
+has no motorcycle unit.	ليس فيها وحدة دراجات نارية.
+Switch to Jason or Lucia in free roam first.	انتقل أولا إلى Jason أو Lucia في وضع التجوال الحر.
+Your own clothes are not back yet. Try again.	لم تعد ملابسك الأصلية بعد. حاول مجددا.
+The motorcycle helmet did not fit. Your own clothes were requested back.	خوذة الدراجة لم تناسب الشخصية. طلبت إعادة ملابسك الأصلية.
+motorcycle uniform.	للدراجات النارية.
+'s original outfit restored.	: أعيدت الملابس الأصلية.
+to restore the original outfit.	لاستعادة الملابس الأصلية.
+Waiting to restore	بانتظار استعادة ملابس
+'s original outfit.	، الملابس الأصلية.
+K9 on board | Sit unavailable	K9 في السيارة | الجلوس غير متاح
+K9 on board | Sitting	K9 في السيارة | جالس
+Exit failed | Try again	فشل النزول | حاول مجددا
+K9 on board	K9 في السيارة
+Exit not confirmed | Select Exit to retry	لم يتأكد النزول | اختر إنزال الكلب مجددا
+Stop the car before exiting	أوقف السيارة قبل إنزاله
+K9 exit unavailable	إنزال K9 غير متاح
+K9 exiting	K9 ينزل
+Exit not confirmed	لم يتأكد النزول
+K9 could not board | Select Enter to retry	تعذر صعود K9 | اختر إركاب الكلب مجددا
+Enter your car first	اركب سيارتك أولا
+K9 cannot board a bike	لا يمكن للكلب K9 ركوب الدراجة
+Stop to let K9 board	توقف ليصعد K9
+Move closer to the car	اقترب أكثر من السيارة
+K9 is in another vehicle	K9 في مركبة أخرى
+K9 approaching the car	K9 يقترب من السيارة
+No free passenger seat	لا يوجد مقعد راكب خال
+Seat method unavailable	طريقة الجلوس غير متاحة
+K9 boarding	K9 يصعد
+K9 boarding.	K9 يصعد إلى السيارة.
+K9 already on board.	K9 في السيارة بالفعل.
+K9 exiting.	K9 ينزل الآن.
+Boarding cancelled	تم إلغاء الصعود
+K9 boarding cancelled.	تم إلغاء صعود K9.
+K9 stays outside.	K9 يبقى في الخارج.
+K9 already outside.	K9 في الخارج بالفعل.
+K9 on board.	أصبح K9 في السيارة.
+Have the K9 exit first.	أنزل K9 أولا.
+K9 could not reach the car	تعذر وصول K9 إلى السيارة
+K9 on board | Front placement	K9 في السيارة | في الأمام
+K9 on board | Rear placement	K9 في السيارة | في الخلف
+Seat taken	المقعد مشغول
+Entry not confirmed	لم يتأكد الصعود
+K9 vehicle lost	فقدت مركبة K9
+Following	يتبعك
+K9 outside	K9 في الخارج
+K9 unavailable	K9 غير متاح
+Invalid target | Aim at a person on foot within 100 m	هدف غير صالح | صوب نحو شخص على قدميه ضمن 100 م
+Tracking	يتعقب
+Contain	محاصرة
+Tackle	طرح أرضا
+Lethal attack | Recall K9	هجوم قاتل | استدع K9
+Bite not confirmed | Retrying	لم تتأكد العضة | يحاول مجددا
+Holding until cuffs | Recall to stop	يمسك به حتى التقييد | استدعه ليتوقف
+Spawn K9 ready	إحضار K9 متاح
+K9 unavailable on this build	K9 غير متاح في هذا الإصدار
+Pose unavailable | Following	الوضعية غير متاحة | يتبعك
+Sit failed | Following	فشل الجلوس | يتبعك
+Lie down failed | Following	فشل الاستلقاء | يتبعك
+Sit	اجلس
+Lie down	استلق
+Off duty	خارج الخدمة
+Shift changed	تغيرت المناوبة
+Player unavailable or changed	اللاعب غير متاح أو تغير
+K9 down or lost | Spawn K9 ready	K9 سقط أو فقد | إحضار K9 متاح
+Target ended	انتهى الهدف
+Stay	ابق
+K9 unavailable on this build.	K9 غير متاح في هذا الإصدار.
+Exit the vehicle first.	انزل من المركبة أولا.
+K9 spawn failed. Retry on open ground.	فشل إحضار K9. حاول مجددا في مكان مفتوح.
+Stay still on open ground and retry.	قف ثابتا في مكان مفتوح وحاول مجددا.
+Belgian Malinois on duty	كلب مالينو بلجيكي في الخدمة
+K9 on duty.	K9 في الخدمة.
+Aim at a male Belgian Malinois within 15 m.	صوب نحو ذكر مالينو بلجيكي ضمن 15 م.
+Existing K9 on duty | gear unchanged	الكلب الحالي K9 في الخدمة | التجهيزات كما هي
+Existing K9 on duty.	الكلب الحالي K9 في الخدمة.
+K9 healing unavailable on this build.	علاج K9 غير متاح في هذا الإصدار.
+The K9 cannot be revived.	لا يمكن إنعاش K9.
+K9 maximum health unavailable.	الحد الأقصى لصحة K9 غير متاح.
+K9 already at full health.	صحة K9 كاملة بالفعل.
+K9 healed.	تم علاج K9.
+K9 heal not confirmed.	لم يتأكد علاج K9.
+Use the K9 commands.	استخدم أوامر K9.
+K9 changed. Check the K9 status and try again.	تغير K9. تحقق من حالة K9 وحاول مجددا.
+K9 already on duty.	K9 في الخدمة بالفعل.
+Spawn K9 first.	أحضر K9 أولا.
+K9 handler changed.	تغير مرافق K9.
+K9 unavailable | Spawn K9 ready	K9 غير متاح | إحضار K9 متاح
+K9 unavailable. Spawn or adopt again.	K9 غير متاح. أحضر كلبا أو تبن كلبا آخر.
+K9 down or lost.	K9 سقط أو فقد.
+K9 auto ride on.	الركوب التلقائي للكلب K9 مفعل.
+K9 auto ride off.	الركوب التلقائي للكلب K9 معطل.
+K9 follows close.	K9 يتبعك عن قرب.
+K9 follows at normal distance.	K9 يتبعك على مسافة عادية.
+K9 dismissed | Spawn K9 ready	انصرف K9 | إحضار K9 متاح
+K9 dismissed.	انصرف K9.
+K9 target changed or not eligible.	تغير هدف K9 أو لم يعد صالحا.
+K9 stays.	K9 يبقى مكانه.
+K9 sits.	K9 يجلس.
+K9 lies down.	K9 يستلقي.
+K9 recalled.	استدعي K9.
+The K9 could not take that order.	لم يتمكن K9 من تنفيذ الأمر.
+K9 already holding the subject.	K9 يمسك بالمشتبه به بالفعل.
+K9 tracking.	K9 يتعقب الهدف.
+K9 containing the subject.	K9 يحاصر المشتبه به.
+K9 lethal attack.	K9 ينفذ هجوما قاتلا.
+K9 tackle.	K9 يطرح الهدف.
+K9 target changed. Aim at the person again.	تغير هدف K9. صوب نحو الشخص مجددا.
+Getaway vehicle unavailable. The crew is staying inside.	مركبة الهروب غير متاحة. العصابة باقية في الداخل.
+Getaway vehicle support unavailable. Request relief.	دعم مركبة الهروب غير متاح. اطلب إعفاءك من البلاغ.
+All three getaway spots blocked. Waiting for space.	مواقف سيارة الهروب الثلاثة مسدودة. بانتظار مكان خال.
+Getaway car still loading. Retrying.	سيارة الهروب قيد التحميل. جار إعادة المحاولة.
+Getaway car missed the parking spot. Retrying.	لم تصل سيارة الهروب إلى موقفها. جار إعادة المحاولة.
+Waiting for the getaway car to become visible.	بانتظار ظهور سيارة الهروب.
+Getaway vehicle occupied. Checking another spot.	مركبة الهروب مشغولة. جار البحث عن موقف آخر.
+Waiting for the getaway driver.	بانتظار سائق الهروب.
+Waiting for the getaway driver to take the seat.	بانتظار جلوس سائق الهروب في مقعده.
+Getaway underway. Follow the getaway car.	بدأ الهروب. اتبع سيارة الهروب.
+Getaway interrupted. Account for the remaining suspects.	توقف الهروب. تعامل مع بقية المشتبه بهم.
+Armed standoff outside the store.	مواجهة مسلحة خارج المتجر.
+Armed standoff at the 24/7.	مواجهة مسلحة عند متجر 24/7.
+EMS treated the patient. Dispatch can close the medical assist.	عالج الإسعاف المريض. يمكن لغرفة العمليات إغلاق الحالة الطبية.
+Patient recovered before EMS treatment. Report the recovery to dispatch.	تعافى المريض قبل وصول العلاج. أبلغ غرفة العمليات بذلك.
+The patient died before treatment. Notify dispatch.	توفي المريض قبل علاجه. أبلغ غرفة العمليات.
+Patient contact lost. Condition unconfirmed. Notify dispatch.	فقد الاتصال بالمريض وحالته غير مؤكدة. أبلغ غرفة العمليات.
+Approach the marked patient. Use Requests > EMS and stay until the crew treats them.	اقترب من المريض المحدد. اختر الطلبات > الإسعاف وابق حتى يعالجه الطاقم.
+Hands up unconfirmed. Repeat Freeze or release the subject.	لم يتأكد رفع اليدين. كرر أمر التوقف أو أطلق سراح الشخص.
+Partner unavailable on this build.	الزميل غير متاح في هذا الإصدار.
+Step out of the car first.	انزل من السيارة أولا.
+Partner not ready. Try again.	زميلك غير جاهز. حاول مجددا.
+Partner request cancelled.	تم إلغاء طلب الزميل.
+Partner could not join you. Try again.	تعذر انضمام زميلك إليك. حاول مجددا.
+Your partner is with you.	زميلك معك الآن.
+No clear spot beside you. Move and try again.	لا يوجد مكان خال بجانبك. تحرك وحاول مجددا.
+Let your partner out of the car first.	أنزل زميلك من السيارة أولا.
+Partner dismissed.	انصرف زميلك.
+Your partner can't ride on a motorcycle.	لا يمكن لزميلك ركوب الدراجة النارية.
+This vehicle has no seat for your partner.	لا يوجد مقعد لزميلك في هذه المركبة.
+The front seat is taken. Your partner waits here.	المقعد الأمامي مشغول. سينتظرك زميلك هنا.
+Your partner is behind you. Stop to let them catch up.	زميلك خلفك. توقف ليلحق بك.
+Your partner is gone. Call them again.	زميلك لم يعد موجودا. استدعه مجددا.
+Your partner is down.	أصيب زميلك وسقط.
+Front	الأمامي
+Rear	الخلفي
+ALPR hit. Plate	تنبيه القارئ. اللوحة
+matches the current vehicle bulletin.	تطابق المركبة المعممة حاليا.
+Streets	الشوارع
+near Arrow Gas	قرب محطة Arrow Gas
+near the 24/7	قرب متجر 24/7
+near the marina	قرب المرسى
+near the residential blocks	قرب الأحياء السكنية
+near the police station	قرب مركز الشرطة
+in Key Lento	في Key Lento
+location unconfirmed	الموقع غير مؤكد
+All units, BOLO.	إلى جميع الوحدات، تعميم بحث.
+Shift briefing. BOLO.	إحاطة المناوبة. تعميم بحث.
+plate ending in	لوحة نهايتها
+m ahead,	م أمامك،
+Visual lost. Last seen	انقطع الاتصال البصري. آخر رصد
+Pursuit update.	تحديث المطاردة.
+Transport is taking a prisoner to intake.	مركبة النقل تأخذ موقوفا إلى السجن.
+Transport already assigned. Meet the car at the curb.	سبق تكليف مركبة نقل. قابلها عند الرصيف.
+Bring a cuffed subject to the curb on foot.	أحضر الموقوف المقيد إلى الرصيف سيرا على الأقدام.
+Wait for the prisoner to stand before requesting transport.	انتظر حتى يقف الموقوف قبل طلب النقل.
+Transport needs the vehicle and officer spawners.	يحتاج النقل إلى إمكانية إنشاء المركبات والضباط.
+Request transport outside beside a road.	اطلب النقل في الخارج بجانب طريق.
+No clear approach for a transport unit. Try the next curb.	لا يوجد مدخل خال لمركبة النقل. جرب الرصيف التالي.
+Transport vehicle or officer model could not be loaded. You retain custody.	تعذر تحميل مركبة النقل أو الضابط. يبقى الموقوف في عهدتك.
+Transport vehicle unavailable. Retry pickup.	مركبة النقل غير متاحة. حاول طلبها مجددا.
+Transport vehicle model could not be confirmed. You retain custody.	تعذر التأكد من طراز مركبة النقل. يبقى الموقوف في عهدتك.
+Corrections van markings unavailable. You retain custody.	شعارات مركبة السجون غير متاحة. يبقى الموقوف في عهدتك.
+Transport seat unavailable. You retain custody.	مقعد مركبة النقل غير متاح. يبقى الموقوف في عهدتك.
+Transport officer could not be placed. You retain custody.	تعذر إنزال ضابط النقل. يبقى الموقوف في عهدتك.
+Transport dispatch cancelled.	تم إلغاء إرسال مركبة النقل.
+Transport dispatched. Stay with the prisoner for handoff.	أرسلت مركبة النقل. ابق مع الموقوف حتى تسليمه.
+Transport tracking ended. Intake unconfirmed.	انتهى تتبع مركبة النقل. لم يتأكد وصول الموقوف إلى السجن.
+Pickup cancelled. No prisoner transferred.	تم إلغاء الاستلام. لم ينقل أي موقوف.
+Prisoner left transport. Intake unconfirmed.	غادر الموقوف مركبة النقل. لم يتأكد وصوله إلى السجن.
+Transport parked. Officer collecting the prisoner.	توقفت مركبة النقل. الضابط يستلم الموقوف.
+Transport escort interrupted. You retain custody.	انقطع اقتياد الموقوف إلى مركبة النقل. يبقى في عهدتك.
+Pickup seat unavailable. You retain custody.	مقعد النقل غير متاح. يبقى الموقوف في عهدتك.
+Prisoner aboard. Transport has custody. You can detain another subject.	الموقوف في مركبة النقل وأصبح في عهدتها. يمكنك توقيف شخص آخر.
+Armed standoff outside the store. Take cover.	مواجهة مسلحة خارج المتجر. احتم بساتر.
+The crew is heading for the getaway car.	العصابة تتجه إلى سيارة الهروب.
+The 24/7 crew spotted you outside.	رصدتك عصابة متجر 24/7 في الخارج.
+Officer has visual contact at the 24/7.	الضابط يرى المشتبه بهم عند متجر 24/7.
+Clerk reports a banana. Check both suspects.	الموظف يبلغ عن موزة. تحقق من المشتبه بهما.
+Dispatch reports a banana at the counter.	غرفة العمليات تبلغ عن موزة عند طاولة الدفع.
+Surrender requested. Interview the clerk.	طلبت منهما الاستسلام. استمع إلى إفادة الموظف.
+Surrender requested. Check the counter.	طلبت منهما الاستسلام. تحقق من طاولة الدفع.
+Robbery suspect fleeing on foot.	المشتبه به في السطو يهرب على قدميه.
+Watch the shop exit for the runner.	راقب مخرج المتجر تحسبا للهارب.
+Armed accomplice at the counter.	شريك مسلح عند طاولة الدفع.
+Surrender order given to the accomplice.	صدر أمر الاستسلام إلى الشريك.
+Dispatch: visual regained.	غرفة العمليات: عاد الاتصال البصري.
+Visual lost. Search the last known street.	انقطع الاتصال البصري. ابحث في آخر شارع معروف.
+Approach the assigned location.	توجه إلى الموقع المحدد لك.
+Suspect model still loading. Dispatch will retry.	نموذج المشتبه به قيد التحميل. ستعيد غرفة العمليات المحاولة.
+No dispatch suspect model available on this build. Request relief.	لا يتوفر نموذج للمشتبه به في هذا الإصدار. اطلب إعفاءك من البلاغ.
+Suspect placement failed. Dispatch will retry.	فشل وضع المشتبه به. ستعيد غرفة العمليات المحاولة.
+Waiting for a clear floor at the 24/7 counter and entrance aisle.	بانتظار خلو الأرضية عند طاولة الدفع والمدخل في متجر 24/7.
+Waiting for a confirmed shop floor or street-level floor collision.	بانتظار التأكد من أرضية المتجر أو سطح الشارع.
+Ground found. Waiting for a confirmed shop interior or ceiling.	تم العثور على الأرضية. بانتظار التأكد من داخل المتجر أو سقفه.
+Covered outdoor space found. Waiting for shop walls or an interior.	تم العثور على مساحة خارجية مسقوفة. بانتظار جدران المتجر أو داخله.
+Shop floor located. Waiting for room to place both suspects.	تم تحديد أرضية المتجر. بانتظار مساحة تكفي المشتبه بهما.
+Armed robbers are holding outside the store. Approach with care.	لصوص مسلحون متمركزون خارج المتجر. اقترب بحذر.
+Robbers spotted outside. Stop the runner and secure the scene.	تم رصد اللصوص في الخارج. أوقف الهارب وأمن الموقع.
+Robbery cancelled. Suspect models did not load.	تم إلغاء بلاغ السطو. لم تحمل نماذج المشتبه بهم.
+Robbery cancelled. No clear landing outside the shop.	تم إلغاء بلاغ السطو. لا يوجد مكان خال خارج المتجر.
+Ped spawning unavailable on this build. Request relief.	إنشاء الأشخاص غير متاح في هذا الإصدار. اطلب إعفاءك من البلاغ.
+Patient health interface unavailable on this build. Request relief.	واجهة صحة المريض غير متاحة في هذا الإصدار. اطلب إعفاءك من البلاغ.
+Forecourt blocked. Waiting for clear space for the patient.	ساحة المحطة مسدودة. بانتظار مكان خال للمريض.
+Patient placement unconfirmed. Dispatch will retry.	لم يتأكد مكان المريض. ستعيد غرفة العمليات المحاولة.
+Could not confirm a living injured patient. Request relief or retry.	تعذر التأكد من وجود مصاب على قيد الحياة. اطلب إعفاءك أو حاول مجددا.
+Patient located on the forecourt. Approach and request EMS.	تم تحديد المريض في ساحة المحطة. اقترب واطلب الإسعاف.
+Waiting for the 24/7 interior to finish loading.	بانتظار اكتمال تحميل متجر 24/7 من الداخل.
+Store interior still loading. Dispatch will retry.	المتجر من الداخل قيد التحميل. ستعيد غرفة العمليات المحاولة.
+Waiting for a store suspect to become visible.	بانتظار ظهور أحد المشتبه بهم في المتجر.
+The clerk is inside. Locate the suspects.	الموظف في الداخل. حدد مكان المشتبه بهم.
+Armed robbery. Approach the shop entrance on foot.	سطو مسلح. اقترب من مدخل المتجر على قدميك.
+Vehicle spawner unavailable. Request relief.	إنشاء المركبات غير متاح. اطلب إعفاءك من البلاغ.
+Stolen car location occupied. Checking nearby lanes.	موقع السيارة المسروقة مشغول. جار فحص المسارات القريبة.
+No clear lane yet. Searching nearby roads.	لا يوجد مسار خال بعد. جار البحث في الطرق القريبة.
+Waiting for space on Route 1 or the Arrow Gas forecourt.	بانتظار مكان خال على Route 1 أو في ساحة Arrow Gas.
+Suspect vehicle still loading. Dispatch will retry.	مركبة المشتبه به قيد التحميل. ستعيد غرفة العمليات المحاولة.
+Suspect vehicle missed the road. Dispatch will retry.	لم توضع مركبة المشتبه به على الطريق. ستعيد غرفة العمليات المحاولة.
+Suspect vehicle or driver unavailable. Dispatch will retry.	مركبة المشتبه به أو سائقها غير متاح. ستعيد غرفة العمليات المحاولة.
+Suspect vehicle occupied. Request relief.	مركبة المشتبه به مشغولة. اطلب إعفاءك من البلاغ.
+Waiting for the suspect to take the driver's seat.	بانتظار جلوس المشتبه به في مقعد السائق.
+Reported car located nearby. Follow the vehicle marker.	رصدت السيارة المبلغ عنها بالقرب منك. اتبع علامة المركبة.
+Stolen car located nearby. Follow the vehicle marker.	رصدت السيارة المسروقة بالقرب منك. اتبع علامة المركبة.
+Reported car located. Approach the vehicle marker.	تم تحديد السيارة المبلغ عنها. اقترب من علامة المركبة.
+Occupied stolen car located. Approach the vehicle marker.	تم تحديد السيارة المسروقة وفيها أشخاص. اقترب من علامة المركبة.
+They are running. Follow on foot.	إنهم يهربون. لاحقهم على قدميك.
+They stopped for you. Freeze them, then talk or search.	توقفوا لك. وجه إليهم أمر التوقف، ثم تحدث معهم أو فتشهم.
+24/7 interior assigned.	تم تحديد متجر 24/7 من الداخل.
+Suspects:	المشتبه بهم:
+Waiting for street-level collision at the 24/7.	بانتظار تحميل سطح الشارع عند متجر 24/7.
+The clerk is inside the store. Approach to ask about the alarm.	الموظف داخل المتجر. اقترب واسأله عن الإنذار.
+Stolen car driver unavailable. Dispatch will retry.	سائق السيارة المسروقة غير متاح. ستعيد غرفة العمليات المحاولة.
+The driver is fleeing! Keep them in sight.	السائق يهرب! لا تدعه يغيب عن نظرك.
+Stolen car fleeing! Keep the driver in sight.	السيارة المسروقة تهرب! لا تدع السائق يغيب عن نظرك.
+Driver is surrendering. Approach to cuff.	السائق يستسلم. اقترب لتقييده.
+Driver is running. Follow on foot.	السائق يركض هاربا. لاحقه على قدميك.
+One detained. Account for the remaining suspect.	تم توقيف أحدهما. تعامل مع المشتبه به الآخر.
+You left the scene. Another unit took the call.	غادرت الموقع. تولت وحدة أخرى البلاغ.
+No arrests made. Both people were let go.	لم يقبض على أحد. أخلي سبيل الشخصين.
+Drug call closed. One or more people got away.	تم إغلاق بلاغ المخدرات. هرب شخص أو أكثر.
+Drug call closed. Everyone is accounted for.	تم إغلاق بلاغ المخدرات. تم التعامل مع الجميع.
+No arrest made. The person was let go.	لم يقبض على أحد. أخلي سبيل الشخص.
+Suspect escaped. Dispatch issued a lookout.	هرب المشتبه به. أصدرت غرفة العمليات تعميما بالبحث عنه.
+Suspect down. Dispatch notified.	سقط المشتبه به. أبلغت غرفة العمليات.
+Suspect in custody.	المشتبه به قيد الاحتجاز.
+Scene cleared. Lookout issued for escaped suspects.	انتهى العمل في الموقع. صدر تعميم بالبحث عن الهاربين.
+Suspects accounted for. Check for injuries.	تم التعامل مع جميع المشتبه بهم. تحقق من وجود مصابين.
+All suspects in custody.	جميع المشتبه بهم قيد الاحتجاز.
+Both robbers escaped. Lookout issued.	هرب اللصان. صدر تعميم بالبحث عنهما.
+Both robbers down. Dispatch notified.	سقط اللصان. أبلغت غرفة العمليات.
+Both robbers in custody.	اللصان قيد الاحتجاز.
+One robber down. One escaped.	سقط أحد اللصين وهرب الآخر.
+One robber in custody. One down.	أحد اللصين قيد الاحتجاز، والآخر سقط.
+One robber in custody. One escaped.	أحد اللصين قيد الاحتجاز، والآخر هرب.
+Traffic stop changed. Open the wheel again.	تغير الإيقاف المروري. افتح القائمة الدائرية مجددا.
+Traffic stop changed. No vehicle was moved.	تغير الإيقاف المروري. لم تنقل أي مركبة.
+Pursuit target changed. Open the wheel again.	تغير هدف المطاردة. افتح القائمة الدائرية مجددا.
+Coroner responding in a Burrito. County markings unconfirmed.	الطبيب الشرعي قادم بمركبة Burrito. لم تتأكد شعارات المقاطعة.
+Coroner	الطبيب الشرعي
+Tow truck	شاحنة سحب
+Flatbed	شاحنة مسطحة
+Finish the current recovery first.	أكمل عملية السحب الحالية أولا.
+Stand beside or aim at a stationary civilian car or light truck.	قف بجانب سيارة مدنية أو شاحنة خفيفة متوقفة أو صوب نحوها.
+Vehicle marked. Choose tow truck or flatbed.	تم تحديد المركبة. اختر شاحنة سحب أو شاحنة مسطحة.
+Vehicle marked. Have all occupants exit before requesting recovery.	تم تحديد المركبة. أنزل جميع من فيها قبل طلب السحب.
+blocked after two reroutes. Clear the approach road and request again.	الطريق مسدود بعد تغييره مرتين. أخل طريق الوصول واطلبها مجددا.
+No recovery unit assigned.	لا توجد وحدة سحب مكلفة.
+The unit has the load and is already departing.	الوحدة حملت المركبة وبدأت المغادرة.
+Recovery cancelled. Unit released.	تم إلغاء السحب. انصرفت الوحدة.
+already assigned. Cancel recovery to recall the unit.	في مهمة بالفعل. ألغ السحب لاستدعاء الوحدة.
+Request a recovery unit outside on duty.	اطلب وحدة السحب في الخارج وأنت في الخدمة.
+Recovery requires vehicle and crew spawning on this build.	يحتاج السحب إلى إنشاء المركبة والطاقم في هذا الإصدار.
+Recovery crew or attachment interface unavailable on this build.	طاقم السحب أو واجهة الربط غير متاح في هذا الإصدار.
+Coroner crew movement unavailable on this build.	حركة طاقم الطب الشرعي غير متاحة في هذا الإصدار.
+Carrier deck measurement unavailable on this build.	قياس سطح الشاحنة غير متاح في هذا الإصدار.
+Selected body changed or is out of reach.	تغيرت الجثة المحددة أو أصبحت بعيدة.
+Marked vehicle unavailable. Mark a stationary vehicle again.	المركبة المحددة غير متاحة. حدد مركبة متوقفة مجددا.
+Marked vehicle still occupied. Have everyone exit before recovery.	ما زال في المركبة المحددة أشخاص. أنزل الجميع قبل السحب.
+Move within 60 m of the marked vehicle before requesting recovery.	اقترب إلى مسافة 60 م من المركبة المحددة قبل طلب السحب.
+Stand beside or aim at a deceased civilian outdoors.	قف بجانب مدني متوفى في الخارج أو صوب نحوه.
+Stand beside or aim at an empty, stationary civilian car or light truck.	قف بجانب سيارة مدنية أو شاحنة خفيفة خالية ومتوقفة أو صوب نحوها.
+The recovery target is already attached to another entity.	الهدف المطلوب نقله مربوط بشيء آخر.
+The service vehicle or crew model is unavailable in this build.	مركبة الخدمة أو طاقمها غير متاح في هذا الإصدار.
+Recovery dispatch cancelled. Check the scene and try again.	تم إلغاء إرسال وحدة السحب. تحقق من الموقع وحاول مجددا.
+No clear loading area nearby.	لا يوجد مكان خال للتحميل بالقرب من هنا.
+No level bay at either end or clear road within 31 m.	لا يوجد مكان مستو عند أي من الطرفين ولا طريق خال ضمن 31 م.
+Recovery cancelled. The scene changed while waiting for traffic.	تم إلغاء السحب. تغير الموقع أثناء انتظار حركة السير.
+No clear inbound road out of view. Try again from the roadside.	لا يوجد طريق وصول خال خارج مجال الرؤية. حاول مجددا من جانب الطريق.
+No safe truck spawn found on nearby roads. Retry dispatch shortly.	لا يوجد مكان آمن لظهور الشاحنة في الطرق القريبة. أعد الطلب بعد قليل.
+Service vehicle could not reach the approach road.	تعذر وصول مركبة الخدمة إلى طريق الموقع.
+Recovery vehicle model did not match the request.	مركبة السحب لا تطابق المطلوبة.
+Tow arm unconfirmed. Vehicle left in place. Request a flatbed.	لم تتأكد ذراع السحب. تركت المركبة مكانها. اطلب شاحنة مسطحة.
+Recovery bed unavailable. No truck dispatched. Retry or include the log in a report.	سطح الشاحنة غير متاح. لم ترسل أي شاحنة. حاول مجددا أو أرفق السجل ببلاغ عن المشكلة.
+Recovery conditions changed during vehicle setup. Request cancelled.	تغيرت ظروف السحب أثناء تجهيز المركبة. تم إلغاء الطلب.
+Recovery operator unavailable.	عامل السحب غير متاح.
+Recovery operator model did not match the request.	عامل السحب لا يطابق المطلوب.
+Recovery dispatch unconfirmed.	لم يتأكد إرسال وحدة السحب.
+Recovery bed changed during setup. Request a new unit.	تغير سطح الشاحنة أثناء التجهيز. اطلب وحدة جديدة.
+dispatched. Follow the service-unit blip.	في الطريق إليك. اتبع علامة الوحدة على الخريطة.
+dispatched. Watch the approach road.	في الطريق إليك. راقب طريق الوصول.
+repositioning for a clear loading path.	يغير موضعه بحثا عن مسار تحميل خال.
+waiting for the loading path to clear.	ينتظر خلو مسار التحميل.
+waiting for space at either end of the vehicle.	ينتظر مكانا خاليا عند أحد طرفي المركبة.
+No level flatbed confirmed. Vehicle left in place. Request a tow truck.	لم يتأكد استواء سطح الشاحنة. تركت المركبة مكانها. اطلب شاحنة سحب.
+No flatbed surface detected. Vehicle left in place. Request a tow truck.	لم يرصد سطح للتحميل. تركت المركبة مكانها. اطلب شاحنة سحب.
+Winch stopped. Check the load and the space behind the truck.	توقفت الرافعة. تحقق من الحمولة والمساحة خلف الشاحنة.
+Winch lost the vehicle.	أفلتت المركبة من الرافعة.
+loaded. Unit departing.	أتم التحميل. الوحدة تغادر.
+Vehicle did not settle level on the carrier. Recovery cancelled.	لم تستقر المركبة على سطح الشاحنة. تم إلغاء السحب.
+Coroner could not reach another casualty. Leaving with those collected.	تعذر وصول الطبيب الشرعي إلى جثة أخرى. سيغادر بما نقله.
+Recovery ended without a confirmed removal.	انتهت عملية النقل من دون تأكيد الإزالة.
+Coroner transfer interrupted. Check the remaining patients.	انقطع نقل الجثة. تحقق من بقية المرضى.
+Recovery stopped. Target released at the vehicle.	توقف السحب. تم ترك الهدف عند المركبة.
+Recovery load lost. Check the scene.	فقدت الحمولة. تحقق من الموقع.
+cleared the scene with the load.	غادر الموقع ومعه الحمولة.
+Coroner load changed before departure.	تغيرت حمولة الطبيب الشرعي قبل المغادرة.
+Recovery cancelled. Check that the marked vehicle is still empty and in place.	تم إلغاء السحب. تأكد من أن المركبة المحددة ما زالت خالية وفي مكانها.
+Recovery cancelled. The marked vehicle is moving.	تم إلغاء السحب. المركبة المحددة تتحرك.
+Recovery cancelled. The selected target changed.	تم إلغاء السحب. تغير الهدف المحدد.
+Truck equipment changed during loading. Recovery stopped.	تغيرت معدات الشاحنة أثناء التحميل. توقف السحب.
+Recovery driver lost the vehicle.	فقد سائق السحب المركبة.
+Recovery truck lost its bed. Vehicle left in place. Request a new unit.	فقدت الشاحنة سطحها. تركت المركبة مكانها. اطلب وحدة جديدة.
+Recovery cannot verify the truck's size.	تعذر التحقق من حجم شاحنة السحب.
+Recovery driver could not align. Clear a straight approach and request again.	تعذر على السائق ضبط موضع الشاحنة. أخل مسارا مستقيما واطلب السحب مجددا.
+Front blocked. Recovery driver is lining up behind the vehicle.	الأمام مسدود. سائق السحب يصطف خلف المركبة.
+Recovery driver is lining up with the front of the vehicle.	سائق السحب يصطف أمام المركبة.
+Recovery could not park beside the target.	تعذر توقف وحدة السحب بجانب الهدف.
+Recovery cannot verify this vehicle's size.	تعذر على وحدة السحب التحقق من حجم هذه المركبة.
+No clear approach. Leave space at the front or rear of the marked vehicle.	لا يوجد مدخل خال. اترك مساحة أمام المركبة المحددة أو خلفها.
+Loading path blocked. Clear space around the truck and request again.	مسار التحميل مسدود. أخل المساحة حول الشاحنة واطلب السحب مجددا.
+Flatbed transfer cancelled. The load or truck changed.	تم إلغاء التحميل على الشاحنة المسطحة. تغيرت الحمولة أو الشاحنة.
+Flatbed could not secure the vehicle.	تعذر تثبيت المركبة على الشاحنة المسطحة.
+Hook pickup cancelled. Vehicle or crew changed during clearance check.	تم إلغاء الرفع بالخطاف. تغيرت المركبة أو الطاقم أثناء فحص المساحة.
+Winch could not secure the target.	تعذر على الرافعة تثبيت الهدف.
+Operator connecting vehicle behind tow truck.	العامل يربط المركبة خلف شاحنة السحب.
+Recovery operator winching the vehicle aboard.	العامل يرفع المركبة إلى الشاحنة.
+Coroner could not collect the body.	تعذر على الطبيب الشرعي نقل الجثة.
+Coroner lost the body during transfer.	فقد الطبيب الشرعي الجثة أثناء النقل.
+Coroner van is occupied. Transfer cancelled.	مركبة الطبيب الشرعي مشغولة. تم إلغاء النقل.
+Coroner could not secure the body in the van.	تعذر على الطبيب الشرعي وضع الجثة في المركبة.
+Coroner returning for another casualty.	الطبيب الشرعي عائد لنقل جثة أخرى.
+Coroner finished collection. Returning to the van.	أنهى الطبيب الشرعي عمله وهو عائد إلى المركبة.
+Patrol backup	دورية الدعم
+Air support	الدعم الجوي
+EMS	الإسعاف
+Fire crew	فرقة الإطفاء
+Patrol backup vehicle white could not be confirmed.	تعذر التأكد من اللون الأبيض لمركبة دورية الدعم.
+Air support could not launch. Request it again.	تعذر إقلاع الدعم الجوي. اطلبه مجددا.
+Responding units stood down.	انصرفت الوحدات القادمة.
+Patrol backup is already leaving.	دورية الدعم تغادر بالفعل.
+No responding units assigned.	لا توجد وحدات قادمة.
+Unknown service.	خدمة غير معروفة.
+Go on duty to request a unit.	ابدأ الخدمة لتتمكن من طلب وحدة.
+response interfaces unavailable on this build.	واجهات الاستجابة غير متاحة في هذا الإصدار.
+Reach the marked patient before requesting EMS.	توجه إلى المريض المحدد قبل طلب الإسعاف.
+A paramedic is already attending the marked patient.	يوجد مسعف مع المريض المحدد.
+Aim at an injured person or stand beside them before requesting EMS.	صوب نحو المصاب أو قف بجانبه قبل طلب الإسعاف.
+Selected patient changed or is outside treatment range.	تغير المريض المحدد أو أصبح خارج نطاق العلاج.
+No clear air approach at this location.	لا يوجد مجال جوي خال فوق هذا الموقع.
+EMS staging blocked. Clear a parking space near the Arrow Gas forecourt and retry.	موقف الإسعاف مسدود. أخل مكانا قرب ساحة Arrow Gas وحاول مجددا.
+No clear service road near the patient.	لا يوجد طريق خال قرب المريض.
+No clear service road nearby. Request the unit from a curb.	لا يوجد طريق خال بالقرب من هنا. اطلب الوحدة من عند الرصيف.
+vehicle or crew model could not be loaded.	تعذر تحميل المركبة أو الطاقم.
+Service request cancelled.	تم إلغاء طلب الخدمة.
+No clear road for patrol backup near the response target.	لا يوجد طريق خال لدورية الدعم قرب الهدف.
+Responder approach became occupied. Request the unit again.	أصبح طريق الوحدة القادمة مشغولا. اطلب الوحدة مجددا.
+vehicle could not be created.	تعذر إنشاء المركبة.
+Service vehicle model did not match the request.	مركبة الخدمة لا تطابق المطلوبة.
+Patrol car no longer available.	لم تعد سيارة الدورية متاحة.
+Air support request cancelled.	تم إلغاء طلب الدعم الجوي.
+EMS could not park safely near the forecourt. Request EMS again.	تعذر توقف الإسعاف بأمان قرب المحطة. اطلب الإسعاف مجددا.
+EMS parking too close to the patient. Request EMS again.	موقف الإسعاف قريب جدا من المريض. اطلب الإسعاف مجددا.
+EMS request cancelled. Patient unavailable.	تم إلغاء طلب الإسعاف. المريض غير متاح.
+EMS could not confirm both paramedics at the ambulance. Request EMS again.	تعذر التأكد من وجود المسعفين عند سيارة الإسعاف. اطلب الإسعاف مجددا.
+EMS dispatched. Route 1 approach unavailable. Ambulance parked near Arrow Gas. Paramedic approaching on foot.	تم إرسال الإسعاف. تعذر الوصول من Route 1. توقفت سيارة الإسعاف قرب Arrow Gas. المسعف قادم سيرا على الأقدام.
+could not assign a driver.	تعذر تعيين سائق.
+Responder seat assignment failed.	فشل تحديد مقاعد الوحدة القادمة.
+crew visibility or passenger seat could not be confirmed. Request again.	تعذر التأكد من ظهور الطاقم أو مقعد الراكب. أعد الطلب.
+Patrol assignment changed. Request backup again.	تغيرت مهمة الدورية. اطلب الدعم مجددا.
+EMS dispatched. Route 1 approach unavailable. Ambulance parked near Arrow Gas. Crew unloading.	تم إرسال الإسعاف. تعذر الوصول من Route 1. توقفت سيارة الإسعاف قرب Arrow Gas. الطاقم ينزل.
+EMS dispatched. Ambulance approaching Arrow Gas on Route 1.	تم إرسال الإسعاف. سيارة الإسعاف تقترب من Arrow Gas على Route 1.
+dispatched. 17A	في الطريق إليك. 17A
+en route on a motorcycle.	في الطريق على دراجة نارية.
+en route.	في الطريق.
+dispatched. Follow the unit marker.	في الطريق إليك. اتبع علامة الوحدة.
+response interface unavailable.	واجهة الاستجابة غير متاحة.
+EMS reports another medic has the remaining patient.	الإسعاف: مسعف آخر يتولى المريض المتبقي.
+EMS reports the remaining patient left the scene.	الإسعاف: المريض المتبقي غادر الموقع.
+EMS reports no further eligible patients at the scene.	الإسعاف: لا يوجد في الموقع مرضى آخرون يحتاجون إلى علاج.
+EMS moving to the next patient.	الإسعاف ينتقل إلى المريض التالي.
+EMS could not confirm recovery after treatment. Check the patient.	تعذر على الإسعاف تأكيد التعافي بعد العلاج. تحقق من المريض.
+Patrol backup is watching your suspect.	دورية الدعم تراقب المشتبه به.
+Backup could not reach the subject. Request another unit.	تعذر وصول الدعم إلى الشخص. اطلب وحدة أخرى.
+Patrol backup covering the scene.	دورية الدعم تؤمن الموقع.
+Fire crew confirms the scene fire is out.	فرقة الإطفاء تؤكد إخماد الحريق في الموقع.
+Fire crew could not reach the active fire on foot. Clear the approach and request Fire again.	تعذر وصول فرقة الإطفاء إلى الحريق سيرا على الأقدام. أخل الطريق واطلب الإطفاء مجددا.
+EMS patient is mobile.	مريض الإسعاف قادر على الحركة.
+EMS found the patient recovered.	وجد الإسعاف أن المريض قد تعافى.
+Patient left the scene. Recovery unconfirmed.	غادر المريض الموقع. لم يتأكد تعافيه.
+EMS could not reach the patient on foot.	تعذر وصول الإسعاف إلى المريض سيرا على الأقدام.
+Paramedic at the patient. Assessing injuries.	المسعف عند المريض ويفحص إصاباته.
+EMS could not confirm the occupant got out. Check the vehicle.	تعذر على الإسعاف تأكيد خروج الراكب. تحقق من المركبة.
+EMS assisting the occupant out of the vehicle.	الإسعاف يساعد الراكب على الخروج من المركبة.
+EMS revived the patient. Vital signs confirmed.	أنعش الإسعاف المريض. العلامات الحيوية مؤكدة.
+EMS treated the patient. Health improvement confirmed.	عالج الإسعاف المريض. تأكد تحسن حالته.
+EMS departed with both paramedics aboard.	غادر الإسعاف ومعه المسعفان.
+Patrol backup departed.	غادرت دورية الدعم.
+Patient unavailable or medical call closed.	المريض غير متاح أو أغلقت الحالة الطبية.
+is responding. Vehicle livery could not be confirmed.	في الطريق. تعذر التأكد من ملصقات المركبة.
+lost part of its crew. Request a replacement.	فقدت الوحدة بعض طاقمها. اطلب وحدة بديلة.
+Air support lost the pilot.	فقد الدعم الجوي الطيار.
+Air support overhead.	الدعم الجوي فوق الموقع.
+Air unit has the suspect in sight.	الوحدة الجوية ترى المشتبه به.
+Air unit lost visual. Searching.	فقدت الوحدة الجوية رؤية المشتبه به. جار البحث.
+EMS clearing. Crew returning to the ambulance.	أنهى الإسعاف عمله. الطاقم عائد إلى سيارة الإسعاف.
+Ground response lost its driver.	فقدت الوحدة الأرضية سائقها.
+Patrol backup parked. Officer approaching on foot.	توقفت دورية الدعم. الضابط قادم سيرا على الأقدام.
+on scene.	في الموقع.
+Patrol backup could not drive away. Unit stood down.	تعذر على دورية الدعم المغادرة. انصرفت الوحدة.
+EMS departure blocked. Unit stood down.	طريق مغادرة الإسعاف مسدود. انصرفت الوحدة.
+Patrol backup officer down. Request another unit.	أصيب ضابط دورية الدعم. اطلب وحدة أخرى.
+Backup officer could not reach you on foot. Unit stood down.	تعذر وصول ضابط الدعم إليك سيرا على الأقدام. انصرفت الوحدة.
+EMS could not confirm patient recovery.	تعذر على الإسعاف تأكيد تعافي المريض.
+cleared the scene.	أنهى العمل وغادر الموقع.
+could not reach the scene. Unit stood down.	تعذر الوصول إلى الموقع. انصرفت الوحدة.
+tracking interface unavailable.	واجهة التتبع غير متاحة.
+A spike roadblock is already assigned.	يوجد حاجز مسامير قيد التجهيز بالفعل.
+Spikes require an active vehicle pursuit.	تحتاج المسامير إلى مطاردة مركبة جارية.
+Keep the moving vehicle in sight for a moment and request again.	أبق المركبة المتحركة تحت نظرك للحظات واطلب مجددا.
+Roadblock object support unavailable.	عناصر حاجز الطريق غير متاحة.
+Roadblock unavailable on this build.	حاجز الطريق غير متاح في هذا الإصدار.
+Roadblock models unavailable.	نماذج حاجز الطريق غير متاحة.
+No safe roadblock site ahead. Spikes stood down.	لا يوجد في الأمام موقع آمن للحاجز. سحبت المسامير.
+Roadblock vehicle livery could not be confirmed.	تعذر التأكد من ملصقات مركبة الحاجز.
+Roadblock could not be deployed.	تعذر نشر حاجز الطريق.
+Spike roadblock in position.	حاجز المسامير في مكانه.
+Roadblock stood down. No patrol cars remain.	أزيل حاجز الطريق. لم تبق سيارات دورية.
+Spike roadblock stood down.	أزيل حاجز المسامير.
+Spike strip lost. Roadblock stood down.	فقد شريط المسامير. أزيل حاجز الطريق.
+Suspect crossed the spike strip.	مر المشتبه به فوق شريط المسامير.
+Suspect missed the spikes. Strip stays out until you leave the area.	تجنب المشتبه به المسامير. يبقى الشريط حتى تغادر المنطقة.
+Roadblock cancelled. Lost the route.	تم إلغاء حاجز الطريق. فقد المسار.
+No suitable road ahead. Spikes stood down.	لا يوجد طريق مناسب في الأمام. سحبت المسامير.
+Suspect turned away. Spikes stood down.	غير المشتبه به اتجاهه. سحبت المسامير.
+Route changed or site blocked. Spikes stood down.	تغير المسار أو انسد الموقع. سحبت المسامير.
+Roadblock site did not clear in time. Spikes stood down.	لم يخل موقع الحاجز في الوقت المناسب. سحبت المسامير.
+Get out of the car to set this down.	انزل من السيارة لتضع هذا.
+All 12 are in use. Remove the cones and barriers first.	استخدمت القطع كلها وعددها 12. أزل الأقماع والحواجز أولا.
+Cones and barriers unavailable on this build.	الأقماع والحواجز غير متاحة في هذا الإصدار.
+The game has not loaded this item. Try again.	لم تحمل اللعبة هذا العنصر. حاول مجددا.
+No level ground in front of you.	لا توجد أرض مستوية أمامك.
+Something is in the way. Step to a clear spot.	هناك ما يعيق المكان. انتقل إلى مكان خال.
+Could not set it down. Try again.	تعذر وضعه. حاول مجددا.
+Barrier set down.	وضعت الحاجز.
+Cone set down.	وضعت القمع.
+of 12 in use.	من 12 قيد الاستخدام.
+No cones or barriers are out.	لم توضع أي أقماع أو حواجز.
+Cones and barriers removed.	أزيلت الأقماع والحواجز.
+Vehicle still loading. Dispatch will retry.	المركبة قيد التحميل. ستعيد غرفة العمليات المحاولة.
+Waiting for the driver to take the seat.	بانتظار جلوس السائق في مقعده.
+Patrol car still loading. Dispatch will retry.	سيارة الدورية قيد التحميل. ستعيد غرفة العمليات المحاولة.
+Officer still loading. Dispatch will retry.	الضابط قيد التحميل. ستعيد غرفة العمليات المحاولة.
+Crash located. Check the driver.	تم تحديد موقع الحادث. تحقق من السائق.
+Officer located. Park behind the patrol car and talk to them.	تم تحديد موقع الضابط. توقف خلف سيارة الدورية وتحدث معه.
+broken phone	هاتف مكسور
+Two people are arguing. Talk to both of them.	شخصان يتجادلان. تحدث مع كليهما.
+Two people are trading something. Get closer.	شخصان يتبادلان شيئا. اقترب أكثر.
+Person located. Walk up and talk to them.	تم تحديد مكان الشخص. اقترب وتحدث معه.
+They are sitting alone. Keep your weapon away and walk up slowly.	الشخص جالس وحده. أبعد سلاحك واقترب ببطء.
+A hold-up. The robber has a gun.	عملية سلب، والسارق يحمل مسدسا.
+The person is safe. No medic is needed.	الشخص بأمان ولا حاجة إلى مسعف.
+Ask what happened	السؤال عما حدث
+Leave with no arrest	المغادرة بلا قبض
+Ask if they are okay	الاطمئنان عليه
+Talk calmly	التحدث بهدوء
+Check the driver	تفقد السائق
+Pull the door open	سحب الباب لفتحه
+Talk to the officer	التحدث مع الضابط
+Order the driver out	أمر السائق بالنزول
+No scene to work on.	لا يوجد موقع للعمل فيه.
+It got loud, but nobody touched me. I'm fine.	علت أصواتنا، لكن لم يمسني أحد. أنا بخير.
+We argued about money. That's all it was.	تجادلنا بشأن المال. هذا كل ما حدث.
+Nothing happened. We just talked. Can you leave now?	لم يحدث شيء. كنا نتحدث فقط. هل يمكنك أن تغادر الآن؟
+They hit me and smashed my phone. It's still on the ground.	تعرضت للضرب وكسر هاتفي. ما زال على الأرض.
+Both people talked. Look at the evidence, then arrest someone or leave with no arrest.	تحدث الطرفان. انظر في الأدلة، ثم اقبض على أحدهما أو غادر بلا قبض.
+Now talk to the other person.	تحدث الآن مع الشخص الآخر.
+Domestic call closed. It was only an argument.	تم إغلاق بلاغ الشجار العائلي. كان مجرد جدال.
+Domestic call closed with no arrest. One person was hurt and got no help.	تم إغلاق بلاغ الشجار العائلي بلا قبض. أصيب شخص ولم يتلق مساعدة.
+Welfare check closed. You let them go.	تم إغلاق بلاغ الاطمئنان. تركت الشخص يذهب.
+No arrest made.	لم يقبض على أحد.
+I'm fine. My phone died, that's all. Thank you for checking.	أنا بخير. نفدت بطارية هاتفي فقط. شكرا لاطمئنانك.
+Welfare check closed. They are okay.	تم إغلاق بلاغ الاطمئنان. الشخص بخير.
+I feel dizzy. I don't know how long I've been here.	أشعر بدوار، ولا أعرف منذ متى وأنا هنا.
+They need a medic. Request EMS and stay with them.	الشخص بحاجة إلى مسعف. اطلب الإسعاف وابق معه.
+Who called you? I have to go.	من اتصل بكم؟ يجب أن أذهب.
+They are hiding something. Freeze and search them, or let them go.	الشخص يخفي شيئا. وجه إليه أمر التوقف وفتشه، أو دعه يذهب.
+I don't want to talk. Please just leave me alone.	لا أريد أن أتكلم. أرجوك، اتركني وحدي.
+Everything went wrong this year. I'm so tired.	كل شيء ساء هذا العام. أنا متعب جدا.
+Okay. Maybe talking to someone would help.	حسنا. ربما يفيدني التحدث إلى أحد.
+They agreed to get help. A counselor is on the way to meet them.	وافق الشخص على تلقي المساعدة. مستشار نفسي في الطريق إليه.
+They are listening. Give them a moment, then keep talking.	الشخص يصغي إليك. أمهله لحظة ثم واصل الحديث.
+The driver is awake and breathing. The door is jammed.	السائق واع ويتنفس. الباب عالق.
+Pull the door open.	اسحب الباب لفتحه.
+Pulling the door open. Stay beside the car.	جار سحب الباب. ابق بجانب السيارة.
+Officer: The driver has a warrant for armed robbery. Order them out, I'll cover you.	الضابط: السائق مطلوب بمذكرة توقيف في سطو مسلح. أمره بالنزول وسأغطيك.
+Stay behind cover and order the driver out.	ابق خلف الساتر وأمر السائق بالنزول.
+Officer: Just a ticket. Watch the car while I finish.	الضابط: مجرد مخالفة. راقب السيارة ريثما أنتهي.
+Stand by until the officer is done.	انتظر حتى ينتهي الضابط.
+Officer: They gave me a fake name. Watch them.	الضابط: أعطاني اسما مزيفا. راقبه.
+Officer: There's an arrest warrant. I'm getting them out now.	الضابط: توجد مذكرة توقيف. سأنزله الآن.
+You: Driver, step out of the car with your hands up!	أنت: أيها السائق، انزل من السيارة ويداك مرفوعتان!
+The driver is getting out. Watch their hands.	السائق ينزل. راقب يديه.
+Walk up to the marked person first.	اقترب من الشخص المحدد أولا.
+Domestic call closed. The right person is in custody.	تم إغلاق بلاغ الشجار العائلي. قبضت على الشخص الصحيح.
+Domestic call closed. Nobody was hurt, so this arrest is weak in court.	تم إغلاق بلاغ الشجار العائلي. لم يصب أحد، لذلك سيكون القبض ضعيفا أمام المحكمة.
+Domestic call closed. The evidence points to the other person.	تم إغلاق بلاغ الشجار العائلي. الأدلة تشير إلى الشخص الآخر.
+Both are running. Follow on foot.	كلاهما يهرب. لاحقهما على قدميك.
+One is running. The other one stopped.	أحدهما يهرب، والآخر توقف.
+They stopped for you. Freeze and search them both.	توقفا لك. وجه إليهما أمر التوقف وفتشهما.
+Your weapon scares them. Put it away.	سلاحك يخيف الشخص. أبعده.
+Slow down. Give them space.	تمهل. اترك له مساحة.
+You let go of the door. Go back and pull it open.	تركت الباب. عد واسحبه لفتحه.
+The door is open. Help the driver out.	انفتح الباب. ساعد السائق على الخروج.
+The driver is out of the car. Request EMS and stay with them.	خرج السائق من السيارة. اطلب الإسعاف وابق معه.
+The officer finished the stop. Thanks for the help.	أنهى الضابط الإيقاف. شكرا على المساعدة.
+The driver is running. Follow on foot.	السائق يهرب. لاحقه على قدميك.
+The driver gave up. Approach to cuff.	استسلم السائق. اقترب لتقييده.
+The driver has a gun! Take cover.	السائق مسلح! احتم بساتر.
+The robber is running. Follow on foot.	السارق يهرب. لاحقه على قدميك.
+The robber gave up. Approach to cuff.	استسلم السارق. اقترب لتقييده.
+The robber is shooting! Take cover.	السارق يطلق النار! احتم بساتر.
+No printed ticket. Write one in the MDC first.	لا توجد قسيمة مطبوعة. حررها أولا في حاسوب الدورية.
+Wait while the driver signs.	انتظر حتى يوقع السائق.
+Stand beside the driver to hand over the ticket.	قف بجانب السائق لتسليم القسيمة.
+Wait for the vehicle to stop.	انتظر حتى تتوقف المركبة.
+Here is your written warning. Please sign at the bottom.	هذا إنذارك الكتابي. ضع توقيعك في الأسفل من فضلك.
+Sign here, please. It is not an admission of guilt.	ضع توقيعك هنا من فضلك. التوقيع ليس اعترافا بالذنب.
+Ticket void. The driver is gone.	ألغيت القسيمة. السائق لم يعد موجودا.
+Stay with the driver while they sign.	ابق مع السائق حتى يوقع.
+The driver signed.	تم توقيع القسيمة.
+The driver refuses to sign, and this violation requires it. Serve it once more as a final warning.	يرفض السائق التوقيع، وهو إلزامي لهذه المخالفة. سلمها مرة أخرى كإنذار أخير.
+Refused again. You can arrest the driver for resisting.	رفض مرة أخرى. يمكنك القبض على السائق لمقاومته.
+The driver refused to sign. It is noted on the ticket, and they may go.	رفض السائق التوقيع. تم تدوين ذلك في القسيمة ويمكنه المغادرة.
+The driver is still looking for a safe place. Follow them, or mark one with a pin.	ما زال السائق يبحث عن مكان آمن. اتبعه أو حدد له مكانا بدبوس.
+No active traffic stop.	لا يوجد إيقاف مروري جار.
+The driver is fleeing.	السائق يهرب.
+Occupants have been ordered out. The vehicle stays here.	صدر أمر النزول إلى من في المركبة. ستبقى هنا.
+Get back in your driver seat first.	عد أولا إلى مقعد السائق.
+The driver is already looking for a spot.	السائق يبحث عن مكان بالفعل.
+The driver can't move to a new spot right now.	لا يمكن للسائق الانتقال إلى مكان آخر الآن.
+Driver moving to a new spot. Follow the vehicle.	السائق ينتقل إلى مكان آخر. اتبع المركبة.
+Move cancelled. The vehicle stays here.	تم إلغاء الانتقال. ستبقى المركبة هنا.
+No better spot found in time. The vehicle stays here.	لم يعثر على مكان أفضل في الوقت المناسب. ستبقى المركبة هنا.
+No better spot within reach. The vehicle stays here.	لا يوجد مكان أفضل بالقرب. ستبقى المركبة هنا.
+Traffic isn't clearing. The vehicle stays here.	حركة السير لا تخف. ستبقى المركبة هنا.
+The way to the new spot is blocked. The vehicle stays here.	الطريق إلى المكان الجديد مسدود. ستبقى المركبة هنا.
+Looking for a better spot ahead.	جار البحث عن مكان أفضل في الأمام.
+Driver told to pass that spot and find another.	طلبت من السائق تجاوز ذلك المكان والبحث عن غيره.
+Can't read the pin or the road at that spot.	تعذرت قراءة الدبوس أو الطريق في ذلك المكان.
+That pin is behind the driver. Mark an opening ahead.	الدبوس خلف السائق. حدد مكانا في الأمام.
+Mark a spot within 120 m ahead of the driver.	حدد مكانا ضمن 120 م أمام السائق.
+Mark a pull-off on the driver's right.	حدد مكانا للتوقف على يمين السائق.
+That spot isn't clear.	ذلك المكان ليس خاليا.
+Driver directed through the marked entrance.	تم توجيه السائق إلى المدخل المحدد.
+No clear turn into that spot. Mark an opening farther ahead.	لا يوجد مدخل سالك إلى ذلك المكان. حدد مكانا أبعد في الأمام.
+No reachable road edge beside that spot.	لا يمكن الوصول إلى حافة الطريق بجانب ذلك المكان.
+The driver can't stop safely there.	لا يمكن للسائق التوقف هناك بأمان.
+The driver can't reach that spot. The vehicle stays here.	لا يمكن للسائق الوصول إلى ذلك المكان. ستبقى المركبة هنا.
+Driver directed to that spot.	تم توجيه السائق إلى ذلك المكان.
+Driver ran out of time parking inside the pull-off. Signal again to retry.	انتهى الوقت قبل أن يتوقف السائق في المكان. أشر إليه مجددا للمحاولة.
+The driver found nowhere safe to stop. Signal them again to retry.	لم يجد السائق مكانا آمنا للتوقف. أشر إليه مجددا للمحاولة.
+The driver found no safe spot and drove on. Signal them again to retry.	لم يجد السائق مكانا آمنا وواصل السير. أشر إليه مجددا للمحاولة.
+The driver did not pull over. Traffic stop ended.	لم يتوقف السائق. انتهى الإيقاف المروري.
+Traffic pursuit already active.	توجد مطاردة مرورية جارية بالفعل.
+A traffic stop is already active.	يوجد إيقاف مروري جار بالفعل.
+Roadside driving unavailable on this build.	القيادة إلى جانب الطريق غير متاحة في هذا الإصدار.
+The vehicle ahead changed. Select the new target to stop it.	تغيرت المركبة التي أمامك. اختر الهدف الجديد لإيقافه.
+Follow a civilian vehicle in the same lane within 35 m.	اتبع مركبة مدنية في المسار نفسه ضمن 35 م.
+Unable to read vehicle speed.	تعذرت قراءة سرعة المركبة.
+Traffic stop	إيقاف مروري
+Driver failed to yield. Traffic pursuit active.	لم يمتثل السائق للتوقف. بدأت مطاردة مرورية.
+Pull-over signal sent. Give the driver room to yield.	أرسلت إشارة التوقف. اترك للسائق مساحة ليتوقف.
+Pull-over signal sent. Follow the vehicle to the roadside.	أرسلت إشارة التوقف. اتبع المركبة إلى جانب الطريق.
+Driver signaled. Follow to the next clear shoulder.	أشرت إلى السائق. اتبعه إلى أقرب كتف طريق خال.
+Traffic pursuit stood down.	أوقفت المطاردة المرورية.
+Traffic stop ended.	انتهى الإيقاف المروري.
+Traffic pursuit ended. Driver escaped.	انتهت المطاردة المرورية. هرب السائق.
+Traffic pursuit ended. Driver in custody.	انتهت المطاردة المرورية. السائق قيد الاحتجاز.
+Traffic pursuit ended. Driver down.	انتهت المطاردة المرورية. سقط السائق.
+Vehicle stopped. Approach the driver to run their ID in the MDT.	توقفت المركبة. اقترب من السائق لفحص هويته في حاسوب الدورية.
+Wait for an active traffic stop to park.	انتظر حتى تتوقف المركبة.
+Stand beside the stopped vehicle.	قف بجانب المركبة المتوقفة.
+Seat layout unavailable.	توزيع المقاعد غير متاح.
+No occupants in reach.	لا يوجد ركاب في متناولك.
+Driver:	السائق:
+Passenger:	الراكب:
+Searched	تم تفتيش
+Exit order issued.	صدر أمر النزول.
+No eligible occupant awaiting this order.	لا يوجد من ينتظر هذا الأمر.
+Driver trapped in the vehicle. Check the scene.	السائق عالق داخل المركبة. تحقق من الموقع.
+Black	أسود
+Gray	رمادي
+Silver	فضي
+White	أبيض
+Red	أحمر
+Blue	أزرق
+Navy	كحلي
+Green	أخضر
+Yellow	أصفر
+Orange	برتقالي
+Brown	بني
+Tan	بيج
+Purple	بنفسجي
+Pink	وردي
+Teal	أزرق مخضر
+On	مفعل
+Body camera on. What you find is on video for the court.	كاميرا الجسم تعمل. ما تعثر عليه مسجل بالفيديو للمحكمة.
+Body camera off.	أوقفت كاميرا الجسم.
+EVENT MARKED:	تم تمييز الحدث:
+Near Sunbelt Hwy	قرب Sunbelt Hwy
+Near Peach Palm Dr	قرب Peach Palm Dr
+Near Surfside Dr	قرب Surfside Dr
+Near Sunset Dr	قرب Sunset Dr
+Near Ocean Sound Rd	قرب Ocean Sound Rd
+Brian's marina	مرسى Brian
+The deckhand is waiting by the marina entrance.	عامل العبارة ينتظر عند مدخل المرسى.
+Meet the deckhand at the marina entrance.	قابل عامل العبارة عند مدخل المرسى.
+The deckhand reads the ferry sticker and describes the dent under the handle. Both match the clerk's receipt.	يقرأ العامل ملصق العبارة ويصف الانبعاج تحت المقبض، وكلاهما يطابق إيصال الموظف.
+Confirm the cooler handoff	تأكيد تسليم حافظة التبريد
+The deckhand confirmed collection. Dispatch closed the lost-property report.	أكد العامل الاستلام. أغلقت غرفة العمليات بلاغ المفقودات.
+Speak to the deckhand	التحدث مع عامل العبارة
+The gas clerk saw the van after the collision.	رأى موظف المحطة الشاحنة بعد الاصطدام.
+Meet the second witness at Arrow Gas.	قابل الشاهد الثاني في Arrow Gas.
+The clerk remembers a blue delivery van with a cracked mirror. The pump receipt fixes the time, but the plate is unreadable.	يتذكر الموظف شاحنة توصيل زرقاء بمرآة مكسورة. إيصال المضخة يحدد الوقت، لكن اللوحة غير مقروءة.
+Broadcast the van description	تعميم أوصاف الشاحنة
+Dispatch circulated the van description and linked both statements to the collision.	عممت غرفة العمليات أوصاف الشاحنة وربطت الإفادتين بالحادث.
+Interview the gas clerk	أخذ إفادة موظف المحطة
+Key Lento Police / front entrance	شرطة Key Lento / المدخل الأمامي
+The property desk has a matching set of keys.	لدى مكتب المفقودات مجموعة مفاتيح مطابقة.
+Meet the property clerk outside Key Lento Police.	قابل موظف المفقودات خارج مركز شرطة Key Lento.
+The clerk checks the brass tag against the resident's description. Three keys and a faded pelican fob are on the ring.	يقارن الموظف القطعة النحاسية بأوصاف صاحب البلاغ. في الحلقة ثلاثة مفاتيح وميدالية عليها بجعة باهتة.
+Arrange verified collection	ترتيب التسليم بعد التحقق
+The desk held the matching keys for collection by the resident.	احتفظ المكتب بالمفاتيح المطابقة ليستلمها صاحبها.
+Check with the property clerk	مراجعة موظف المفقودات
+Shots fired. Respond to the marked location.	إطلاق نار. توجه إلى الموقع المحدد.
+Locate the marked suspects and check for injuries.	حدد مكان المشتبه بهم وتحقق من وجود مصابين.
+Account for all marked suspects.	تعامل مع جميع المشتبه بهم المحددين.
+Transmit disposition	إرسال نتيجة البلاغ
+Shots fired response concluded.	انتهى بلاغ إطلاق النار.
+Stolen car reported.	بلاغ عن سيارة مسروقة.
+Locate the stolen car. Keep visual contact if it flees.	حدد مكان السيارة المسروقة. لا تفقد أثرها إن هربت.
+Stop the fleeing driver.	أوقف السائق الهارب.
+Stolen car response concluded.	انتهى بلاغ السيارة المسروقة.
+24/7 Supermarket	متجر 24/7
+Armed robbery reported at the 24/7.	بلاغ عن سطو مسلح في متجر 24/7.
+Approach the entrance on foot and check for a getaway car.	اقترب من المدخل على قدميك وتحقق من وجود سيارة هروب.
+Store alarm response concluded.	انتهى بلاغ إنذار المتجر.
+Fuel theft. The clerk reports a driver left without paying.	سرقة وقود. أبلغ الموظف عن سائق غادر من دون أن يدفع.
+Meet the reporting clerk at the station entrance on Route 1.	قابل الموظف المبلغ عند مدخل المحطة على Route 1.
+The clerk has a receipt with the pump number, sale time and unpaid amount.	لدى الموظف إيصال فيه رقم المضخة ووقت البيع والمبلغ غير المدفوع.
+Log unpaid fuel sale	تسجيل الوقود غير المدفوع
+Dispatch logged the fuel theft for follow-up.	سجلت غرفة العمليات سرقة الوقود لمتابعتها.
+Shoplifting report. A customer left with unpaid groceries.	بلاغ سرقة من متجر. غادر زبون بمشتريات لم يدفع ثمنها.
+Use the Key Lento 24/7 entrance. The manager is the reporting party.	استخدم مدخل متجر 24/7 في Key Lento. المدير هو مقدم البلاغ.
+The manager has an itemized list and confirms the customer has left.	لدى المدير قائمة مفصلة، ويؤكد أن الزبون غادر.
+File store loss report	تسجيل خسائر المتجر
+Dispatch attached the store's list to the theft report.	أرفقت غرفة العمليات قائمة المتجر ببلاغ السرقة.
+ATM at the 24/7	الصراف في متجر 24/7
+Wallet theft. The caller saw a possible suspect near the store entrance.	سرقة محفظة. رأى المتصل مشتبها به محتملا قرب مدخل المتجر.
+Go to the 24/7 entrance. Approach the marked ATM subject on foot.	توجه إلى مدخل متجر 24/7. اقترب سيرا من الشخص المحدد عند الصراف.
+The caller identified a possible suspect. Request the store's ATM footage.	تعرف المتصل على مشتبه به محتمل. اطلب تسجيل كاميرا الصراف من المتجر.
+Request footage retention	طلب حفظ التسجيل
+Dispatch logged the witness account and the footage request.	سجلت غرفة العمليات إفادة الشاهد وطلب التسجيل.
+Homes near Jason's starter house	منازل قرب بيت Jason الأول
+Package theft. A resident saw a parcel taken from their porch.	سرقة طرد. رأى أحد السكان طردا يسرق من أمام بابه.
+Go to the residential street by Jason's Key Lento house. Use the street-side approach.	توجه إلى الشارع السكني قرب بيت Jason في Key Lento. ادخل من جهة الشارع.
+The resident has the delivery time and a doorbell recording of the missing parcel.	لدى صاحب البلاغ وقت التسليم وتسجيل كاميرا الجرس للطرد المفقود.
+Log resident's statement	تسجيل إفادة صاحب البلاغ
+Dispatch recorded the parcel description and the resident's statement.	سجلت غرفة العمليات أوصاف الطرد وإفادة صاحب البلاغ.
+Vandalism. A boat owner found fresh damage at the dock.	تخريب. وجد صاحب قارب أضرارا جديدة عند الرصيف البحري.
+Head to the land entrance to Brian's marina in Key Lento.	توجه إلى المدخل البري لمرسى Brian في Key Lento.
+The owner found a broken rail this morning. The marina manager can confirm the last inspection.	وجد صاحب القارب حاجزا مكسورا هذا الصباح. يمكن لمدير المرسى تأكيد موعد آخر فحص.
+File property damage report	تسجيل تقرير أضرار
+Dispatch recorded the damage and the marina contact.	سجلت غرفة العمليات الأضرار وبيانات التواصل مع المرسى.
+Arrow Gas / forecourt exit	Arrow Gas / مخرج المحطة
+Disabled vehicle. A motorist reports a breakdown at the station exit.	مركبة معطلة. أبلغ سائق عن تعطل سيارته عند مخرج المحطة.
+Go to Arrow Gas on Route 1 in Key Lento. Approach the forecourt exit.	توجه إلى Arrow Gas على Route 1 في Key Lento. اقترب من مخرج المحطة.
+Check the marked vehicle on foot, or pass the driver's account to the tow desk if no vehicle is visible.	افحص المركبة المحددة عن قرب، أو أبلغ مكتب السحب بإفادة السائق إن لم تظهر أي مركبة.
+Request tow	طلب السحب
+Dispatch has relayed the tow request.	نقلت غرفة العمليات طلب السحب.
+Lost medical cooler. A clerk found an insulated bag after the ferry crew left.	حافظة طبية مفقودة. وجد موظف حقيبة معزولة بعد مغادرة طاقم العبارة.
+Meet the reporting clerk at the 24/7 entrance.	قابل الموظف المبلغ عند مدخل متجر 24/7.
+The sealed cooler has a ferry sticker. A deckhand called from the marina and offered to identify it.	على الحافظة المغلقة ملصق العبارة. اتصل عامل العبارة من المرسى وعرض التعرف عليها.
+Follow the marina lead	متابعة خيط المرسى
+Arrange pickup at the store	ترتيب الاستلام من المتجر
+The clerk secured the cooler and dispatch gave the deckhand the store pickup details.	حفظ الموظف الحافظة، وأعطت غرفة العمليات العامل تفاصيل الاستلام من المتجر.
+Speak to the store clerk	التحدث مع موظف المتجر
+Hit-and-run at the marina. A parked car was sideswiped during unloading.	صدم وهروب عند المرسى. احتكت مركبة بسيارة متوقفة أثناء إنزال أغراض منها.
+Meet the owner at the marina entrance.	قابل صاحب السيارة عند مدخل المرسى.
+The owner found blue paint on the door. A fuel receipt puts a possible witness at Arrow Gas.	وجد صاحب السيارة طلاء أزرق على الباب. إيصال وقود يشير إلى شاهد محتمل في Arrow Gas.
+File the owner's statement	تسجيل إفادة صاحب السيارة
+Dispatch filed the parked-car damage report. The gas-station witness remains a follow-up lead.	سجلت غرفة العمليات تقرير أضرار السيارة. يبقى شاهد المحطة خيطا للمتابعة.
+Take the owner's statement	أخذ إفادة صاحب السيارة
+Starter house / residential street	البيت الأول / شارع سكني
+Missing keys. A resident thinks someone took them from the porch.	مفاتيح مفقودة. يظن أحد السكان أن شخصا أخذها من عند الباب.
+Meet the resident on the street outside the starter house.	قابل صاحب البلاغ في الشارع أمام البيت الأول.
+The resident describes a pelican fob. Dispatch has a found-property entry with the same description.	يصف صاحب البلاغ ميدالية عليها بجعة. لدى غرفة العمليات سجل موجودات بالأوصاف نفسها.
+Check the property desk	مراجعة مكتب المفقودات
+Give the resident the case number	إعطاء صاحب البلاغ رقم القضية
+Dispatch linked both reports. The resident will contact the property desk directly.	ربطت غرفة العمليات البلاغين. سيتواصل صاحب البلاغ مع مكتب المفقودات مباشرة.
+Interview the resident	أخذ إفادة صاحب البلاغ
+Arrow Gas / forecourt	Arrow Gas / ساحة المحطة
+A motorist feels faint after waiting in the heat. The clerk has called for help.	يشعر سائق بالإغماء بعد انتظاره في الحر. اتصل الموظف لطلب المساعدة.
+Meet the patient on the Arrow Gas forecourt and request EMS from beside them.	قابل المريض في ساحة Arrow Gas واطلب الإسعاف وأنت بجانبه.
+Stay with the marked patient while the ambulance responds.	ابق مع المريض المحدد حتى يصل الإسعاف.
+Transmit patient disposition	إرسال حالة المريض
+Medical assist concluded.	انتهت الحالة الطبية.
+Caller reports a person attacking pedestrians with a knife.	أبلغ متصل عن شخص يهاجم المارة بسكين.
+Find the marked suspect and check on injured civilians.	اعثر على المشتبه به المحدد وتفقد المدنيين المصابين.
+Resolve the incident and request EMS for casualties.	أوقف الهجوم واطلب الإسعاف للمصابين.
+Stabbing response concluded.	انتهى بلاغ الطعن.
+Caller reports a fight in the street. No weapons seen.	أبلغ متصل عن شجار في الشارع. لم تشاهد أسلحة.
+Find the marked person and stop the fight.	اعثر على الشخص المحدد وأوقف الشجار.
+Freeze the attacker, check on the others and ask who saw it.	وجه إلى المعتدي أمر التوقف، وتفقد الآخرين، واسأل من شاهد ما حدث.
+Fight call concluded.	انتهى بلاغ الشجار.
+Caller reports a person looking into parked cars.	أبلغ متصل عن شخص ينظر داخل السيارات المتوقفة.
+Find the marked person and find out what they are doing.	اعثر على الشخص المحدد واعرف ما الذي يفعله.
+Freeze them, then talk or search. Let them go if you find nothing.	وجه إليه أمر التوقف، ثم تحدث معه أو فتشه. دعه يذهب إن لم تجد شيئا.
+Suspicious person call concluded.	انتهى بلاغ الشخص المشبوه.
+Hit and run reported.	بلاغ عن صدم وهروب.
+Locate the reported car. Keep visual contact if it flees.	حدد مكان السيارة المبلغ عنها. لا تفقد أثرها إن هربت.
+Stop the driver who left the crash.	أوقف السائق الذي غادر مكان الحادث.
+Hit and run response concluded.	انتهى بلاغ الصدم والهروب.
+Officer down. Shots fired at a patrol unit. All units respond.	إصابة ضابط. إطلاق نار على وحدة دورية. على جميع الوحدات التوجه إلى الموقع.
+Backup is on the way. Take cover and stop the shooters.	الدعم في الطريق. احتم بساتر وأوقف مطلقي النار.
+Account for all marked suspects and get EMS to the officer.	تعامل مع جميع المشتبه بهم المحددين وأوصل الإسعاف إلى الضابط.
+Officer down response concluded.	انتهى بلاغ إصابة الضابط.
+Caller reports a man firing a machine gun at anyone he sees.	أبلغ متصل عن رجل يطلق النار من رشاش على كل من يراه.
+Take cover. He has a heavy weapon and body armor.	احتم بساتر. معه سلاح ثقيل ودرع واق.
+Stop the gunman and check on the injured.	أوقف المسلح وتفقد المصابين.
+Machine gun call concluded.	انتهى بلاغ الرشاش.
+A unit is chasing a car and needs help.	وحدة تطارد سيارة وتحتاج إلى المساعدة.
+Join the pursuit. Keep visual contact.	انضم إلى المطاردة ولا تفقد أثر السيارة.
+Pursuit assist concluded.	انتهت مساندة المطاردة.
+Two drivers crashed and are now fighting in the road.	اصطدم سائقان وهما الآن يتشاجران في الطريق.
+Freeze the attacker, check on the other driver and clear the cars.	وجه إلى المعتدي أمر التوقف، وتفقد السائق الآخر، وأخل الطريق من السيارات.
+Road rage call concluded.	انتهى بلاغ شجار الطريق.
+Caller saw two people trading something for cash on the street.	رأى متصل شخصين يتبادلان شيئا مقابل المال في الشارع.
+Approach quietly. They may run when they see you.	اقترب بهدوء. قد يهربان عند رؤيتك.
+Freeze and search both people. Check the ground for anything they dropped.	وجه إليهما أمر التوقف وفتشهما. تحقق من الأرض بحثا عما رمياه.
+Drug call concluded.	انتهى بلاغ المخدرات.
+Neighbors hear shouting between two people. One may be hurt.	سمع الجيران صراخا بين شخصين. قد يكون أحدهما مصابا.
+Talk to both people, look at the evidence, then decide.	تحدث مع كليهما، وانظر في الأدلة، ثم قرر.
+Arrest the person who did it, or leave with no arrest.	اقبض على الفاعل، أو غادر بلا قبض.
+Domestic call concluded.	انتهى بلاغ الشجار العائلي.
+A relative has not heard from someone and asks for a check.	انقطعت أخبار شخص عن أحد أقاربه، ويطلب الاطمئنان عليه.
+Find the marked person and see if they are okay.	اعثر على الشخص المحدد واطمئن عليه.
+Get them the help they need.	وفر له المساعدة التي يحتاج إليها.
+Welfare check concluded.	انتهى بلاغ الاطمئنان.
+Caller is worried about a person who is alone and very upset.	متصل قلق على شخص وحيد ومنهار نفسيا.
+Walk up slowly, keep your weapon away and give them space.	اقترب ببطء، وأبعد سلاحك، واترك له مساحة.
+Talk with them until help arrives.	تحدث معه حتى تصل المساعدة.
+Crisis call concluded.	انتهى بلاغ الأزمة النفسية.
+Car crash. The driver is trapped inside.	حادث سيارة. السائق عالق في الداخل.
+Reach the car, check the driver and free the door.	توجه إلى السيارة وتفقد السائق وافتح الباب العالق.
+Request EMS and stay with the driver.	اطلب الإسعاف وابق مع السائق.
+Crash response concluded.	انتهى بلاغ الحادث.
+An officer asks for a second unit on a traffic stop.	ضابط يطلب وحدة ثانية في إيقاف مروري.
+Park behind the patrol car and talk to the officer.	توقف خلف سيارة الدورية وتحدث مع الضابط.
+Back up the officer until the stop is over.	ساند الضابط حتى ينتهي الإيقاف.
+Traffic stop assist concluded.	انتهت مساندة الإيقاف المروري.
+An officer stopped a wanted driver at gunpoint and needs help.	أوقف ضابط سائقا مطلوبا تحت تهديد السلاح ويحتاج إلى المساعدة.
+Take cover beside the patrol car and talk to the officer.	احتم بجانب سيارة الدورية وتحدث مع الضابط.
+Order the driver out and take them into custody.	أمر السائق بالنزول ثم اقبض عليه.
+Felony stop concluded.	انتهى إيقاف المطلوب.
+A person is being robbed at gunpoint on the street.	شخص يتعرض للسلب تحت تهديد السلاح في الشارع.
+Approach carefully. The robber is armed.	اقترب بحذر. السارق مسلح.
+Stop the robber and check on the victims.	أوقف السارق وتفقد الضحايا.
+Street robbery call concluded.	انتهى بلاغ السلب في الشارع.
+A driver was forced out of their car. The suspect is driving away.	أجبر سائق على النزول من سيارته. المشتبه به يهرب بها.
+Keep visual contact with the stolen car.	لا تفقد أثر السيارة المسروقة.
+Stop the carjacker.	أوقف خاطف السيارة.
+Carjacking response concluded.	انتهى بلاغ خطف السيارة.
+reported. Look for the	حسب البلاغ. ابحث عن
+Stolen car	سيارة مسروقة
+Hit and run	صدم وهروب
+Unit in pursuit	وحدة في مطاردة
+Carjacking	خطف سيارة
+Armed robbery at a gas station. Suspects seen outside.	سطو مسلح على محطة وقود. شوهد المشتبه بهم في الخارج.
+Armed robbery at a restaurant or bar. Suspects seen outside.	سطو مسلح على مطعم أو حانة. شوهد المشتبه بهم في الخارج.
+Armed robbery at a store. Suspects seen outside.	سطو مسلح على متجر. شوهد المشتبه بهم في الخارج.
+Suspects are outside. Watch for a runner or an armed standoff.	المشتبه بهم في الخارج. احذر هروب أحدهم أو مواجهة مسلحة.
+Robbery at Arrow Gas. Suspects seen on the forecourt.	سطو على Arrow Gas. شوهد المشتبه بهم في ساحة المحطة.
+Robbery at Flip Flop House. Suspects seen outside.	سطو على Flip Flop House. شوهد المشتبه بهم في الخارج.
+Intercept the suspects outside. Watch for a runner on foot.	اعترض المشتبه بهم في الخارج. انتبه لمن يهرب على قدميه.
+Try speaking again	محاولة التحدث مجددا
+Run ID by radio	فحص الهوية باللاسلكي
+End conversation	إنهاء المحادثة
+Conversation	المحادثة
+No ID returned. Check your distance and try again.	لم تصل نتيجة الهوية. تحقق من المسافة وحاول مجددا.
+Making contact...	جار التواصل...
+Dispatch is checking the ID.	غرفة العمليات تفحص الهوية.
+Off	معطل
+Low	منخفض
+Medium	متوسط
+High	مرتفع
+Normal	عادي
+Shots fired	إطلاق نار
+Stolen car, hit and run	سيارة مسروقة، صدم وهروب
+Store alarm	إنذار متجر
+Medical assist	حالة طبية
+Stabbing	طعن
+Street fight	شجار في الشارع
+Suspicious person	شخص مشبوه
+Drug deal	صفقة مخدرات
+Domestic disturbance	شجار عائلي
+Welfare check	اطمئنان على شخص
+Person in crisis	شخص في أزمة نفسية
+Crash, driver trapped	حادث، السائق عالق
+Assist an officer	مساندة ضابط
+Street robbery	سلب في الشارع
+Changed for this session. Could not save the setting.	تغير لهذه الجلسة فقط. تعذر حفظ الإعداد.
+Replay last transmission	إعادة آخر رسالة لاسلكية
+Offer frequency:	تكرار عرض البلاغات:
+Manual only	يدوي فقط
+Dispatch volume up (	رفع صوت العمليات (
+Dispatch volume down (	خفض صوت العمليات (
+Radio chatter:	محادثات اللاسلكي:
+Status check hold:	مهلة نداء الاطمئنان:
+Backup on serious calls:	الدعم في البلاغات الخطيرة:
+Traffic offenders:	مخالفو السير:
+Street encounters:	أحداث الشارع:
+Plays the last dispatcher message again. Audio only.	يعيد تشغيل آخر رسالة من غرفة العمليات. صوت فقط.
+Time between automatic offers while available. Manual only keeps the board and Request dispatch.	المدة بين العروض التلقائية وأنت متاح. الخيار اليدوي يبقي لوحة البلاغات وطلب بلاغ.
+Dispatcher voice and tones only. Civilian speech and the store alarm keep their own levels.	صوت غرفة العمليات ونغماتها فقط. لكلام المدنيين وإنذار المتجر مستوياتهما الخاصة.
+Other units' traffic. Plays only while available on free patrol.	اتصالات الوحدات الأخرى. تسمع فقط وأنت متاح في الدورية الحرة.
+Dispatch checks on you after a quiet spell on a call. Open the radio to answer before the hold ends.	تطمئن عليك غرفة العمليات بعد فترة هدوء في البلاغ. افتح اللاسلكي للرد قبل انتهاء المهلة.
+One patrol unit is sent when you arrive at shots fired or a robbery.	ترسل دورية واحدة عند وصولك إلى إطلاق نار أو سطو.
+Drivers who break traffic rules near you on free patrol. Pull them over or let them go.	سائقون يخالفون أنظمة السير بالقرب منك في الدورية الحرة. أوقفهم أو دعهم يمضون.
+Crimes that happen near you on free patrol, without a dispatch call.	جرائم تقع بالقرب منك في الدورية الحرة من دون بلاغ من غرفة العمليات.
+Random and automatic offers only. The dispatch board can still assign any call.	للعروض العشوائية والتلقائية فقط. تبقى جميع البلاغات متاحة من لوحة البلاغات.
+Emergency assistance requested.	تم طلب مساعدة طارئة.
+Dispatch | Status check. Open the radio to answer.	غرفة العمليات | نداء اطمئنان. افتح اللاسلكي للرد.
+Replaying the last dispatch transmission.	جار تشغيل آخر رسالة من غرفة العمليات.
+Dispatch audio is muted. Raise the dispatch volume.	صوت غرفة العمليات مكتوم. ارفع مستواه.
+No dispatch transmission to replay yet.	لا توجد رسالة من غرفة العمليات لإعادتها بعد.
+Dispatch	غرفة العمليات
+Windows speech unavailable. Tones and voice bank only.	نطق Windows غير متاح. النغمات والأصوات المسجلة فقط.
+Audio	الصوت
+Callouts	البلاغات
+a gun	سلاح ناري
+a knife	سكين
+stolen goods	بضائع مسروقة
+forged papers	وثائق مزورة
+open alcohol	كحول مفتوح
+bundled cash	رزم نقود
+burglary tools	أدوات سرقة
+a failed breath test	اختبار نفس إيجابي
+on the person	مع الشخص
+in the cabin	في المقصورة
+in the trunk	في الصندوق
+wallet with bank cards	محفظة فيها بطاقات بنكية
+house keys	مفاتيح منزل
+phone with a cracked screen	هاتف بشاشة مكسورة
+chewing gum	علكة
+pay slip and wages in an envelope	كشف راتب وأجر في ظرف
+prescription pills in their own name	أقراص بوصفة طبية باسم حاملها
+pack of cigarettes	علبة سجائر
+bus ticket	تذكرة حافلة
+lottery tickets	تذاكر يانصيب
+registration papers	أوراق تسجيل المركبة
+insurance card	بطاقة تأمين
+fast food bag	كيس وجبات سريعة
+phone charger	شاحن هاتف
+tire gauge	مقياس إطارات
+parking receipts	إيصالات مواقف
+child seat	مقعد أطفال
+unopened beer	بيرة غير مفتوحة
+backpack with school books	حقيبة ظهر فيها كتب مدرسية
+laptop bag	حقيبة حاسوب
+locked pistol case with a permit	علبة مسدس مقفلة مع تصريح
+groceries and a receipt	مشتريات بقالة مع الإيصال
+folded beach towel	منشفة شاطئ مطوية
+first aid kit	حقيبة إسعافات أولية
+paint can	علبة طلاء
+small bag of white powder	كيس صغير من مسحوق أبيض
+bag of crystals	كيس بلورات
+pills with no label	أقراص بلا ملصق
+pills in someone else's name	أقراص باسم شخص آخر
+wrapped block of crack	قطعة كراك مغلفة
+jar of cannabis	برطمان قنب
+bottle of crystals	زجاجة بلورات
+pistol with no serial number	مسدس بلا رقم تسلسلي
+loaded pistol under a seat	مسدس محشو تحت أحد المقاعد
+open case with a stolen gun	علبة مفتوحة فيها سلاح مسروق
+three phones that are not theirs	ثلاثة هواتف ليست لهم
+wallet in someone else's name	محفظة باسم شخص آخر
+jewelry with store tags	مجوهرات عليها بطاقات المتجر
+backpack full of tagged goods	حقيبة ظهر مليئة ببضائع عليها بطاقات أسعار
+parcel addressed to someone else	طرد مرسل إلى شخص آخر
+fake driver's license	رخصة قيادة مزورة
+stack of blank ID cards	رزمة بطاقات هوية فارغة
+counterfeit parking permit	تصريح وقوف مزور
+open bottle of beer	زجاجة بيرة مفتوحة
+half-empty bottle of rum	زجاجة رم نصف فارغة
+hip flask of whiskey	قارورة جيب فيها ويسكي
+rolls of cash in rubber bands	لفافات نقود بأربطة مطاطية
+sealed bag of banded cash	كيس مغلق فيه رزم نقود
+digital scale with white residue	ميزان رقمي عليه آثار بيضاء
+crowbar and ski mask	عتلة وقناع
+lock picks	أدوات فتح الأقفال
+slim jim and spare plates	أداة فتح أبواب السيارات ولوحات إضافية
+beach bucket	دلو شاطئ
+drink bottle	زجاجة مشروب
+beach bag	حقيبة شاطئ
+fuel can	عبوة وقود
+car jack	رافعة سيارة
+cool box	صندوق تبريد
+gym bag	حقيبة رياضية
+Strong	قوية
+Fair	متوسطة
+Weak	ضعيفة
+officer's report	تقرير الضابط
+officer saw it	شاهده الضابط
+photo or video	صورة أو فيديو
+seen but not collected	شوهد ولم يجمع
+thrown out, the search was not lawful	مستبعد، التفتيش لم يكن قانونيا
+in evidence	ضمن الأدلة
+no jail time	من دون سجن
+6 months probation	6 أشهر تحت المراقبة
+in jail	في الحبس
+in prison	في السجن
+TRAFFIC	السير
+TOW SERVICE	خدمة السحب
+CUSTODY	التوقيف
+Request tow truck	طلب شاحنة سحب
+GPS unavailable for this game build.	نظام GPS غير متاح في هذا الإصدار من اللعبة.
+GPS is not ready. Return to gameplay and retry.	نظام GPS غير جاهز. عد إلى اللعب وحاول مجددا.
+GPS change could not be confirmed. Retry.	لم يتأكد تغيير GPS. حاول مجددا.
+The game did not process the GPS request. Retry.	لم تنفذ اللعبة طلب GPS. حاول مجددا.
+Updating GPS...	جار تحديث GPS...
+Ground height unavailable. Retry in free roam.	ارتفاع الأرض غير متاح. حاول مجددا في وضع التجوال الحر.
+Set a GPS waypoint first.	حدد أولا نقطة على الخريطة.
+Teleport confirmed.	تم الانتقال.
+LIGHTS	الأضواء
+SIREN	الصفارة
+HORN	البوق
+BEAM	الضوء العالي
+NEXT PAGE:	الصفحة التالية:
+Hide XYZ	إخفاء XYZ
+Hide XYZH	إخفاء XYZH
+DRIVER LICENSE	رخصة قيادة
+PHOTO	الصورة
+Unavailable	غير متاح
+DLN	رقم الرخصة
+CLASS	الفئة
+ADDRESS	العنوان
+DATE OF BIRTH	تاريخ الميلاد
+SEX	الجنس
+HEIGHT	الطول
+ISSUED	الإصدار
+EXPIRES	الانتهاء
+RESTRICTIONS	القيود
+ENDORSEMENTS	الإضافات
+STATE OF LEONIDA   /   MOTOR VEHICLE DIVISION	ولاية Leonida   /   إدارة المركبات
+Enter / Right   Verify in MDT	Enter / Right   تحقق عبر حاسوب الدورية
+Enter / Right   Verify by radio	Enter / Right   تحقق باللاسلكي
+Left   Back	Left   رجوع
+In call  /  Pursuit	في بلاغ  /  مطاردة
+Busy	مشغول
+Available	متاح
+In call	في بلاغ
+STATUS	الحالة
+Mark for tow	تحديد للسحب
+Mobile data terminal	حاسوب الدورية
+RECORDS DESK	مكتب السجلات
+Overview	نظرة عامة
+Persons	الأشخاص
+Vehicle plates	لوحات المركبات
+Court docket	جدول المحكمة
+UNIT STATUS	حالة الوحدة
+Tab  Desks     ↑↓  Browse     Enter  Select     ←  Back	Tab  الأقسام     ↑↓  تصفح     Enter  اختيار     ←  رجوع
+↑↓  Browse     Enter  Select     ←  Back	↑↓  تصفح     Enter  اختيار     ←  رجوع
+EVIDENCE PHOTO	صورة الدليل
+SCENE	الموقع
+Repair and refuel	إصلاح وتعبئة وقود
+DUTY	الخدمة
+Go on duty	بدء الخدمة
+STATION	المركز
+Armory, locker and vehicles	الأسلحة والملابس والمركبات
+ARMORY	مستودع الأسلحة
+Weapons	الأسلحة
+LOCKER	خزانة الملابس
+Uniforms	الأزياء
+WORKSHOP	الورشة
+Vehicle upgrades	تجهيزات المركبة
+MOTOR POOL	موقف الدوريات
+Patrol vehicles	سيارات الدورية
+Set Motor pool pickup in Hotkeys	عين مفتاح موقف الدوريات من المفاتيح
+Go on duty in the radio	ابدأ الخدمة من اللاسلكي
+Station services	خدمات المركز
+Up/Down  Browse     Right/Enter/LMB  Select     Left  Back	Up/Down  تصفح     Right/Enter/LMB  اختيار     Left  رجوع
+Requesting identification.	جار طلب الهوية.
+Missing:	ناقص:
+Verify in MDT	تحقق عبر الحاسوب
+Verify by radio	تحقق باللاسلكي
+LICENSE VERIFICATION	التحقق من الرخصة
+No ID has been presented this shift.	لم تقدم أي هوية في هذه المناوبة.
+TRUE  /  Presented ID matches the licensing record.	صحيحة  /  الهوية المقدمة تطابق سجل الرخص.
+FALSE  /  Presented ID does not match the licensing record.	مزيفة  /  الهوية المقدمة لا تطابق سجل الرخص.
+Presented name	الاسم المقدم
+License number	رقم الرخصة
+Expiration	تاريخ الانتهاء
+Open matched person record	فتح سجل الشخص المطابق
+JAIL INTAKE / CHARGES	الإيداع في السجن / التهم
+Select all applicable charges.	حدد جميع التهم المناسبة.
+Continue to review	متابعة إلى المراجعة
+REVIEW BOOKING	مراجعة الإيداع
+How strong each charge is, from the evidence on file.	قوة كل تهمة بحسب الأدلة المسجلة.
+Confirm jail booking	تأكيد الإيداع في السجن
+Confirm prisoner pickup	تأكيد استلام الموقوف
+Run stopped subject ID	فحص هوية الشخص المتوقف
+Verify last presented ID	التحقق من آخر هوية قدمت
+Search names	بحث بالاسم
+Run a plate	فحص لوحة
+PERSON SEARCH	البحث عن شخص
+PLATE LOOKUP	البحث عن لوحة
+Search by name or ID	بحث بالاسم أو الهوية
+Look up driver of vehicle ahead	البحث عن سائق المركبة التي أمامك
+On-screen keyboard	لوحة مفاتيح على الشاشة
+Browse all people	تصفح جميع الأشخاص
+Run entered plate	فحص اللوحة المدخلة
+Run plate of vehicle ahead	فحص لوحة المركبة أمامك
+Done	تم
+Space or hyphen	مسافة أو واصلة
+CHOOSE CHARACTER	اختر الحرف
+Space	مسافة
+NAME RESULTS	نتائج الأسماء
+matching records.	سجلات مطابقة.
+VEHICLE REGISTRATION	تسجيل المركبة
+Plate	اللوحة
+Registered to	مسجلة باسم
+Unconfirmed	غير مؤكد
+Insurance	التأمين
+Registration	التسجيل
+Tags	صلاحية اللوحة
+BOLO	تعميم بحث
+Active bulletin	تعميم سار
+Make	الشركة
+Model	الطراز
+Color	اللون
+Registered owner	المالك المسجل
+View registered owner	عرض المالك المسجل
+Identify stopped driver	تحديد هوية السائق المتوقف
+PERSON RECORD	سجل الشخص
+Active warrants	مذكرات سارية
+Prior convictions	إدانات سابقة
+Pending criminal charges	تهم جنائية معلقة
+Traffic citations	مخالفات مرورية
+Written warnings	إنذارات كتابية
+Issue a ticket	تحرير مخالفة
+Give a written warning	تحرير إنذار كتابي
+File a criminal charge	توجيه تهمة جنائية
+View case history	عرض سجل القضايا
+Evidence on file	الأدلة المسجلة
+Warrant history	سجل المذكرات
+Registered vehicles	المركبات المسجلة
+Owned	مملوكة
+No criminal convictions on file.	لا توجد إدانات جنائية مسجلة.
+Select a conviction for the court record.	اختر إدانة لعرض سجل المحكمة.
+No warrants on file.	لا توجد مذكرات مسجلة.
+Select a warrant to view its criminal case.	اختر مذكرة لعرض قضيتها الجنائية.
+REQUEST ARREST WARRANT	طلب مذكرة توقيف
+Record a court warrant for criminal case #	تسجيل مذكرة محكمة للقضية الجنائية رقم
+Confirm warrant request	تأكيد طلب المذكرة
+Back	رجوع
+WRITTEN WARNING	إنذار كتابي
+TRAFFIC CITATION	مخالفة مرورية
+Minor violations only. No fine and no court.	للمخالفات البسيطة فقط. بلا غرامة ولا محكمة.
+Choose the kind of violation.	اختر نوع المخالفة.
+You saw:	ما شاهدته:
+Court	المحكمة
+Print	طباعة
+Posted limit:	السرعة المحددة:
+Speed:	السرعة:
+Crash: Yes	حادث: نعم
+Crash: No	حادث: لا
+Comments:	ملاحظات:
+CRIMINAL CHARGE	تهمة جنائية
+No evidence for this person.	لا توجد أدلة ضد هذا الشخص.
+What the court will see. Used evidence belongs to an earlier arrest.	هذا ما ستراه المحكمة. الأدلة المستخدمة تخص عملية قبض سابقة.
+Statement	إفادة
+Thrown out	مستبعد
+Collected	تم جمعه
+Not collected	لم يجمع
+on camera	مصور
+REVIEW FILING	مراجعة التهمة
+Confirm and schedule hearing	تأكيد وتحديد جلسة
+PERSON CASE HISTORY	سجل قضايا الشخص
+No cases on file.	لا توجد قضايا مسجلة.
+Select a case for its hearing and result.	اختر قضية لعرض جلستها ونتيجتها.
+COURT CASE #	قضية المحكمة رقم
+Hearing	الجلسة
+Not guilty	غير مذنب
+Fine waived	أسقطت الغرامة
+Guilty	مذنب
+Pending	قيد النظر
+Sentence:	الحكم:
+Why:	السبب:
+the jury had doubts	كانت لدى هيئة المحلفين شكوك
+Case strength	قوة القضية
+of 100	من 100
+Warrant	مذكرة توقيف
+Refresh case status	تحديث حالة القضية
+Records unavailable. Check that the mods folder is writable, then reopen the MDT.	السجلات غير متاحة. تأكد من إمكانية الكتابة في مجلد mods، ثم أعد فتح حاسوب الدورية.
+Could not retrieve the presented license. Try again.	تعذر جلب الرخصة المقدمة. حاول مجددا.
+Select a cuffed prisoner before booking.	حدد موقوفا مقيدا قبل الإيداع.
+Booking records unavailable. Check the MDT database and retry.	سجلات الإيداع غير متاحة. تحقق من قاعدة بيانات الحاسوب وحاول مجددا.
+Dispatch to patrol.	من غرفة العمليات إلى الدورية.
+License confirmed.	الرخصة صحيحة.
+No active warrants.	لا توجد مذكرات سارية.
+One active warrant on file.	توجد مذكرة سارية واحدة.
+active warrants on file.	مذكرات سارية مسجلة.
+The presented ID does not match the licensing record.	الهوية المقدمة لا تطابق سجل الرخص.
+Vehicle reported stolen.	المركبة مبلغ عن سرقتها.
+Active bulletin on this plate.	يوجد تعميم سار على هذه اللوحة.
+Expired	منتهية
+Tags expired.	صلاحية اللوحة منتهية.
+Active	سارية
+Insured	مؤمنة
+Plate comes back clear.	لا ملاحظات على اللوحة.
+Registration and insurance are valid.	التسجيل والتأمين ساريان.
+Registration active.	التسجيل سار.
+Registration suspended.	التسجيل موقوف.
+Insurance valid.	التأمين سار.
+Insurance lapsed.	التأمين منته.
+No warrants on the registered owner.	لا توجد مذكرات بحق المالك المسجل.
+Registered owner has an active warrant.	توجد مذكرة سارية بحق المالك المسجل.
+License valid.	الرخصة سارية.
+License expired.	الرخصة منتهية.
+Copy, stand by for plate check.	علم، انتظر نتيجة فحص اللوحة.
+Serve the ticket you printed first. Both would get the same number.	سلم القسيمة المطبوعة أولا، وإلا حملت القسيمتان الرقم نفسه.
+Run the parked car's plate first.	افحص لوحة السيارة المتوقفة أولا.
+This is not the person you stopped. Ask the driver for ID, then write it from their record.	هذا ليس الشخص الذي أوقفته. اطلب هوية السائق، ثم حرر القسيمة من سجله.
+Left on the vehicle	تركت على المركبة
+Ticket left on the vehicle.	تركت القسيمة على المركبة.
+Warning printed. Take it to the driver, then choose Serve on the wheel.	تمت طباعة الإنذار. خذه إلى السائق، ثم اختر تسليم من القائمة الدائرية.
+Ticket printed. Take it to the driver, then choose Serve on the wheel.	تمت طباعة القسيمة. خذها إلى السائق، ثم اختر تسليم من القائمة الدائرية.
+The evidence could not be saved. Check the MDT database.	تعذر حفظ الأدلة. تحقق من قاعدة بيانات الحاسوب.
+REFUSED TO SIGN	رفض التوقيع
+Signed	تم التوقيع
+The ticket could not be saved. Check the MDT database.	تعذر حفظ القسيمة. تحقق من قاعدة بيانات الحاسوب.
+Select at least one charge.	حدد تهمة واحدة على الأقل.
+Request sent. Awaiting intake confirmation.	تم إرسال الطلب. بانتظار تأكيد الإيداع.
+Stop or cuff a subject first, or use Ask for ID beside a civilian.	أوقف شخصا أو قيده أولا، أو استخدم طلب الهوية بجانب أحد المدنيين.
+Reading the vehicle ahead.	جار قراءة المركبة التي أمامك.
+Enter 1 to 12 plate characters.	أدخل من 1 إلى 12 حرفا من اللوحة.
+Records request failed. Check storage and retry.	فشل طلب السجلات. تحقق من مساحة التخزين وحاول مجددا.
+No readable plate. Enter the visible plate manually.	لا توجد لوحة مقروءة. أدخل اللوحة الظاهرة يدويا.
+Nobody is driving the vehicle ahead.	لا أحد يقود المركبة التي أمامك.
+Dispatch could not check the registration.	تعذر على غرفة العمليات فحص التسجيل.
+Could not open the vehicle registration.	تعذر فتح تسجيل المركبة.
+Name or record number:	الاسم أو رقم السجل:
+Type the plate you can see:	اكتب اللوحة التي تراها:
+Speeding	تجاوز السرعة
+Failure to yield	عدم إعطاء الأولوية
+Driver fled the signaled traffic stop	هرب السائق بعد إشارة التوقف
+Unsafe operation	قيادة غير آمنة
+Vehicle theft	سرقة مركبة
+Identified at the wheel of the reported stolen car	ضبط وهو يقود السيارة المبلغ عن سرقتها
+Evading arrest	الهروب من القبض
+Fled from the officer	هرب من الضابط
+Armed robbery	سطو مسلح
+Armed suspect engaged the officer inside the alarmed store	واجه المشتبه به المسلح الضابط داخل المتجر
+Assault	اعتداء
+Witnessed the suspect attack another person	شوهد المشتبه به يعتدي على شخص آخر
+Aggravated assault	اعتداء مشدد
+Attempted murder	شروع في القتل
+Homicide	قتل
+Resisting arrest	مقاومة القبض
+Identified at the wheel of the car reported in a hit and run	ضبط وهو يقود السيارة المبلغ عنها في حادث صدم وهروب
+Burglary	سطو على مبنى
+Theft	سرقة
+Property damage	إتلاف ممتلكات
+Running a red light	تجاوز الإشارة الحمراء
+Failure to stop	عدم التوقف
+Unsafe lane change	تغيير المسار بشكل غير آمن
+Improper turn	انعطاف غير نظامي
+Following too closely	عدم ترك مسافة كافية
+Wrong-way driving	السير عكس الاتجاه
+Driving without lights	القيادة دون أضواء
+Expired tags	لوحة منتهية الصلاحية
+Suspended registration	تسجيل موقوف
+Lapsed insurance	تأمين منته
+Blocking a driveway	سد مدخل منزل
+Illegal parking	وقوف غير نظامي
+Drug possession	حيازة مخدرات
+Drug dealing	ترويج مخدرات
+Illegal gun possession	حيازة سلاح بلا ترخيص
+Possession of stolen property	حيازة مسروقات
+Forged documents	وثائق مزورة
+Driving under the influence	القيادة تحت التأثير
+Street racing	سباق في الشوارع
+Saw the driver race	شوهد السائق يتسابق
+Reckless driving	قيادة متهورة
+Saw the driver endanger others	شوهد السائق يعرض الآخرين للخطر
+Saw the driver taken from the car	شوهد السائق يجبر على النزول من سيارته
+Saw the robbery	شوهدت عملية السطو
+Domestic battery	عنف أسري
+Assault on an officer	اعتداء على ضابط
+Attacked an officer	هاجم ضابطا
+Disorderly conduct	إخلال بالنظام العام
+Saw the disturbance	شوهد الإخلال بالنظام
+Criminal threats	تهديد جنائي
+Trespassing	تعد على ملكية خاصة
+Public intoxication	سكر في مكان عام
+Child endangerment	تعريض طفل للخطر
+Driving on a suspended license	القيادة برخصة موقوفة
+Obstructing an officer	إعاقة عمل ضابط
+Discharging a firearm in public	إطلاق النار في مكان عام
+Saw the shots fired	شوهد إطلاق النار
+Your totals:	إجمالي أعمالك:
+charges filed,	تهم موجهة،
+Fine issued	صدرت غرامة
+Finish the current patrol action first.	أكمل الإجراء الحالي أولا.
+Additional unit queued for dispatch.	أضيفت وحدة أخرى إلى قائمة الإرسال.
+This request is already pending.	هذا الطلب قيد الانتظار بالفعل.
+Dispatch queue full. Wait for a unit acknowledgment.	قائمة غرفة العمليات ممتلئة. انتظر رد إحدى الوحدات.
+Request queued for dispatch.	أضيف الطلب إلى قائمة غرفة العمليات.
+Jail	السجن
+Service pistol - Klose K17	مسدس الخدمة - Klose K17
+Shocker stun gun	مسدس صاعق Shocker
+Baton	هراوة
+Pump action shotgun	بندقية خرطوش
+Flashlight	مصباح يدوي
+Carbine rifle	بندقية كاربين
+Robbery dispatch	إرسال بلاغ السطو
+Wanted-level control unavailable on this build.	التحكم في مستوى المطلوبية غير متاح في هذا الإصدار.
+Intake cancelled. Subject unavailable.	تم إلغاء الإيداع. الموقوف غير متاح.
+This subject is required by another script.	هذا الشخص يستخدمه نظام آخر في اللعبة.
+Prisoner transfer unavailable on this build.	نقل الموقوفين غير متاح في هذا الإصدار.
+Choose charges in the booking screen first.	اختر التهم من شاشة الإيداع أولا.
+MDT could not file charges. Intake paused; subject retained.	تعذر على الحاسوب توجيه التهم. توقف الإيداع مؤقتا، والموقوف ما زال في عهدتك.
+Charges filed. Intake transfer unconfirmed; retry with the same charges.	وجهت التهم. لم يتأكد تسليم الموقوف، حاول مجددا بالتهم نفسها.
+Prisoner booked. Charges and hearing dates are in the MDT.	أودع الموقوف السجن. التهم ومواعيد الجلسات في حاسوب الدورية.
+Running tackle. Stay on the subject.	جار طرح الهارب أرضا. ابق قريبا منه.
+Put the phone away to tackle.	أبعد الهاتف لتتمكن من طرح الشخص أرضا.
+Wait for the arrest to finish.	انتظر حتى تنتهي عملية القبض.
+Tackle on foot only.	الطرح أرضا متاح سيرا فقط.
+Run at the person to tackle.	اركض نحو الشخص لطرحه أرضا.
+Finish the current stop or handoff first.	أكمل الإيقاف أو التسليم الحالي أولا.
+No one to tackle ahead within reach. Run straight at the person.	لا يوجد أمامك من يمكن طرحه أرضا. اركض نحو الشخص مباشرة.
+Stand beside the car to take the prisoner out.	قف بجانب السيارة لإنزال الموقوف.
+Stop the car to take the prisoner out.	أوقف السيارة لإنزال الموقوف.
+Prisoner stepping out.	الموقوف ينزل.
+Target changed or out of reach.	تغير الهدف أو أصبح بعيدا.
+Passenger door changed. Try again.	تغير باب الراكب. حاول مجددا.
+Step outside to order a civilian to freeze.	انزل من المركبة لتوجيه أمر التوقف إلى أحد المدنيين.
+No civilian within 7 m. Face or aim at a person on foot.	لا يوجد مدني ضمن 7 م. واجه شخصا على قدميه أو صوب نحوه.
+That subject is already under an order.	هذا الشخص تلقى أمرا بالفعل.
+Freeze order repeated.	تكرر أمر التوقف.
+Freeze order repeated. Approach to cuff.	تكرر أمر التوقف. اقترب لتقييده.
+Freeze order issued.	صدر أمر التوقف.
+Move closer or finish the current handoff first.	اقترب أكثر أو أكمل التسليم الحالي أولا.
+Subject released.	تم إطلاق سراح الشخص.
+Target changed. Aim at the stopped person.	تغير الهدف. صوب نحو الشخص المتوقف.
+Finish the current arrest or handoff first. Freeze remains active.	أكمل القبض أو التسليم الحالي أولا. أمر التوقف ما زال ساريا.
+Stand beside a living subject outside a vehicle to cuff.	قف بجانب شخص حي خارج المركبة لتقييده.
+An arrest is already in progress.	توجد عملية قبض جارية بالفعل.
+No subject. Issue a freeze order first.	لا يوجد شخص محدد. وجه أمر التوقف أولا.
+Subject already in custody or arrest in progress.	الشخص موقوف بالفعل أو يجري القبض عليه.
+Aim at the current subject, or order this person to freeze first.	صوب نحو الشخص الحالي، أو وجه أمر التوقف إلى هذا الشخص أولا.
+Cuffing downed subject. Waiting for confirmation.	جار تقييد الشخص الساقط. بانتظار التأكيد.
+Arrest task started. Waiting for cuffs.	بدأ القبض. بانتظار الأصفاد.
+Stop the subject or confirm handcuffs before searching.	أوقف الشخص أو تأكد من تقييده قبل التفتيش.
+Stand beside the subject on foot to search.	قف بجانب الشخص على قدميك لتفتيشه.
+Search found:	نتيجة التفتيش:
+Wait for the game to confirm handcuffs.	انتظر حتى تؤكد اللعبة وضع الأصفاد.
+Wait for the subject to be put down.	انتظر حتى ينزل الشخص على الأرض.
+Transport assigned. Leave the prisoner for the collecting officer.	كلفت مركبة النقل. اترك الموقوف للضابط الذي سيستلمه.
+Subject assigned to a passenger seat.	خصص للموقوف مقعد راكب.
+Escort ended.	انتهى الاقتياد.
+Stand beside the cuffed subject outside the vehicle.	قف بجانب الموقوف المقيد خارج المركبة.
+Use the game's Pick up prompt for an injured subject.	استخدم خيار الحمل الظاهر في اللعبة للشخص المصاب.
+Put down the item in your hands before escorting.	ضع ما في يديك قبل الاقتياد.
+Subject is attached or held. Wait for release.	الشخص ممسوك أو مربوط. انتظر حتى يفلت.
+Carry task is busy. Wait and retry.	الحمل قيد التنفيذ. انتظر وحاول مجددا.
+Escort unavailable. Wait for the arrest to finish and try again.	الاقتياد غير متاح. انتظر حتى تنتهي عملية القبض وحاول مجددا.
+Walking escort requested.	تم طلب الاقتياد سيرا على الأقدام.
+Securing the passenger seat.	جار تجهيز مقعد الراكب.
+Wait for the subject to be put down before seating.	انتظر حتى ينزل الموقوف على الأرض قبل إركابه.
+Bring the subject within reach of the passenger door.	قرب الموقوف من باب الراكب.
+Wait for the prisoner beside the door.	انتظر الموقوف بجانب الباب.
+No eligible passenger seat is free.	لا يوجد مقعد راكب مناسب خال.
+No stopped vehicle within 7 m of the escort.	لا توجد مركبة متوقفة ضمن 7 م من الموقوف.
+No vehicle within 7 m of the escort.	لا توجد مركبة ضمن 7 م من الموقوف.
+That seat is taken by the K9. Choose another door.	هذا المقعد يشغله K9. اختر بابا آخر.
+That seat is held for another prisoner. Choose another door.	هذا المقعد محجوز لموقوف آخر. اختر بابا آخر.
+Passenger seat unavailable. Escort resumed.	مقعد الراكب غير متاح. استؤنف الاقتياد.
+Passenger placement unconfirmed. Check the subject.	لم يتأكد جلوس الراكب. تحقق من الموقوف.
+Subject is still being moved.	الموقوف ما زال ينقل.
+Subject seated in front passenger seat.	جلس الموقوف في المقعد الأمامي.
+Subject seated in rear passenger seat.	جلس الموقوف في المقعد الخلفي.
+Bring the subject to the jail intake.	أحضر الموقوف إلى قسم الإيداع في السجن.
+Wait for the subject to be put down before booking.	انتظر حتى ينزل الموقوف على الأرض قبل إيداعه.
+Passenger seat lost. Check the subject before continuing transport.	فقد مقعد الراكب. تحقق من الموقوف قبل متابعة النقل.
+Could not verify a prisoner's cuffs after put-down.	تعذر التحقق من أصفاد أحد الموقوفين بعد إنزاله.
+Subject broke free. Pursue and cuff again.	أفلت الموقوف. لاحقه وقيده مجددا.
+Subject resisted. Arrest interrupted. Try again.	قاوم الشخص وانقطع القبض. حاول مجددا.
+Tackle unavailable or interrupted. No cuffs applied.	الطرح أرضا غير متاح أو انقطع. لم توضع الأصفاد.
+Subject retained. Could not verify cuffs after put-down.	الموقوف ما زال في عهدتك. تعذر التحقق من الأصفاد بعد إنزاله.
+Freeze ended. Subject unavailable.	انتهى أمر التوقف. الشخص غير متاح.
+Arrest cancelled. Another interaction took priority.	تم إلغاء القبض. بدأ تفاعل آخر له الأولوية.
+Arrest cancelled. Check the subject and try again.	تم إلغاء القبض. تحقق من الشخص وحاول مجددا.
+Native interaction still active. Handoff cancelled.	تفاعل اللعبة ما زال جاريا. تم إلغاء التسليم.
+Handcuffs confirmed.	تأكد وضع الأصفاد.
+Arrest timed out. No handoff made.	انتهى وقت القبض. لم يتم التسليم.
+Game did not confirm cuffs. Target the subject again to retry.	لم تؤكد اللعبة وضع الأصفاد. صوب نحو الشخص مجددا للمحاولة.
+Subject escaped.	هرب الموقوف.
+Escort interrupted. Return to the cuffed subject.	انقطع الاقتياد. عد إلى الموقوف المقيد.
+Finish the arrest or escort first, then request this item.	أكمل القبض أو الاقتياد أولا، ثم اطلب هذه القطعة.
+Equipment unavailable for this game build.	التجهيزات غير متاحة في هذا الإصدار من اللعبة.
+Inventory refused this item. Check carry capacity.	رفضت الحقيبة هذه القطعة. تحقق من سعة الحمل.
+Inventory did not confirm issue.	لم يتأكد استلام القطعة.
+Item issued. Ammo capacity unavailable.	استلمت القطعة. سعة الذخيرة غير متاحة.
+Item issued. Ammo refill unconfirmed.	استلمت القطعة. لم تتأكد تعبئة الذخيرة.
+Item issued. Reserve ammo full.	استلمت القطعة. الذخيرة الاحتياطية كاملة.
+Item issued.	استلمت القطعة.
+Already in your story character.	أنت بشخصية القصة بالفعل.
+Waiting for the player to restore the uniform.	بانتظار اللاعب لاستعادة الزي.
+Story character unavailable. Retry restoration.	شخصية القصة غير متاحة. حاول استعادتها مجددا.
+Story character switch unconfirmed. Retry.	لم يتأكد الانتقال إلى شخصية القصة. حاول مجددا.
+Story character restored.	استعيدت شخصية القصة.
+Motorcycle uniform	زي الدراجات النارية
+Change hat	تغيير القبعة
+Change shirt	تغيير القميص
+Vest on / off	لبس السترة / خلعها
+Finish the stop or arrest before restoring your character.	أكمل الإيقاف أو القبض قبل استعادة شخصيتك.
+Finish the stop and stand at the locker on foot.	أكمل الإيقاف ثم قف عند الخزانة على قدميك.
+Police model switching unavailable in this build.	تبديل شخصية الشرطي غير متاح في هذا الإصدار.
+Police model unavailable in this build.	شخصية الشرطي غير متاحة في هذا الإصدار.
+Character changed. Retry at the locker.	تغيرت الشخصية. حاول مجددا عند الخزانة.
+Already wearing this police model.	أنت بشخصية الشرطي هذه بالفعل.
+Wait for Jason or Lucia in free roam before changing uniform.	انتظر العودة إلى Jason أو Lucia في وضع التجوال الحر قبل تغيير الزي.
+Police model could not load.	تعذر تحميل شخصية الشرطي.
+Restore	استعد ملابس
+'s outfit before switching.	، ثم بدل الشخصية.
+Game declined the police model switch.	رفضت اللعبة تبديل شخصية الشرطي.
+Police model equipped.	تم تطبيق شخصية الشرطي.
+Scene contact unavailable: ViceHook has no ped spawner.	تعذر إحضار مقدم البلاغ: لا يدعم ViceHook إنشاء الأشخاص.
+Approach the call marker on foot to meet the contact.	اقترب من علامة البلاغ على قدميك لمقابلة الشخص.
+Walk a few steps near the marker to give the contact room.	تحرك بضع خطوات قرب العلامة لإفساح المجال للشخص.
+Possible ATM suspect on scene. Approach the subject marker.	مشتبه به محتمل عند الصراف. اقترب من علامة الشخص.
+Reporting party on scene. Approach the contact marker.	مقدم البلاغ في الموقع. اقترب من علامته.
+Scene contact could not spawn. Dispatch will retry.	تعذر ظهور مقدم البلاغ. ستعيد غرفة العمليات المحاولة.
+Drive a patrol car onto the workshop point.	قد سيارة دورية إلى نقطة الورشة.
+No compatible patrol equipment for this vehicle.	لا توجد تجهيزات دورية متوافقة مع هذه المركبة.
+Factory finish. This kit exposes no editable primary paint.	طلاء المصنع. لا يتيح هذا الطقم تعديل الطلاء الأساسي.
+Primary paint fitted and confirmed.	تم تغيير الطلاء الأساسي وتأكيده.
+This vehicle has no roof light bar.	لا يوجد في هذه المركبة شريط أضواء على السقف.
+A motorcycle has no place for the scanner.	لا مكان للماسح في الدراجة النارية.
+No verified police scanner for this preset.	لا يوجد ماسح شرطة مؤكد لهذا الإعداد.
+This department has one livery for this car.	لدى هذه الإدارة تصميم واحد لهذه السيارة.
+The game has no police livery for this car.	لا توجد في اللعبة ملصقات شرطة لهذه السيارة.
+Patrol livery already fitted.	ملصقات الدورية موجودة بالفعل.
+This vehicle equipment slot is unavailable.	موضع هذه القطعة في المركبة غير متاح.
+Scanner hardware removed.	أزيل الماسح.
+Scanner hardware fitted.	تم تركيب الماسح.
+Equipment removed.	أزيلت القطعة.
+Equipment fitted.	تم تركيب القطعة.
+The game did not confirm the equipment change.	لم تؤكد اللعبة تغيير التجهيزات.
+Unknown lighting preset.	إعداد إضاءة غير معروف.
+Take the driver seat of your issued patrol vehicle.	اجلس في مقعد السائق في سيارة الدورية المسلمة إليك.
+VIbrant FR is still checking this vehicle. Try again shortly.	ما زال VIbrant FR يفحص هذه المركبة. حاول مجددا بعد قليل.
+VIbrant FR doesn't support this vehicle. Native lighting only.	لا يدعم VIbrant FR هذه المركبة. أضواء اللعبة الأصلية فقط.
+VIbrant FR is unavailable. Native lighting only.	VIbrant FR غير متاح. أضواء اللعبة الأصلية فقط.
+VIbrant FR isn't loaded. Native lighting only.	لم يحمل VIbrant FR. أضواء اللعبة الأصلية فقط.
+VIbrant FR hasn't checked this vehicle yet. Try again shortly.	لم يفحص VIbrant FR هذه المركبة بعد. حاول مجددا بعد قليل.
+isn't available on this vehicle.	غير متاح في هذه المركبة.
+No VIbrant FR presets on this vehicle.	لا توجد إعدادات VIbrant FR لهذه المركبة.
+selected. Turn on the emergency lights with N.	محدد الآن. شغل أضواء الطوارئ بمفتاح N.
+Step outside and approach the person or their window.	انزل من المركبة واقترب من الشخص أو نافذته.
+Stand beside the person or their window and face them. Aim to choose between people.	قف بجانب الشخص أو نافذته وواجهه. صوب للاختيار بين الأشخاص.
+ID request cancelled. Shift ended.	تم إلغاء طلب الهوية. انتهت المناوبة.
+Subject presented identification.	قدم الشخص هويته.
+Dispatch. No patrol unit available. Try again shortly.	معك غرفة العمليات. لا توجد دورية متاحة. حاول مجددا بعد قليل.
+Plate scanner	قارئ اللوحات
+Rear plate scanner	قارئ اللوحات الخلفي
+Radar lock	تثبيت الرادار
+plate unread	لم تقرأ اللوحة
+Transport dispatched.	أرسلت مركبة النقل.
+Prisoner is in escort or transport.	الموقوف قيد الاقتياد أو النقل.
+Finish the current arrest or handoff first.	أكمل القبض أو التسليم الحالي أولا.
+That person is not in your custody.	هذا الشخص ليس في عهدتك.
+Cuffs kept. Pause, then press again to release.	بقيت الأصفاد. انتظر لحظة ثم اضغط مجددا لفكها.
+Freeze released.	تم إلغاء أمر التوقف.
+Subject is in custody. Use the cuff key.	الشخص موقوف. استخدم مفتاح الأصفاد.
+Go on duty first.	ابدأ الخدمة أولا.
+Player unavailable. Retry in free roam.	اللاعب غير متاح. حاول مجددا في وضع التجوال الحر.
+Order this person to freeze first.	وجه أمر التوقف إلى هذا الشخص أولا.
+Take the driver seat of a patrol vehicle.	اجلس في مقعد السائق في سيارة دورية.
+ALPR and lidar on.	يعمل قارئ اللوحات والليدار.
+ALPR and lidar off.	توقف قارئ اللوحات والليدار.
+Radar lock released.	تم إلغاء تثبيت الرادار.
+Turn on the radar in your patrol car first.	شغل الرادار في سيارة الدورية أولا.
+No moving vehicle on the radar.	لا توجد مركبة متحركة على الرادار.
+Locked	مثبت
+Field target changed. Face the person or vehicle and try again.	تغير الهدف. واجه الشخص أو المركبة وحاول مجددا.
+The stopped vehicle cannot be moved right now.	لا يمكن نقل المركبة المتوقفة الآن.
+GPS pin changed. No vehicle was moved.	تغير دبوس GPS. لم تنقل أي مركبة.
+No vehicle directly ahead or stopped alongside.	لا توجد مركبة أمامك مباشرة أو متوقفة بجانبك.
+The vehicle ahead changed. Open the wheel again.	تغيرت المركبة التي أمامك. افتح القائمة الدائرية مجددا.
+Plate unreadable. Enter the visible plate in the MDT.	اللوحة غير مقروءة. أدخل اللوحة الظاهرة في حاسوب الدورية.
+Plate read:	قرئت اللوحة:
+Vehicle changed. Aim at the one to search and try again.	تغيرت المركبة. صوب نحو المركبة المراد تفتيشها وحاول مجددا.
+Stand beside a stationary civilian vehicle to search it.	قف بجانب مركبة مدنية متوقفة لتفتيشها.
+location is unset in Florinida FR-station.ini.	لم يحدد موقعه في Florinida FR-station.ini.
+Go to the	توجه إلى
+Booking subject changed. Select the prisoner again.	تغير الموقوف المراد إيداعه. حدده مجددا.
+Select at least one criminal charge.	حدد تهمة جنائية واحدة على الأقل.
+Charges already filed. Retry the original booking.	وجهت التهم بالفعل. أعد محاولة الإيداع الأصلية.
+Vehicle spawning unavailable in this runtime.	إنشاء المركبات غير متاح في هذا الإصدار.
+Fleet ignition or ownership interface unavailable on this build.	واجهة تشغيل مركبات الأسطول أو ملكيتها غير متاحة في هذا الإصدار.
+Set MotorPoolSpawn in Florinida FR-station.ini.	اضبط MotorPoolSpawn في Florinida FR-station.ini.
+Station patrol vehicle ready. Original police kit retained.	سيارة الدورية جاهزة. بقيت تجهيزات الشرطة الأصلية.
+Station vehicle selected. Driver seat unconfirmed.	تم اختيار مركبة المركز. لم يتأكد مقعد السائق.
+Step clear of the vehicle pad.	ابتعد عن موقف التسليم.
+Vehicle pad occupied.	موقف التسليم مشغول.
+Vehicle request cancelled. Officer unavailable.	تم إلغاء طلب المركبة. الضابط غير متاح.
+Fleet model did not load. Select another vehicle or retry.	لم يحمل طراز المركبة. اختر مركبة أخرى أو حاول مجددا.
+Vehicle request cancelled. Return to the pickup.	تم إلغاء طلب المركبة. عد إلى نقطة الاستلام.
+Marked vehicle equipment unavailable in this build.	تجهيزات الدوريات غير متاحة في هذا الإصدار.
+Vehicle pad blocked. Move the cars outside the motor pool.	موقف التسليم مسدود. حرك السيارات الموجودة خارج موقف الدوريات.
+Vehicle pad blocked. No clear parking space confirmed.	موقف التسليم مسدود. لم يتأكد وجود مكان خال.
+The game declined this vehicle model.	رفضت اللعبة طراز هذه المركبة.
+Game did not confirm the factory police kit, wheels, livery and light bar.	لم تؤكد اللعبة طقم الشرطة الأصلي والعجلات والملصقات وشريط الأضواء.
+Game did not confirm patrol	لم تؤكد اللعبة طلاء الدورية
+on this	على هذه المركبة
+Request the vehicle again.	اطلب المركبة مجددا.
+Vehicle on pad. Officer unavailable for pickup.	المركبة في موقف التسليم. الضابط غير متاح للاستلام.
+Vehicle on pad. Driver seat occupied.	المركبة في موقف التسليم. مقعد السائق مشغول.
+Vehicle ready. You are in the driver seat.	المركبة جاهزة. أنت في مقعد السائق.
+Vehicle issued. Rechecking patrol white.	تم تسليم المركبة. جار التحقق مجددا من الأبيض.
+Driver seat unconfirmed. Check the vehicle pad.	لم يتأكد مقعد السائق. تحقق من موقف التسليم.
+Winch interface unavailable.	واجهة الرافعة غير متاحة.
+A service interface is unavailable on this build.	إحدى واجهات الخدمة غير متاحة في هذا الإصدار.
+Scene interface unavailable on this build. Request relief.	واجهة الموقع غير متاحة في هذا الإصدار. اطلب إعفاءك من البلاغ.
+Siren and wanted-level control stopped. Restart the game to continue.	توقف التحكم في الصفارة ومستوى المطلوبية. أعد تشغيل اللعبة للمتابعة.
+Patrol script restarted. Anyone in custody was released.	أعيد تشغيل نظام الدورية. تم إطلاق سراح جميع الموقوفين.
+Patrol script stopped. Restart the game to continue.	توقف نظام الدورية. أعد تشغيل اللعبة للمتابعة.
+Holster	الجراب
+Locations	المواقع
+(missing)	(مفقود)
+Fleet	الأسطول
+Restore story character	استعادة شخصية القصة
+Serve the printed ticket first.	سلم القسيمة المطبوعة أولا.
+The driver is gone.	السائق لم يعد موجودا.
+Waiting for the compatible patrol runtime and story gameplay.	بانتظار بيئة تشغيل الدورية المتوافقة وبدء اللعب في القصة.
+Patrol waiting for ViceHook and story gameplay.	الدورية بانتظار ViceHook وبدء اللعب في القصة.
+Use the traffic stop menu to move the vehicle.	استخدم قائمة الإيقاف المروري لنقل المركبة.
+Invalid intake action.	إجراء إيداع غير صالح.
+Wheel target changed. Open the wheel again.	تغير هدف القائمة الدائرية. افتحها مجددا.
+RADIO	اللاسلكي
+Alt + row	Alt + الصف
+Enter Select	Enter اختيار
+F2 Cycle	F2 تبديل
+F3 / Y Bind	F3 / Y تعيين
+Keyboard	لوحة المفاتيح
+Unbound	غير معين
+Key	مفتاح
+No controller	بلا يد تحكم
+Left stick click	ضغط العصا اليسرى
+Right stick click	ضغط العصا اليمنى
+Police motor pool | Press	موقف دوريات الشرطة | اضغط
+for vehicles	لعرض المركبات
+Police motor pool | Station services	موقف دوريات الشرطة | خدمات المركز
+Y starts controller binding. Choose another.	الزر Y يبدأ تعيين يد التحكم. اختر زرا آخر.
+D-pad Left and Right are target actions. Choose another.	D-pad Left و Right مخصصان لإجراءات الهدف. اختر زرا آخر.
+Conflicts with	يتعارض مع
+Choose another.	اختر غيره.
+Rear tow (flatbed)	سحب خلفي (شاحنة مسطحة)
+Tow truck (hook)	شاحنة سحب (خطاف)
+Search and evidence	التفتيش والأدلة
+Occupants and searches	الركاب والتفتيش
+Driver and vehicle	السائق والمركبة
+Search nearby vehicle	تفتيش مركبة قريبة
+Place cone	وضع قمع
+Place barrier	وضع حاجز
+Remove cones and barriers	إزالة الأقماع والحواجز
+Photograph evidence	تصوير الأدلة
+Collect evidence	جمع الأدلة
+Take evidence bags	أخذ أكياس الأدلة
+Toggle ALPR and lidar	تشغيل / إيقاف قارئ اللوحات والليدار
+Toggle scanner hardware	تركيب / إزالة الماسح
+Put in car	إركاب في السيارة
+Put in or take out of car	إركاب في السيارة أو إنزال
+Pattern / Default	النمط / الافتراضي
+Pattern / Scene	النمط / الموقع
+Pattern / Cruise	النمط / التجول
+Pattern / Parked	النمط / الوقوف
+Pattern / Pursuit	النمط / المطاردة
+F (native)	F (مفتاح اللعبة)
+Every key is on its default	جميع المفاتيح على إعدادها الافتراضي
+]. Press a key or pad buttons. Esc/Y cancel, Del clears key, hold Y clears pad.	]. اضغط مفتاحا أو أزرار يد التحكم. Esc/Y للإلغاء، Del لمسح المفتاح، واستمر في ضغط Y لمسح زر اليد.
+Tow works on foot. You can share this key with ALPR and lidar. F also enables tow at the doors.	السحب متاح سيرا على الأقدام. يمكن أن يشترك في المفتاح نفسه مع قارئ اللوحات والليدار. يعمل F أيضا للسحب عند الأبواب.
+Settings rows cannot be bound.	لا يمكن تعيين مفاتيح لصفوف الإعدادات.
+Choose an action to bind.	اختر إجراء لتعيين مفتاح له.
+Choose a replacement for this navigation key.	اختر بديلا لمفتاح التنقل هذا.
+That key is unavailable. Choose another.	هذا المفتاح غير متاح. اختر غيره.
+Binding kept.	بقي التعيين كما هو.
+That key is already bound. Choose another.	هذا المفتاح مستخدم بالفعل. اختر غيره.
+Could not save hotkeys to the mod settings.	تعذر حفظ المفاتيح في إعدادات المود.
+Shortcut cleared.	تم مسح الاختصار.
+Shortcut saved:	تم حفظ الاختصار:
+Choose a replacement for this navigation button.	اختر بديلا لزر التنقل هذا.
+Could not save the controller binding to the mod settings.	تعذر حفظ تعيين يد التحكم في إعدادات المود.
+Controller	يد التحكم
+Controller saved:	تم حفظ زر يد التحكم:
+Controller binding cleared.	تم مسح تعيين يد التحكم.
+Binding cancelled.	تم إلغاء التعيين.
+No action with that row number.	لا يوجد إجراء بهذا الرقم.
+Action	الإجراء
+release Alt to select.	اترك Alt للاختيار.
+Release to bind	اترك الزر للتعيين
+Release to clear the controller binding.	اترك الزر لمسح تعيين يد التحكم.
+Release to cancel. Keep holding Y to clear the controller binding.	اترك الزر للإلغاء. استمر في ضغط Y لمسح تعيين يد التحكم.
+Person in reach	شخص في متناولك
+Nobody in reach	لا أحد في متناولك
+Talk	محادثة
+Person ahead	شخص أمامك
+Face a person first	واجه شخصا أولا
+Open MDT	فتح الحاسوب
+Records and reports	السجلات والتقارير
+Next Step	الخطوة التالية
+At this scene	في هذا الموقع
+Serve	تسليم
+Hand over the ticket	تسليم القسيمة للسائق
+Photograph the evidence	تصوير الأدلة
+Collect	جمع
+Bag the evidence	وضع الأدلة في كيس
+Bags	الأكياس
+Store or take bags	تخزين الأكياس أو أخذها
+Dismiss Partner	صرف الزميل
+Your partner leaves	يغادر زميلك
+Call Partner	استدعاء زميل
+An officer joins you	ينضم إليك ضابط
+Backup	الدعم
+Ground unit	وحدة أرضية
+Book at Jail	إيداع السجن
+Review charges in MDT	مراجعة التهم في الحاسوب
+Request ID	طلب الهوية
+Prisoner	موقوف
+Search	تفتيش
+Stop Escort	إنهاء الاقتياد
+Escort	اقتياد
+Take Out	إنزال
+Seat	إركاب
+Injured person	مصاب
+Driver Out	إنزال السائق
+Find a new spot	مكان آخر
+Move the stopped vehicle	نقل المركبة المتوقفة
+Search Vehicle	تفتيش المركبة
+Stopped vehicle	المركبة المتوقفة
+Marked vehicle	المركبة المحددة
+End Stop	إنهاء الإيقاف
+Release the driver	السماح للسائق بالمغادرة
+Run Plate	فحص اللوحة
+Vehicle plate	لوحة المركبة
+Cuff	تقييد
+Frozen subject	الشخص المتوقف
+Freeze	أمر بالتوقف
+Pull Over	إيقاف المركبة
+Vehicle ahead	المركبة أمامك
+Radar	الرادار
+Radar and plate reader	الرادار وقارئ اللوحات
+Lock Speed	تثبيت السرعة
+Fastest car, or release	أسرع سيارة، أو إلغاء
+Air unit	وحدة جوية
+Roadblock	حاجز طريق
+Suspect vehicle	مركبة المشتبه به
+On foot	على قدميك
+Patrol	الدورية
+Pursuit	المطاردة
+Choose an action	اختر إجراء
+Jail intake	قسم الإيداع
+Not available now	غير متاح الآن
+Aimed suspect	المشتبه به المستهدف
+Aim at a suspect first	صوب نحو مشتبه به أولا
+No K9 deployed	لا يوجد K9 معك
+K9 is in the car	K9 في السيارة
+K9 at your side	K9 بجانبك
+Recall K9	استدعاء K9
+Call the dog to heel	إعادة الكلب إلى جانبك
+Spawn K9	إحضار K9
+Flat ground nearby	أرض مستوية قريبة
+Step out on foot first	انزل من المركبة أولا
+Track	تعقب
+Adopt K9	تبني K9
+Dog in front of you	الكلب الذي أمامك
+Aim at a police dog	صوب نحو كلب شرطة
+Exit Car	إنزال الكلب
+Stop before the dog exits	توقف قبل نزول الكلب
+Enter Car	إركاب الكلب
+Board the patrol car	صعود سيارة الدورية
+In front of you	أمامك
+Cabin, or trunk from behind	المقصورة، أو الصندوق من الخلف
+Breath Test	اختبار النفس
+The driver you stopped	السائق الذي أوقفته
+Remove Cones	إزالة الأقماع
+All cones and barriers	جميع الأقماع والحواجز
+From your patrol car's trunk	من صندوق سيارة الدورية
+Scene tools	أدوات الموقع
+Choose a K9 command	اختر أمرا للكلب K9
+K9 ready	K9 جاهز
+MAIN	الرئيسية
+Release to select	اترك الزر للاختيار
+to cancel	للإلغاء
+Booking target changed. Select the prisoner and open the wheel again.	تغير الموقوف المراد إيداعه. حدده وافتح القائمة الدائرية مجددا.
+That person moved away. Face them and open the wheel again.	ابتعد ذلك الشخص. واجهه وافتح القائمة الدائرية مجددا.
+Situation changed. Open the wheel again.	تغير الموقف. افتح القائمة الدائرية مجددا.
+Radar auto lock: Off	تثبيت الرادار التلقائي: معطل
+Radar auto lock: over 30 mph	تثبيت الرادار التلقائي: فوق 30 mph
+Radar auto lock: over 40 mph	تثبيت الرادار التلقائي: فوق 40 mph
+Radar auto lock: over 50 mph	تثبيت الرادار التلقائي: فوق 50 mph
+Radar auto lock: over 60 mph	تثبيت الرادار التلقائي: فوق 60 mph
+Radar auto lock: over 70 mph	تثبيت الرادار التلقائي: فوق 70 mph
+Radar auto lock: over 80 mph	تثبيت الرادار التلقائي: فوق 80 mph
+Radar auto lock: over 90 mph	تثبيت الرادار التلقائي: فوق 90 mph
+Radar auto lock: over 100 mph	تثبيت الرادار التلقائي: فوق 100 mph
+Siren volume: 25%	صوت الصفارة: 25%
+Siren volume: 50%	صوت الصفارة: 50%
+Siren volume: 75%	صوت الصفارة: 75%
+Siren volume: 100%	صوت الصفارة: 100%
+Siren box: Hidden	لوحة الصفارة: مخفية
+Siren box: Shown	لوحة الصفارة: ظاهرة
+Reflections: Off	الانعكاسات: معطلة
+Reflections: Low	الانعكاسات: منخفضة
+Reflections: Medium	الانعكاسات: متوسطة
+Reflections: High	الانعكاسات: عالية
+Light reach: Short	مدى الضوء: قصير
+Light reach: Medium	مدى الضوء: متوسط
+Light reach: Long	مدى الضوء: طويل
+Body camera on / off	تشغيل / إيقاف كاميرا الجسم
+No transmissions this shift	لا توجد رسائل لاسلكية في هذه المناوبة
+Officer down	إصابة ضابط
+Man with a machine gun	رجل يحمل رشاشا
+Assist on a pursuit	مساندة في مطاردة
+Road rage	شجار طريق
+Assist on a felony stop	مساندة في إيقاف مطلوب
+Assist on a traffic stop	مساندة في إيقاف مروري
+No cleared calls yet	لا توجد بلاغات منتهية بعد
+Radio plate check	فحص اللوحة باللاسلكي
+Use GPS pin for stop	استخدام دبوس GPS للإيقاف
+Adopt focused dog	تبني الكلب المحدد
+Heal K9	علاج K9
+Track target	تعقب الهدف
+Contain target	محاصرة الهدف
+Tackle target	طرح الهدف أرضا
+Attack target (lethal)	مهاجمة الهدف (قاتل)
+Load K9 into vehicle	إركاب K9 في المركبة
+Unload K9	إنزال K9
+Toggle auto ride	تبديل الركوب التلقائي
+Toggle follow distance	تبديل مسافة المتابعة
+Dismiss K9	صرف K9
+Shift notebook	دفتر المناوبة
+Police services	خدمات الشرطة
+Request assistance	طلب المساعدة
+Talk to person	التحدث مع الشخص
+Airship	المنطاد
+Fire department	الإطفاء
+Load onto flatbed	تحميل على الشاحنة المسطحة
+Radio traffic	رسائل اللاسلكي
+Dismiss responding units	صرف الوحدات القادمة
+Cancel recovery	إلغاء السحب
+Motorcycle backup	دعم بدراجة نارية
+Roadblock with spikes	حاجز طريق مع مسامير
+Partner, call or dismiss	الزميل، استدعاء أو صرف
+Ask for ID	طلب الهوية
+Custody and transport	التوقيف والنقل
+Hotkeys	المفاتيح
+My changed keys	المفاتيح التي غيرتها
+Scene and evidence	الموقع والأدلة
+End traffic stop	إنهاء الإيقاف المروري
+Radar and plate reader on / off	تشغيل / إيقاف الرادار وقارئ اللوحات
+Lock or release radar speed	تثبيت سرعة الرادار أو إلغاؤها
+K9 Patrol	دورية K9
+Order driver out	أمر السائق بالنزول
+Order passengers out	أمر الركاب بالنزول
+Search stopped occupants	تفتيش من في المركبة المتوقفة
+Serve printed ticket	تسليم القسيمة المطبوعة
+Store or take evidence bags	تخزين أكياس الأدلة أو أخذها
+Order to freeze	أمر بالتوقف
+Emergency lighting	أضواء الطوارئ
+Dispatch settings	إعدادات العمليات
+Cuff subject	تقييد الشخص
+Search stopped subject	تفتيش الشخص المتوقف
+Walking escort	اقتياد سيرا
+Request prisoner pickup	طلب نقل الموقوف
+Book at jail intake	الإيداع في السجن
+Release subject	إطلاق سراح الشخص
+Vehicle motor pool	موقف الدوريات
+Vehicle workshop	ورشة المركبات
+Next livery	الملصقات التالية
+Fit patrol livery	تركيب ملصقات الدورية
+Paint: Patrol white	الطلاء: أبيض الدورية
+Paint: Midnight black	الطلاء: أسود داكن
+Paint: Navy	الطلاء: كحلي
+Paint: Silver	الطلاء: فضي
+Toggle roof light bar	تركيب / إزالة أضواء السقف
+Change patrol wheels	تغيير عجلات الدورية
+Use this car's wheels for new units	اعتماد عجلات هذه السيارة للوحدات الجديدة
+No verified items	لا توجد قطع مؤكدة
+Show XYZ	إظهار XYZ
+Show XYZH	إظهار XYZH
+Copy current XYZ	نسخ XYZ الحالي
+Copy current XYZH	نسخ XYZH الحالي
+TP to waypoint	الانتقال إلى النقطة
+TP to coords	انتقال إلى الإحداثيات
+Log my XYZ	تسجيل XYZ
+Teleport	انتقال
+Paste XYZ	لصق XYZ
+Type with D-pad	الكتابة باستخدام D-pad
+Teleport to Station	الانتقال إلى المركز
+Go off duty	الخروج من الخدمة
+Police	الشرطة
+Sheriff	الشريف
+Request dispatch	طلب بلاغ
+Set busy	تعيين مشغول
+Dispatch board	لوحة البلاغات
+Set available	تعيين متاح
+Accept call	قبول البلاغ
+Decline call	رفض البلاغ
+Set call waypoint again	إعادة تحديد موقع البلاغ
+File call outcome	تسجيل نتيجة البلاغ
+Request relief and stand down	طلب الإعفاء والانسحاب
+Radio report	تقرير لاسلكي
+Clear scene	مغادرة الموقع
+Check suspect status	التحقق من حالة المشتبه به
+Check patient status	التحقق من حالة المريض
+Inspect marked vehicle	فحص المركبة المحددة
+Request tow from driver report	طلب السحب بإفادة السائق
+Retry clearing waypoint	إعادة محاولة مسح النقطة
+Close report (GPS unconfirmed)	إغلاق التقرير (GPS غير مؤكد)
+ASSISTANCE	المساعدة
+TOOLS	الأدوات
+CALL OFFER	عرض بلاغ
+EN ROUTE	في الطريق
+ON SCENE	في الموقع
+REPORT FILED	تم تسجيل التقرير
+Choose a control to rebind by key or controller. F3 or Y binds any radio row. F2 cycles patterns in Emergency lighting.	اختر أمرا لتغيير مفتاحه من لوحة المفاتيح أو يد التحكم. F3 أو Y يعين مفتاحا لأي صف. F2 يبدل الأنماط في أضواء الطوارئ.
+No K9 with you. Spawn one or adopt a dressed Malinois in focus.	لا يوجد K9 معك. أحضر كلبا أو تبن كلب مالينو مجهزا أمامك.
+F2 cycles presets.	F2 يبدل الإعدادات.
+N cycles siren stages.	N يبدل مراحل الصفارة.
+Lights, siren, tone, horn and turn signals have their own keys while you drive. See Hotkeys.	للأضواء والصفارة والنغمة والبوق وإشارات الانعطاف مفاتيحها الخاصة أثناء القيادة. انظر المفاتيح.
+Needs a VIbrant FR build with reflected light. Off keeps the light bar alone.	يحتاج إلى إصدار من VIbrant FR يدعم الضوء المنعكس. التعطيل يبقي شريط الأضواء وحده.
+Reflected light is unavailable. VIbrant FR could not verify the light functions or stopped them. The light bar is unaffected.	الضوء المنعكس غير متاح. لم يتمكن VIbrant FR من التحقق من وظائف الإضاءة أو أوقفها. لم يتأثر شريط الأضواء.
+VIbrant FR refused this setting. Nothing is drawn.	رفض VIbrant FR هذا الإعداد. لن يظهر شيء.
+Reflected light is following the confirmed red and blue flashes on your unit.	الضوء المنعكس يتبع الومضات الحمراء والزرقاء المؤكدة في مركبتك.
+Waiting for a confirmed VIbrant FR pattern on your unit. DVI Ultra presets and Amber Sweep add no reflected light.	بانتظار نمط VIbrant FR مؤكد في مركبتك. إعدادات DVI Ultra و Amber Sweep لا تضيف ضوءا منعكسا.
+Off by default. Adds red and blue light around your own unit, timed to confirmed VIbrant FR flashes.	معطل افتراضيا. يضيف ضوءا أحمر وأزرق حول مركبتك متزامنا مع ومضات VIbrant FR المؤكدة.
+Manage the detained person.	التعامل مع الشخص الموقوف.
+Choose a station facility.	اختر أحد مرافق المركز.
+Approach the driver or the vehicle.	اقترب من السائق أو المركبة.
+Stand at the evidence, your trunk or a clear spot.	قف عند الأدلة أو صندوق سيارتك أو في مكان خال.
+Select a service for your scene.	اختر خدمة للموقع.
+Select a transmission to read it in full.	اختر رسالة لقراءتها كاملة.
+Send the stopped driver on to another roadside spot.	توجيه السائق المتوقف إلى مكان آخر على جانب الطريق.
+Mark a clear spot ahead on the right on your map, then select this row.	حدد على الخريطة مكانا خاليا في الأمام على اليمين، ثم اختر هذا الصف.
+The radar locks the first car above this speed, with its plate. The row above releases it.	يثبت الرادار أول سيارة تتجاوز هذه السرعة مع لوحتها. الصف الذي فوقه يلغي التثبيت.
+Follow the vehicle to a stop, then approach the window.	اتبع المركبة حتى تتوقف، ثم اقترب من النافذة.
+Choose a call to hear the briefing. Accept or decline on the radio.	اختر بلاغا لسماع تفاصيله. اقبله أو ارفضه من اللاسلكي.
+Select a cleared call to read its disposition.	اختر بلاغا منتهيا لقراءة نتيجته.
+Face a civilian on foot for a stop. Cuff from arm's reach.	واجه مدنيا على قدميه لإيقافه. يتم التقييد من مسافة ذراع.
+Highlight a vehicle and confirm to collect it on the pad.	حدد مركبة وأكد اختيارها لاستلامها من موقف التسليم.
+Use this service at its configured station location.	استخدم هذه الخدمة في موقعها المحدد بالمركز.
+Up/down picks a character. Right enters it. Left returns.	أعلى/أسفل لاختيار الحرف. اليمين لإدخاله. اليسار للرجوع.
+Type X, Y, Z or paste a copied position.	اكتب X و Y و Z أو الصق موقعا منسوخا.
+Position and travel	الموقع والانتقال
+patrol. Dispatch is standing by.	في الدورية. غرفة العمليات جاهزة.
+Dispatch is holding calls.	غرفة العمليات أوقفت إرسال البلاغات.
+Nearest marker:	أقرب علامة:
+Approach the reporting party and take a statement. Dispatch can relay it if the contact is unavailable.	اقترب من مقدم البلاغ وخذ إفادته. يمكن لغرفة العمليات نقلها إن لم يكن متاحا.
+Choose police, sheriff or highway patrol.	اختر الشرطة أو الشريف أو دورية الطرق السريعة.
+This department is coming soon.	هذه الإدارة متاحة قريبا.
+Choose your department.	اختر إدارتك.
+Choose your unit.	اختر وحدتك.
+Go on duty at the clock icon inside the station.	ابدأ الخدمة عند أيقونة الساعة داخل المركز.
+Start here or travel to the station.	ابدأ من هنا أو انتقل إلى المركز.
+Toggle	تبديل
+Up	أعلى
+Down	أسفل
+Select	اختيار
+Radial	القائمة الدائرية
+Open radio	فتح اللاسلكي
+Browse up	تصفح لأعلى
+Browse down	تصفح لأسفل
+Phone open	فتح الهاتف
+Phone back	رجوع الهاتف
+Context left	السياق يسارا
+Context right	السياق يمينا
+Coordinate tools	أدوات الإحداثيات
+Motor pool pickup	الاستلام من موقف الدوريات
+Seat / take out	إركاب / إنزال
+Suggested action	الإجراء المقترح
+Mark empty car for tow	تحديد سيارة خالية للسحب
+ALPR and lidar (driver)	قارئ اللوحات والليدار (للسائق)
+Ready stance (hand by holster)	وضع الاستعداد (اليد قرب الجراب)
+Lock radar speed (driver)	تثبيت سرعة الرادار (للسائق)
+Action wheel	القائمة الدائرية
+Emergency lights (driver)	أضواء الطوارئ (للسائق)
+Siren on / off (driver)	تشغيل / إيقاف الصفارة (للسائق)
+Siren tone, hold: manual (driver)	نغمة الصفارة، ضغط مستمر: يدوي (للسائق)
+Air horn, hold (driver)	البوق الهوائي، ضغط مستمر (للسائق)
+Second siren (driver)	الصفارة الثانية (للسائق)
+Left turn signal (driver)	إشارة الانعطاف اليسرى (للسائق)
+Right turn signal (driver)	إشارة الانعطاف اليمنى (للسائق)
+Hazard lights, hold (driver)	أضواء التحذير، ضغط مستمر (للسائق)
+High beams (driver)	الضوء العالي (للسائق)
+Dispatch | Y Accept / N Decline	غرفة العمليات | Y قبول / N رفض
+Escort subject	اقتياد الموقوف
+Search subject	تفتيش الشخص
+Take out of car	إنزال من السيارة
+Seat in rear left	إركاب في الخلف يسارا
+Seat in rear right	إركاب في الخلف يمينا
+Seat in front passenger seat	إركاب في المقعد الأمامي
+Clipboard needs three numbers: X, Y, Z.	يجب أن تحتوي الحافظة على ثلاثة أرقام: X و Y و Z.
+Clipboard busy. Try again.	الحافظة مشغولة. حاول مجددا.
+Prisoner:	الموقوف:
+The stopped vehicle cannot be moved now.	لا يمكن نقل المركبة المتوقفة الآن.
+No stopped vehicle can be moved right now.	لا توجد مركبة متوقفة يمكن نقلها الآن.
+Set a GPS pin on a clear roadside spot first.	ضع أولا دبوس GPS على مكان خال بجانب الطريق.
+That pin is your dispatch route. Mark a roadside spot first.	هذا الدبوس هو مسار البلاغ. حدد أولا مكانا بجانب الطريق.
+Put the phone away before opening the menu.	أبعد الهاتف قبل فتح القائمة.
+LARP trainer input is unavailable or incompatible. Check the launcher build.	إدخال LARP غير متاح أو غير متوافق. تحقق من إصدار المشغل.
+Close the other trainer menu first.	أغلق قائمة المود الآخر أولا.
+Go on duty to work with a K9.	ابدأ الخدمة للعمل مع K9.
+K9 command refused.	تم رفض أمر K9.
+The MDC is in your patrol car. Sit in the front seat, or stay near your motorcycle.	الحاسوب في سيارة الدورية. اجلس في المقعد الأمامي أو ابق قرب دراجتك النارية.
+Fight	شجار
+Domestic	شجار عائلي
+Crash	حادث
+Finish the traffic pursuit before requesting dispatch.	أكمل المطاردة المرورية قبل طلب بلاغ.
+All random callout types are off. Choose a call from the board.	جميع أنواع البلاغات العشوائية معطلة. اختر بلاغا من اللوحة.
+Near you	بالقرب منك
+Scene cleared. Report added to the shift notebook.	انتهى العمل في الموقع. أضيف التقرير إلى دفتر المناوبة.
+Report filed. Check the remaining waypoint on the map.	تم تسجيل التقرير. تحقق من النقطة المتبقية على الخريطة.
+Shift ended. Dispatch route released.	انتهت المناوبة. تم إلغاء مسار البلاغ.
+Shift ended. Check the remaining waypoint on the map.	انتهت المناوبة. تحقق من النقطة المتبقية على الخريطة.
+Keep looking, or use File call outcome on the radio.	واصل البحث، أو استخدم تسجيل نتيجة البلاغ في اللاسلكي.
+Drive away to close the call.	ابتعد بالسيارة لإغلاق البلاغ.
+Waiting for a player position. Retry in free roam.	بانتظار تحديد موقع اللاعب. حاول مجددا في وضع التجوال الحر.
+last sighting	آخر مكان رصد
+m to the	م إلى
+Approach within 40 m.	اقترب إلى مسافة 40 م.
+Show	إظهار
+Volume	مستوى الصوت
+Lighting	الإضاءة
+General	عام
+Relief requested. Unit stood down.	تم طلب الإعفاء. انسحبت الوحدة.
+Clear a scene to add the first report.	أكمل العمل في موقع لإضافة أول تقرير.
+No parked vehicle identified. Take the driver's report or check the forecourt again.	لم تحدد أي مركبة متوقفة. خذ إفادة السائق أو تحقق من ساحة المحطة مجددا.
+Vehicle	المركبة
+m away. Stand within 5 m on foot to inspect.	م. قف على قدميك ضمن 5 م لفحصها.
+Officer checked the parked vehicle and confirmed the pickup location for the tow desk.	فحص الضابط المركبة المتوقفة وأكد موقع الاستلام لمكتب السحب.
+Dispatch sent the driver's reported location to the tow desk. Vehicle inspection pending.	أرسلت غرفة العمليات الموقع الذي ذكره السائق إلى مكتب السحب. فحص المركبة لم يتم بعد.
+m away. Move within 6 m to speak.	م. اقترب إلى مسافة 6 م للتحدث.
+Dispatch callback:	اتصال من غرفة العمليات:
+Requesting vehicle...	جار طلب المركبة...
+No compatible item has been identified for this category.	لم تحدد قطعة متوافقة لهذه الفئة.
+Enter three valid numbers, for example -2143, -5226, 3.5.	أدخل ثلاثة أرقام صحيحة، مثل -2143, -5226, 3.5.
+Set MotorPool in Florinida FR-station.ini to use station travel.	اضبط MotorPool في Florinida FR-station.ini لاستخدام الانتقال إلى المركز.
+Heading unavailable. Use Copy current XYZ.	الاتجاه غير متاح. استخدم نسخ XYZ الحالي.
+Copied	تم نسخ
+Player position unavailable. Retry in free roam.	موقع اللاعب غير متاح. حاول مجددا في وضع التجوال الحر.
+New location:	موقع جديد:
+min on duty	دقيقة في الخدمة
+calls cleared	بلاغات منتهية
+traffic pursuits ended	مطاردات مرورية منتهية
+ID checks	عمليات فحص هوية
+prisoners booked	موقوفين أودعوا السجن
+End-of-shift report	تقرير نهاية المناوبة
+Use the icons inside the station for that.	استخدم الأيقونات داخل المركز لذلك.
+That radio action is unavailable here.	إجراء اللاسلكي هذا غير متاح هنا.
+That action is unavailable here.	هذا الإجراء غير متاح هنا.
+ARREST	قبض
+Jail intake confirmed. Charges and hearings are in the MDT.	تأكد الإيداع في السجن. التهم والجلسات في حاسوب الدورية.
+Traffic stop pursuit	مطاردة بعد إيقاف مروري
+Reporting party statement received.	أخذت إفادة مقدم البلاغ.
+km to	كم إلى
+m to	م إلى
+On scene. Keep the reported car in sight.	وصلت إلى الموقع. أبق السيارة المبلغ عنها تحت نظرك.
+On scene. Join the pursuit.	وصلت إلى الموقع. انضم إلى المطاردة.
+On scene. Keep the stolen car in sight.	وصلت إلى الموقع. أبق السيارة المسروقة تحت نظرك.
+On scene. Check for injured civilians.	وصلت إلى الموقع. تحقق من وجود مدنيين مصابين.
+On scene. Talk to the officer.	وصلت إلى الموقع. تحدث مع الضابط.
+On scene. Keep your weapon away and walk up slowly.	وصلت إلى الموقع. أبعد سلاحك واقترب ببطء.
+On scene. Find the marked person.	وصلت إلى الموقع. اعثر على الشخص المحدد.
+On scene. Intercept the suspects outside.	وصلت إلى الموقع. اعترض المشتبه بهم في الخارج.
+On scene. Approach the 24/7 on foot.	وصلت إلى الموقع. اقترب من متجر 24/7 على قدميك.
+On scene. Check the radio for your assignment.	وصلت إلى الموقع. راجع مهمتك في اللاسلكي.
+Player position unavailable	موقع اللاعب غير متاح
+H unavailable	H غير متاح
+MDT	حاسوب الدورية
+CAR	السيارة
+CHECK	رقم
+DIGIT	التحقق
+LEONIDA UNIFORM TRAFFIC WARNING	إنذار مروري موحد لولاية LEONIDA
+LEONIDA UNIFORM TRAFFIC CITATION	مخالفة مرورية موحدة لولاية LEONIDA
+STATE OF	ولاية
+CITY (IF APPLICABLE)	المدينة (إن وجدت)
+(4) OTHER	(4) أخرى
+IN THE COURT DESIGNATED BELOW THE UNDERSIGNED CERTIFIES THAT HE/SHE HAS	أمام المحكمة المبينة أدناه، يشهد محرر القسيمة أن لديه
+JUST AND REASONABLE GROUNDS TO BELIEVE THAT ON	أسبابا عادلة ومعقولة للاعتقاد بأنه في
+COMPLAINT	الشكوى
+(RETAINED BY COURT)	(تحتفظ بها المحكمة)
+DAY OF WEEK	يوم الأسبوع
+MONTH	الشهر
+DAY	اليوم
+YEAR	السنة
+TIME	الوقت
+NAME (PRINT) FIRST	الاسم (بخط واضح) الأول
+MIDDLE	الأوسط
+LAST	العائلة
+STREET	الشارع
+CITY	المدينة
+STATE	الولاية
+ZIP CODE	الرمز البريدي
+TELEPHONE NUMBER	رقم الهاتف
+DATE OF BIRTH  MO	تاريخ الميلاد  الشهر
+HGT	الطول
+LICENSE	الرخصة
+NUMBER	الرقم
+CDL LICENSE	رخصة CDL
+YES	نعم
+NO	لا
+YR. LICENSE EXP.	سنة انتهاء الرخصة
+IF COMMERCIAL MTR	إن كانت مركبة تجارية
+VEH "X" HERE	ضع "X" هنا
+YR. VEHICLE	سنة الصنع
+STYLE	النوع
+IF PLACARDED HAZARDOUS	إن كانت تحمل لوحة مواد
+MATERIAL "X" HERE	خطرة ضع "X" هنا
+VEHICLE LICENSE NO.	رقم لوحة المركبة
+TRAILER TAG NO.	رقم لوحة المقطورة
+YEAR TAG EXPIRES	سنة انتهاء اللوحة
+IF COMPANION CITATION(S)	إن وجدت مخالفات مرافقة
+"X" HERE	ضع "X" هنا
+UPON A PUBLIC STREET OR HIGHWAY, OR OTHER LOCATION, NAMELY	على شارع أو طريق عام أو في مكان آخر، وهو
+MILES	أميال
+DID UNLAWFULLY COMMIT THE FOLLOWING OFFENSE. CHECK ONLY ONE OFFENSE EACH CITATION.	ارتكب المخالفة التالية خلافا للقانون. حدد مخالفة واحدة فقط في كل قسيمة.
+UNLAWFUL SPEED	سرعة غير قانونية
+MPH    SPEED APPLICABLE	MPH    السرعة المقررة
+INTERSTATE	طريق سريع
+4-LANE HWY WITH 20 FT. MEDIAN OUTSIDE BUS. OR RES. DIST	طريق من 4 مسارات وجزيرة وسطية بعرض 20 قدما خارج المناطق التجارية أو السكنية
+CARELESS DRIVING	قيادة بإهمال
+SAFETY BELT VIOLATION	مخالفة حزام الأمان
+EXPIRED DRIVER LICENSE	رخصة قيادة منتهية
+VIOLATION OF TRAFFIC CONTROL DEVICE	مخالفة إشارة أو علامة مرورية
+IMPROPER OR UNSAFE EQUIPMENT	تجهيزات غير سليمة أو غير آمنة
+(4) MONTHS OR LESS	(4) أشهر أو أقل
+VIOLATION OF RIGHT-OF-WAY	مخالفة أولوية المرور
+EXPIRED TAG	لوحة منتهية
+MORE THAN (4) MONTHS	أكثر من (4) أشهر
+IMPROPER LANE CHANGE OR COURSE	تغيير غير نظامي للمسار أو الاتجاه
+SIX (6) MONTHS OR LESS	ستة (6) أشهر أو أقل
+NO VALID DRIVER LICENSE	لا توجد رخصة قيادة سارية
+IMPROPER PASSING	تجاوز غير نظامي
+MORE THAN SIX (6) MONTHS	أكثر من ستة (6) أشهر
+LICENSE SUSPENDED OR REVOKED	رخصة موقوفة أو ملغاة
+CHILD RESTRAINT	مقعد أمان الأطفال
+NO PROOF OF INSURANCE	لا يوجد إثبات تأمين
+FAILURE TO STOP AT SIGNAL	عدم التوقف عند الإشارة
+DRIVING UNDER THE INFLUENCE OF ALCOHOLIC BEVERAGES, CHEMICAL OR CONTROLLED SUBSTANCES	القيادة تحت تأثير المشروبات الكحولية أو المواد الكيميائية أو الخاضعة للرقابة
+OTHER VIOLATIONS OR COMMENTS PERTAINING TO THE OFFENSE	مخالفات أخرى أو ملاحظات متعلقة بالمخالفة
+AGGRESSIVE DRIVING	قيادة عدوانية
+IN VIOLATION OF STATE STATUTE	خلافا لقانون الولاية
+SECTION	المادة
+CIVIL PENALTY	غرامة مدنية
+WARNING, NO FINE	إنذار بلا غرامة
+INJURY TO ANOTHER	إصابة شخص آخر
+SERIOUS INJURY	إصابة خطيرة
+FATAL	وفاة
+CRIMINAL VIOLATION. COURT APPEARANCE REQUIRED AS INDICATED BELOW	مخالفة جنائية. يلزم المثول أمام المحكمة كما هو مبين أدناه
+INFRACTION. COURT APPEARANCE REQUIRED AS INDICATED BELOW	مخالفة. يلزم المثول أمام المحكمة كما هو مبين أدناه
+INFRACTION WHICH DOES NOT REQUIRE APPEARANCE IN COURT	مخالفة لا تستلزم المثول أمام المحكمة
+COURT INFORMATION	بيانات المحكمة
+NOT REQUIRED	غير مطلوب
+SEE THE MDT DOCKET	انظر جدول المحكمة في الحاسوب
+DATE AND TIME	التاريخ والوقت
+LEONIDA COUNTY COURT	محكمة مقاطعة LEONIDA
+ARREST DELIVERED TO	تسليم الموقوف إلى
+DATE	التاريخ
+I AGREE AND PROMISE TO COMPLY AND ANSWER TO THE CHARGES AND INSTRUCTIONS SPECIFIED IN THIS CITATION. I UNDERSTAND	أوافق وأتعهد بالامتثال والرد على التهم والتعليمات المبينة في هذه القسيمة. وأدرك أن
+MY SIGNATURE IS NOT AN ADMISSION OF GUILT OR WAIVER OF RIGHTS.	توقيعي ليس اعترافا بالذنب ولا تنازلا عن الحقوق.
+X  SIGNATURE OF VIOLATOR (SIGNATURE IS REQUIRED IF INFRACTION REQUIRES APPEARANCE IN COURT)	X  توقيع المخالف (التوقيع إلزامي إذا كانت المخالفة تستلزم المثول أمام المحكمة)
+Officer	الضابط
+RANK - SIGNATURE OF OFFICER	الرتبة - توقيع الضابط
+ID NO.	رقم الهوية
+TROOP UNIT	الوحدة
+Under the 0.08 limit	أقل من الحد 0.08
+No alcohol	لا أثر للكحول
+The driver is blowing	السائق ينفخ في الجهاز
+The driver's details are filled in for you.	بيانات السائق معبأة مسبقا.
+↑↓ Browse    Enter Change    ← Back	↑↓ تصفح    Enter تغيير    ← رجوع
+Moving violations	مخالفات السير
+Equipment	التجهيزات
+Papers	الوثائق
+Safety	السلامة
+Parking	الوقوف
+Motorcycles and bicycles	الدراجات النارية والهوائية
+Trucks and commercial	الشاحنات والمركبات التجارية
+Pedestrians and crossings	المشاة والمعابر
+Speeding 1-9 mph over	تجاوز السرعة بمقدار 1-9 mph
+Speeding 10-19 mph over	تجاوز السرعة بمقدار 10-19 mph
+Speeding 20-29 mph over	تجاوز السرعة بمقدار 20-29 mph
+Speeding 30 mph or more over	تجاوز السرعة بمقدار 30 mph أو أكثر
+Speeding in a school zone	تجاوز السرعة في منطقة مدرسية
+Too fast for conditions	سرعة لا تناسب حالة الطريق
+Impeding traffic by driving too slowly	عرقلة السير بالقيادة ببطء شديد
+Failure to slow for an emergency vehicle	عدم التهدئة عند مركبة طوارئ
+Speeding in a work zone	تجاوز السرعة في منطقة أعمال
+Running a stop sign	عدم الوقوف عند إشارة قف
+Failure to yield right of way	عدم إعطاء أولوية المرور
+Phone in hand while driving	استخدام الهاتف باليد أثناء القيادة
+Turning right on red without stopping	الانعطاف يمينا على الإشارة الحمراء دون توقف
+Running a yellow light unsafely	تجاوز الإشارة الصفراء بشكل خطر
+Blocking an intersection	سد التقاطع
+Failure to signal	عدم استخدام إشارة الانعطاف
+Weaving through traffic	المراوغة بين المركبات
+Driving on the shoulder	القيادة على كتف الطريق
+Driving on a sidewalk	القيادة على الرصيف
+Driving over a median	القيادة فوق الجزيرة الوسطية
+Straddling two lanes	السير بين مسارين
+Passing in a no-passing zone	التجاوز في منطقة ممنوعة
+Passing on the right	التجاوز من اليمين
+Failure to keep right	عدم التزام الجهة اليمنى
+Failure to obey a traffic control device	عدم الالتزام بإشارة أو علامة مرورية
+Failure to obey an officer	عدم الامتثال لأوامر الضابط
+Failure to yield to an emergency vehicle	عدم إفساح الطريق لمركبة طوارئ
+Passing a stopped school bus	تجاوز حافلة مدرسية متوقفة
+Running a railroad signal	تجاوز إشارة السكة الحديدية
+Unsafe backing	رجوع غير آمن إلى الخلف
+Cutting off another driver	قطع الطريق على سائق آخر
+Brake checking	فرملة مفاجئة متعمدة
+Burnout or stunt driving	التفحيط أو القيادة الاستعراضية
+Coasting out of gear	السير وناقل الحركة على الحياد
+Following an emergency vehicle	ملاحقة مركبة طوارئ
+Driving through a closed road	القيادة في طريق مغلق
+Using a bus lane	استخدام مسار الحافلات
+Wearing headphones while driving	استخدام سماعات الرأس أثناء القيادة
+Driving while drowsy	القيادة في حالة نعاس
+Obstructed driver view	حجب رؤية السائق
+Leaving the scene of a minor crash	مغادرة مكان حادث بسيط
+Broken tail light	ضوء خلفي مكسور
+Illegal window tint	تظليل نوافذ مخالف
+Loud exhaust	عادم مزعج
+Unsafe tires	إطارات غير آمنة
+Obscured license plate	لوحة محجوبة
+Broken headlight	ضوء أمامي معطل
+Broken brake light	ضوء فرامل معطل
+Broken turn signal	إشارة انعطاف معطلة
+No license plate light	لا يوجد ضوء للوحة
+No license plate displayed	لا توجد لوحة ظاهرة
+Improper use of high beams	استخدام خاطئ للضوء العالي
+Unauthorized emergency lights	أضواء طوارئ غير مصرح بها
+Illegal colored lights	أضواء ملونة مخالفة
+Cracked windshield	زجاج أمامي متشقق
+Missing windshield	لا يوجد زجاج أمامي
+Missing side mirror	مرآة جانبية مفقودة
+Broken horn	بوق معطل
+Defective brakes	فرامل معيبة
+Body damage with sharp edges	أضرار في الهيكل بحواف حادة
+Missing bumper	مصد مفقود
+Unsafe suspension height	ارتفاع غير آمن للمركبة
+Smoking exhaust	عادم يصدر دخانا
+Leaking fluids	تسرب سوائل
+Loud music from a vehicle	موسيقى صاخبة من المركبة
+Hood or trunk not secured	غطاء المحرك أو الصندوق غير محكم
+Missing door	باب مفقود
+Unroadworthy vehicle	مركبة غير صالحة للسير
+Expired license	رخصة منتهية
+No valid license	لا توجد رخصة سارية
+License not carried	عدم حمل الرخصة
+Registration not carried	عدم حمل أوراق التسجيل
+Wrong address on license	عنوان خاطئ في الرخصة
+Tags belong to another vehicle	اللوحة تعود إلى مركبة أخرى
+Altered license plate	لوحة معدلة
+License class violation	مخالفة فئة الرخصة
+License restriction violation	مخالفة قيود الرخصة
+Allowing an unlicensed driver	السماح بالقيادة لشخص بلا رخصة
+No insurance	لا يوجد تأمين
+No seat belt	عدم ربط حزام الأمان
+Child not restrained	طفل بلا مقعد أمان
+No motorcycle helmet	عدم ارتداء خوذة الدراجة
+Unsecured load	حمولة غير مثبتة
+Passenger without a seat belt	راكب بلا حزام أمان
+Riding in a truck bed	الركوب في صندوق الشاحنة
+Too many passengers	عدد ركاب زائد
+Passenger hanging out of a window	راكب يطل بجسمه من النافذة
+Open door in traffic	باب مفتوح وسط السير
+Animal loose in the vehicle	حيوان طليق داخل المركبة
+Child left alone in a vehicle	ترك طفل وحده في المركبة
+Open container of alcohol	عبوة كحول مفتوحة
+Littering from a vehicle	رمي النفايات من المركبة
+Throwing an object from a vehicle	رمي غرض من المركبة
+Towing without safety chains	القطر دون سلاسل أمان
+Load blocking the driver view	حمولة تحجب رؤية السائق
+Parked by a fire hydrant	الوقوف عند صنبور إطفاء
+No parking zone	الوقوف في مكان ممنوع
+Disabled space without a permit	الوقوف في موقف ذوي الإعاقة دون تصريح
+Parked on a sidewalk	الوقوف على الرصيف
+Parked on a crosswalk	الوقوف على ممر المشاة
+Parked facing traffic	الوقوف عكس اتجاه السير
+Double parking	الوقوف المزدوج
+Parked in a bus stop	الوقوف في موقف حافلات
+Parked in a loading zone	الوقوف في منطقة تحميل
+Parked in a fire lane	الوقوف في مسار الإطفاء
+Parked too close to a corner	الوقوف قرب زاوية الشارع
+Parked on private property	الوقوف في ملكية خاصة
+Expired parking meter	انتهاء وقت عداد الموقف
+Abandoned vehicle	مركبة مهجورة
+Engine running unattended	ترك المحرك يعمل دون سائق
+Blocking traffic	عرقلة السير
+Motorcycle lane splitting	سير الدراجة النارية بين المسارات
+Motorcycle wheelie	رفع العجلة الأمامية للدراجة
+No motorcycle endorsement	لا توجد رخصة دراجة نارية
+No eye protection on a motorcycle	قيادة دراجة نارية دون واقي عينين
+Passenger under age on a motorcycle	راكب دون السن على دراجة نارية
+Bicycle without lights	دراجة هوائية بلا أضواء
+Bicycle against traffic	دراجة هوائية عكس السير
+Holding on to a moving vehicle	التشبث بمركبة متحركة
+Overweight vehicle	مركبة زائدة الوزن
+Truck on a restricted road	شاحنة في طريق ممنوع عليها
+Logbook violation	مخالفة سجل القيادة
+No commercial license	لا توجد رخصة تجارية
+Failed safety inspection	عدم اجتياز فحص السلامة
+Load spilling on the road	تساقط الحمولة على الطريق
+Hazardous load without placards	حمولة خطرة دون لوحات تحذير
+Oversize load without a permit	حمولة كبيرة الحجم دون تصريح
+Jaywalking	عبور غير نظامي
+Crossing against the signal	العبور عكس إشارة المشاة
+Walking on the highway	المشي على الطريق السريع
+Standing in the roadway	الوقوف وسط الطريق
+Hitchhiking where prohibited	طلب توصيلة في مكان ممنوع
+Failure to yield to a pedestrian	عدم إعطاء الأولوية للمشاة
+Blocking a crosswalk	سد ممر المشاة
+None	لا يوجد
+Driver was cooperative	كان السائق متعاونا
+Driver was argumentative	كان السائق كثير الجدال
+Heavy traffic	ازدحام مروري
+Rain, wet road	مطر وطريق مبتل
+Pedestrians nearby	مشاة بالقرب من المكان
+Driver admitted it	أقر السائق بالمخالفة

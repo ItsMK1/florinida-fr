@@ -124,6 +124,7 @@ WheelContext wheelContextLocked(){
         addTalk();
     }
     if(c.mode!=WheelMode::None && w.onFoot && w.job!=Action::Release){c.job=w.job;c.mdc=false;add(w.job,idle);} // beside a motorcycle too: the step at hand first
+    else if((c.mode==WheelMode::OnFoot || c.mode==WheelMode::TrafficStop) && w.onFoot && !c.mdc){c.job=Action::Partner;c.partner=partnerOut;add(Action::Partner,idle);}
     return c;
 }
 

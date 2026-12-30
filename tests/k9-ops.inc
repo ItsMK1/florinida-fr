@@ -158,6 +158,12 @@
         expect(!koRear.step(koMe,koDog,10500,true) && !koRear.aboard() && !koOcc[2].valid());
         koOcc[1]={};
     }
+    // The AI partner's front seat stays free: with a partner on duty the dog rides in the back.
+    {
+        K9Ride koBack;koOcc[0]=koMe;aiPartner.self.crew={1299,1};
+        expect(koBack.step(koMe,koDog,45000,true) && koBack.reserved(koCar,2) && !koBack.reserved(koCar,0));
+        aiPartner.self={};koBack.clear(koDog);koOcc[0]=koOcc[1]=koOcc[2]=koOcc[3]={};
+    }
     // The officer steps out while the dog is still boarding or walking over: it never stays behind in the car.
     {
         K9Ride koLeave;

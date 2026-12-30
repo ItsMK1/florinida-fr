@@ -2894,6 +2894,7 @@ evidenceDesk.clear();
         rejectedActorModel=0;
         noWalkablePoint=false;
         #include "incident-actors.inc"
+        #include "street-life.inc"
         officerPosition.x=151.f;
         startIncident("KL-PURSUIT");
         expect(createdActors.empty() && !incident.started);
@@ -3579,6 +3580,7 @@ evidenceDesk.clear();
 #include "evidence.inc"
 #include "scene-props.inc"
 #include "backup-line.inc"
+#include "partner.inc"
         puts("Targeted search and escort, door-side revalidation, pickup dispatch, seat handoff and intake passed.");
         puts("Priority scenes: armed combat, seated fleeing driver, escape, 24/7 interior, no obsolete KL-ARROW call and mixed outcomes passed.");
         puts("Motor pool config, car blip, pickup radius, blocked pad, exact spawn and driver seat passed.");
