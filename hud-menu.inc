@@ -12,6 +12,33 @@ static void clearHud() {
     if(hudVisible && hud) hud->clear();
     hudVisible=false;
 }
+// The siren box: bottom right, the same lamps and tones the keys act on.
+static void paintSirenBox(float sx,unsigned view){
+    constexpr float sy=1.f/1080.f,w=432,pad=8,gap=5,row=34,h=pad*2+row*2+gap;
+    const float x0=1.f/sx-w-28,y0=1080-h-28;
+    const auto box=[&](float x,float y,float bw,float bh,uint32_t color){hud->rect(x*sx,y*sy,bw*sx,bh*sy,color);};
+    const auto lamp=[&](float x,float y,float bw,const wchar_t* label,bool on,uint32_t color){
+        box(x,y,bw,row,on?color:0x22282dff);
+        hud->text(label,(x+bw*.5f)*sx,(y+9)*sy,15*sy/.06f,on?0x0c1013ff:0xa9b2b8ff,1,1);
+    };
+    const bool flash=GetTickCount64()/170%2==0;
+    const auto signal=sirenBox::Signal(view>>8&3u);
+    constexpr uint32_t amber=0xffc747ff,green=0x59e666ff;
+    box(x0,y0,w,h,0x0d1013e0);
+    float x=x0+pad;const float y=y0+pad,arrow=30,wide=(w-pad*2-arrow*2-gap*6)/5;
+    lamp(x,y,arrow,L"<",flash && (signal==sirenBox::Signal::Left || signal==sirenBox::Signal::Hazards),green);x+=arrow+gap;
+    lamp(x,y,wide,L"LIGHTS",(view&2)!=0,flash?0xfa5c57ff:0x5c9effff);x+=wide+gap;
+    lamp(x,y,wide,L"SIREN",(view&(4|64))!=0,amber);x+=wide+gap;
+    lamp(x,y,wide,L"HORN",(view&8)!=0,amber);x+=wide+gap;
+    lamp(x,y,wide,L"2ND",(view&16)!=0,amber);x+=wide+gap;
+    lamp(x,y,wide,L"BEAM",(view&32)!=0,0xf2f7ffff);x+=wide+gap;
+    lamp(x,y,arrow,L">",flash && (signal==sirenBox::Signal::Right || signal==sirenBox::Signal::Hazards),green);
+    // Without the extra recordings only the car's own siren is offered.
+    const unsigned tones=view&128?sirenBox::toneCount:1u,chosen=view>>10&7u;
+    const float each=(w-pad*2-gap*float(tones-1))/float(tones);
+    x=x0+pad;
+    for(unsigned i=0;i<tones;++i,x+=each+gap)lamp(x,y+row+gap,each,sirenBox::tones[i],i==chosen && (view&4),amber);
+}
 // 0.8.0: an open wheel queues its snapshot between the HUD draw and publish (a refusing renderer closes it).
 static void publishHud() {
     if(actionWheel::active()) {
@@ -280,6 +307,7 @@ static void paintMenu(HWND game) {
         }
     }
     paintBodyCam(sx); // first, so every card and page is over it
+    if(const auto siren=opened || !sirenPanel?0u:patrol::sirenView())paintSirenBox(sx,siren);
     if(const auto blow=patrol::breathTester();blow.since)paintBreathReading(sx,blow);
     const bool showingLicense=opened && menu==Page::MDT && !terminal::pages.empty() &&
         terminal::screen()==terminal::Screen::PresentedLicense && terminal::heldLicense.has_value();

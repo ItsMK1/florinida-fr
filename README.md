@@ -95,6 +95,12 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | Hold Y / hold LB + left-stick click | Action wheel. Choices change on foot, on patrol, in a pursuit, at a traffic stop and with a prisoner. At jail intake, choose **Book at Jail** to open the charge form. Aim with the mouse or arrow keys (right stick or D-pad) and release to confirm. A tap or no direction does nothing; Esc (B) cancels. Movement still works while it is open. |
 | F2 while driving with radio closed and emergency lights active | Cycle supported VIbrant FR patterns on the issued unit |
 | Game siren button | Cycle lights only, lights with siren and off |
+| Q / Left Alt, tapped while driving a police car | Emergency lights / siren on or off |
+| R while driving a police car | Next siren tone while the siren is on. With the siren off, hold for a manual siren. |
+| Hold E while driving a police car | Air horn |
+| Minus / Equals while driving | Left / right turn signal |
+| Hold Backspace for 0.75 seconds while driving | Hazard lights on or off |
+| ] while driving a police car | High beams |
 | E at the motor pool | Choose a patrol vehicle |
 | E at Arrow Gas | Stop in the service area as the driver to repair and refuel |
 | Hold End for 1.2 seconds | Request emergency assistance |

@@ -13,6 +13,8 @@ $sources=[ordered]@{
 foreach ($name in @('README.md','RELEASE-NOTES.md','LICENSE','CREDITS.md','PLAYTEST.md','TESTING.md','CONTRIBUTING.md','.gitignore','.github/ISSUE_TEMPLATE/playtest.yml',
     'assets/branding/florinida-fr-logo.png','assets/branding/florinida-fr-banner.png','setup/Setup.cs','setup/SetupWindow.cs','setup/build.ps1',
     'assets/audio/cuffs-lock.pcm','assets/audio/cuffs-release.pcm',
+    'assets/audio/siren-wail.wav','assets/audio/siren-sweep.wav','assets/audio/siren-alt-sweep.wav','assets/audio/siren-warning.wav','assets/audio/siren-airhorn.wav',
+    'siren-box.hpp','siren-audio.hpp',
     'Florinida FR.ini','Florinida FR-station.ini','Florinida FR-streets.ini','Install-FlorinidaFR.ps1',
     'Install-patrol-runtime.ps1','New-FlorinidaFRPackage.ps1','build.ps1','radio.cpp','gps.cpp','patrol.cpp',
     'gps.hpp','patrol.hpp','patrol-audio.hpp','callouts.hpp','mdt.hpp','evidence.hpp','violations.hpp','body-cam.inc','ticket-form.inc','dialogue-menu.inc','hud-menu.inc','field-cards.inc',

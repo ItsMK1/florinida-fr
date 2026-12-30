@@ -14,6 +14,7 @@
 #include <optional>
 #include "callouts.hpp"
 #include "patrol.hpp"
+#include "siren-box.hpp"
 #include "mdt.hpp"
 #include "patrol-audio.hpp"
 #include "patrol/cuff-audio.hpp"
@@ -50,6 +51,11 @@ static constexpr const wchar_t* radarLimitLabels[]{L"Radar auto lock: Off",L"Rad
     L"Radar auto lock: over 90 mph",L"Radar auto lock: over 100 mph"};
 static_assert(std::size(radarLimits)==std::size(radarLimitLabels));
 static size_t radarLimitStep=0;
+static constexpr unsigned sirenVolumes[]{25,50,75,100};
+static constexpr const wchar_t* sirenVolumeLabels[]{L"Siren volume: 25%",L"Siren volume: 50%",L"Siren volume: 75%",L"Siren volume: 100%"};
+static_assert(std::size(sirenVolumes)==std::size(sirenVolumeLabels));
+static constexpr const wchar_t* sirenPanelLabels[]{L"Siren box: Hidden",L"Siren box: Shown"};
+static unsigned sirenPanel=1,sirenVolumeStep=1;
 static constexpr const wchar_t* reflectionLabels[]{L"Reflections: Off",L"Reflections: Low",L"Reflections: Medium",L"Reflections: High"};
 static constexpr const wchar_t* reachLabels[]{L"Light reach: Short",L"Light reach: Medium",L"Light reach: Long"};
 static_assert(std::size(reflectionLabels)==ffrlight::brightnessCount && std::size(reachLabels)==ffrlight::rangeCount);
@@ -240,10 +246,14 @@ static const std::vector<Choice>& choices(State state,IncidentReader readInciden
             for(unsigned i=0;i<patrol::lightPresetCount;++i)rows.push_back(action(patrol::lightPresets[i],patrol::Action::FlashPattern,i+1));
             rows.push_back({reflectionLabels[0],{},"",Tool::LightSetting,0});
             rows.push_back({reachLabels[ffrlight::defaultRange],{},"",Tool::LightSetting,1});
+            rows.push_back({sirenPanelLabels[1],{},"",Tool::LightSetting,2});
+            rows.push_back({sirenVolumeLabels[1],{},"",Tool::LightSetting,3});
             return rows;
         }();
         lighting[patrol::lightPresetCount].label=reflectionLabels[ffrlight::packedBrightness(lightLevels)];
         lighting[patrol::lightPresetCount+1].label=reachLabels[ffrlight::packedRange(lightLevels)];
+        lighting[patrol::lightPresetCount+2].label=sirenPanelLabels[sirenPanel];
+        lighting[patrol::lightPresetCount+3].label=sirenVolumeLabels[sirenVolumeStep];
         return lighting;
     }
     static const std::vector<Choice> custody{action(L"Cuff subject",A::Cuff),action(L"Search stopped subject",A::Search),
@@ -419,6 +429,7 @@ static const wchar_t* detail() {
     if(menu==Page::Dispatch) return dispatchSettingsDetail(selected);
     if(menu==Page::Lighting){
         if(selected<patrol::lightPresetCount)return L"F2 cycles presets.\nN cycles siren stages.";
+        if(selected>=patrol::lightPresetCount+2)return L"Lights, siren, tone, horn and turn signals have their own keys while you drive. See Hotkeys.";
         switch(lightStatus){
             case ffrlight::notLoaded: return L"Needs a VIbrant FR build with reflected light. Off keeps the light bar alone.";
             case ffrlight::unavailable: return L"Reflected light is unavailable. VIbrant FR could not verify the light functions or stopped them. The light bar is unaffected.";
@@ -489,14 +500,27 @@ static const wchar_t* detail() {
 }
 
 enum Control { Toggle, Up, Down, Select, Back, Phone, PhoneBack, Freeze, Cuff, ToolsToggle, FleetPickup,
-    QuickFreeze, QuickCuff, QuickDrag, QuickSeat, QuickMDT, QuickStop, FieldAction, MarkTowKey, QuickRadar, QuickTackle, QuickReady, QuickLock, Radial, Count };
+    QuickFreeze, QuickCuff, QuickDrag, QuickSeat, QuickMDT, QuickStop, FieldAction, MarkTowKey, QuickRadar, QuickTackle, QuickReady, QuickLock, Radial,
+    SirenLights, SirenSound, SirenTone, SirenHorn, SirenSecond, SignalLeft, SignalRight, SignalHazards, HighBeams, Count }; // the last nine in sirenBox::Key order
 static constexpr const wchar_t* controlNames[]{L"Toggle",L"Up",L"Down",L"Select",L"Back",L"PhoneOpen",L"PhoneBack",L"Freeze",L"Cuff",L"ToolsToggle",L"FleetPickup",
-    L"QuickFreeze",L"QuickCuff",L"QuickDrag",L"QuickSeat",L"QuickMDT",L"QuickStop",L"FieldAction",L"MarkTow",L"QuickRadar",L"QuickTackle",L"QuickReady",L"QuickLock",L"Radial"};
+    L"QuickFreeze",L"QuickCuff",L"QuickDrag",L"QuickSeat",L"QuickMDT",L"QuickStop",L"FieldAction",L"MarkTow",L"QuickRadar",L"QuickTackle",L"QuickReady",L"QuickLock",L"Radial",
+    L"SirenLights",L"SirenSound",L"SirenTone",L"SirenHorn",L"SirenSecond",L"SignalLeft",L"SignalRight",L"SignalHazards",L"HighBeams"};
 static constexpr const wchar_t* controlLabels[]{L"Open radio",L"Browse up",L"Browse down",L"Select",L"Back",L"Phone open",L"Phone back",L"Context left",L"Context right",L"Coordinate tools",L"Motor pool pickup",
     L"Freeze",L"Cuff",L"Escort",L"Seat / take out",L"Mobile data terminal",L"Pull over",L"Suggested action",L"Mark empty car for tow",L"ALPR and lidar (driver)",L"Tackle",
-    L"Ready stance (hand by holster)",L"Lock radar speed (driver)",L"Action wheel"};
+    L"Ready stance (hand by holster)",L"Lock radar speed (driver)",L"Action wheel",
+    L"Emergency lights (driver)",L"Siren on / off (driver)",L"Siren tone, hold: manual (driver)",L"Air horn, hold (driver)",L"Second siren (driver)",
+    L"Left turn signal (driver)",L"Right turn signal (driver)",L"Hazard lights, hold (driver)",L"High beams (driver)"};
 static_assert(std::size(controlNames)==Count && std::size(controlLabels)==Count);
 static std::array<UINT,Count> keys,chords,defaultKeys,defaultChords;
+static_assert(Count-SirenLights==sirenBox::keyCount);
+static bool sirenControl(int c){return c>=SirenLights && c<Count;}
+// Siren box keys only act while driving with the radio closed, so a key used on foot, at a station or in the radio can double.
+static bool mayShare(int a,int b){
+    if(sirenControl(a)==sirenControl(b))return false;
+    const int other=sirenControl(a)?b:a;
+    for(int c:{Up,Down,Select,Back,PhoneBack,FleetPickup,QuickTackle,QuickReady})if(other==c)return true;
+    return false;
+}
 static std::array<bool,Count> held;
 static std::array<bool,256> captured;
 static std::array<bool,256> responseHeld{};
@@ -683,7 +707,7 @@ static bool isRadioKey(UINT vk) {
     if(vk==VK_ESCAPE && opened && !(GetAsyncKeyState(VK_CONTROL)&0x8000) && !(GetAsyncKeyState(VK_MENU)&0x8000))return true;
     if (!vk || releasedKey(vk)) return false;
     if (vk && (vk==selectAlt || vk==selectMouse)) return true;
-    for (auto key: keys) if (key==vk) return true;
+    for (int i=0;i<SirenLights;++i) if (keys[i]==vk) return true; // siren box keys stay with the game
     return false;
 }
 static bool patrolShortcutsEnabled() {
@@ -1247,6 +1271,13 @@ static void sendReflectedLight() {
     record(event);
 }
 static void changeLightSetting(int row) {
+    if(row>=2){
+        unsigned& value=row==2?sirenPanel:sirenVolumeStep;
+        value=(value+1)%unsigned(row==2?std::size(sirenPanelLabels):std::size(sirenVolumes));
+        patrol::setSirenVolume(sirenVolumes[sirenVolumeStep]);
+        saveDispatchSetting(L"SirenBox",row==2?L"Show":L"Volume",value,row==2?"siren box panel":"siren volume");
+        return;
+    }
     unsigned brightness=ffrlight::packedBrightness(lightLevels),range=ffrlight::packedRange(lightLevels);
     if(row==0)brightness=(brightness+1)%ffrlight::brightnessCount;
     else range=(range+1)%ffrlight::rangeCount;
@@ -1560,8 +1591,16 @@ static void drawHud(HWND game) {
         if(!hudVisible || now>=nextStatusPaint) {paintMenu(game);nextStatusPaint=now+250;}
     } else clearHud();
 }
+static void sendSirenKeys(){
+    unsigned down=0;
+    for(int i=SirenLights;i<Count;++i)
+        if((keys[i] && (GetAsyncKeyState(int(keys[i]))&0x8000)) || (chords[i] && (lastPadButtons&chords[i])==chords[i]))down|=1u<<(i-SirenLights);
+    // Tab: Alt+Tab is not a siren tap.
+    patrol::sirenKeys(down,opened || ownsHold || actionWheel::active() || editingControl || editingRow || !gameFocused() || (GetAsyncKeyState(VK_TAB)&0x8000));
+}
 static void tick() {
     sendReflectedLight();
+    sendSirenKeys();
     bool assigned=state==State::Offer || state==State::EnRoute || state==State::Scene || state==State::Reported;
     patrol::sync(state!=State::Off,assigned?stop().id:nullptr,assigned?stop().destination:gps::Point{},
         assigned && state!=State::Offer && (state!=State::Reported || stop().incident==Incident::Report),
@@ -1980,7 +2019,7 @@ static bool resolveKeyConflict(Control c,const char* name){
     const UINT k=keys[c];
     if(!k)return false;
     bool taken=rowBindings[k].has_value() || k==selectAlt || k==selectMouse || k==emergencyKey;
-    for(int i=0;i<Count && !taken;++i) taken=i!=c && keys[i]==k;
+    for(int i=0;i<Count && !taken;++i) taken=i!=c && keys[i]==k && !mayShare(c,i);
     if(!taken)return false;
     keys[c]=0;
     record(("Hotkeys / "+std::string(name)+" unbound / "+std::to_string(k)+" already in use").c_str());
@@ -2024,6 +2063,9 @@ static DWORD WINAPI run(void* module) {
     bodyCam.on=binding(L"BodyCam",L"On",0,1)!=0;
     radarLimitStep=binding(L"Radar",L"AutoLock",0,UINT(std::size(radarLimits)-1));
     patrol::setRadarLimit(radarLimits[radarLimitStep]);
+    sirenPanel=binding(L"SirenBox",L"Show",1,1);
+    sirenVolumeStep=binding(L"SirenBox",L"Volume",1,UINT(std::size(sirenVolumes)-1));
+    patrol::setSirenVolume(sirenVolumes[sirenVolumeStep]);
     // New keys only; the legacy brightness value is never read. Missing means Off.
     lightLevels=ffrlight::packLevels(binding(L"Lighting",L"ReflectedBrightness",0,ffrlight::brightnessCount-1),
         binding(L"Lighting",L"ReflectedRange",ffrlight::defaultRange,ffrlight::rangeCount-1));
@@ -2033,10 +2075,11 @@ static DWORD WINAPI run(void* module) {
     terminal::hearingMinutes=(std::max)(1u,binding(L"MDT",L"HearingDelayMinutes",5,10080));
     patrol::init((HMODULE)module,directory);
     const UINT defaults[]{'T',VK_UP,VK_DOWN,VK_RIGHT,VK_LEFT,VK_UP,VK_BACK,0,0,VK_OEM_PERIOD,'E',
-        VK_NUMPAD1,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD5,VK_ADD,VK_NUMPAD0,'F',VK_NUMPAD9,tackleDefault,readyDefault,VK_NUMPAD7,radialDefault};
+        VK_NUMPAD1,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD5,VK_ADD,VK_NUMPAD0,'F',VK_NUMPAD9,tackleDefault,readyDefault,VK_NUMPAD7,radialDefault,
+        'Q',VK_LMENU,'R','E',0,VK_OEM_MINUS,VK_OEM_PLUS,VK_BACK,VK_OEM_6};
     const UINT pads[Count]{0xc0,1,2,8,4,1,0x2000,0,0,0x0180,0,
         0,0,0,0,0,0,0,XINPUT_GAMEPAD_RIGHT_SHOULDER|XINPUT_GAMEPAD_RIGHT_THUMB,0,0,0,0,
-        XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_LEFT_THUMB};
+        XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_LEFT_THUMB}; // the siren box has no controller buttons by default
     static_assert(std::size(defaults)==Count);
     for (size_t i=0;i<Count;++i) {
         defaultKeys[i]=defaults[i];defaultChords[i]=pads[i];
@@ -2050,6 +2093,7 @@ static DWORD WINAPI run(void* module) {
     refreshControlLabels();
     selectAlt=keyboardBinding(L"SelectAlt",VK_RETURN);
     selectMouse=keyboardBinding(L"SelectMouse",VK_LBUTTON);
+    for(int i=SirenLights;i<Count;++i)resolveKeyConflict(Control(i),"Siren box"); // first: these are the newest keys, so they give way
     resolveTackleConflict();
     resolveReadyConflict();
     resolveKeyConflict(QuickLock,"Radar lock");
@@ -2104,7 +2148,7 @@ static DWORD WINAPI run(void* module) {
                          binding(L"Audio",L"DialogueVoice",1,1)!=0,binding(L"Audio",L"DispatchVolume",volume,100))) record("Windows speech fallback unavailable");
     if(binding(L"Audio",L"PocketDispatch",1,1) && radioAudio.loadVoice((HMODULE)module))
         record("Dispatch / Pocket TTS voice bank loaded");
-    record("Florinida FR 1.1.0 test 2 / OFF DUTY / D3D12 menu");
+    record("Florinida FR 1.1.0 test 3 / OFF DUTY / D3D12 menu");
     record(menuInput::isVodka() ? "Input / VODKA / local menu and ViceHook controller"
                                 : "Input / LARP / checking optional controller input");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }

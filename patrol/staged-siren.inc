@@ -60,6 +60,22 @@ struct PatrolSiren {
         fleetSample(constant?"Lighting / siren bursts / constant siren to lights only":"Lighting / siren bursts / from lights only");
         return true;
     }
+    // The siren box keys. The game may report a light change a few frames late.
+    bool settleLit=false;
+    ULONGLONG settleBy=0;
+    void switchLights(bool on,ULONGLONG now){
+        if(!emergency || !exists(driverCar))return;
+        bursts=0;burstSounding=false;
+        vh::invoke<void>(mute,driverCar,TRUE); // first, or the siren yelps as the lights come on
+        vh::invoke<void>(setLights,driverCar,on?TRUE:FALSE);
+        stage=on?Stage::Lights:Stage::Off;settleLit=on;settleBy=now+400;
+    }
+    void switchSiren(bool on){
+        if(!exists(driverCar) || stage!=(on?Stage::Lights:Stage::Sound))return;
+        bursts=0;burstSounding=false;
+        vh::invoke<void>(mute,driverCar,on?FALSE:TRUE);
+        stage=on?Stage::Sound:Stage::Lights;
+    }
     void burst(ULONGLONG now){
         if(!bursts && !burstSounding)return;
         if(stage!=Stage::Lights || !exists(driverCar)){bursts=0;burstSounding=false;return;}
@@ -154,7 +170,7 @@ struct PatrolSiren {
                 vh::invoke<void>(mute,driverCar,FALSE);
             driverCar=current;
             emergency=classified=false;
-            classifyAt=0;
+            classifyAt=settleBy=0;
             stage=Stage::Off;
         }
         if(!emergency) {
@@ -171,6 +187,11 @@ struct PatrolSiren {
             return;
         }
         const bool lit=vh::invoke<bool>(lights,current);
+        if(settleBy){
+            if(lit!=settleLit && now<settleBy)return;
+            if(lit!=settleLit)stage=lit?Stage::Lights:Stage::Off; // the game refused the switch
+            settleBy=0;
+        }
         switch(stage) {
             case Stage::Off:
                 if(lit) {

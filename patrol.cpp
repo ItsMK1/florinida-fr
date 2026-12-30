@@ -20,6 +20,10 @@
 #include "patrol/store-alarm.hpp"
 #include "patrol/prompt-label.hpp"
 #include "patrol/task-confirmation.hpp"
+#include "siren-box.hpp"
+#ifndef FFR_SIREN_SOUND
+#include "siren-audio.hpp"
+#endif
 
 namespace patrol {
 using namespace api;
@@ -323,7 +327,8 @@ static bool readOnFoot(bool duty){
     return exists(me) && !IS_PED_DEAD_OR_DYING(me,FALSE) && IS_PED_ON_FOOT(me) && !GET_VEHICLE_PED_IS_USING(me,FALSE).valid();
 }
 PatrolSiren dutySiren;
-void updateDutySiren(bool duty,ULONGLONG now){dutySiren.update(duty,now);}
+#include "patrol/siren-box.inc"
+void updateDutySiren(bool duty,ULONGLONG now){dutySiren.update(duty,now);sirenControl.update(dutySiren,now);}
 void fleetSample(const char* text);
 Ped persistentPed(unsigned record);
 #include "patrol/duty-profile.inc"
@@ -3922,6 +3927,9 @@ bool playerOnFoot(){return playerOnFootGate.load();}
 bool readyStanceAvailable(){return playerOnFootGate.load() && dutyOutfitGate.load();}
 void init(HMODULE module,const std::wstring& directory) {
     owner=module;
+#ifdef FFR_SIREN_AUDIO
+    if(!sirenAudio.open(module))fleetSample("Siren box / extra tones unavailable / the car's own siren only");
+#endif
     path=directory+L"Florinida FR-station.ini";
     recordsPath=directory+L"Florinida FR-records.sqlite3";
     const auto config=directory+L"Florinida FR.ini";
@@ -4047,6 +4055,15 @@ std::optional<LidarReading> lidarReading() {
     return reading;
 }
 void setRadarLimit(int mph){radarLimit=mph;}
+void sirenKeys(unsigned held,bool blocked){
+    boxKeys=held;boxBlocked=blocked;
+#ifdef FFR_SIREN_AUDIO
+    // A pause or loading screen stops the script: never leave a siren running over it.
+    if(GetTickCount64()-boxBeat>400)sirenAudio.silence();
+#endif
+}
+void setSirenVolume(unsigned percent){boxVolume=percent;}
+unsigned sirenView(){return GetTickCount64()-boxBeat<250?boxShown.load():0u;}
 void configureScreen(ScreenProjector projector){projectScreen=projector;}
 void configurePoints(PointDrawer drawer){drawPoints=drawer;}
 void wantMdc(bool open){

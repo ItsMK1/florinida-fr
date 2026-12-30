@@ -127,6 +127,12 @@ struct RadarLock { bool rear=false; RadarTarget target; };
 struct LidarReading { RadarTarget front,rear; std::optional<int> patrolMph; std::optional<RadarLock> lock; int limit=0; };
 void setRadarLimit(int mph); // the first car above it is locked by itself; 0 is off
 bool canToggleRadar();
+// Siren box: the held keys as sirenBox::Key bits, every tick. blocked: a menu is open or the game is not in front.
+void sirenKeys(unsigned held,bool blocked);
+void setSirenVolume(unsigned percent);
+// 0 while not driving a police car. Bits: 1 shown, 2 lights, 4 siren, 8 horn, 16 second siren, 32 high beams,
+// 64 manual siren, 128 extra tones work, 8-9 turn signal, 10-12 tone.
+unsigned sirenView();
 std::optional<LidarReading> lidarReading();
 std::optional<PlateScan> takePlate();
 struct PresentedSubject {Ped ped{}; bool male=false; uint64_t token=0; bool fromWorld=false; bool portrait=false;};

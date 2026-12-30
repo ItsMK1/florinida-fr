@@ -178,7 +178,7 @@ static void exerciseControllerBindings(){
     // Action wheel: appended before Count, Y (X is LARP shoot / VODKA shoulder) and LB + left stick click
     // by default, each giving way.
     static_assert(radialDefault==0x59);
-    require(Radial==Count-1 && !wcscmp(controlNames[Radial],L"Radial") && !wcscmp(controlLabels[Radial],L"Action wheel"));
+    require(Radial==SirenLights-1 && HighBeams==Count-1 && !wcscmp(controlNames[SirenLights],L"SirenLights") && !wcscmp(controlNames[HighBeams],L"HighBeams") && !wcscmp(controlNames[Radial],L"Radial") && !wcscmp(controlLabels[Radial],L"Action wheel"));
     require(GetPrivateProfileIntW(L"Keyboard",L"Radial",0,L".\\Florinida FR.ini")==radialDefault &&
             GetPrivateProfileIntW(L"Controller",L"Radial",0,L".\\Florinida FR.ini")==0x0140);
     keys[Radial]=keyboardBinding(controlNames[Radial],radialDefault);keys[QuickSeat]=0;

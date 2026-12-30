@@ -17,6 +17,11 @@ try {
         Copy-Item -LiteralPath "assets/audio/$name" -Destination "out/$name" -Force
         $resources+=('{0} RCDATA "{1}"' -f $item[0],$name)
     }
+    $id=560
+    foreach($name in 'siren-wail.wav','siren-sweep.wav','siren-alt-sweep.wav','siren-warning.wav','siren-airhorn.wav'){ # sirenBox::Clip order
+        Copy-Item -LiteralPath "assets/audio/$name" -Destination "out/$name" -Force
+        $resources+=('{0} RCDATA "{1}"' -f $id++,$name)
+    }
     # The repository's public bank is embedded by default. -DispatchBank still overrides it.
     $defaultBank='assets/audio/Florinida FR.dispatch'
     if(!$DispatchBank -and [IO.File]::Exists((Join-Path $PSScriptRoot $defaultBank))){$DispatchBank=$defaultBank}

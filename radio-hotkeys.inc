@@ -84,6 +84,7 @@ static std::wstring padConflict(UINT chord,int self,const RowBinding* row){
         // Menu navigation acts only while the radio is open, the phone only while it is closed.
         if((menuNav(self) && (i==Phone || i==PhoneBack)) || (menuNav(i) && (self==Phone || self==PhoneBack))) continue;
         if((self==QuickRadar && i==MarkTowKey) || (self==MarkTowKey && i==QuickRadar)) continue;
+        if(self>=0 && mayShare(self,i)) continue;
         return L"Conflicts with "+std::wstring(controlLabels[i])+L". Choose another.";
     }
     for(const auto& p:padRows) if(!(row && sameRow(p.row,*row)) && chordsOverlap(chord,p.chord))
@@ -209,6 +210,7 @@ static bool saveEditedKey(UINT key) {
         bool taken=false;
         for(int i=0;i<Count;++i)if(keys[i]==key){
             if((editingControl==QuickRadar && i==MarkTowKey) || (editingControl==MarkTowKey && i==QuickRadar))continue;
+            if(editingControl && mayShare(*editingControl,i))continue;
             // Both default to Up: Browse up acts only while the radio is open, Phone open only while it is closed.
             if((editingControl==Up && i==Phone) || (editingControl==Phone && i==Up))continue;
             taken=true;break;

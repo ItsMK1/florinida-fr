@@ -20,6 +20,11 @@ static int vibrantStub(unsigned long long lo,unsigned long long hi,unsigned stag
     vibrantCalls.push_back({lo,hi,stage,preset});return vibrantReply;
 }
 #define FFR_VIBRANT_EXPORT() (vibrantLoaded?&vibrantStub:static_cast<int(*)(unsigned long long,unsigned long long,unsigned,unsigned)>(nullptr))
+// Test build only: what the siren box would play, per channel, and whether the recordings loaded.
+static int sirenPlays[3]{-1,-1,-1};
+static bool sirenReady=true;
+#define FFR_SIREN_SOUND(channel,clip,volume) (void(volume),void(sirenPlays[channel]=(clip)))
+#define FFR_SIREN_READY() sirenReady
 // No keys are held in here: the tests also run while someone is playing.
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -1026,6 +1031,7 @@ uint64_t* call(){
 #include "responders.inc"
 #include "medical-scene.inc"
 #include "staged-siren.inc"
+#include "siren-box.inc"
 #include "world-interaction.inc"
 #include "focus-actions.inc"
 #include "cuff-prop.inc"
@@ -1119,6 +1125,7 @@ int main(){
         expect(BusinessAlarm::mix(60.f,1.f,70).right<rightGain.right && !BusinessAlarm::mix(90.f,1.f,70).right);
         expect(!BusinessAlarm::mix(1.f,0.f,0).left);
         exerciseStagedSiren();
+        exerciseSirenBox();
         exerciseGasService();
         exerciseMapMarkers();
         exerciseWorldInteraction();exerciseFocusActions();

@@ -50,6 +50,15 @@ static void exerciseRadioHotkeys(){
     require(GetPrivateProfileIntW(L"Keyboard",L"FieldAction",0,file)==VK_F9);
     startControlEdit(FieldAction);press(VK_ESCAPE);require(keys[FieldAction]==VK_F9 && !editingControl);
     {
+        // A siren box key may double with one used on foot, at a station or in the radio, never with another driving key.
+        const auto kept=keys;keys.fill(0);keys[SirenHorn]='E';keys[FleetPickup]='E';keys[QuickRadar]=VK_NUMPAD9;
+        require(!resolveKeyConflict(SirenHorn,"Siren box") && mayShare(SignalHazards,PhoneBack) && !mayShare(SirenHorn,Phone));
+        require(isRadioKey('E') && !(keys[FleetPickup]=0,isRadioKey('E'))); // the game keeps a siren key while the radio is open
+        startControlEdit(SirenTone);press(VK_NUMPAD9);require(!keys[SirenTone] && positionNote.find(L"already bound")!=positionNote.npos);
+        press(VK_ESCAPE);keys[SirenTone]=VK_NUMPAD9;require(resolveKeyConflict(SirenTone,"Siren box") && !keys[SirenTone] && keys[QuickRadar]==VK_NUMPAD9);
+        keys=kept;refreshControlLabels();positionNote.clear();
+    }
+    {
         // My changed keys: only what differs from the defaults. Hotkeys itself still lists everything.
         const auto everything=choices(state).size();
         const auto keptKeys=keys,keptChords=chords;const auto keptRows=rowBindings;const auto keptPads=padRows;

@@ -1,0 +1,75 @@
+// The siren box in the driven car. PatrolSiren stays the only owner of the lights and siren stage;
+// this adds keys, extra tones, a horn, turn signals and high beams on top of it.
+#ifndef FFR_SIREN_SOUND
+#define FFR_SIREN_AUDIO
+SirenAudio sirenAudio;
+#define FFR_SIREN_SOUND(channel,clip,volume) sirenAudio.set(channel,clip,volume)
+#define FFR_SIREN_READY() sirenAudio.ready()
+#endif
+std::atomic<unsigned> boxKeys{0},boxVolume{50},boxShown{0};
+std::atomic<bool> boxBlocked{true};
+std::atomic<ULONGLONG> boxBeat{0};
+constexpr unsigned controlName(const char* name){ // the game's own input name hash
+    unsigned h=0;
+    for(;*name;++name){h+=unsigned(*name>='A' && *name<='Z'?*name+32:*name);h+=h<<10;h^=h>>6;}
+    h+=h<<3;h^=h>>11;return h+(h<<15);
+}
+struct SirenControl {
+    static constexpr uint64_t indicators=0x1561A233A564614Aull,fullBeam=0x9408EC238C9C66B2ull,disableControl=0xF863094301664992ull;
+    using Stage=PatrolSiren::Stage;
+    using Signal=sirenBox::Signal;
+    sirenBox::Box box;
+    Vehicle car{},hazardCar{};
+    bool signals=false,ownMute=false; // ownMute: the car's siren is silent because another tone or the horn sounds
+    static void signal(Vehicle v,Signal s){
+        if(!vh::runtime.exists(indicators))return;
+        vh::invoke<void>(indicators,v,TRUE,s==Signal::Left || s==Signal::Hazards);
+        vh::invoke<void>(indicators,v,FALSE,s==Signal::Right || s==Signal::Hazards);
+    }
+    static void block(std::initializer_list<const char*> names){
+        if(vh::runtime.exists(disableControl))for(const auto* name:names)vh::invoke<void>(disableControl,0,controlName(name),TRUE);
+    }
+    void change(Vehicle next){
+        if(exists(car)){
+            // Left with the siren on: hand it back to the car, which keeps sounding as before.
+            if(ownMute)vh::invoke<void>(PatrolSiren::mute,car,FALSE);
+            if(box.signal==Signal::Left || box.signal==Signal::Right)signal(car,Signal::Off);
+            if(box.signal==Signal::Hazards)hazardCar=car; // hazards stay on at a stop
+        }
+        car=next;ownMute=false;
+        const unsigned tone=box.tone,was=box.was;
+        box={};box.tone=tone;box.was=box.used=was;
+        if(!car.valid())return;
+        if(car==hazardCar)box.signal=Signal::Hazards;
+        const int type=vh::invoke<int>(PatrolSiren::vehicleClass,car);
+        signals=!((type>=13 && type<=16) || type==21); // bicycles, boats, aircraft and trains have none
+    }
+    void update(PatrolSiren& siren,ULONGLONG now){
+        if(car!=siren.driverCar)change(siren.driverCar);
+        boxBeat=GetTickCount64();
+        const bool mine=car.valid() && siren.emergency,ready=FFR_SIREN_READY();
+        const unsigned held=boxKeys&(ready?~0u:~sirenBox::soundKeys);
+        const bool blocked=boxBlocked;
+        const auto press=box.update(now,held,blocked,mine,siren.stage!=Stage::Off,siren.stage==Stage::Sound,
+            car.valid() && signals,car.valid()?GET_ENTITY_SPEED(car):0.f);
+        if(press.lights)siren.switchLights(siren.stage==Stage::Off,now);
+        if(press.siren)siren.switchSiren(siren.stage!=Stage::Sound);
+        if(press.signal){signal(car,box.signal);if(car==hazardCar && box.signal!=Signal::Hazards)hazardCar={};}
+        if(press.highBeam && vh::runtime.exists(fullBeam))vh::invoke<void>(fullBeam,car,box.highBeam);
+        const bool sounding=mine && siren.stage==Stage::Sound;
+        const bool quiet=sounding && (box.tone || box.horn);
+        if(quiet!=ownMute){
+            if(sounding)vh::invoke<void>(PatrolSiren::mute,car,quiet);
+            ownMute=quiet;
+        }
+        const auto voices=box.voices(sounding);
+        for(unsigned i=0;i<voices.size();++i)FFR_SIREN_SOUND(i,voices[i],boxVolume/100.f);
+        if(mine && !blocked){
+            if((held&sirenBox::Lights) && box.heldFor(sirenBox::Lights,now)<=250)block({"INPUT_VEH_HANDBRAKE","INPUT_COVER"});
+            if(held&sirenBox::Tone)block({"INPUT_RELOAD","INPUT_MELEE_ATTACK_LIGHT"});
+            if(held&sirenBox::Horn)block({"INPUT_VEH_HEADLIGHT","INPUT_CONTEXT"});
+        }
+        boxShown=!mine?0u:1u|(siren.stage!=Stage::Off?2u:0u)|(sounding?4u:0u)|(box.horn?8u:0u)|(box.second?16u:0u)|
+            (box.highBeam?32u:0u)|(box.manual?64u:0u)|(ready?128u:0u)|(unsigned(box.signal)<<8)|(box.tone<<10);
+    }
+} sirenControl;
