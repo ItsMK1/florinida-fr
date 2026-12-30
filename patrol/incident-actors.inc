@@ -155,8 +155,10 @@ void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
             if(!found && distance(here,spot)>=3.f) walked=here;
         }
         // The map can offer a single landing. Stand the others beside someone already there: spawn() checks the ground.
-        // Without this a fight or stabbing waited forever for its second person, and the call looked empty.
-        for(unsigned n=0;!found && stabbing && filled && n<8;++n) {
+        // Without this a fight or stabbing waited forever for its second person, and the call looked empty. Shots fired
+        // began with one suspect of three. It stops trying after 6 s and starts with the people it has.
+        const bool besideOthers=stabbing || (nearby && !exteriorEscape && nearbyPasses<=12);
+        for(unsigned n=0;!found && besideOthers && filled && n<8;++n) {
             const auto& beside=placed[n%filled];
             const float angle=.7853982f*float(n)+.39f*float(placementPass-1);
             spot={beside.x+2.3f*std::cos(angle),beside.y+2.3f*std::sin(angle),beside.z,0};

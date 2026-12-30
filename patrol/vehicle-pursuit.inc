@@ -12,6 +12,9 @@ bool chaseMarkerExpired(Ped ped) {
     return buffaloLocator.expired(ped,now) || trafficLocator.expired(ped,now);
 }
 
+// Out of sight for this long and a driver has escaped. Someone still close by is hiding, not gone.
+ULONGLONG escapeAfter(Ped me,Ped driver){return closeTo(me,driver,120.f)?90000:30000;}
+
 struct FootFlight {
     static constexpr uint64_t fleeing=0xC7E07B7D44331FF4ull;
     static bool active(Ped p){return (vh::runtime.exists(fleeing) && vh::invoke<bool>(fleeing,p)) || taskRunning(p,55);}

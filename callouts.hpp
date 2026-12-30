@@ -61,7 +61,7 @@ inline const Site* find(gps::Point point){
     return nullptr;
 }
 inline float metres(gps::Point a,gps::Point b){return std::hypot(a.x-b.x,a.y-b.y);}
-inline constexpr float callNear=200.f,callFar=1250.f,townRadius=800.f;
+inline constexpr float callNear=200.f,callFar=1250.f,townRadius=800.f,callClose=100.f;
 inline bool inRange(gps::Point a,gps::Point here){const auto m=metres(a,here);return m>=callNear && m<=callFar;}
 inline bool inTown(gps::Point here){
     return std::any_of(sites.begin(),sites.end(),[&](const Site& s){return metres(s.point,here)<townRadius;});
@@ -353,6 +353,17 @@ public:
             chosen.actorCount=std::uniform_int_distribution<unsigned>(1,dispatchSites::maxShooters)(rng);
         }
         return true;
+    }
+    // The place was drawn when the call was offered. Answered later, the officer can already be standing on it, and
+    // the scene would appear in front of them. The same call then moves to another street. Fixed places stay.
+    bool moveAway(gps::Point here) {
+        const auto type=chosen.incident;
+        if(type!=Incident::Pursuit && type!=Incident::Shooting && type!=Incident::Stabbing && type!=Incident::Fight && type!=Incident::Suspicious) return false;
+        if(dispatchSites::metres(chosen.destination,here)>=dispatchSites::callClose) return false;
+        const auto before=chosen;
+        if(!choose(current,here)) return false;
+        chosen.carIndex=before.carIndex;chosen.report=before.report;chosen.actorCount=before.actorCount;
+        return !dispatchSites::same(chosen.destination,before.destination);
     }
     const TownCall& active() const { return chosen; }
 private:

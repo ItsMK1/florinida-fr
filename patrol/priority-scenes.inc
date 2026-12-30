@@ -297,7 +297,9 @@ struct PriorityScene {
         return closeTo(me,driver,145.f) && IS_ENTITY_ON_SCREEN(driver) && HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,driver,TRUE,FALSE);
     }
     void trackDriver(Ped me,Ped driver,ULONGLONG now) {
-        bool inSight=IS_ENTITY_ON_SCREEN(driver) && HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,driver,TRUE,FALSE);
+        // Looking the other way does not lose a driver close by, and neither does a car passing between.
+        const bool inSight=(closeTo(me,driver,60.f) || IS_ENTITY_ON_SCREEN(driver)) && HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,driver,TRUE,FALSE);
+        if(!inSight && hadVisual && now-sightTime<2500)return;
         if(inSight) {
             lastSeen=position(driver); sightTime=now;
             if(!hadVisual) {instruction=L"Dispatch: visual regained."; report(instruction);}
@@ -491,6 +493,12 @@ struct PriorityScene {
         return vh::runtime.exists(occupied) &&
                !vh::invoke<bool>(occupied,point,radius,FALSE,TRUE,TRUE,FALSE,FALSE,Entity{},FALSE);
     }
+    // Room to pull away. A car parked a few metres ahead pins the driver before the chase begins.
+    static bool clearAhead(Vector3 point,float heading){
+        for(float step:{7.f,13.f})
+            if(!clearForBuffalo({point.x-std::sin(heading)*step,point.y+std::cos(heading)*step,point.z,0},2.5f))return false;
+        return true;
+    }
     bool clearRoad(Vector3 anchor,Vector3 here,Vector3& road,float& heading,bool requireRoad=false) {
         constexpr Vector3 probes[]{{},{12.f,0,0,0},{-12.f,0,0,0},{0,12.f,0,0},{0,-12.f,0,0},
                                    {24.f,0,0,0},{-24.f,0,0,0},{0,24.f,0,0},{0,-24.f,0,0},
@@ -518,7 +526,9 @@ struct PriorityScene {
                std::hypot(anchor.x-candidate.x,anchor.y-candidate.y)>(requireRoad?roadLimit:45.f) ||
                (requireRoad && std::abs(candidate.z-anchor.z)>5.f)){++invalid;continue;}
             if(distance(here,candidate)<(requireRoad?8.f:4.f)){++tooClose;continue;}
-            if(requireRoad?!clearForBuffalo(candidate,3.5f):vehicleAtPoint(candidate,3.5f)){++blocked;continue;}
+            // On a full street a car with little room is still better than an empty call.
+            if(requireRoad?!clearForBuffalo(candidate,3.5f) || (buffaloAttempts<=8 && !clearAhead(candidate,direction[0])):
+                           vehicleAtPoint(candidate,3.5f)){++blocked;continue;}
             road=candidate;heading=direction[0];return true;
         }
         if(requireRoad && buffaloAttempts%10==1){
@@ -823,7 +833,7 @@ struct PriorityScene {
                 if(site){
                     road={site->point.x,site->point.y,site->z,0};
                     heading=site->heading;
-                    if(distance(here,road)<5.f || !clearForBuffalo(road,3.5f)){
+                    if(distance(here,road)<5.f || !clearForBuffalo(road,3.5f) || !clearAhead(road,heading)){
                         if(++blockedSiteChecks<=2) {
                             if(blockedSiteChecks==1) fleetSample("Stolen car / surveyed point occupied / rechecking");
                             instruction=L"Stolen car location occupied. Checking nearby lanes."; return;
@@ -1136,7 +1146,7 @@ struct PriorityScene {
                     if(driverWaiting) { lastSeen=position(ped); sightTime=GetTickCount64(); }
                     else {
                         trackDriver(me,ped,GetTickCount64());
-                        if(!hadVisual && GetTickCount64()-sightTime>=30000) result=Result::Escaped;
+                        if(!hadVisual && GetTickCount64()-sightTime>=escapeAfter(me,ped)) result=Result::Escaped;
                     }
                 } else {
                     // The crew can now appear outside the usual escape radius.

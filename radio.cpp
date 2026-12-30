@@ -1004,6 +1004,9 @@ static void scheduleOffer(ULONGLONG now) {
     // All types off is the same safe state as OfferIntervalSeconds=0: manual dispatch only.
     nextOffer=offerSeconds && dispatch().anyEnabled()?now+1000ull*offerSeconds:0;
 }
+// Where the officer was when the call was over. Leaving from there closes it.
+static std::optional<gps::Position> finishedAt;
+static bool finishTold=false;
 static void offerCall(bool automatic,std::optional<size_t> requested={}) {
     gps::Position officer{};
     std::optional<gps::Point> here;
@@ -1024,6 +1027,7 @@ static void offerCall(bool automatic,std::optional<size_t> requested={}) {
     filedOutcome=nullptr;
     gpsStatus=gps::Result::Idle;
     state=State::Offer;
+    finishedAt.reset();finishTold=false;
     if(call.incident!=Incident::Medical){
         char log[196];
         sprintf_s(log,"%s / dispatch XY %.3f %.3f / requested suspects %u / vehicle %ls",call.id,
@@ -1090,6 +1094,7 @@ static void announceService(patrol::Action action) {
     if(const auto* line=serviceLine(action))transmitUnit(*line);
 }
 static void closeReport(bool gpsCleared) {
+    finishedAt.reset();finishTold=false;
     const auto& call=dispatch().active();
     ++shiftCleared;
     notebook.push_front({subjectOf(call),filedOutcome});
@@ -1160,6 +1165,27 @@ static void fileReport(const wchar_t* outcome) {
     char event[320];
     sprintf_s(event,"%s / %ls",stop().id,outcome);
     record(event);
+}
+// Everyone is accounted for: say so once, and close the call when the officer leaves. Otherwise it stays
+// open, and holds back the next one, until it is filed and then cleared on the radio.
+static void updateFinishedCall(gps::Position here,IncidentReader readIncident=patrol::incidentStatus) {
+    const bool open=(state==State::EnRoute || state==State::Scene) && stop().incident!=Incident::Report;
+    const auto status=open?readIncident(stop().id):patrol::IncidentStatus{};
+    if(state!=State::Reported && !status.finished) {finishedAt.reset();finishTold=false;return;}
+    if(!finishedAt) finishedAt=here;
+    if(opened || phoneRequested || gpsStatus==gps::Result::Waiting) return;
+    if(open && !finishTold) {
+        finishTold=true;
+        inform((std::wstring(status.detail)+L" Drive away to close the call.").c_str());
+        if(!offerLive()) noticeUntil=GetTickCount64()+6000;
+        record((std::string(stop().id)+" / finished / closes when the officer leaves").c_str());
+        return;
+    }
+    if(std::hypot(here.x-finishedAt->x,here.y-finishedAt->y)<150.f) return;
+    if(open) fileReport(status.detail);
+    // Only the call's own waypoint is removed, never one the player set.
+    if(assignedWaypoint) {clearingBookedCall=true;route(gps::Action::ClearIfAt);}
+    else closeReport(true);
 }
 static void enterScene(bool automatic) {
     const bool arrived=state!=State::Scene;
@@ -1392,6 +1418,17 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
     if(state==State::Reported && item.next==State::Available) { route(gps::Action::Clear); return; }
     if(item.next==State::EnRoute) {
         if(state==State::Offer) {
+            gps::Position here{};
+            if(readPosition(here,nullptr) && dispatch().moveAway({here.x,here.y})) {
+                const auto& moved=stop();
+                char log[160];
+                sprintf_s(log,"%s / moved before arrival, officer was at the scene / dispatch XY %.3f %.3f",moved.id,moved.destination.x,moved.destination.y);
+                record(log);
+                auto line=std::wstring(L"New location: ")+moved.location+L".";
+                if(const auto* street=dispatchSites::offerStreet(moved)) line+=std::wstring(L" ")+street->text+L".";
+                logTransmission(line);
+                inform(line.c_str());
+            }
             record((std::string(stop().id)+" / accepted").c_str());
             transmitUnit(patrolAudio::accepted(isHitAndRun(stop().id)?Incident::Report:stop().incident));
         }
@@ -1700,6 +1737,7 @@ static void tick() {
                 stop().incident==Incident::Suspicious?L"On scene. Find the marked person.":
                 stop().incident==Incident::StoreAlarm?(dispatchSites::exteriorShop(stop().destination)?L"On scene. Intercept the suspects outside.":L"On scene. Approach the 24/7 on foot."):L"On scene. Check the radio for your assignment.");
         } else routeDistance.clear();
+        if(inWorld) updateFinishedCall(p);
         if(nearPickup!=nearby) { nearPickup=nearby;  }
         nearGas=inWorld && state!=State::Off && patrol::gasServiceAvailable();
     }
