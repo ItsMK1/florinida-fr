@@ -108,7 +108,7 @@ try{
     foreach($marker in $runners.Keys){
         $folder=Join-Path $qa ($marker -replace '/(native/|bin/)?[^/]+$','').Replace('/','\')
         Require ((& .\Install-patrol-runtime.ps1 -LauncherFolder $folder -IdentifyLauncher) -eq $runners[$marker]) "The runtime installer does not know $folder."
-        $runnerReport=Join-Path $qa 'runner-report.txt'
+        $runnerReport=Join-Path $qa ([guid]::NewGuid().ToString('N')+'.txt')
         $null=RunSetup @('--report',$folder,$runnerReport)
         Require ([IO.File]::ReadAllText($runnerReport).Contains('Launcher: '+$runners[$marker])) "Setup does not know $folder."
         if($marker -notlike 'Local/*'){Require (($detected -split '\r?\n') -contains $folder) "$folder was not detected."}

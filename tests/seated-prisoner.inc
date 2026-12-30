@@ -393,6 +393,19 @@
         alive=true;booked=false;cuffs=true;intakeAccepts=true;otherCarrier={};
         officerPosition=followerPosition={};officerCar=car;occupied=1;seated=unitDriver;
         reset();
+        {
+            // Two seated: the key takes out one, then the other, and never puts the first one back in.
+            suspect=unitDriver;officer=player;stage=Custody::Seated;transport=car;prisonerSeat=1;
+            WaitingPrisoner twIn{};twIn.person=civilian;twIn.owner=player;twIn.car=car;twIn.seat=2;
+            waitingPrisoners.push_back(twIn);
+            const auto twWrites=seatWrites;
+            expect(custody(Action::Seat,player)==L"Prisoner stepping out." && suspect==unitDriver && stage==Custody::Cuffed);
+            officerPosition=followerPosition={1.f,0,0,0}; // now at the other prisoner's door
+            expect(contextFor(player,Entity{}).target==civilian && (contextFor(player,Entity{}).mask&TakeOutPrompt));
+            expect(custody(Action::Seat,player)==L"Prisoner stepping out." && suspect==civilian && stage==Custody::Cuffed && !transport.valid());
+            expect(waitingPrisoners.size()==1 && waitingPrisoners[0].person==unitDriver && !waitingPrisoners[0].car.valid() && seatWrites==twWrites);
+            waitingPrisoners.clear();reset();officerPosition=followerPosition={};
+        }
         suspect=unitDriver;officer=player;stage=Custody::Seated;transport=car;prisonerSeat=1;
         WaitingPrisoner jiKept{};
         jiKept.person=civilian;jiKept.owner=player;jiKept.car=car;jiKept.seat=2;
@@ -400,7 +413,7 @@
         wheelState={shift,true};
         auto jiFocus=[&](Ped who){refreshChoices(player,std::optional<Entity>(who),shift,true);};
         jiFocus(civilian);
-        expect(highlighted==civilian && bookingSubject()==civilian && aimOptions==BookPrompt);
+        expect(highlighted==civilian && bookingSubject()==civilian && aimOptions==(BookPrompt|TakeOutPrompt));
         const auto jiShown=wheelContext();
         expect(jiShown.mode==WheelMode::Custody && jiShown.can(Action::Book) && jiShown.person.ped==civilian);
         // Focus elsewhere names the active prisoner, never the one shown before.
@@ -444,7 +457,7 @@
         // Switching prisoners keeps the filed record with its own person. The retry files nothing more.
         expect(selectPrisoner(unitDriver,player) && !currentIntake.filed && waitingFor(civilian)->intake.filed);
         jiFocus(civilian);
-        expect(aimOptions==BookPrompt && bookingSubject()==civilian);
+        expect(aimOptions==(BookPrompt|TakeOutPrompt) && bookingSubject()==civilian);
         intakeAccepts=true;
         expect(jiBook(form)==L"Prisoner booked. Charges and hearing dates are in the MDT.");
         expect(booked && jiCount()==jiCases+2 && takeBooking().has_value() && !takeBooking());
@@ -469,7 +482,7 @@
         jiFocus({});
         expect(highlighted==civilian && bookingSubject()==civilian && aimOptions==BookPrompt);
         expect(prisonerInCar);
-        officerPosition=followerPosition={40.f,0,0,0};
+        officerPosition={40.f,0,0,0};followerPosition={44.f,0,0,0};
         jiFocus({});
         expect(highlighted==unitDriver && !aimOptions);
         officerPosition=followerPosition={};

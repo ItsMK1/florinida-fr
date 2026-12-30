@@ -701,10 +701,19 @@ Ped waitingAtIntake(Ped me){
     return {};
 }
 // At the prisoner's own door, not merely near the car: the officer walks past it to drive.
-bool besideSeat(Ped me){
-    if(!exists(transport) || GET_ENTITY_SPEED(transport)>1.f || !closeTo(me,suspect,2.2f))return false;
-    const auto mine=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(transport,position(me)),theirs=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(transport,position(suspect));
+bool besideSeat(Ped me,Ped person,Vehicle car){
+    if(!exists(car) || GET_ENTITY_SPEED(car)>1.f || !closeTo(me,person,2.2f))return false;
+    const auto mine=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(car,position(me)),theirs=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(car,position(person));
     return mine.x*theirs.x>0 && std::abs(mine.y-theirs.y)<.8f;
+}
+// The seated prisoner the officer would take out: the one aimed at, else the one at this door. Never during an escort.
+Ped prisonerAtDoor(Ped me,Ped aimed){
+    if(stage==Custody::Dragging || !IS_PED_ON_FOOT(me))return {};
+    const auto chosen=[&](Ped p,Vehicle car){return aimed.valid()?aimed==p && closeTo(me,p,2.5f):besideSeat(me,p,car);};
+    if(stage==Custody::Seated && !seatRetryDeadline && chosen(suspect,transport))return suspect;
+    if(canSelectFrozen(me))for(const auto& prior:waitingPrisoners)
+        if(prior.owner==me && prior.car.valid() && !prior.deadlineAt && exists(prior.person) && chosen(prior.person,prior.car))return prior.person;
+    return {};
 }
 Context contextFor(Ped me,std::optional<Entity> sampled={}) {
     Context c;
@@ -722,7 +731,8 @@ Context contextFor(Ped me,std::optional<Entity> sampled={}) {
     if(stage==Custody::Dragging && waitingFor(aimed))aimed={};
     c.focus=aimed;
     if(!aimed.valid() && stage!=Custody::Dragging && !(inCustody && atJailIntake(me,suspect)))
-        if(const Ped prior=waitingAtIntake(me);prior.valid()){c.target=prior;c.mask=BookPrompt;return c;}
+        if(const Ped prior=waitingAtIntake(me);prior.valid()){c.target=prior;c.mask=BookPrompt|(prisonerAtDoor(me,{})==prior?TakeOutPrompt:0u);return c;}
+    if(const Ped atDoor=aimed.valid()?Ped{}:prisonerAtDoor(me,{});atDoor.valid() && atDoor!=suspect){c.target=atDoor;c.mask=TakeOutPrompt;return c;}
     if(aimed.valid() && aimed!=suspect){
         const auto* order=frozenSubject(aimed);
         c.target=aimed;
@@ -734,6 +744,7 @@ Context contextFor(Ped me,std::optional<Entity> sampled={}) {
             if(canSelectStop() && prior->owner==me && !prior->carry.owns(aimed) &&
                (prior->car.valid() || (!Escort::downed(aimed) && !Escort::busy(aimed))) && atJailIntake(me,aimed))
                 c.mask|=BookPrompt;
+            if(prisonerAtDoor(me,aimed)==aimed)c.mask|=TakeOutPrompt;
             return c;
         }
         if((!order || order->pose.reported) && Surrender::available(aimed,false))c.mask|=FreezePrompt;
@@ -751,7 +762,7 @@ Context contextFor(Ped me,std::optional<Entity> sampled={}) {
            Escort::heldBy(me)==suspect))return c;
         c.target=suspect;
         if(atJailIntake(me,suspect)) c.mask|=BookPrompt;
-        if(stage==Custody::Seated && onFoot && !seatRetryDeadline && (aimed==suspect || besideSeat(me)))c.mask|=TakeOutPrompt;
+        if(prisonerAtDoor(me,aimed)==suspect)c.mask|=TakeOutPrompt;
         if(stage==Custody::Seated || !IS_PED_ON_FOOT(me) || transportEscort().person==suspect) return c;
         if(stage==Custody::Dragging && playerEscort.active(me,suspect)) {
             c.mask|=StopEscortPrompt;
@@ -1088,14 +1099,10 @@ std::wstring custody(Action action,Ped me,Ped target={},bool aimed=false,Door se
         }
         return repeat?L"Freeze order repeated. Approach to cuff.":L"Freeze order issued.";
     }
-    if(action==Action::Seat && !aimed && stage==Custody::Seated && exists(me)){
-        // Two in the car: the one at this door.
-        Ped nearest=suspect;
-        for(const auto& prior:waitingPrisoners)if(prior.owner==me && prior.car.valid() && exists(prior.person) &&
-            distance(position(me),position(prior.person))<distance(position(me),position(nearest)))nearest=prior.person;
-        if(nearest!=suspect)selectPrisoner(nearest,me);
-    }
-    if(!waitingPrisoners.empty() && (action==Action::Release || action==Action::Search || action==Action::Drag || action==Action::Seat)){
+    // The key without a prompt: whoever is seated at this door, also while another prisoner stands beside the car.
+    const Ped atDoor=action==Action::Seat && !aimed && exists(me)?prisonerAtDoor(me,{}):Ped{};
+    if(atDoor.valid() && atDoor!=suspect && !selectPrisoner(atDoor,me))return L"Move closer or finish the current handoff first.";
+    if(!atDoor.valid() && !waitingPrisoners.empty() && (action==Action::Release || action==Action::Search || action==Action::Drag || action==Action::Seat)){
         const auto p=aimed?target:aimTarget(me,7.f,TargetUse::Escort);
         if(waitingFor(p)){
             if(!closeTo(me,p,action==Action::Release?7.f:2.5f) || !selectPrisoner(p,me))

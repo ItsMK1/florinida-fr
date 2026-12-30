@@ -784,6 +784,7 @@ struct Responders {
         for(auto& s:shots){if(s.who==p){slot=&s;break;}if(s.at<slot->at)slot=&s;}
         *slot={p,now};
     }
+    static void forgetShot(Ped p){for(auto& s:shots)if(s.who==p)s={};}
     static ULONGLONG shotLately(Ped p,ULONGLONG now){
         for(const auto& s:shots)if(s.who==p && s.at && now-s.at<4000)return s.at;
         return 0;
@@ -803,15 +804,14 @@ struct Responders {
         if(now>=u.combatAfter)for(auto p:withIncidentPeds(trafficStop.driver,suspect)){
             if(!exists(p))continue;
             // The officer rarely looks at the very instant of a shot. One in the last few seconds counts once they see the shooter.
-            // The shooting flag lingers after they give up: that is never a new shot.
-            const bool justEnded=p==u.endedTarget && now-u.endedAt<500;
-            if(!justEnded && vh::invoke<bool>(pedShooting,p) && !combatOver(u.crew,p))noteShot(p,now);
+            // Giving up, being held or losing the gun clears earlier shots. The shooting flag lingers after that: never a new shot.
+            const char* over=combatOver(u.crew,p);
+            if(over && closeTo(u.crew,p,65.f))forgetShot(p);
+            if(!over && !(p==u.endedTarget && now-u.endedAt<500) && vh::invoke<bool>(pedShooting,p))noteShot(p,now);
             if(!shotLately(p,now))continue;
             // Stay with a shooter in view before turning to another one.
             if(inView && p!=u.combatTarget)continue;
-            // After a surrender or a lost gun only a new shot counts, never the one before it.
-            if(p==u.endedTarget && shotLately(p,now)<=u.endedAt)continue;
-            if(combatOver(u.crew,p) || !sees(p))continue;
+            if(over || !sees(p))continue;
             if(p!=u.combatTarget){
                 if(!IS_PED_ON_FOOT(u.crew) || groundPursuit(me).driver.valid())break;
                 stopCombat(u,"another active shooter",now);
@@ -915,6 +915,7 @@ struct Responders {
         for(const auto& u:units){
             if(!exists(u.crew) || !exists(u.car))continue;
             const auto a=types[u.kind].action;
+            if(a==Action::RequestAir && u.visual && u.focus==p)return true; // also sees the car they drive
             if((a==Action::RequestAir && closeTo(u.car,p,300.f)) || (a==Action::RequestGround && closeTo(u.crew,p,120.f)))
                 if(HAS_ENTITY_CLEAR_LOS_TO_ENTITY(u.crew,p,TRUE,FALSE))return true;
         }

@@ -9,7 +9,8 @@ $launcher=& $runtimeInstaller -LauncherFolder $root -IdentifyLauncher
 $mods=Join-Path $root 'mods'
 foreach($process in Get-Process -Name larp,larp-znver5,larp-bench,larp-diag,vodka,vodka-znver5,vodka-continued,suspect-classic,suspect-classic-znver5,suspect-native,victory-suspect,
     darner,victory-amd,victory-nvidia,leonida,clancy -ErrorAction SilentlyContinue){
-    if($process.Path -and $process.Path.StartsWith($root.TrimEnd('\','/')+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Close the game in the selected installation and try again.'}
+    # Suspect runs outside its data folder, the one selected here.
+    if(($launcher -eq 'Suspect' -and $process.Name -like '*suspect*') -or ($process.Path -and $process.Path.StartsWith($root.TrimEnd('\','/')+'\',[StringComparison]::OrdinalIgnoreCase))){throw 'Close the game in the selected installation and try again.'}
 }
 if((Test-Path -LiteralPath $mods) -and ((Get-Item -LiteralPath $mods).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Select a launcher folder with a regular mods directory.'}
 if($Operation -ne 'Uninstall' -and [IO.File]::Exists((Join-Path $mods 'TKFR.dll'))){throw 'Move the old TKFR.dll out of mods, then run the installer again.'}

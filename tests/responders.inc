@@ -1643,7 +1643,7 @@ static void exerciseResponders() {
             const bool oldCuffs=cuffs;const auto originalActor=incidentPeds[0];cuffs=false;
             incidentPeds[0]=civilian;hasSight=true;service.tick(unit,spec,player,GetTickCount64());
             expect(unit.visual && unit.focus==civilian);
-            expect(service.sees(civilian));hasSight=false;expect(!service.sees(civilian));hasSight=true;
+            expect(service.sees(civilian));hasSight=false;expect(service.sees(civilian));unit.visual=false;expect(!service.sees(civilian));hasSight=unit.visual=true;
             service.drawSearchlight(true,shift);expect(lightDraws==1);
             hasSight=false;service.tick(unit,spec,player,GetTickCount64()+500);
             expect(unit.visual && unit.focus==civilian);
@@ -2129,6 +2129,13 @@ static void exerciseResponders() {
                 hasSight=true;run(unit,2000,2000);expect(backupCombat==fights+1 && unit.combatTarget==civilian);
                 unit=armedScene(true);hasSight=false;run(unit,0,500);suspectFiring=false;hasSight=true;
                 run(unit,5000,5000);expect(backupCombat==fights+1 && !unit.combatTarget.valid());
+            }
+            {
+                // Hidden shot, then the gun goes away and comes back without firing: nobody may shoot them for the old shot.
+                auto unit=armedScene(true);const auto fights=backupCombat;
+                hasSight=false;run(unit,0,500);suspectFiring=false;suspectArmed=false;run(unit,1000,1000);
+                suspectArmed=true;hasSight=true;run(unit,1500,2500);
+                expect(backupCombat==fights && !unit.combatTarget.valid());
             }
             // Under order, hands up, restrained, down, disarmed, lost and out of range each stop
             // the fight on the next tick, even while the shooting flag lingers.
