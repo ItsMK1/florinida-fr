@@ -322,6 +322,7 @@ struct PriorityScene {
             for(size_t i=0;i<count;++i) {
                 activeStatus.detained+=results[i]==Result::Cuffed;
                 activeStatus.outstanding+=results[i]==Result::Pending;
+                activeStatus.escaped|=results[i]==Result::Escaped;
             }
         }
     }

@@ -324,7 +324,7 @@ struct Responders {
         const auto here=position(u.car);
         Vector3 lane{};float heading=0;
         if(!canMoveUp(u.car,me) || !roadStart(u.scene,u.curb,lane,heading,true) || distance(lane,position(me))<unseenRange ||
-           distance(lane,here)<15.f || distance(lane,u.curb)>distance(here,u.curb)+10.f)return false;
+           distance(lane,here)<15.f || distance(lane,u.curb)>distance(here,u.curb)-15.f || passengerAboard(u))return false;
         if(GET_ENTITY_SPEED(u.car)>1.f){BRING_VEHICLE_TO_HALT(u.car,4.f,3000,FALSE,FALSE);return true;}
         setDown(u.car,lane,heading);
         if(vh::runtime.exists(0x0225E7D183F9CCF4ull))vh::invoke<void>(0x0225E7D183F9CCF4ull,u.car);
@@ -1944,7 +1944,8 @@ struct Responders {
         const int seats=GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(u.car);
         if(seats<0 || seats>64)return true;
         for(int seat=0;seat<seats;++seat)
-            if(!IS_VEHICLE_SEAT_FREE(u.car,seat) && GET_PED_IN_VEHICLE_SEAT(u.car,seat)!=u.crew)return true;
+            if(!IS_VEHICLE_SEAT_FREE(u.car,seat) && GET_PED_IN_VEHICLE_SEAT(u.car,seat)!=u.crew &&
+               (!u.partner.valid() || GET_PED_IN_VEHICLE_SEAT(u.car,seat)!=u.partner))return true;
         return false;
     }
     static void dismissGround(Unit& u,ULONGLONG now){

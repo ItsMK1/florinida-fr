@@ -449,11 +449,13 @@
         officerPosition=followerPosition={};
         jiFocus({});
         expect(highlighted==civilian && bookingSubject()==civilian && aimOptions==BookPrompt);
+        expect(prisonerInCar);
         officerPosition=followerPosition={40.f,0,0,0};
         jiFocus({});
         expect(highlighted==unitDriver && !aimOptions);
         officerPosition=followerPosition={};
         waitingPrisoners.clear();testClips=jiClips;bystanderAt=jiFar;
+        jiFocus({});expect(!prisonerInCar); // the one cuffed at the scene is not riding
         // The active prisoner: officer 5 m from the point, prisoner 13 m from it. custody() refuses that, so no form.
         reset();
         alive=true;booked=false;
@@ -461,6 +463,9 @@
         officerPosition={5.f,0,0,0};followerPosition={13.f,0,0,0};
         jiFocus({});
         expect(highlighted==civilian && !(aimOptions&BookPrompt));
+        expect(prisonerInCar);
+        officerPosition={60.f,0,0,0};jiFocus({});expect(!prisonerInCar); // left in a parked car
+        officerPosition={5.f,0,0,0};
         followerPosition={11.f,0,0,0};
         jiFocus({});
         expect(highlighted==civilian && (aimOptions&BookPrompt));

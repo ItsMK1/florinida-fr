@@ -50,6 +50,11 @@
     const auto filed=[]{return std::stoi(terminal::db.query("SELECT COUNT(*) FROM cases WHERE fine=0").at(0)[0]);};
     const int before=filed();terminal::db.file(person,L"",4,0,1000,5);
     require(terminal::db.career().find(L"Your totals: "+std::to_wstring(before+1)+L" charges filed, ")==0);
+    // A ticket from 0.8.1 is a fine without a citation. It counts as a ticket.
+    const auto totals=terminal::db.career();
+    const auto tickets=[](const std::wstring& text){const auto at=text.find(L" convictions, ");return std::stoi(text.substr(at+14));};
+    terminal::db.query("INSERT INTO cases(person,offense,fine,evidence,filed,due,threshold) VALUES(?,'Speeding',150,'',1000,1000,85)",{person});
+    require(tickets(terminal::db.career())==tickets(totals)+1);
     terminal::db.query("DELETE FROM cases WHERE person=?",{person});terminal::db.query("DELETE FROM people WHERE id=?",{person});
     // Going off duty hides it; the switch stays on for the next shift.
     toggleBodyCam();require(shows(L"AXON BODY"));

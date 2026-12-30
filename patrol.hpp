@@ -110,6 +110,7 @@ std::optional<UnitEvent> takeUnitEvent();
 std::optional<Action> takeServiceDispatch();
 bool trafficPursuit();
 bool trafficStopActive();
+bool prisonerRiding(); // seated and beside the officer: on the way to jail
 std::optional<std::string> takePursuitSample();
 std::optional<std::string> takeFleetSample();
   std::optional<std::wstring> takeTrafficOutcome();
@@ -144,7 +145,7 @@ bool printerShown(); // the camera is on the ticket printer and its paper is pro
 // In the front seat of a police car or near the officer's own motorcycle, on duty: the only places the MDC opens.
 bool mdcInReach();
 std::optional<PresentedSubject> takePresentedSubject();
-struct IncidentStatus { const wchar_t* detail=L"Approach the assigned location."; bool started=false,finished=false; unsigned detained=0,outstanding=0; int nearestMetres=-1,spawnMetres=-1; };
+struct IncidentStatus { const wchar_t* detail=L"Approach the assigned location."; bool started=false,finished=false; unsigned detained=0,outstanding=0; int nearestMetres=-1,spawnMetres=-1; bool escaped=false; };
 IncidentStatus incidentStatus(const char* id);
 struct TowInspection { float metres; bool onFoot; };
 std::optional<TowInspection> roadsideVehicle();

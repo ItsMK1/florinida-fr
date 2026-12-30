@@ -2488,6 +2488,7 @@ std::wstring workshop(Action action,Ped me,uint64_t choice,bool (*appearanceRead
 }
 bool activeTrafficPursuit=false;
 bool activeTrafficStop=false;
+bool prisonerInCar=false;
 std::optional<std::wstring> trafficOutcome;
 std::optional<PlateScan> scannedPlate;
 #include "patrol/plate.hpp"
@@ -3431,7 +3432,11 @@ std::wstring act(Request r,Ped me,bool (*appearanceReady)(Vehicle)=::fleet::hasA
 // was built with Request ID alone. Run right after each guard.sample with that sample's focus entity.
 void refreshChoices(Ped me,std::optional<Entity> sampled,unsigned generation,bool duty){
     auto context=duty?contextFor(me,sampled):Context{};
+    const bool riding=duty && ((stage==Custody::Seated && closeTo(me,suspect,15.f)) ||
+        std::any_of(waitingPrisoners.begin(),waitingPrisoners.end(),[&](const auto& prior){
+            return prior.owner==me && prior.car.valid() && closeTo(me,prior.person,15.f);}));
     std::lock_guard<std::mutex> lock(gate);
+    prisonerInCar=riding;
     choiceFocus=context.focus;
     if(sampled || !duty)hintFocus=duty?*sampled:Entity{};
     fledSubject=duty && stage==Custody::Fled?suspect:Ped{};
@@ -3956,6 +3961,7 @@ std::optional<std::string> takeInterviewStatement() {std::lock_guard<std::mutex>
 void endConversation() { std::lock_guard<std::mutex> lock(gate);resetTalkLocked(); }
 std::optional<std::wstring> takeDialogueSpeech() { std::lock_guard<std::mutex> lock(gate);return std::exchange(talkSpeech,{}); }
 bool trafficStopActive() { std::lock_guard<std::mutex> lock(gate); return desired.duty && activeTrafficStop; }
+bool prisonerRiding() { std::lock_guard<std::mutex> lock(gate); return desired.duty && prisonerInCar; }
 std::optional<std::string> takeFleetSample(){
     std::lock_guard<std::mutex> lock(gate);
     if(fleetSamples.empty())return {};

@@ -30,6 +30,8 @@ static bool radarSeat=false;
 static bool testRadarSeat(){return radarSeat;}
 static bool simulatedDriver=false;
 static bool testIssuedDriver(){return simulatedDriver;}
+static bool simulatedRide=false; // a prisoner in the car beside the officer
+static bool testPrisonerRiding(){return simulatedRide;}
 static bool simulatedOnFoot=true; // the script tick's on-foot gate
 static bool testPlayerOnFoot(){return simulatedOnFoot;}
 static bool simulatedReady=false; // the script tick's on-foot duty-outfit gate for the ready stance
@@ -83,6 +85,7 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #define request requestFromRadio
 #define canToggleRadar testRadarSeat
 #define issuedDriver testIssuedDriver
+#define prisonerRiding testPrisonerRiding
 #define playerOnFoot testPlayerOnFoot
 #define readyStanceAvailable testReadyStance
 #define talkFocus mockTalkFocus
@@ -106,6 +109,7 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #undef talkFocus
 #undef canToggleRadar
 #undef issuedDriver
+#undef prisonerRiding
 #undef playerOnFoot
 #undef readyStanceAvailable
 #undef request
@@ -834,7 +838,8 @@ static void exerciseCalls() {
     opened=true; checkIncoming(nextOffer,true); require(state==State::Available);
     opened=false; phoneRequested=true; checkIncoming(nextOffer,true); require(state==State::Available);
     phoneRequested=false; state=State::Busy; checkIncoming(nextOffer,true); require(state==State::Busy);
-    state=State::Available; checkIncoming(nextOffer,true); require(state==State::Offer && !opened);
+    state=State::Available; patrol::simulatedRide=true; checkIncoming(nextOffer,true); require(state==State::Available);
+    patrol::simulatedRide=false; checkIncoming(nextOffer,true); require(state==State::Offer && !opened);
     selected=1; activate(); require(state==State::Available && nextOffer);
     offerSeconds=0; scheduleOffer(1); checkIncoming(999999,true); require(state==State::Available);
     offerSeconds=90;
@@ -956,6 +961,7 @@ static void exerciseCalls() {
         activate(survey);
         require(state==State::EnRoute && std::hypot(stop().destination.x-officerLocation.x,stop().destination.y-officerLocation.y)>=200.f);
         require(std::any_of(radioTraffic.begin(),radioTraffic.end(),[](const std::wstring& line){return line.find(L"New location")!=line.npos;}));
+        require(closedNotice().rfind(L"New location: ",0)==0 && noticeUntil>GetTickCount64()+4000);
         // A finished call says so once and closes when the officer leaves, without the radio.
         for(bool filed:{false,true}){
             require(dispatch().choose(0));state=State::Scene;gpsStatus=gps::Result::Idle;assignedWaypoint.reset();
@@ -976,6 +982,13 @@ static void exerciseCalls() {
             require(state==State::Available && shiftCleared==cleared+1 && notebook.size()==(std::min)(size_t(8),before+1));
             require(notebook.front().outcome==L"Suspect down. Dispatch notified.");
         }
+        // Someone got away: the call stays open however far the search goes, until it is filed.
+        auto lookout=[](const char*){return patrol::IncidentStatus{L"Suspect escaped. Dispatch issued a lookout.",true,true,0,0,-1,-1,true};};
+        require(dispatch().choose(0));state=State::Scene;finishedAt.reset();finishTold=false;notice.clear();
+        updateFinishedCall({0,0,0},lookout);
+        require(notice.find(L"File call outcome")!=notice.npos && notice.find(L"Drive away")==notice.npos);
+        updateFinishedCall({900.f,0,0},lookout);require(state==State::Scene);
+        fileReport(L"Suspect escaped. Dispatch issued a lookout.");updateFinishedCall({900.f,0,0},lookout);require(state==State::Available);
         notice.clear();noticeUntil=0;
     }
     puts("Five active calls, suspended investigations, distance gating, dispatch timing and shift notebook passed.");

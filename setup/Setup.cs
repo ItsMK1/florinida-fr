@@ -44,7 +44,7 @@ internal static class Setup
         using (var source = zip.GetEntry("assets/branding/florinida-fr-" + file + ".png").Open())
         using (var image = Image.FromStream(source)) return new Bitmap(image);
     }
-    internal const string ChooseLauncher = "Choose a LARP (series-x.cmd or series-s.cmd), LARP Frontier (launcher.cmd and bin) or VODKA (vodka.exe) folder.";
+    internal const string ChooseLauncher = "Choose a LARP (series-x.cmd or series-s.cmd), LARP Frontier (launcher.cmd and bin) or VODKA (vodka.exe or vodka-continued.exe) folder.";
     static bool Frontier(string root)
     {
         // A Frontier installation may also include both regular Series scripts.
@@ -55,7 +55,7 @@ internal static class Setup
     internal static string Launcher(string root)
     {
         if (!Directory.Exists(root)) return null;
-        if (File.Exists(Path.Combine(root, "vodka.exe"))) return "VODKA";
+        if (new[]{"vodka.exe","vodka-continued.exe"}.Any(f => File.Exists(Path.Combine(root, f)))) return "VODKA";
         if (Frontier(root)) return "LARP Frontier";
         if (File.Exists(Path.Combine(root, "series-x.cmd")) || File.Exists(Path.Combine(root, "series-s.cmd"))) return "LARP";
         return null;
@@ -91,7 +91,7 @@ internal static class Setup
                 if (Regex.IsMatch(active, @"^[a-zA-Z]:[\\/]") && Frontier(active)) add(active);
             }
         } catch (IOException) { } catch (UnauthorizedAccessException) { } catch (ArgumentException) { }
-        foreach (var name in new[]{"larp","larp-znver5","larp-bench","larp-diag","vodka","vodka-launcher"})
+        foreach (var name in new[]{"larp","larp-znver5","larp-bench","larp-diag","vodka","vodka-continued","vodka-launcher"})
         foreach (var process in Process.GetProcessesByName(name))
         using (process) {
             try {

@@ -254,7 +254,9 @@ public:
     // Everything this officer ever filed: only the player writes cases and citations.
     Text career() {
         const auto r=query("SELECT (SELECT COUNT(*) FROM cases WHERE fine=0),(SELECT COUNT(*) FROM cases WHERE fine=0 AND verdict='Guilty'),"
-                           "(SELECT COUNT(*) FROM citations WHERE warning=0),(SELECT COUNT(*) FROM citations WHERE warning=1)").at(0);
+                           // 0.8.1 filed a ticket as a case only.
+                           "(SELECT COUNT(*) FROM citations WHERE warning=0)+(SELECT COUNT(*) FROM cases WHERE fine>0 AND "
+                           "NOT EXISTS(SELECT 1 FROM citations WHERE case_id=cases.id)),(SELECT COUNT(*) FROM citations WHERE warning=1)").at(0);
         return L"Your totals: "+r[0]+L" charges filed, "+r[1]+L" convictions, "+r[2]+L" tickets, "+r[3]+L" warnings.";
     }
     void addEvidence(const EvidenceEntry& e,time_t now) {

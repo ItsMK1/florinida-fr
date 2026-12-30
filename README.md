@@ -27,7 +27,7 @@ Use Windows x64 with Scarlett **1.0.2.1**. Both downloads include VIbrant FR and
 | --- | --- | --- | --- |
 | LARP | Folder containing `series-x.cmd` or `series-s.cmd` | 0.15.0 | Use your usual profile. |
 | LARP Frontier | Active installation with `launcher.cmd` and the `bin` folder | 0.15.0 | Select the game installation if you have several tracks. |
-| VODKA | Folder containing `vodka.exe` | 0.15.0 | Enable native mods. Check the extra mods folder for an older copy of the plugin. |
+| VODKA or VODKA Continued | Folder containing `vodka.exe` or `vodka-continued.exe` | 0.15.0 | Enable native mods. Check the extra mods folder for an older copy of the plugin. |
 
 **Upgrading from 0.6.0?** Setup preserves your existing ViceHook. If F2 patterns are unavailable, check for an older runtime. VIbrant FR needs a VISE host. Use one compatible [ViceHook](https://github.com/0x000NULL/vicehook/releases/tag/v0.15.0) installation and check compatibility with your other mods before changing it.
 

@@ -140,6 +140,8 @@ internal sealed class SetupWindow : Form
     }
     void ShowReport()
     {
+        if(Setup.Launcher(folders.Text)==null && MessageBox.Show(this,"No game folder is selected, so the report will have no log and will be hard to act on. Select your game folder first.\n\nCreate it without a log anyway?",
+            Text,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
         string title="[Playtest] Florinida FR "+Setup.Version;
         string full=Setup.Report(folders.Text,lastResult);
         string draft=Setup.InitialDraft(title,full);

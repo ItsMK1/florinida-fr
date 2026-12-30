@@ -51,6 +51,7 @@ bool provideRoster=false;
 unsigned nativeSirenStarts=0;
 int lampMode=0;
 bool missingExitRoad=false;
+Ped rider{}; // someone in the front passenger seat
 bool carSeen=false,laneSeen=false;unsigned setDowns=0; // what the camera covers; units set down nearer the scene
 std::optional<Vector3> exitPoint;
 uint64_t* invoke() {
@@ -62,6 +63,10 @@ uint64_t* invoke() {
     if(current==0x05D67639D16BE4A0ull){
         Vector3 at{};memcpy(&at,&args[0],sizeof at);
         ret[0]=patrol::distance(at,padPosition)<1.f?carSeen:laneSeen;return ret;
+    }
+    if(rider.valid() && (current==0x355B131B1FAD3E4Eull || current==0x8F49AC9944BF22DDull) && args[0]==car.a && int(args.at(2))==0){
+        if(current==0x8F49AC9944BF22DDull)memcpy(ret,&rider,sizeof rider);
+        return ret;
     }
     if(current==R::placeCar && args[0]==car.a){memcpy(&padPosition,&args[2],sizeof(Vector3));++setDowns;return ret;}
     if(current==R::faceCar && args[0]==car.a)return ret;
@@ -1906,9 +1911,16 @@ static void exerciseResponders() {
             service.tick(unit,spec,player,t+(kind==0?10500:19000));
             const float left=distance(padPosition,{});
             expect(setDowns==1 && unit.phase==Responders::Phase::EnRoute && left>=35.f && left<130.f && unit.expires>=t+70000);
-            // Never twice.
-            service.tick(unit,spec,player,t+19500);service.tick(unit,spec,player,t+30000);service.tick(unit,spec,player,t+39000);
+            // Never twice, even when it ends up boxed in far away again.
+            padPosition={0,-130.f,0,0};
+            for(unsigned later=19500;later<=67500;later+=3000)service.tick(unit,spec,player,t+later);
             expect(setDowns==1);
+            // Someone rides in the back: their car is never moved.
+            unit=stuck();rider=civilian;
+            service.tick(unit,spec,player,t+10500);service.tick(unit,spec,player,t+19000);service.tick(unit,spec,player,t+28000);
+            expect(!setDowns);rider={};
+            // The crew's own partner is not a passenger.
+            if(kind==2){unit=stuck();rider=partner;service.tick(unit,spec,player,t+10500);unit.expires=t+20000;service.tick(unit,spec,player,t+19000);expect(setDowns==1);rider={};}
             // The player can see the car, the lane, or is right there: nothing moves.
             for(int reason=0;reason<3;++reason){
                 unit=stuck();carSeen=reason==0;laneSeen=reason==1;

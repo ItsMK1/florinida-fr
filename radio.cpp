@@ -1052,7 +1052,8 @@ static void offerCall(bool automatic,std::optional<size_t> requested={}) {
 }
 static void checkIncoming(ULONGLONG now,bool inWorld) {
     if(state==State::Available && nextOffer && now>=nextOffer && inWorld &&
-       !opened && !ownsHold && !phoneRequested && !patrol::trafficStopActive() && gpsStatus!=gps::Result::Waiting)
+       !opened && !ownsHold && !phoneRequested && !patrol::trafficStopActive() && !patrol::prisonerRiding() &&
+       gpsStatus!=gps::Result::Waiting)
         offerCall(true);
 }
 static void transmitUnit(patrolAudio::DispatchLine line);
@@ -1176,11 +1177,13 @@ static void updateFinishedCall(gps::Position here,IncidentReader readIncident=pa
     if(opened || phoneRequested || gpsStatus==gps::Result::Waiting) return;
     if(open && !finishTold) {
         finishTold=true;
-        inform((std::wstring(status.detail)+L" Drive away to close the call.").c_str());
+        inform((std::wstring(status.detail)+(status.escaped?L" Keep looking, or use File call outcome on the radio.":L" Drive away to close the call.")).c_str());
         if(!offerLive()) noticeUntil=GetTickCount64()+6000;
-        record((std::string(stop().id)+" / finished / closes when the officer leaves").c_str());
+        record((std::string(stop().id)+" / finished / "+(status.escaped?"open for the lookout":"closes when the officer leaves")).c_str());
         return;
     }
+    // Closing releases the scene, so a suspect the officer is still driving after would be let go.
+    if(open && status.escaped) return;
     if(std::hypot(here.x-finishedAt->x,here.y-finishedAt->y)<150.f) return;
     if(open) fileReport(status.detail);
     // Only the call's own waypoint is removed, never one the player set.
@@ -1417,17 +1420,17 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
     if(item.next==State::Offer) { offerCall(false); return; }
     if(state==State::Reported && item.next==State::Available) { route(gps::Action::Clear); return; }
     if(item.next==State::EnRoute) {
+        gps::Position here{};
+        std::wstring line;
         if(state==State::Offer) {
-            gps::Position here{};
             if(readPosition(here,nullptr) && dispatch().moveAway({here.x,here.y})) {
                 const auto& moved=stop();
                 char log[160];
                 sprintf_s(log,"%s / moved before arrival, officer was at the scene / dispatch XY %.3f %.3f",moved.id,moved.destination.x,moved.destination.y);
                 record(log);
-                auto line=std::wstring(L"New location: ")+moved.location+L".";
+                line=std::wstring(L"New location: ")+moved.location+L".";
                 if(const auto* street=dispatchSites::offerStreet(moved)) line+=std::wstring(L" ")+street->text+L".";
                 logTransmission(line);
-                inform(line.c_str());
             }
             record((std::string(stop().id)+" / accepted").c_str());
             transmitUnit(patrolAudio::accepted(isHitAndRun(stop().id)?Incident::Report:stop().incident));
@@ -1435,6 +1438,7 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
         state=State::EnRoute;
         selected=0;
         route(gps::Action::Place);
+        if(!line.empty()) {inform(line.c_str());noticeUntil=GetTickCount64()+6000;}
         return;
     }
     gpsStatus=gps::Result::Idle;
@@ -1992,7 +1996,10 @@ static void loadCallouts() {
     bool offered=false;
     for(size_t at=0;at<std::size(calloutKeys);++at){
         // Settings from 0.8.1 lack the last two. If all five they have are off, dispatch stays manual only.
-        const bool on=binding(L"Callouts",calloutKeys[at].second,at<5 || offered?1:0,1)!=0;
+        const auto* key=calloutKeys[at].second;
+        const bool on=binding(L"Callouts",key,at<5 || offered?1:0,1)!=0;
+        // Decide once. Guessing again at every start would undo the player's own choices for the other five.
+        if(at>=5 && binding(L"Callouts",key,9,9)==9)WritePrivateProfileStringW(L"Callouts",key,on?L"1":L"0",settingsPath.c_str());
         offered|=on;
         dispatch().setEnabled(calloutKeys[at].first,on);
     }
@@ -2092,7 +2099,7 @@ static DWORD WINAPI run(void* module) {
                          binding(L"Audio",L"DialogueVoice",1,1)!=0,binding(L"Audio",L"DispatchVolume",volume,100))) record("Windows speech fallback unavailable");
     if(binding(L"Audio",L"PocketDispatch",1,1) && radioAudio.loadVoice((HMODULE)module))
         record("Dispatch / Pocket TTS voice bank loaded");
-    record("Florinida FR 1.0.0 / OFF DUTY / D3D12 menu");
+    record("Florinida FR 1.1.0 test 1 / OFF DUTY / D3D12 menu");
     record(menuInput::isVodka() ? "Input / VODKA / local menu and ViceHook controller"
                                 : "Input / LARP / checking optional controller input");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }

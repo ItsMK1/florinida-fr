@@ -74,7 +74,12 @@ static void exerciseDispatchSettings(){
     for(size_t i=5;i<std::size(calloutKeys);++i)WritePrivateProfileStringW(L"Callouts",calloutKeys[i].second,nullptr,file);
     loadCallouts();require(!dispatch().anyEnabled());
     WritePrivateProfileStringW(L"Callouts",L"StolenCar",L"1",file);
+    // Decided at the first start and saved: switching another type on later does not switch these on too.
+    loadCallouts();require(dispatch().enabled(Incident::Pursuit) && !dispatch().enabled(Incident::Fight) && !dispatch().enabled(Incident::Suspicious));
+    for(size_t i=5;i<std::size(calloutKeys);++i)WritePrivateProfileStringW(L"Callouts",calloutKeys[i].second,nullptr,file);
     loadCallouts();require(dispatch().enabled(Incident::Fight) && dispatch().enabled(Incident::Suspicious) && !dispatch().enabled(Incident::Stabbing));
+    WritePrivateProfileStringW(L"Callouts",L"StolenCar",L"0",file);loadCallouts();require(dispatch().enabled(Incident::Fight));
+    for(size_t i=5;i<std::size(calloutKeys);++i)WritePrivateProfileStringW(L"Callouts",calloutKeys[i].second,L"0",file);
     WritePrivateProfileStringW(L"Callouts",L"StolenCar",L"0",file);loadCallouts();
     for(size_t i=0;i<std::size(calloutKeys);++i)pick(FirstCalloutRow+int(i));
     require(dispatch().anyEnabled() && GetPrivateProfileIntW(L"Callouts",L"Stabbing",9,file)==1);

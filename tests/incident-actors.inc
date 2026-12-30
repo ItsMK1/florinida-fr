@@ -200,10 +200,10 @@
     combatOfficer=player.a;
     // Caught beyond the escape boundary: custody replaces the lookout.
     actorFloors[0]={-200.f,0,0,0};incident.update(desired,shift,relief);
-    expect(incident.results[0]==PriorityScene::Result::Escaped && incidentStatus("KL-SHOTS").outstanding==4);
+    expect(incident.results[0]==PriorityScene::Result::Escaped && incidentStatus("KL-SHOTS").outstanding==4 && incidentStatus("KL-SHOTS").escaped);
     suspect=createdActors[0];officer=relief;stage=Custody::Cuffed;
     incident.update(desired,shift,relief);
-    expect(incident.results[0]==PriorityScene::Result::Cuffed && incidentStatus("KL-SHOTS").detained==1 &&
+    expect(incident.results[0]==PriorityScene::Result::Cuffed && !incidentStatus("KL-SHOTS").escaped && incidentStatus("KL-SHOTS").detained==1 &&
            incidentStatus("KL-SHOTS").outstanding==4);
     suspect={};officer={};stage=Custody::None;
     sync(false,nullptr,{});incident.update(desired,shift,player);

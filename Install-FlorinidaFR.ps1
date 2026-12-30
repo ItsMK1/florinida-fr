@@ -7,8 +7,8 @@ $root=(Resolve-Path -LiteralPath $LauncherFolder).Path
 $runtimeInstaller=Join-Path $PSScriptRoot 'Install-patrol-runtime.ps1'
 $launcher=& $runtimeInstaller -LauncherFolder $root -IdentifyLauncher
 $mods=Join-Path $root 'mods'
-$runners=@('bin/larp.exe','bin/larp-znver5.exe','bin/larp-bench.exe','bin/larp-diag.exe','larp.exe','vodka.exe') | ForEach-Object { Join-Path $root $_ }
-foreach($process in Get-Process -Name larp,larp-znver5,larp-bench,larp-diag,vodka -ErrorAction SilentlyContinue){
+$runners=@('bin/larp.exe','bin/larp-znver5.exe','bin/larp-bench.exe','bin/larp-diag.exe','larp.exe','vodka.exe','vodka-continued.exe') | ForEach-Object { Join-Path $root $_ }
+foreach($process in Get-Process -Name larp,larp-znver5,larp-bench,larp-diag,vodka,vodka-continued -ErrorAction SilentlyContinue){
     if($process.Path -in $runners){throw 'Close the game in the selected installation and try again.'}
 }
 if((Test-Path -LiteralPath $mods) -and ((Get-Item -LiteralPath $mods).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Select a launcher folder with a regular mods directory.'}

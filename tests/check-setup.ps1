@@ -15,6 +15,8 @@ $null=New-Item -Type File -Path (Join-Path $second 'series-s.cmd')
 $vodkaRoot=(New-Item -Type Directory -Path (Join-Path $qa 'Native mods & spaces')).FullName
 $null=New-Item -Type File -Path (Join-Path $vodkaRoot 'vodka.exe')
 $vodkaMods=Join-Path $vodkaRoot 'mods'
+$continued=(New-Item -Type Directory -Path (Join-Path $qa 'Continued')).FullName
+$null=New-Item -Type File -Path (Join-Path $continued 'vodka-continued.exe')
 $null=New-Item -Type File -Path (Join-Path $qa 'vodka-launcher.exe')
 $hub=(New-Item -Type Directory -Path (Join-Path $qa 'Shortcut hub')).FullName
 $null=New-Item -Type File -Path (Join-Path $hub 'launcher.cmd')
@@ -92,6 +94,8 @@ $detected=RunSetup @('--discover',$qa)
 Require (($detected -split '\r?\n') -contains $target) 'Fixture folder was not detected.'
 Require (($detected -split '\r?\n') -contains $second) 'Second launcher was not detected.'
 Require (($detected -split '\r?\n') -contains $vodkaRoot) 'VODKA was not detected.'
+Require (($detected -split '\r?\n') -contains $continued) 'VODKA Continued was not detected.'
+Require ((& .\Install-patrol-runtime.ps1 -LauncherFolder $continued -IdentifyLauncher) -eq 'VODKA') 'The runtime installer does not know VODKA Continued.'
 Require (($detected -split '\r?\n') -notcontains $qa) 'Accepted vodka-launcher.exe without vodka.exe.'
 Require (($detected -split '\r?\n') -contains $frontier) 'Frontier without Series scripts was not detected.'
 Require (($detected -split '\r?\n') -notcontains $hub) 'Accepted launcher.cmd alone.'

@@ -2,7 +2,7 @@ param([Alias('LarpFolder')][string]$LauncherFolder,[string]$RuntimeFile,
     [switch]$CheckOnly,[switch]$RepairViceHook,[switch]$IdentifyLauncher,[switch]$Companion)
 $ErrorActionPreference='Stop'
 function Get-FlorinidaLauncher([string]$Folder) {
-    if([IO.File]::Exists((Join-Path $Folder 'vodka.exe'))){return 'VODKA'}
+    foreach($name in 'vodka.exe','vodka-continued.exe'){if([IO.File]::Exists((Join-Path $Folder $name))){return 'VODKA'}}
     if([IO.File]::Exists((Join-Path $Folder 'launcher.cmd'))){
         $missing=foreach($file in 'larp.exe','launch.ps1','launcher.ps1','tracks.ps1'){
             if(![IO.File]::Exists((Join-Path $Folder "bin/$file"))){$file}
