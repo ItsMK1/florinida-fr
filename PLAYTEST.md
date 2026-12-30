@@ -29,6 +29,7 @@ Do these first if time is short.
 - **Prisoner on the ride** — Drive a seated prisoner for two minutes with the radio closed. Pass: they speak after about 20 seconds and again about a minute later, with the words on screen. They never talk over dispatch.
 - **Radio chatter** — Go on duty at any department other than Key Lento and patrol. Pass: other units are heard now and then. The setting is in **Dispatch settings**.
 - **Your totals** — Open the MDC. Pass: the first page shows your charges, convictions, tickets and warnings.
+- **Stuck backup** — Request patrol backup where traffic or a dead end holds the car up, and look away from it. Pass: about ten seconds after it stops, it carries on from a clear lane nearer to you. Keep looking at a stopped car within about 95 m. Pass: it never jumps, and the officer comes on foot.
 - **Two bookings** — Seat two prisoners, drive to intake and book them one after the other. Pass: only the booked prisoner leaves and one case is filed per charge.
 - **Input** — Complete one full shift on a controller.
 - **Tackle and store alarm** — Note any tackle that is refused, the ground and nearby objects. If a robbery is cancelled with **No clear landing outside the shop**, note the shop and what was outside it.

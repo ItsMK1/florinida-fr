@@ -87,6 +87,8 @@ struct Responders {
         Vector3 departPoint{},returnPoint{},lastExit{};
         unsigned exitOrders=0;
         ULONGLONG lastSighting=0;
+        unsigned stuckOrders=0; // drive orders since the car last got closer
+        bool movedUp=false;ULONGLONG nextMoveUp=0;
         ULONGLONG nextDrive=0,lastProgress=0,boardSince=0,nextSirenCheck=0;
         ULONGLONG nextBoard[2]{};
         std::vector<Ped> additionalPatients;
@@ -302,6 +304,35 @@ struct Responders {
             if(score<bestScore){bestScore=score;start=candidate;heading=directional?lane:toward;}
         }
         return bestScore<1000.f;
+    }
+    // Last resort for a unit that cannot get through: once per assignment, it is set down on a clear lane nearer the
+    // scene. Only while the player can see neither the vehicle nor that lane, and is not close to either.
+    static constexpr uint64_t placeCar=0x53E25C7ADC65CCAEull,faceCar=0xBA3B9AE430D463F9ull,sphereVisible=0x05D67639D16BE4A0ull;
+    static constexpr float unseenRange=35.f;
+    static bool canMoveUp(Vehicle vehicle,Ped me){
+        return vh::runtime.exists(placeCar) && vh::runtime.exists(faceCar) && vh::runtime.exists(sphereVisible) &&
+            exists(vehicle) && !closeTo(me,vehicle,unseenRange) && !vh::invoke<bool>(sphereVisible,position(vehicle),6.f);
+    }
+    static void setDown(Vehicle vehicle,Vector3 lane,float heading){
+        // The lane point is on the road surface. Keep the vehicle's own ride height above it.
+        const auto here=position(vehicle);float floor=0;
+        lane.z+=gps::collisionFloor({here.x,here.y,here.z+1.f},floor)?std::clamp(here.z-floor,.35f,1.8f):1.f;
+        vh::invoke<void>(placeCar,vehicle,lane,TRUE,TRUE,FALSE,0.f);
+        vh::invoke<void>(faceCar,vehicle,heading);
+    }
+    bool moveUp(Unit& u,const Spec& s,Ped me,ULONGLONG now){
+        const auto here=position(u.car);
+        Vector3 lane{};float heading=0;
+        if(!canMoveUp(u.car,me) || !roadStart(u.scene,u.curb,lane,heading,true) || distance(lane,position(me))<unseenRange ||
+           distance(lane,here)<15.f || distance(lane,u.curb)>distance(here,u.curb)+10.f)return false;
+        if(GET_ENTITY_SPEED(u.car)>1.f){BRING_VEHICLE_TO_HALT(u.car,4.f,3000,FALSE,FALSE);return true;}
+        setDown(u.car,lane,heading);
+        if(vh::runtime.exists(0x0225E7D183F9CCF4ull))vh::invoke<void>(0x0225E7D183F9CCF4ull,u.car);
+        u.movedUp=true;u.expires=(std::max)(u.expires,now+60000);
+        u.startDistance=u.nearestScene=distance(lane,u.scene);u.routeBest=10000.f;u.lastProgress=0;u.stoppedSince=now;
+        TASK_VEHICLE_DRIVE_TO_COORD(u.crew,u.car,u.curb,14.f,0,GET_ENTITY_MODEL(u.car),786468,6.f,0.f);
+        u.nextDrive=now+8000;logRoute(u,s,"stuck out of sight / moved to a clear lane",now);
+        return true;
     }
     static bool patrolRoad(Ped me,Unit& u,Vector3& start,float& heading){
         const auto officerAt=position(me);
@@ -2246,18 +2277,31 @@ struct Responders {
             if(curbRange+2.f<u.routeBest || !u.lastProgress){
                 // A long route is not a failed one while the car keeps closing on the curb.
                 if(s.action==Action::RequestGround && u.lastProgress)u.expires=(std::max)(u.expires,now+60000);
-                u.routeBest=curbRange;u.lastProgress=now;
+                u.routeBest=curbRange;u.lastProgress=now;u.stuckOrders=0;
             }
             // Each new curb for a moving subject restarts the route clock. A car
             // that has not moved at all is still blocked.
-            const bool halted=s.action==Action::RequestGround && u.stoppedSince && now-u.stoppedSince>=10000;
+            const bool patrol=s.action==Action::RequestGround;
+            const bool halted=patrol && u.stoppedSince && now-u.stoppedSince>=10000;
             const bool stalled=(halted || now-u.lastProgress>=10000) && GET_ENTITY_SPEED(u.car)<1.f;
-            const bool walkable=sceneRange<=55.f && std::abs(point.z-u.scene.z)<5.f;
+            // Backup gets a second order early, then the clear lane. In plain view the officer comes on foot from farther off.
+            const bool blocked=patrol && !halted && !u.stuckOrders && u.stoppedSince && now-u.stoppedSince>=4000;
+            if(patrol && halted && !u.movedUp && sceneRange>55.f && now>=u.nextMoveUp){
+                u.nextMoveUp=now+2500;
+                if(moveUp(u,s,me,now))return;
+            }
+            const bool walkable=sceneRange<=(patrol && halted?95.f:55.f) && std::abs(point.z-u.scene.z)<(patrol && halted?8.f:5.f);
             const bool enteringDropoff=u.forecourtRoute && curbRange<=26.f && sceneRange<=65.f && std::abs(point.z-u.scene.z)<5.f;
             const bool medicalRoad=s.action==Action::RequestEMS && !u.forecourtRoute;
             const bool passedDropoff=passed && (!medicalRoad || u.routeBest<=12.f);
             if(curbRange>(medicalRoad?7.f:14.f) && !enteringDropoff && !passedDropoff && !(stalled && walkable)){
-                if(now>=u.nextDrive && (stalled || sceneRange>u.nearestScene+14.f)){
+                const bool lost=now-u.lastProgress>=(patrol?25000u:40000u); // still driving, never closer
+                if(!u.movedUp && now>=u.nextMoveUp && ((stalled && u.stuckOrders && now>=u.nextDrive) || lost)){
+                    u.nextMoveUp=now+2500;
+                    if(moveUp(u,s,me,now))return;
+                }
+                if(blocked || (now>=u.nextDrive && (stalled || sceneRange>u.nearestScene+14.f))){
+                    if(blocked || stalled)++u.stuckOrders;
                     TASK_VEHICLE_DRIVE_TO_COORD(u.crew,u.car,u.curb,14.f,0,GET_ENTITY_MODEL(u.car),786468,6.f,0.f);
                     u.nextDrive=now+8000;logRoute(u,s,"drive order repeated",now);
                 }
