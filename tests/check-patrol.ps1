@@ -99,11 +99,12 @@ try {
     $env:TKFR_CHECK_IMAGE=$image
     cmd /d /c 'call "%TKFR_VCVARS%" >nul && cl /nologo /W4 /WX /std:c++17 /EHsc /DUNICODE /D_UNICODE tests\custody.cpp gps.cpp /Foout\patrol-test\ /Feout\patrol-test\custody.exe user32.lib /link /stack:16777216 && cl /nologo /W4 /WX /std:c++17 /EHsc /DUNICODE /D_UNICODE tests\confirm.cpp gps.cpp patrol.cpp /Foout\patrol-test\ /Feout\patrol-test\confirm.exe user32.lib gdi32.lib && out\patrol-test\confirm.exe'
     if($LASTEXITCODE){throw "Patrol simulation or input check failed ($LASTEXITCODE)."}
-    foreach($kind in 'larp','vodka'){
-        $probe=Join-Path $out "$kind.exe"
+    foreach($name in 'larp','vodka','vodka-continued'){
+        $kind=$name -replace '-continued$'
+        $probe=Join-Path $out "$name.exe"
         Copy-Item -LiteralPath (Join-Path $out 'confirm.exe') -Destination $probe -Force
         & $probe $kind
-        if($LASTEXITCODE){throw "Duty menu check failed for $kind ($LASTEXITCODE)."}
+        if($LASTEXITCODE){throw "Duty menu check failed for $name ($LASTEXITCODE)."}
     }
     cmd /d /c 'call "%TKFR_VCVARS%" >nul && cl /nologo /W4 /WX /std:c++17 /EHsc /DUNICODE /D_UNICODE /Tptests\recovery.inc gps.cpp /Foout\patrol-test\ /Feout\patrol-test\recovery.exe user32.lib && out\patrol-test\recovery.exe && cl /nologo /W4 /WX /std:c++17 /EHsc /DUNICODE /D_UNICODE tests\radio-audio.cpp /Foout\patrol-test\ /Feout\patrol-test\audio.exe && out\patrol-test\audio.exe'
     if($LASTEXITCODE){throw "Recovery or audio check failed ($LASTEXITCODE)."}

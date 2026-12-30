@@ -9,7 +9,12 @@ namespace menuInput {
 // Both launchers load the same game image and can export the same ViceHook API.
 // Check the running host, independent of launcher configuration or hook load order.
 inline bool isVodka() {
-    static const bool result=GetModuleHandleW(nullptr)==GetModuleHandleW(L"vodka.exe");
+    static const bool result=[]{
+        // VODKA Continued ships the same launcher under its own name.
+        for(auto name:{L"vodka.exe",L"vodka-continued.exe"})
+            if(GetModuleHandleW(nullptr)==GetModuleHandleW(name))return true;
+        return false;
+    }();
     return result;
 }
 
