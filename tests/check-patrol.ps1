@@ -95,7 +95,8 @@ try {
         $mode=Get-Content -LiteralPath (Join-Path $sandbox 'Florinida FR.log') | Select-String 'Input / (LARP|VODKA) /' | Select-Object -Last 1
         if(!$mode -or $mode.Line -notlike "*Input / $kind /*"){throw "Plugin did not select $kind."}
         # Needs a sound device on this PC. The simulations use a stand-in, so only this shows that the real recordings load.
-        if(Select-String -LiteralPath (Join-Path $sandbox 'Florinida FR.log') -SimpleMatch 'Siren box / extra tones unavailable' -Quiet){throw "Siren recordings did not load on $kind."}
+        $log=Get-Content -Raw -LiteralPath (Join-Path $sandbox 'Florinida FR.log') # earlier runs are in it too
+        if($log.Substring([Math]::Max(0,$log.LastIndexOf('/ OFF DUTY / D3D12 menu'))).Contains('Siren box / extra tones unavailable')){throw "Siren recordings did not load on $kind."}
         Write-Host "$kind confirmed for $payloadHash"
     }
     $env:TKFR_CHECK_IMAGE=$image

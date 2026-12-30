@@ -110,6 +110,11 @@ void exerciseSirenBox(){
     driving=false;run(0);expect(beam==0);driving=true;run(0);
     // Without the recordings the extra tones and the horn stay with the game.
     sirenReady=false;const unsigned kept=control.box.tone;tap(Tone);run(Horn);expect(control.box.tone==kept && !control.box.horn);sirenReady=true;run(0);
+    // Hazards left on in two cars: the first one stops.
+    run(Hazards);run(Hazards,800);run(0);driving=false;run(0);
+    ride={912,45};driving=true;run(0);run(Hazards);run(Hazards,800);run(0);left=right=1;
+    const auto first=control.hazardCar;expect(first.a==910);
+    driving=false;run(0);expect(left==0 && right==0 && control.hazardCar.a==912);control.hazardCar={};
     // A civilian car: turn signals only.
     driving=false;run(0);police=false;driving=true;ride={911,45};lit=false;run(0);
     tap(Lights);expect(!lit && !patrol::sirenView());tap(Right);expect(right==1);

@@ -36,7 +36,10 @@ struct SirenControl {
             // Left with the siren on: hand it back to the car, which keeps sounding as before.
             if(ownMute)vh::invoke<void>(PatrolSiren::mute,car,FALSE);
             if(box.signal==Signal::Left || box.signal==Signal::Right)signal(car,Signal::Off);
-            if(box.signal==Signal::Hazards)hazardCar=car; // hazards stay on at a stop
+            if(box.signal==Signal::Hazards){ // stay on at a stop, on one car at a time
+                if(hazardCar!=car && exists(hazardCar))signal(hazardCar,Signal::Off);
+                hazardCar=car;
+            }
             if(box.highBeam)vh::invoke<void>(fullBeam,car,FALSE);
         }
         car=next;ownMute=false;
