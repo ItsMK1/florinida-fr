@@ -201,7 +201,8 @@ static bool saveEditedKey(UINT key) {
        *editingControl==Up || *editingControl==Down)){positionNote=L"Choose a replacement for this navigation key.";return false;}
     const UINT oldKey=editingControl?keys[*editingControl]:boundKey(*editingRow);
     if(!clearing) {
-        if(key<=VK_XBUTTON2 || reservedKey(key) || key==VK_PACKET || key==VK_PROCESSKEY ||
+        if(key==VK_LMENU && editingControl==SirenSound); // its default, so it can be put back
+        else if(key<=VK_XBUTTON2 || reservedKey(key) || key==VK_PACKET || key==VK_PROCESSKEY ||
            key==VK_LWIN || key==VK_RWIN || key==VK_MENU || key==VK_LMENU || key==VK_RMENU ||
            key==VK_CONTROL || key==VK_LCONTROL || key==VK_RCONTROL || key==VK_SHIFT || key==VK_LSHIFT || key==VK_RSHIFT) {
             positionNote=L"That key is unavailable. Choose another.";return false;

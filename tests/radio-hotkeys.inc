@@ -56,6 +56,15 @@ static void exerciseRadioHotkeys(){
         require(isRadioKey('E') && !(keys[FleetPickup]=0,isRadioKey('E'))); // the game keeps a siren key while the radio is open
         startControlEdit(SirenTone);press(VK_NUMPAD9);require(!keys[SirenTone] && positionNote.find(L"already bound")!=positionNote.npos);
         press(VK_ESCAPE);keys[SirenTone]=VK_NUMPAD9;require(resolveKeyConflict(SirenTone,"Siren box") && !keys[SirenTone] && keys[QuickRadar]==VK_NUMPAD9);
+        // Left Alt can be put back on the siren, and nowhere else. H on a siren key leaves talking alone.
+        startControlEdit(SirenSound);require(saveEditedKey(VK_LMENU) && keys[SirenSound]==VK_LMENU);
+        startControlEdit(HighBeams);require(!saveEditedKey(VK_LMENU));clearBindingInput();
+        keys[HighBeams]='H';require(hFree());keys[Phone]='H';require(!hFree());
+        // No controller reads as every button: that is no siren key. Another trainer's open menu blocks them all.
+        keys.fill(0);const auto keptChords=chords;const UINT keptPad=lastPadButtons;chords[SirenHorn]=XINPUT_GAMEPAD_B;
+        lastPadButtons=padValid;sendSirenKeys();require(!patrol::lastSirenKeys);
+        lastPadButtons=XINPUT_GAMEPAD_B;sendSirenKeys();require(patrol::lastSirenKeys==sirenBox::Horn);
+        chords=keptChords;lastPadButtons=keptPad;
         keys=kept;refreshControlLabels();positionNote.clear();
     }
     {

@@ -328,7 +328,7 @@ static bool readOnFoot(bool duty){
 }
 PatrolSiren dutySiren;
 #include "patrol/siren-box.inc"
-void updateDutySiren(bool duty,ULONGLONG now){dutySiren.update(duty,now);sirenControl.update(dutySiren,now);}
+void updateDutySiren(bool duty,ULONGLONG now){dutySiren.update(duty,now);sirenControl.update(dutySiren,duty,now);}
 void fleetSample(const char* text);
 Ped persistentPed(unsigned record);
 #include "patrol/duty-profile.inc"

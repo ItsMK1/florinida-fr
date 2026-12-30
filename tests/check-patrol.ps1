@@ -94,6 +94,8 @@ try {
         if($LASTEXITCODE){throw "$kind runtime integration check failed ($LASTEXITCODE)."}
         $mode=Get-Content -LiteralPath (Join-Path $sandbox 'Florinida FR.log') | Select-String 'Input / (LARP|VODKA) /' | Select-Object -Last 1
         if(!$mode -or $mode.Line -notlike "*Input / $kind /*"){throw "Plugin did not select $kind."}
+        # Needs a sound device on this PC. The simulations use a stand-in, so only this shows that the real recordings load.
+        if(Select-String -LiteralPath (Join-Path $sandbox 'Florinida FR.log') -SimpleMatch 'Siren box / extra tones unavailable' -Quiet){throw "Siren recordings did not load on $kind."}
         Write-Host "$kind confirmed for $payloadHash"
     }
     $env:TKFR_CHECK_IMAGE=$image

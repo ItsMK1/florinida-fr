@@ -61,7 +61,7 @@ struct PatrolSiren {
         return true;
     }
     // The siren box keys. The game may report a light change a few frames late.
-    bool settleLit=false;
+    bool settleLit=false,extraTone=false; // extraTone: the siren box plays another tone, so the car's own stays silent
     ULONGLONG settleBy=0;
     void switchLights(bool on,ULONGLONG now){
         if(!emergency || !exists(driverCar))return;
@@ -73,7 +73,7 @@ struct PatrolSiren {
     void switchSiren(bool on){
         if(!exists(driverCar) || stage!=(on?Stage::Lights:Stage::Sound))return;
         bursts=0;burstSounding=false;
-        vh::invoke<void>(mute,driverCar,on?FALSE:TRUE);
+        vh::invoke<void>(mute,driverCar,!on || extraTone);
         stage=on?Stage::Sound:Stage::Lights;
     }
     void burst(ULONGLONG now){
@@ -201,7 +201,7 @@ struct PatrolSiren {
                 break;
             case Stage::Lights:
                 if(!lit) {
-                    vh::invoke<void>(mute,current,FALSE);
+                    vh::invoke<void>(mute,current,extraTone);
                     vh::invoke<void>(setLights,current,TRUE);
                     confirmBy=now+400;
                     stage=Stage::StartingSiren;

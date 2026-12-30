@@ -62,7 +62,7 @@ Add-Type -AssemblyName System.IO.Compression
 $archive=[IO.Compression.ZipArchive]::new($assembly.GetManifestResourceStream('release.zip'),[IO.Compression.ZipArchiveMode]::Read)
 try {
     foreach($entry in $archive.Entries){
-        Require ($entry.FullName -notmatch '(^/|\\|:|(^|/)\.\.(/|$)|(^|/)(out|logs|vodka)/|\.log$|\.sqlite3|\.wav$)') "Unexpected file in release payload: $($entry.FullName)"
+        Require ($entry.FullName -notmatch '(^/|\\|:|(^|/)\.\.(/|$)|(^|/)(out|logs|vodka)/|\.log$|\.sqlite3|(?<!^assets/audio/siren-(wail|sweep|alt-sweep|warning|airhorn))\.wav$)') "Unexpected file in release payload: $($entry.FullName)"
     }
     foreach($name in 'RELEASE-NOTES.md','Florinida FR-streets.ini','renderer/handset.rc','renderer/handset.png','renderer/key-lento-seal.png',
         'Install-FlorinidaFR.ps1','Install-patrol-runtime.ps1','setup/Setup.cs','setup/SetupWindow.cs',

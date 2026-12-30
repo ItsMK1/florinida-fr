@@ -2,6 +2,7 @@
 // Plays the siren box recordings embedded in the DLL as endless loops.
 #include "siren-box.hpp"
 #include <xaudio2.h>
+#include <atomic>
 #include <cstring>
 #include <mutex>
 #pragma comment(lib,"xaudio2.lib")
@@ -34,6 +35,9 @@ public:
     bool open(HMODULE module){
         std::array<Clip,sirenBox::clipCount> clips;
         for(int i=0;i<sirenBox::clipCount;++i)if(!read(module,firstResource+i,clips[size_t(i)]))return false;
+        // The mastering voice needs COM. Same mode as the speech that later starts on this thread.
+        const HRESULT com=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
+        if(FAILED(com) && com!=RPC_E_CHANGED_MODE)return false;
         IXAudio2* engine=nullptr;IXAudio2MasteringVoice* speakers=nullptr;
         // Both live until the game closes. shortcut: a sound device lost later stays silent until a restart.
         if(FAILED(XAudio2Create(&engine)) || FAILED(engine->CreateMasteringVoice(&speakers)))return false;

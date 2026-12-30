@@ -57,6 +57,8 @@ static bool testMdcInReach(){return simulatedMdcSeat;}
 static std::optional<TicketOrder> printedOrder;
 static std::wstring mockPrintTicket(TicketOrder order){printedOrder=order;return {};}
 static void captureMdc(bool open){lastMdc=open;wantMdc(open);}
+static unsigned lastSirenKeys=0;static bool lastSirenBlocked=false;
+static void captureSirenKeys(unsigned held,bool blocked){lastSirenKeys=held;lastSirenBlocked=blocked;sirenKeys(held,blocked);}
 }
 
 // Drive the radio callbacks with foreground focus and physical keys initially up.
@@ -94,6 +96,7 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #define takeNativeTalk mockTakeNativeTalk
 #define setHandheld captureHandheld
 #define wantMdc captureMdc
+#define sirenKeys captureSirenKeys
 #define mdcInReach testMdcInReach
 #define printTicket mockPrintTicket
 #define k9Status mockK9Status
@@ -105,6 +108,7 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #undef incidentStatus
 #undef setHandheld
 #undef wantMdc
+#undef sirenKeys
 #undef mdcInReach
 #undef printTicket
 #undef sendK9

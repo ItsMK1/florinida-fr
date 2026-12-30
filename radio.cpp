@@ -715,11 +715,13 @@ static bool patrolShortcutsEnabled() {
         (opened ? menu==Page::Radio || menu==Page::Patrol || menu==Page::Traffic ||
                   menu==Page::Custody || menu==Page::Occupants || menu==Page::Scene : !ownsHold);
 }
+// H also talks on foot. A siren box key on H only acts while driving, so it does not take that away.
+static bool hFree(){return std::find(keys.begin(),keys.begin()+SirenLights,UINT('H'))==keys.begin()+SirenLights;}
 static bool talkPrompt(const patrol::FieldHint& field){
     // talkFocus only passes RequestEMS for a conscious, talkable injured person on foot.
     return (field.action==patrol::Action::AskID || field.action==patrol::Action::RequestEMS) && field.ped.valid() && field.label &&
         state!=State::Off && !opened && !phoneRequested && !ownsHold &&
-        !rowBindings['H'] && std::find(std::begin(keys),std::end(keys),UINT('H'))==std::end(keys);
+        !rowBindings['H'] && hFree();
 }
 static const char* tackleDrop=nullptr;
 static bool phoneCleared=false; // set in the hook, logged from tick()
@@ -1593,10 +1595,12 @@ static void drawHud(HWND game) {
 }
 static void sendSirenKeys(){
     unsigned down=0;
+    const UINT pad=lastPadButtons==padValid?0u:lastPadButtons; // every button at once means no fresh controller
     for(int i=SirenLights;i<Count;++i)
-        if((keys[i] && (GetAsyncKeyState(int(keys[i]))&0x8000)) || (chords[i] && (lastPadButtons&chords[i])==chords[i]))down|=1u<<(i-SirenLights);
+        if((keys[i] && (GetAsyncKeyState(int(keys[i]))&0x8000)) || (chords[i] && (pad&chords[i])==chords[i]))down|=1u<<(i-SirenLights);
     // Tab: Alt+Tab is not a siren tap.
-    patrol::sirenKeys(down,opened || ownsHold || actionWheel::active() || editingControl || editingRow || !gameFocused() || (GetAsyncKeyState(VK_TAB)&0x8000));
+    patrol::sirenKeys(down,opened || ownsHold || actionWheel::active() || editingControl || editingRow || !gameFocused() ||
+        (page && InterlockedCompareExchange(&page->open,0,0)) || (GetAsyncKeyState(VK_TAB)&0x8000));
 }
 static void tick() {
     sendReflectedLight();
@@ -2004,7 +2008,7 @@ static void tick() {
     patrol::wantMdc(opened && menu==Page::MDT && !phoneRequested && state!=State::Off);
     patrol::allowFieldInteractions(!opened && !ownsHold && !phoneRequested && state!=State::Off &&
         (!page || InterlockedCompareExchange(&page->open,0,0)==0),keys[MarkTowKey]=='F',
-        !rowBindings['H'] && std::find(std::begin(keys),std::end(keys),UINT('H'))==std::end(keys));
+        !rowBindings['H'] && hFree());
     drawHud(game);
     held=pressed;
     wasFocused=true;

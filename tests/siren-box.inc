@@ -43,7 +43,7 @@ void exerciseSirenBox(){
     using S=patrol::PatrolSiren;
     using C=patrol::SirenControl;
     static Vehicle ride{910,45};
-    static bool driving,police,lit,refuse,muted;
+    static bool driving,police,lit,refuse,muted,startedAgain;static int late,lag;
     static int left,right,beam;static unsigned blocks;
     const auto original=vh::runtime.call;
     vh::runtime.call=[]()->uint64_t* {
@@ -53,9 +53,9 @@ void exerciseSirenBox(){
             case 0x8F49AC9944BF22DDull: if(driving)std::memcpy(ret,&player,sizeof(player)); break;
             case S::vehicleClass: ret[0]=police?18:1; break;
             case S::lawVehicle: break;
-            case S::lights: ret[0]=lit; break;
+            case S::lights: ret[0]=late>0 && late--?!lit:lit; break;
             case S::mute: muted=args.at(2)!=0; break;
-            case S::setLights: if(!refuse)lit=args.at(2)!=0; break;
+            case S::setLights: startedAgain=true;late=lag;if(!refuse)lit=args.at(2)!=0; break;
             case C::indicators: (args.at(2)?left:right)=int(args.at(3)); break;
             case C::fullBeam: beam=int(args.at(2)); break;
             case C::disableControl: ++blocks; break;
@@ -87,7 +87,18 @@ void exerciseSirenBox(){
     driving=true;run(0);expect(siren.stage!=S::Stage::Off);
     // Lights off ends everything; a refused switch leaves the state as the game reads it.
     siren.stage=S::Stage::Sound;tap(Lights);expect(!lit && siren.stage==S::Stage::Off && sirenPlays[0]==None);
-    refuse=true;tap(Lights);run(0,500);run(0);expect(siren.stage==S::Stage::Off);refuse=false;
+    refuse=true;tap(Lights);startedAgain=false;run(0,500);run(0);expect(siren.stage==S::Stage::Off && !startedAgain);refuse=false;
+    // The game reports the lights a few frames late: still Code 2, never a siren start.
+    lag=3;run(Lights);startedAgain=false;run(0);lag=0;const bool asked=startedAgain;startedAgain=false;
+    for(int i=0;i<6;++i){run(0);expect(siren.stage==S::Stage::Lights);}
+    expect(asked && !startedAgain && muted);
+    // N into Code 3 with another tone selected: the car's own siren is never heard in between.
+    control.box.tone=2;run(0);lit=false;run(0);expect(siren.stage==S::Stage::StartingSiren && muted);
+    run(0);expect(siren.stage==S::Stage::Sound && muted && sirenPlays[0]==SweepClip);
+    // The mute is repeated in case the game drops it. A minimised game is quiet.
+    muted=false;run(0,1100);expect(muted);
+    sirenShown=false;run(0);expect(sirenPlays[0]==None);sirenShown=true;run(0);expect(sirenPlays[0]==SweepClip);
+    tap(Lights);expect(!lit);
     // The game's own key still works as before.
     control.box.tone=0;lit=true;run(0);expect(siren.stage==S::Stage::Lights && muted);
     lit=false;run(0);run(0);expect(siren.stage==S::Stage::Sound && lit && !muted);
@@ -96,12 +107,14 @@ void exerciseSirenBox(){
     driving=false;run(0);expect(left==1);driving=true;run(0);
     run(Hazards);run(Hazards,800);run(0);expect(left==0 && right==0);
     run(HighBeam);run(0);expect(beam==1);
+    driving=false;run(0);expect(beam==0);driving=true;run(0);
     // Without the recordings the extra tones and the horn stay with the game.
     sirenReady=false;const unsigned kept=control.box.tone;tap(Tone);run(Horn);expect(control.box.tone==kept && !control.box.horn);sirenReady=true;run(0);
     // A civilian car: turn signals only.
     driving=false;run(0);police=false;driving=true;ride={911,45};lit=false;run(0);
     tap(Lights);expect(!lit && !patrol::sirenView());tap(Right);expect(right==1);
-    patrol::updateDutySiren(false,t+20);
+    run(Hazards);run(Hazards,800);run(0);expect(left==1 && right==1);
+    patrol::updateDutySiren(false,t+20);expect(left==0 && right==0 && !patrol::sirenView());
     siren=priorSiren;control=priorControl;patrol::sirenKeys(0,true);patrol::boxShown=0;
     vh::runtime.call=original;
     puts("Siren box: taps, holds, tones, horn, hand-over, turn signals, high beams and civilian cars passed.");

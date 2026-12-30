@@ -5,6 +5,7 @@
 SirenAudio sirenAudio;
 #define FFR_SIREN_SOUND(channel,clip,volume) sirenAudio.set(channel,clip,volume)
 #define FFR_SIREN_READY() sirenAudio.ready()
+#define FFR_SIREN_SHOWN() gameShown() // quiet while minimised, like the alarms
 #endif
 std::atomic<unsigned> boxKeys{0},boxVolume{50},boxShown{0};
 std::atomic<bool> boxBlocked{true};
@@ -20,6 +21,7 @@ struct SirenControl {
     using Signal=sirenBox::Signal;
     sirenBox::Box box;
     Vehicle car{},hazardCar{};
+    ULONGLONG muteAgain=0;
     bool signals=false,ownMute=false; // ownMute: the car's siren is silent because another tone or the horn sounds
     static void signal(Vehicle v,Signal s){
         if(!vh::runtime.exists(indicators))return;
@@ -35,6 +37,7 @@ struct SirenControl {
             if(ownMute)vh::invoke<void>(PatrolSiren::mute,car,FALSE);
             if(box.signal==Signal::Left || box.signal==Signal::Right)signal(car,Signal::Off);
             if(box.signal==Signal::Hazards)hazardCar=car; // hazards stay on at a stop
+            if(box.highBeam)vh::invoke<void>(fullBeam,car,FALSE);
         }
         car=next;ownMute=false;
         const unsigned tone=box.tone,was=box.was;
@@ -44,26 +47,29 @@ struct SirenControl {
         const int type=vh::invoke<int>(PatrolSiren::vehicleClass,car);
         signals=!((type>=13 && type<=16) || type==21); // bicycles, boats, aircraft and trains have none
     }
-    void update(PatrolSiren& siren,ULONGLONG now){
+    void update(PatrolSiren& siren,bool duty,ULONGLONG now){
         if(car!=siren.driverCar)change(siren.driverCar);
+        if(!duty && hazardCar.valid()){if(exists(hazardCar))signal(hazardCar,Signal::Off);hazardCar={};}
         boxBeat=GetTickCount64();
         const bool mine=car.valid() && siren.emergency,ready=FFR_SIREN_READY();
         const unsigned held=boxKeys&(ready?~0u:~sirenBox::soundKeys);
         const bool blocked=boxBlocked;
         const auto press=box.update(now,held,blocked,mine,siren.stage!=Stage::Off,siren.stage==Stage::Sound,
             car.valid() && signals,car.valid()?GET_ENTITY_SPEED(car):0.f);
+        siren.extraTone=box.tone && ready;
         if(press.lights)siren.switchLights(siren.stage==Stage::Off,now);
         if(press.siren)siren.switchSiren(siren.stage!=Stage::Sound);
         if(press.signal){signal(car,box.signal);if(car==hazardCar && box.signal!=Signal::Hazards)hazardCar={};}
-        if(press.highBeam && vh::runtime.exists(fullBeam))vh::invoke<void>(fullBeam,car,box.highBeam);
+        if(press.highBeam)vh::invoke<void>(fullBeam,car,box.highBeam);
         const bool sounding=mine && siren.stage==Stage::Sound;
         const bool quiet=sounding && (box.tone || box.horn);
-        if(quiet!=ownMute){
+        // Repeated once a second, as the original does in case the game drops it.
+        if(quiet!=ownMute || (quiet && now>=muteAgain)){
             if(sounding)vh::invoke<void>(PatrolSiren::mute,car,quiet);
-            ownMute=quiet;
+            ownMute=quiet;muteAgain=now+1000;
         }
         const auto voices=box.voices(sounding);
-        for(unsigned i=0;i<voices.size();++i)FFR_SIREN_SOUND(i,voices[i],boxVolume/100.f);
+        for(unsigned i=0;i<voices.size();++i)FFR_SIREN_SOUND(i,FFR_SIREN_SHOWN()?voices[i]:int(sirenBox::None),boxVolume/100.f);
         if(mine && !blocked){
             if((held&sirenBox::Lights) && box.heldFor(sirenBox::Lights,now)<=250)block({"INPUT_VEH_HANDBRAKE","INPUT_COVER"});
             if(held&sirenBox::Tone)block({"INPUT_RELOAD","INPUT_MELEE_ATTACK_LIGHT"});

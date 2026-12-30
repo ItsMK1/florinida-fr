@@ -22,7 +22,8 @@ static int vibrantStub(unsigned long long lo,unsigned long long hi,unsigned stag
 #define FFR_VIBRANT_EXPORT() (vibrantLoaded?&vibrantStub:static_cast<int(*)(unsigned long long,unsigned long long,unsigned,unsigned)>(nullptr))
 // Test build only: what the siren box would play, per channel, and whether the recordings loaded.
 static int sirenPlays[3]{-1,-1,-1};
-static bool sirenReady=true;
+static bool sirenReady=true,sirenShown=true;
+#define FFR_SIREN_SHOWN() sirenShown
 #define FFR_SIREN_SOUND(channel,clip,volume) (void(volume),void(sirenPlays[channel]=(clip)))
 #define FFR_SIREN_READY() sirenReady
 // No keys are held in here: the tests also run while someone is playing.
