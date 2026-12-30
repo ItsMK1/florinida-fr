@@ -105,8 +105,14 @@ try {
     $win.ShowInTaskbar=$false;$win.Opacity=0;$win.Show()
     $folders=$win.Controls | Where-Object {$_ -is [Windows.Forms.ComboBox] -and $_.Name -ne 'language'}
     $voices=$win.Controls | Where-Object {$_.Name -eq 'voices'}
+    # Setup may have found a real folder on this PC. The box is ticked only if the voices are installed there.
+    $spoken=[bool]$folders.Text -and (Test-Path -LiteralPath (Join-Path $folders.Text 'mods/LeonidaVoices/FFR-CHANGES.md'))
+    if($languages.Items.Count -ne 6 -or $languages.SelectedIndex -lt 0 -or $voices.Checked -ne $spoken){throw 'Unexpected language or voice defaults.'}
+    "Start folder found: $([bool]$folders.Text), voices there: $spoken"
+    $voices.Checked=$false
+    # From here on only this test's own folders: a real one left in the list was once updated by the clicks below.
+    $folders.Items.Clear();$null=$folders.Items.Add($vodkaRoot);$folders.SelectedIndex=0
     $folders.Text='"C:\Games\LARP"' # Explorer's Copy as path
-    if($languages.Items.Count -ne 6 -or $languages.SelectedIndex -lt 0 -or $voices.Checked){throw 'Unexpected language or voice defaults.'}
     $status=$win.Controls | Where-Object {$_.AccessibleRole -eq 'StatusBar'}
     $folders.Text=$frontier
     if(!(Button 'Install').Enabled -or !$status.Text.Contains('LARP Frontier detected') -or !$status.Text.Contains($larpHookText)){throw 'Missing Frontier setup guidance.'}
@@ -126,6 +132,7 @@ try {
     $languages.SelectedIndex=5;$voices.Checked=$true
     [Windows.Forms.Application]::DoEvents()
     if($languages.SelectedIndex -ne 5 -or !$voices.Checked){throw 'Turning the window around lost the choices.'}
+    if($folders.Text -cne $frontier){throw "Turning the window around changed the folder: $($folders.Text)"}
     (Button $texts['ar']['Update']).PerformClick()
     $done=$texts['ar']['Updated to {0}.'] -f $version
     PumpUntil {$status.Text.StartsWith($done)}

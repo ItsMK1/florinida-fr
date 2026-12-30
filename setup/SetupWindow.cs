@@ -14,7 +14,7 @@ internal sealed class SetupWindow : Form
     readonly LinkLabel notes = new LinkLabel();
     readonly Button install = new Button(), update = new Button(), remove = new Button();
     readonly Button browse = new Button(), report = new Button(), cancel = new Button();
-    bool busy, confirmingRemoval, confirmingRepair;
+    bool busy, confirmingRemoval, confirmingRepair, turning;
     Func<Func<string,string>,string> lastResult; // said again when the language changes, and in English for the bug report
     readonly Action<string> openDraft;
     internal SetupWindow() : this(url => Process.Start(new ProcessStartInfo(url) {UseShellExecute=true})) { }
@@ -59,7 +59,7 @@ internal sealed class SetupWindow : Form
         remove.Click += async delegate { await Apply("Uninstall"); };
         report.Click += delegate { try { ShowReport(); } catch(Exception e) { Tell(this,Setup.T(e.Message)); } };
         status.SetBounds(24,449,694,109); status.AccessibleRole=AccessibleRole.StatusBar; Controls.Add(status);
-        folders.TextChanged += delegate { confirmingRemoval=confirmingRepair=false;lastResult=null;if(Setup.Installed(folders.Text))ShowChoices();RefreshActions(); };
+        folders.TextChanged += delegate { if(turning)return;confirmingRemoval=confirmingRepair=false;lastResult=null;if(Setup.Installed(folders.Text))ShowChoices();RefreshActions(); };
         FormClosing += delegate(object sender, FormClosingEventArgs e){ if(busy)e.Cancel=true; };
         foreach (var folder in Setup.Discover(AppDomain.CurrentDomain.BaseDirectory)) folders.Items.Add(folder);
         if (folders.Items.Count==1) folders.SelectedIndex=0;
@@ -70,7 +70,9 @@ internal sealed class SetupWindow : Form
     {
         bool result=lastResult!=null && status.Text==lastResult(Setup.T);
         Setup.ShowIn(languages.SelectedIndex);
-        Mirror(this);
+        // Turning the window for Arabic rebuilds the folder box, which then shows the entry last picked from its list.
+        string folder=folders.Text;
+        turning=true;Mirror(this);folders.Text=folder;turning=false;
         Text=string.Format(Setup.T("Florinida FR Setup {0}"),Setup.Version);
         folderLabel.Text=Setup.T("Folder of your runner");
         notes.Text=string.Format(Setup.T("Release notes for {0}"),Setup.Version);
