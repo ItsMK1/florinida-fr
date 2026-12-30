@@ -17,12 +17,13 @@ constexpr unsigned controlName(const char* name){ // the game's own input name h
 }
 struct SirenControl {
     static constexpr uint64_t indicators=0x1561A233A564614Aull,fullBeam=0x9408EC238C9C66B2ull,disableControl=0xF863094301664992ull;
+    static constexpr uint64_t lampMode=0x6AD351829D60F5F1ull; // SET_VEHICLE_LIGHTS: 0 automatic, 1 off, 2 on
     using Stage=PatrolSiren::Stage;
     using Signal=sirenBox::Signal;
     sirenBox::Box box;
-    Vehicle car{},hazardCar{};
+    Vehicle car{},hazardCar{},lampCar{}; // lampCar: its headlights were switched here and stay that way when the officer steps out
     ULONGLONG muteAgain=0;
-    bool signals=false,ownMute=false; // ownMute: the car's siren is silent because another tone or the horn sounds
+    bool lampOn=false,signals=false,ownMute=false; // ownMute: the car's siren is silent because another tone or the horn sounds
     static void signal(Vehicle v,Signal s){
         if(!vh::runtime.exists(indicators))return;
         vh::invoke<void>(indicators,v,TRUE,s==Signal::Left || s==Signal::Hazards);
@@ -30,6 +31,11 @@ struct SirenControl {
     }
     static void block(std::initializer_list<const char*> names){
         if(vh::runtime.exists(disableControl))for(const auto* name:names)vh::invoke<void>(disableControl,0,controlName(name),TRUE);
+    }
+    // One car at a time: the last one goes back to the game's automatic lights.
+    void lampsFor(Vehicle v){
+        if(lampCar!=v && exists(lampCar))vh::invoke<void>(lampMode,lampCar,0);
+        lampCar=v;
     }
     void change(Vehicle next){
         if(exists(car)){
@@ -47,12 +53,14 @@ struct SirenControl {
         box={};box.tone=tone;box.was=box.used=was;
         if(!car.valid())return;
         if(car==hazardCar)box.signal=Signal::Hazards;
+        box.lamps=lampOn && car==lampCar;
         const int type=vh::invoke<int>(PatrolSiren::vehicleClass,car);
         signals=!((type>=13 && type<=16) || type==21); // bicycles, boats, aircraft and trains have none
     }
     void update(PatrolSiren& siren,bool duty,ULONGLONG now){
         if(car!=siren.driverCar)change(siren.driverCar);
         if(!duty && hazardCar.valid()){if(exists(hazardCar))signal(hazardCar,Signal::Off);hazardCar={};}
+        if(!duty)lampsFor({});
         boxBeat=GetTickCount64();
         const bool mine=car.valid() && siren.emergency,ready=FFR_SIREN_READY();
         const unsigned held=boxKeys&(ready?~0u:~sirenBox::soundKeys);
@@ -64,6 +72,13 @@ struct SirenControl {
         if(press.siren)siren.switchSiren(siren.stage!=Stage::Sound);
         if(press.signal){signal(car,box.signal);if(car==hazardCar && box.signal!=Signal::Hazards)hazardCar={};}
         if(press.highBeam)vh::invoke<void>(fullBeam,car,box.highBeam);
+        // The launcher's own headlight key did nothing in game (30 Dec), so the lamps are switched here and the game's control rests.
+        if(press.lamps && vh::runtime.exists(lampMode)){
+            lampsFor(car);lampOn=box.lamps;
+            vh::invoke<void>(lampMode,car,lampOn?2:1);
+            fleetSample(box.lamps?"Siren box / headlights on":"Siren box / headlights off");
+        }
+        if(car.valid() && signals && !blocked && (held&sirenBox::Headlights))block({"INPUT_VEH_HEADLIGHT","INPUT_VEH_HEADLIGHT_NEXT"});
         const bool sounding=mine && siren.stage==Stage::Sound;
         const bool quiet=sounding && (box.tone || box.horn);
         // Repeated once a second, as the original does in case the game drops it.

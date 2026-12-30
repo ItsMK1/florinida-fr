@@ -1,7 +1,8 @@
 # Florinida FR 1.0.0 field guide
 
-## 1.1.0 test 6, not played yet
+## 1.1.0 test 7, not played yet
 
+0. **Headlights.** At night press **H** in a patrol car. They should switch on, stay on when you step out, and switch off with a second press after you get back in.
 1. **Traffic offenders.** Patrol in traffic for ten minutes. A message should name what a driver ahead really did. Pull them over and check that the ticket page lists it first.
 2. **Street encounters.** Stay Available. Something should start near you within about eight minutes. When the game starts one of its own events, dispatch says **Possible … close to you**. Look for it.
 3. **New calls.** Take each one from the dispatch board. Follow the **E** prompt. At the crash with a trapped driver, stand at the driver's door: your character should turn to it and pull until it opens. Check that people stand in sensible places and that the call ends with the right message.
@@ -9,7 +10,7 @@
 5. **Languages.** Switch through all six on the radio, then open the MDC, the ticket form and the wheel. Look for cut-off or untranslated text. Have a native speaker read Arabic. With a Windows voice installed for the language, dispatch should speak it. Without one it stays English.
 6. **Traffic stops.** Stop five cars, at least one beside a low kerb. They should pull over fully, two wheels over the kerb at most, and wait if someone walks in front of them.
 7. **Setup.** Change the language in its window. Every button and message should follow, and Arabic should read right to left.
-8. **AI voices.** Install with the box ticked, add your own key and talk to a driver you stopped. They must not walk or drive off. Then clear the box and update.
+8. **AI voices.** Install with the box ticked, add your own key and talk to a driver you stopped. They must not walk or drive off. Then ask for ID: the first name above their answers matches the card, and they know why you stopped them. Take a domestic call and ask both people what happened. Then clear the box and update.
 
 ## Priority checks
 

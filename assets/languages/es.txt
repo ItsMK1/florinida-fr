@@ -2234,6 +2234,7 @@ Left turn signal (driver)	Intermitente izq. (conductor)
 Right turn signal (driver)	Intermitente der. (conductor)
 Hazard lights, hold (driver)	Balizas, mantener (conductor)
 High beams (driver)	Luces altas (conductor)
+Headlights (driver)	Faros (conductor)
 Dispatch | Y Accept / N Decline	Central | Y Aceptar / N Rechazar
 Escort subject	Escoltar persona
 Search subject	Registrar persona

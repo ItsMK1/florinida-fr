@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+namespace mdt {struct Identity;}
 namespace patrol {
 inline constexpr uint64_t MotorcycleBackup=1; // Request::key with RequestGround
 enum class Action { Freeze, Cuff, Drag, Seat, Release, Book, Spawn, Issue, Wear, Livery, LightBar, NextLivery, Search, Pickup, TrafficStop, EndTrafficStop, SearchVehicle, SearchOccupants, DriverOut, PassengersOut, ReadPlate,
@@ -105,6 +106,8 @@ struct BreathView { uint64_t since=0,done=0; int bac=0; };
 inline constexpr unsigned breathRaiseMs=5000,breathBlowMs=5000,breathReadMs=4000,printMs=3000;
 BreathView breathTester();
 uint64_t observedCharges(Ped subject);
+mdt::Identity identityOf(Ped who); // the same person on every screen and in the voice mod
+int personFacts(uint64_t a,uint64_t b,char* text,int size); // patrol/voice-facts.inc
 int personClaimed(uint64_t a,uint64_t b); // for other mods, see patrol/claims.inc
 extern std::atomic<const wchar_t*> scenePrompt; // what SceneStep would do now, or null
 extern std::atomic<unsigned> badDriverLevel; // 0 off to 3 high

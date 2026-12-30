@@ -6,7 +6,7 @@
     static bool clipsReady=false;static bool red=false,oneSpot=false,twoWay=false,median=false;static int hour=12;
     static std::map<uint64_t,unsigned> calls;
     static float cruiseSet=0,steered=0;
-    static uint64_t left=0;
+    static uint64_t left=0,shooter=0,knocked=0;static bool laneless=false,noTasks=false;
     static const Ped slMe{4001,1};static const Vehicle slCar{4002,1};
     const auto keepCall=vh::runtime.call;const auto keepExists=vh::runtime.exists;
     const auto keepPed=vh::runtime.spawnPed;const auto keepCar=vh::runtime.spawn;const auto keepForced=evidenceDesk.forced;
@@ -23,7 +23,7 @@
         const auto vec=[](size_t i){Vector3 v{};std::memcpy(&v,&args.at(i),sizeof v);return v;};
         switch(current){
             case 0x75BE663549E37178ull:*reinterpret_cast<Vector3*>(args[3])=oneSpot?Vector3{3.f,0,0,0}:vec(0);ret[0]=1;return ret;
-            case 0x34DBCCABDC3002B3ull:*reinterpret_cast<Vector3*>(args[2])=vec(0);*reinterpret_cast<float*>(args[3])=twoWay && vec(0).x<-2.f?3.1416f:0.f;ret[0]=1;return ret;
+            case 0x34DBCCABDC3002B3ull:if(laneless)return ret;*reinterpret_cast<Vector3*>(args[2])=vec(0);*reinterpret_cast<float*>(args[3])=twoWay && vec(0).x<-2.f?3.1416f:0.f;ret[0]=1;return ret;
             case 0x292E82253C0F6216ull: case 0x272487E09EC3EA2Aull: case 0xD2DC5E5303200848ull: case 0x566D8862467FF9E2ull:
                 ret[0]=1;return ret;
             case 0x03AC94F6EDA40B54ull: ret[0]=!(median && vec(0).x<0.f && vec(0).x>-1.5f);return ret;
@@ -60,6 +60,8 @@
             case MedicalScene::readMaximum: ret[0]=100;break;
             case MedicalScene::setHealth: t.hp=int(args[2]);break;
             case BadDrivers::atLights: ret[0]=red;break;
+            case custodyTaskStatus: ret[0]=noTasks && args[0]!=knocked?7:0;break;
+            case Responders::pedShooting: ret[0]=args[0]==shooter;break;
             case TrafficStop::cruiseSpeed: cruiseSet=number(2);break;
             case BadDrivers::steerBias: steered=number(2);break;
             default: break;
@@ -170,6 +172,34 @@
         expect(story.storyRunning && (roll!=50 || story.storyFlights[0].next) && (roll!=95 || story.storyArmed) &&
                ((roll!=80 && roll!=10) || story.surrenderMask==1));
     }
+    // The officer at the stop shoots back, once the driver fired and not before.
+    one=begin("KL-ASSIST",95);const auto stopCop=incidentCivilians[0];
+    go(position(stopCop),1.5f);story.takeStep(slMe);pass();pass();expect(story.storyArmed);
+    noTasks=at(one).armed=at(stopCop).armed=true;calls[0xF8453B7B0E991B7Bull]=0;
+    ULONGLONG later=GetTickCount64();sceneOfficer.tick(slMe,later);expect(sceneOfficer.self.crew==stopCop && !sceneOfficer.self.combatTarget.valid());
+    shooter=one.a;sceneOfficer.tick(slMe,later+=50);expect(sceneOfficer.self.combatTarget==one && calls[0xF8453B7B0E991B7Bull]==1);
+    sceneOfficer.self={};knocked=stopCop.a;calls[0xF8453B7B0E991B7Bull]=0;sceneOfficer.tick(slMe,later+=50);expect(!calls[0xF8453B7B0E991B7Bull]);knocked=0; // knocked out: no orders
+    sceneOfficer.tick(slMe,later+=50);expect(sceneOfficer.self.combatTarget==one);
+    // EMS on the way for the officer ends the fight, and so does a call that is cleared in the middle of it.
+    {auto& ems=responders.units[2];const auto idle=ems;ems={};ems.kind=2;ems.car={5,1};ems.focus=stopCop;expect(underTreatment(stopCop));
+    sceneOfficer.tick(slMe,later+=50);expect(!sceneOfficer.self.combatTarget.valid());ems=idle;}
+    sceneOfficer.tick(slMe,later+=50);expect(sceneOfficer.self.combatTarget==one && sceneOfficer.self.fight.tasked);
+    calls[0xE9500D321E10C3EDull]=0;incidentCivilians[0]={};sceneOfficer.tick(slMe,later+=50);expect(calls[0xE9500D321E10C3EDull]==1 && !sceneOfficer.self.combatTarget.valid());
+    incidentCivilians[0]=stopCop;sceneOfficer.tick(slMe,later+=50);expect(sceneOfficer.self.combatTarget==one);
+    shooter=0;at(one).dead=true;sceneOfficer.tick(slMe,later+=50);expect(!sceneOfficer.self.combatTarget.valid());
+    story.update({},shift,slMe);sceneOfficer.tick(slMe,later+=50);expect(!sceneOfficer.self.crew.valid());
+    noTasks=false;
+    // A farm track without a lane: the call stands on its own recorded point instead of nowhere.
+    story.update({},shift,slMe);town.clear();town[slMe.a]={{60.f,0,0,0}};laneless=true;
+    static const dispatchSites::Site track{{0,0},1.f,2.f};
+    sync(true,"KL-CRASH",{},true,false,0,2);story.update(desired,shift,slMe);
+    for(int i=0;i<6;++i){story.retry=story.nextStream=0;story.update(desired,shift,slMe);}
+    expect(!story.started);story.site=&track;
+    const auto keepFloor=standFloor;static float dirt;standFloor=[](gps::Position,float& z){z=dirt;return true;};dirt=9.f;
+    for(int i=0;i<6;++i){story.retry=story.nextStream=0;story.update(desired,shift,slMe);}
+    expect(!story.vehicle.valid());dirt=1.5f; // no ground there, then a little higher than recorded
+    for(int i=0;i<60 && !story.started;++i){story.retry=story.nextStream=0;story.update(desired,shift,slMe);}
+    expect(story.started && story.vehicle.valid() && town[story.vehicle.a].at.z==1.5f && std::abs(town[story.vehicle.a].heading-2.7f)<.01f);laneless=false;standFloor=keepFloor;
     // Street robbery: the victims hold their hands up until the officer is close.
     one=begin("KL-MUG",0);expect(incidentCivilians[0].valid() && calls[0x865806EF0D154CE6ull]);
     go(position(one),20.f);expect(story.approached && story.storyFlights[0].next && (observedCharges(one)>>36&1));
@@ -186,6 +216,43 @@
     suspect={7001,1};expect(claimState({7001,1})==3);suspect={};
     scriptThread=1;expect(claimState({7001,1})==3);scriptThread=0;
     desired.duty=false;expect(claimState({7001,1})==0 && claimState({})==0);desired.duty=true;
+    story.update({},shift,slMe);
+
+    // The voice mod: one name per person, their own side of the call, and it outlives the call.
+    const auto facts=[](Ped p){char text[2048];const int n=personFacts(p.a,p.b,text,sizeof text);return std::string(text,size_t(n));};
+    const auto says=[&](Ped p,const char* what){return facts(p).find(what)!=std::string::npos;};
+    one=begin("KL-DOMESTIC",99);
+    const auto hitter=incidentPeds[story.truth],hurt=incidentPeds[1-story.truth];
+    const auto name=identityOf(hitter);
+    std::string shortName;for(const wchar_t letter:name.first)shortName+=char(letter);
+    expect(facts(hitter).rfind(shortName+"\nYour full name is "+shortName,0)==0 && identityOf(hitter).birth==name.birth && name.age>=25 && name.age<67);
+    expect(says(hurt,"Your partner hit you") && !says(hurt,"You hit your partner"));
+    // Nobody talked to the suspect before: the patrol loop's own call has to remember.
+    suspect=hitter;stage=Custody::Cuffed;at(hitter).cuffed=true;rememberSide(suspect,desired);pass();
+    story.update({},shift,slMe);desired.accepted=false; // closed, on the way to jail
+    expect(!isIncidentPed(hitter) && says(hitter,"Earlier, and over now: You hit your partner") && says(hitter,"under arrest and handcuffed") && says(hitter,"suspects you of"));
+    suspect={};stage=Custody::None;
+    // An officer at the scene is a colleague, and a stranger knows nothing.
+    one=begin("KL-ASSIST",80);
+    expect(says(incidentCivilians[0],"The player is a colleague") && says(one,"stopped your car") && !says(incidentCivilians[0],"under arrest"));
+    story.started=false;expect(!says(one,"stopped your car") || says(one,"Earlier"));story.started=true;
+    one=begin("KL-RAGE",1);expect(says(incidentCivilians[0],"You crashed with another driver") && (!incidentCivilians[1].valid() || says(incidentCivilians[1],"You saw two drivers")));
+    expect(incidentCivilians[1].valid());
+    town[7001]={{900.f,3.f,0,0}};expect(says({7001,1},"police officer on duty") && !says({7001,1},"happened close"));
+    // The driver of a stop: why, what they drank and what they hide.
+    const auto keepStop=trafficStop.driver;const auto keepStopCar=trafficStop.vehicle;
+    town[7005]={};town[7006]={};town[7005].in=7006;trafficStop.driver={7005,1};trafficStop.vehicle={7006,1};evidenceDesk.forced=0;
+    rememberSide({7005,1},desired);expect(evidenceDesk.breaths.empty()); // the loop never rolls the breath test
+    expect(says({7005,1},"pulled you over") && says({7005,1},"drank too much"));
+    trafficStop.driver=keepStop;trafficStop.vehicle=keepStopCar;
+    expect(says({7005,1},"Earlier, and over now: You were driving"));
+    desired.duty=false;sync(true,"",{},false,false,0,1);expect(!says({7005,1},"Earlier")); // a new shift
+    // Too small a buffer cuts the text, another thread and nobody get none, and off duty there is no case.
+    char tiny[24];const int fits=personFacts(7005,1,tiny,sizeof tiny);expect(fits>0 && fits<24 && !tiny[fits]);
+    const int whole=int(facts({7005,1}).size());char exact[2048];
+    expect(personFacts(7005,1,exact,whole+1)==whole && personFacts(7005,1,exact,whole)==whole-1);
+    scriptThread=1;expect(facts({7005,1}).empty());scriptThread=0;expect(facts({}).empty());
+    desired.duty=false;expect(says({7005,1},"Your full name is") && !says({7005,1},"police"));desired.duty=true;
     story.update({},shift,slMe);
 
     activeScene=keepScene;
@@ -234,9 +301,10 @@
     badDriverLevel=2;
     street(BadDrivers::Speeding,false);wait(3000);expect(rule().empty() && cruiseSet>20.f); // told to, not doing it yet
     town[target.a].speed=26.f;wait(800);town[target.a].speed=14.f;wait(800);expect(rule().empty()); // one short burst is nothing
-    town[target.a].speed=26.f;wait(2000);expect(rule()==L"S-103" && bad.reported);
+    town[target.a].speed=20.f;wait(2000);expect(rule()==L"S-102" && bad.reported);
     expect(bad.holds(target) && !bad.holds(slCar));
-    bad.handOver(target);expect(!bad.car.valid() && !town[target.a].mission && rule()==L"S-103"); // the stop takes a normal car over
+    bad.next=0;bad.handOver(target);expect(bad.next>GetTickCount64()+30000 && !bad.car.valid() && !town[target.a].mission && rule()==L"S-102"); // the stop takes a normal car over
+    street(BadDrivers::Speeding,false);bad.flow=5.f;town[target.a].speed=12.f;wait(3000);expect(rule().empty()); // only pulling away
     street(BadDrivers::RedLight,true);wait(3000);expect(bad.ordered && rule().empty());
     red=false;town[target.a].speed=6.f;town[target.a].at.y+=12.f;wait(400);expect(rule()==L"M-201");
     street(BadDrivers::RedLight,true);wait(1000);red=false;wait(400);expect(!bad.car.valid() && rule().empty()); // it turned green
@@ -271,7 +339,11 @@
     suspect=wheel;bad.release("test");expect(calls[0x62CC82FFB7FEBD6Aull]==sent);suspect={};
     hour=12;expect(!BadDrivers::usable(BadDrivers::NoLights));hour=23;expect(BadDrivers::usable(BadDrivers::NoLights));
     street(BadDrivers::Speeding,false);bad.tick(slMe,true,shift,false,t+=200);expect(!bad.car.valid() && !town[target.a].mission); // a call came in
-    street(BadDrivers::Speeding,false);town[target.a].at.y=300.f;wait(400);expect(!bad.car.valid());
+    street(BadDrivers::Speeding,false);town[target.a].at.y=140.f;wait(400);expect(!bad.car.valid() && bad.next<=t+6000); // nobody saw it: the next one soon
+    street(BadDrivers::Speeding,false);town[target.a].speed=26.f;wait(2000);town[target.a].at.y=140.f;wait(400);expect(bad.car.valid());
+    town[target.a].at.y=300.f;wait(400);expect(!bad.car.valid() && bad.next>=t+40000);
+    bad.next=t;town[target.a].at.y=30.f;town[target.a].heading=3.1f;town[slCar.a].speed=10.f;bad.seen={};bad.tick(slMe,true,shift,true,t);expect(!bad.car.valid()); // oncoming
+    bad.next=t;town[slCar.a].speed=0.f;bad.tick(slMe,true,shift,true,t);expect(bad.car==target);bad.release("test"); // parked: any direction
     street(BadDrivers::Speeding,false);bad.tick(slMe,false,shift,true,t+=200);expect(!bad.car.valid() && bad.seenDoing(wheel)<0); // off duty
     badDriverLevel=0;bad.next=0;bad.tick(slMe,true,shift,true,t+=100000);expect(!bad.car.valid());badDriverLevel=2;
 

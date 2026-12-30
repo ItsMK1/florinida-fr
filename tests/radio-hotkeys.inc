@@ -60,6 +60,7 @@ static void exerciseRadioHotkeys(){
         startControlEdit(SirenSound);require(saveEditedKey(VK_LMENU) && keys[SirenSound]==VK_LMENU);
         startControlEdit(HighBeams);require(!saveEditedKey(VK_LMENU));clearBindingInput();
         keys[HighBeams]='H';require(hFree());keys[Phone]='H';require(!hFree());
+        keys[Phone]=0;keys[Headlights]='H';require(resolveKeyConflict(Headlights,"Headlights") && !keys[Headlights] && keys[HighBeams]=='H');
         // No controller reads as every button: that is no siren key. Another trainer's open menu blocks them all.
         keys.fill(0);const auto keptChords=chords;const UINT keptPad=lastPadButtons;chords[SirenHorn]=XINPUT_GAMEPAD_B;
         lastPadButtons=padValid;sendSirenKeys();require(!patrol::lastSirenKeys);

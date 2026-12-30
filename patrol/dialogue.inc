@@ -133,6 +133,13 @@ uint64_t askedBit(Topic topic){return 1ull<<unsigned(topic);}
 static_assert(unsigned(Topic::Reassure)<64);
 // A nervous person always calms down when reassured; an annoyed one half the time.
 bool calms(const TalkSession& s){return s.mood==Mood::Nervous || s.variant==0;}
+// Every other person near a violent scene saw it happen.
+unsigned talkVariant(Ped who){return unsigned((who.a^(who.a>>32)^who.b^(who.b>>32))%2);}
+const TownCall* sceneNear(Ped who,const Dispatch& state){
+    const auto* scene=state.accepted && state.onScene?townStopById(state.incident):nullptr;
+    return scene && scenePlaced(state.assignment) &&
+        distance(position(who),{state.point.x,state.point.y,position(who).z,0})<100.f && (scene->incident==Incident::Shooting || scene->incident==Incident::Stabbing || scene->incident==Incident::Fight || scene->incident==Incident::Mugging || scene->incident==Incident::StoreAlarm)?scene:nullptr;
+}
 std::wstring talkReply(const TalkSession& s,Topic topic) {
     if(topic==Topic::Reassure)return s.mood==Mood::Nervous?L"Okay. Okay. Thank you. I just get nervous around police.":
         calms(s)?L"All right. Sorry. It's been a bad day.":L"Don't tell me to relax. Just do your job.";
@@ -481,7 +488,7 @@ std::wstring talkAction(const Request& request,Ped me,bool (*appearanceReady)(Ve
         }
         TalkSession next;
         next.person=who; next.generation=request.shift;
-        next.variant=unsigned((who.a^(who.a>>32)^who.b^(who.b>>32))%2);
+        next.variant=talkVariant(who);
         next.banana=dialogueBanana && clerkAssignment==state.assignment && clerkShift==request.shift;
         if(medicalTalkTarget(state,request.shift,who)) next.role=TalkRole::Patient;
         else if(state.accepted && isShopRobbery(state.incident) && who==dialogueClerk) next.role=TalkRole::Clerk;
@@ -506,9 +513,7 @@ std::wstring talkAction(const Request& request,Ped me,bool (*appearanceReady)(Ve
             return {};
         }
         if(next.role==TalkRole::Pedestrian){
-            const auto* scene=state.accepted && state.onScene?townStopById(state.incident):nullptr;
-            next.sawIt=!next.variant && scene && scenePlaced(state.assignment) &&
-                distance(position(who),{state.point.x,state.point.y,position(who).z,0})<100.f && (scene->incident==Incident::Shooting || scene->incident==Incident::Stabbing || scene->incident==Incident::Fight || scene->incident==Incident::Mugging || scene->incident==Incident::StoreAlarm);
+            next.sawIt=!next.variant && sceneNear(who,state);
             // Actual conditions around this person: injury, then police activity close by.
             if(responders.needsCare(who))next.welfare=WelfareState::Hurt;
             else if(trafficStop.driver.valid() && trafficStop.driver!=who && exists(trafficStop.vehicle) && closeTo(who,trafficStop.vehicle,30.f)){

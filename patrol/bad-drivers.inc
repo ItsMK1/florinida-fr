@@ -5,7 +5,7 @@ struct BadDrivers {
     enum Habit : unsigned { Speeding, RedLight, Weaving, Slow, Blocking, NoLights, HighBeams, FlatTire, Wreck, UTurn, WrongWay, HabitCount };
     struct Rule {const wchar_t* code;const wchar_t* seen;};
     static constexpr Rule rules[HabitCount]{
-        {L"S-103",L"speeding"},{L"M-201",L"ran a red light"},{L"M-218",L"weaving in the lane"},{L"S-107",L"driving far too slowly"},
+        {L"S-102",L"speeding"},{L"M-201",L"ran a red light"},{L"M-218",L"weaving in the lane"},{L"S-107",L"driving far too slowly"},
         {L"M-216",L"stopped in a traffic lane"},{L"E-301",L"no lights at night"},{L"E-312",L"high beams in traffic"},
         {L"E-305",L"driving on a flat tire"},{L"E-328",L"car not safe for the road"},{L"M-213",L"illegal U-turn"},{L"M-209",L"driving on the wrong side of the road"}};
     // Library Series X 1.0.2.1: argument lists read from the game's own calls. Health and dirt run from 0 to 1.
@@ -15,7 +15,7 @@ struct BadDrivers {
         clockHours=0x3D4E6E6637D30DF7ull,steerTo=0xC3101D11E6A5114Eull;
     static constexpr int ordinary=0x104083,ignoreLights=ordinary&~0x80, // the game's own style, without StopAtLights
         intoOncoming=ignoreLights|0x200; // and with the game's own "drive into oncoming traffic"
-    static constexpr unsigned gaps[][2]{{0,0},{180,300},{90,150},{40,70}};
+    static constexpr unsigned gaps[][2]{{0,0},{120,200},{45,80},{15,30}};
     struct Seen {Ped who{};int rule=-1;};
     std::array<Seen,8> seen{};
     size_t seenNext=0;
@@ -86,7 +86,12 @@ struct BadDrivers {
         forget();
     }
     // The officer pulls them over: the stop takes the car over exactly as it takes any other.
-    void handOver(Entity target){if(holds(target))release("pulled over",false);}
+    void handOver(Entity target){
+        if(!holds(target))return;
+        const auto& gap=gaps[(std::min)(badDriverLevel.load(),3u)];
+        next=GetTickCount64()+1000ull*draw(gap[0],gap[1]);
+        release("pulled over",false);
+    }
 
     // The lane for the other direction, `lead` metres ahead with open road all the way to it. A median or a kerb rules it out.
     static bool oncomingLane(Vehicle v,float lead,bool already,Vector3& to){
@@ -116,6 +121,7 @@ struct BadDrivers {
         const auto cruiser=radarCarFor(me);
         if(!cruiser.valid())return;
         Vehicle choice{};Ped who{};float best=80.f;bool red=false;
+        const bool rolling=GET_ENTITY_SPEED(cruiser)>4.f;
         for(auto target:transportCandidates(me,position(me))){
             if(target==cruiser || target==lastFleetCar || target==reservedTransportCar() || target==incidentVehicle ||
                !exists(target) || IS_ENTITY_DEAD(target) || IS_ENTITY_A_MISSION_ENTITY(target))continue;
@@ -128,6 +134,8 @@ struct BadDrivers {
                (vh::runtime.exists(PatrolSiren::lawVehicle) && vh::invoke<bool>(PatrolSiren::lawVehicle,target)))continue;
             const bool stopped=waiting(target);
             if(!stopped && GET_ENTITY_SPEED(target)<5.f)continue; // parked or crawling: nothing to compare with
+            // On the move, only cars going the same way: an oncoming one is gone before it can be seen doing anything.
+            if(rolling && std::cos(turned(GET_ENTITY_HEADING(cruiser),GET_ENTITY_HEADING(target)))<.7f)continue;
             best=local.y;choice=target;who=person;red=stopped;
         }
         if(!choice.valid())return;
@@ -176,7 +184,7 @@ struct BadDrivers {
             return now-steady>=time;
         };
         switch(habit){
-            case Speeding: return lasting(speed>=flow+9.f,1200); // 20 mph faster than the traffic it was in
+            case Speeding: return lasting(speed>=(std::max)(flow+5.f,15.f),800); // 11 mph faster than it drove before, and never just pulling away
             case RedLight:
                 if(!ordered){
                     if(!waiting(car)){release("lights changed first");return false;}
@@ -195,6 +203,7 @@ struct BadDrivers {
             case Slow: return lasting(speed>1.f && speed<6.f && !waiting(car),5000);
             case Blocking: return lasting(speed<.3f && !waiting(car),6000);
             case UTurn:
+                if(reported)return true;
                 if(std::abs(turned(firstHeading,heading))>2.5f){TASK_VEHICLE_DRIVE_WANDER(driver,car,12.f,ordinary,FALSE);return true;}
                 if(now-since>14000)release("no U-turn");
                 return false;
@@ -217,22 +226,25 @@ struct BadDrivers {
         if(!duty || shiftNow!=generation || !level){
             release("off");
             if(shiftNow!=generation || !duty)seen={};
-            generation=shiftNow;next=now+45000;seenByOfficer=-1;
+            generation=shiftNow;next=now+20000;seenByOfficer=-1;
             return;
         }
         seenByOfficer=seenDoing(trafficStop.driver);
         if(!car.valid()){
-            if(!freePatrol){next=(std::max)(next,now+20000);return;}
+            if(!freePatrol){next=(std::max)(next,now+10000);return;}
             if(now<next)return;
             next=now+2000;pick(me,now);
             return;
         }
-        const auto later=[&]{next=now+1000ull*draw(gaps[level][0],gaps[level][1]);};
+        // One nobody saw does not count: try another car soon (30 Dec: two seen of eight, with the full pause after every miss).
+        const bool shown=reported;
+        const auto later=[&]{next=now+(shown?1000ull*draw(gaps[level][0],gaps[level][1]):6000ull);};
         if(!freePatrol){later();release("patrol busy");return;}
         if(!exists(car) || !exists(driver) || !exists(me) || GET_PED_IN_VEHICLE_SEAT(car,-1)!=driver || underOrder(driver) ||
            IS_PED_DEAD_OR_DYING(driver,FALSE)){later();release("driver gone",false);return;}
         const float away=distance(position(car),position(me));
-        if(now>=until || away>220.f){later();release(away>220.f?"out of range":"time over");return;}
+        const float reach=reported?220.f:120.f; // it is only reported within 90 m
+        if(now>=until || away>reach){later();release(away>reach?"out of range":"time over");return;}
         if(markUntil){
             if(now>=markUntil){pin.update("",{},"blip_style_mission");markUntil=0;}
             else pin.update("Traffic violation",position(car),"blip_style_mission",false,"blip_car",true);

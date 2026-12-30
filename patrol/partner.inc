@@ -208,5 +208,20 @@ struct Partner {
     }
 };
 Partner aiPartner;
+// The officer the player assists at a stop shoots back under the same rule.
+struct SceneOfficer {
+    Responders::Unit self{};
+    ULONGLONG lastTick=0;
+    void tick(Ped me,ULONGLONG now){
+        const auto gap=now-std::exchange(lastTick,now);
+        if(gap>2000 && gap<now)Responders::holdTimers(self,gap,now); // the pause menu
+        const auto* scene=activeScene;
+        const Ped cop=scene && scene->call && scene->call->incident==Incident::Assist?incidentCivilians[0]:Ped{};
+        if(!(cop==self.crew)){Responders::stopCombat(self,"scene over",now);self={};self.crew=cop;}
+        if(!exists(cop) || Escort::downed(cop))return;
+        if(underTreatment(cop))Responders::stopCombat(self,"officer in care",now); // from the EMS call on, so nobody shoots at a driver who gave up since
+        else Responders::engage(self,me,now);
+    }
+} sceneOfficer;
 bool partnerPed(Ped p){return p.valid() && p==aiPartner.self.crew;}
 bool partnerFront(){return aiPartner.out();}

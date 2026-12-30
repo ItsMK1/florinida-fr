@@ -4,6 +4,7 @@
 #include "shop-bag.inc"
 // Keep the mod-created car identifiable during recovery after tracking ends.
 Vehicle incidentVehicle{};
+bool (*standFloor)(gps::Position,float&)=gps::collisionFloor; // the tests put their own ground here
 struct PriorityScene {
     const TownCall* call=nullptr;
     unsigned generation=0;

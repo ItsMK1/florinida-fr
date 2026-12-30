@@ -44,7 +44,7 @@ void exerciseSirenBox(){
     using C=patrol::SirenControl;
     static Vehicle ride{910,45};
     static bool driving,police,lit,refuse,muted,startedAgain;static int late,lag;
-    static int left,right,beam;static unsigned blocks;
+    static int left,right,beam,lamp;static uint64_t lampReset;static unsigned blocks;
     const auto original=vh::runtime.call;
     vh::runtime.call=[]()->uint64_t* {
         std::fill(std::begin(ret),std::end(ret),0);
@@ -58,6 +58,7 @@ void exerciseSirenBox(){
             case S::setLights: startedAgain=true;late=lag;if(!refuse)lit=args.at(2)!=0; break;
             case C::indicators: (args.at(2)?left:right)=int(args.at(3)); break;
             case C::fullBeam: beam=int(args.at(2)); break;
+            case C::lampMode: if(!(lamp=int(args.at(2))))lampReset=args.at(0); break;
             case C::disableControl: ++blocks; break;
             default: return call();
         }
@@ -108,6 +109,13 @@ void exerciseSirenBox(){
     run(Hazards);run(Hazards,800);run(0);expect(left==0 && right==0);
     run(HighBeam);run(0);expect(beam==1);
     driving=false;run(0);expect(beam==0);driving=true;run(0);
+    // Headlights: one press on, the next off, on for as long as the car stands there, and back to the game off duty.
+    lamp=-1;blocks=0;run(Headlights);expect(lamp==2 && blocks>=2);run(Headlights);run(0);expect(lamp==2);
+    driving=false;run(0);driving=true;run(0);expect(lamp==2);run(Headlights);run(0);expect(lamp==1);
+    // Switched off is not for ever: another car, or the end of the shift, gives the first one back to the game.
+    driving=false;run(0);ride={913,45};driving=true;run(0);run(Headlights);run(0);expect(lamp==2 && lampReset==910);
+    driving=false;run(0);ride={910,45};driving=true;run(0);run(Headlights);run(0);expect(lamp==2 && lampReset==913);run(Headlights);run(0);expect(lamp==1);
+    driving=false;run(0);driving=true;run(0);run(Headlights);run(0);expect(lamp==2);run(Headlights);run(0);expect(lamp==1); // back in: still off, so a press is on
     // Without the recordings the extra tones and the horn stay with the game.
     sirenReady=false;const unsigned kept=control.box.tone;tap(Tone);run(Horn);expect(control.box.tone==kept && !control.box.horn);sirenReady=true;run(0);
     // Hazards left on in two cars: the first one stops.
@@ -119,7 +127,8 @@ void exerciseSirenBox(){
     driving=false;run(0);police=false;driving=true;ride={911,45};lit=false;run(0);
     tap(Lights);expect(!lit && !patrol::sirenView());tap(Right);expect(right==1);
     run(Hazards);run(Hazards,800);run(0);expect(left==1 && right==1);
-    patrol::updateDutySiren(false,t+20);expect(left==0 && right==0 && !patrol::sirenView());
+    run(Headlights);run(0);expect(lamp==2);run(Headlights);run(0);expect(lamp==1);
+    patrol::updateDutySiren(false,t+20);expect(lamp==0 && left==0 && right==0 && !patrol::sirenView());
     siren=priorSiren;control=priorControl;patrol::sirenKeys(0,true);patrol::boxShown=0;
     vh::runtime.call=original;
     puts("Siren box: taps, holds, tones, horn, hand-over, turn signals, high beams and civilian cars passed.");

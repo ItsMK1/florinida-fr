@@ -18,6 +18,25 @@ using Rows = std::vector<Row>;
 struct License {
     Text number,first,last,address,dob,expires,issued,sex,height,licenseClass,restrictions,endorsements;
 };
+// Drawn once per person, so the ID, the MDT and the voice mod agree.
+struct Identity {
+    Text first,last,birth,address; // birth: YYYY-MM-DD
+    int age=0;
+};
+inline Identity drawIdentity(time_t now) {
+    static constexpr const wchar_t* first[]{L"Alex",L"Robin",L"Marisol",L"Casey",L"Drew",L"Jordan",
+        L"Riley",L"Quinn",L"Reese",L"Taylor",L"Avery",L"Jamie",L"Morgan",L"Sam",L"Noel",L"Blair"};
+    static constexpr const wchar_t* last[]{L"Mercer",L"Alvarez",L"Brooks",L"Vega",L"Navarro",L"Banks",
+        L"Cruz",L"Delaney",L"Reed",L"Ward",L"Tran",L"Velez",L"Park",L"Price",L"Rivera",L"Cole"};
+    static constexpr const wchar_t* streets[]{L"Marina Lane",L"Bay Road",L"Causeway Drive",L"Pelican Street"};
+    static thread_local std::mt19937 random(std::random_device{}());
+    tm today{};localtime_s(&today,&now);
+    const int age=25+int(random()%42),month=1+int(random()%12),day=1+int(random()%28);
+    const bool later=month>today.tm_mon+1 || (month==today.tm_mon+1 && day>today.tm_mday); // birthday still to come this year
+    wchar_t birth[24];swprintf_s(birth,L"%04d-%02d-%02d",today.tm_year+1900-age-int(later),month,day);
+    return {first[random()%std::size(first)],last[random()%std::size(last)],birth,
+        std::to_wstring(10+random()%990)+L" "+streets[random()%std::size(streets)]+L", Key Lento",age};
+}
 struct Offense {
     const wchar_t* label;
     int fine;
@@ -165,19 +184,14 @@ public:
         }
     }
     // A plate and its simulated registered owner are created together, even across two clients.
-    Text identify(const Text& key,bool plate) {
+    Text identify(const Text& key,bool plate,Text name={}) {
         query("BEGIN IMMEDIATE");
         try {
             Rows rows=plate?query("SELECT owner FROM plates WHERE plate=?",{key})
                            :query("SELECT id FROM people WHERE contact=?",{key});
             Text id;
             if(rows.empty()) {
-                static constexpr const wchar_t* first[]{L"Alex",L"Robin",L"Marisol",L"Casey",L"Drew",L"Jordan",
-                    L"Riley",L"Quinn",L"Reese",L"Taylor",L"Avery",L"Jamie",L"Morgan",L"Sam",L"Noel",L"Blair"};
-                static constexpr const wchar_t* last[]{L"Mercer",L"Alvarez",L"Brooks",L"Vega",L"Navarro",L"Banks",
-                    L"Cruz",L"Delaney",L"Reed",L"Ward",L"Tran",L"Velez",L"Park",L"Price",L"Rivera",L"Cole"};
-                static thread_local std::mt19937 random(std::random_device{}());
-                auto name=Text(first[random()%std::size(first)])+L" "+last[random()%std::size(last)];
+                if(name.empty()) {const auto drawn=drawIdentity(time(nullptr));name=drawn.first+L" "+drawn.last;}
                 query("INSERT INTO people(name,contact) VALUES(?,nullif(?,''))",{name,plate?L"":key});
                 id=std::to_wstring(sqlite3_last_insert_rowid(db));
                 if(plate) query("INSERT INTO plates VALUES(?,?)",{key,id});
@@ -186,7 +200,7 @@ public:
             return id;
         } catch(...) { sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr); throw; }
     }
-    License presentLicense(const Text& person,bool male,unsigned fakePercent=10) {
+    License presentLicense(const Text& person,bool male,unsigned fakePercent=10,const Identity& known=drawIdentity(time(nullptr))) {
         if(fakePercent>100) throw std::invalid_argument("Invalid license probability");
         query("BEGIN IMMEDIATE");
         try {
@@ -202,18 +216,14 @@ public:
                 const auto last=space==Text::npos?Text{}:name.substr(space+1);
                 // Dates and all optional fields are drawn once. Keep the document snapshot
                 // independent of the registry so later corrections can be detected.
-                query("WITH dates AS (SELECT date('now',printf('-%d years',25+abs(random()%42)),"
-                      "printf('-%d days',abs(random()%365))) AS birth,"
+                query("WITH dates AS (SELECT ? AS birth,"
                       "date('now',printf('-%d days',30+abs(random()%2150))) AS issue) "
                       "INSERT INTO license_registry SELECT ?, 'FR-'||upper(hex(randomblob(5))), ?, ?, "
-                      "printf('%d %s, Key Lento',10+abs(random()%990),"
-                      "CASE abs(random()%4) WHEN 0 THEN 'Marina Lane' WHEN 1 THEN 'Bay Road' "
-                      "WHEN 2 THEN 'Causeway Drive' ELSE 'Pelican Street' END),"
-                      "birth,date(issue,'+8 years'),issue,?,printf('%d cm',151+abs(random()%47)),"
+                      "?,birth,date(issue,'+8 years'),issue,?,printf('%d cm',151+abs(random()%47)),"
                       "'D',CASE WHEN abs(random()%5)=0 THEN 'Corrective lenses' ELSE 'None' END,"
                       "CASE WHEN abs(random()%6)=0 THEN 'Motorcycle' ELSE 'None' END FROM dates "
                       "WHERE NOT EXISTS (SELECT 1 FROM license_registry WHERE person=?)",
-                      {person,first,last,male?L"M":L"F",person});
+                      {known.birth,person,first,last,known.address,male?L"M":L"F",person});
                 query("INSERT INTO license_cards SELECT person,number,first,last,address,"
                       "CASE WHEN abs(random()%100)<CAST(? AS INTEGER) THEN date(dob,'-1 year') ELSE dob END,"
                       "expires,issued,sex,height,class,restrictions,endorsements FROM license_registry WHERE person=?",

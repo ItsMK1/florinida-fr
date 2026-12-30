@@ -1,6 +1,6 @@
-# Florinida FR 1.1.0.6
+# Florinida FR 1.1.0.7
 
-**This is 1.1.0 test 6, a test build and not a public release.** The links below still go to 1.0.0. Check the version next to the download links. Older versions have different controls. Some workflows still need in-game confirmation. See [known issues](RELEASE-NOTES.md#known-issues-and-open-checks).
+**This is 1.1.0 test 7, a test build and not a public release.** The links below still go to 1.0.0. Check the version next to the download links. Older versions have different controls. Some workflows still need in-game confirmation. See [known issues](RELEASE-NOTES.md#known-issues-and-open-checks).
 
 ![Florinida FR white Key Lento Police SUV on a coastal causeway](https://raw.githubusercontent.com/ItsMK1/florinida-fr/cdfb4a3d1e08cb885b78b76312fa372124e2bbd7/assets/branding/florinida-fr-banner.png)
 
@@ -103,12 +103,13 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | Minus / Equals while driving | Left / right turn signal |
 | Hold Backspace for 0.75 seconds while driving | Hazard lights on or off |
 | ] while driving a police car | High beams |
+| H while driving any road vehicle on duty | Headlights on / off. They stay on when you step out. |
 | E at the motor pool | Choose a patrol vehicle |
 | E at Arrow Gas | Stop in the service area as the driver to repair and refuel |
 | Hold End for 1.2 seconds | Request emergency assistance |
 | RMB or LT/L2 | Focus a person for context actions |
 | Space / F / R at the focus prompts | Freeze or Cuff / Request ID / Talk. The game draws these prompts, so follow the key shown. |
-| H | Also starts Talk with a person who can answer, unless you have bound H to something else |
+| H on foot | Also starts Talk with a person who can answer, unless you have bound H to something else |
 | Numpad 0 | Take the displayed field action |
 | Numpad 1 / 2 / 3 / 4 | Freeze or release, cuff or uncuff, toggle walking escort, seat |
 | Numpad 5 / Tab in MDT | Toggle the mobile data terminal from the front seat of a police car, or on or near your motorcycle / switch desks |
@@ -218,7 +219,7 @@ Choose the language in Setup, or on the radio under **Police services → Langua
 2. In the game, press **F1** (or the `menu_key` in your `LeonidaVoices.ini`) and paste the key. It is stored encrypted for your Windows account.
 3. Look at someone, hold **B** and talk.
 
-Your voice and details of the scene are sent to Google. The conversation text is kept in `mods/LeonidaVoices.log` on your PC. Free keys have a limit, so people may stop answering for a while. Someone FFR is handling can talk, but the voices cannot make them walk away, fight or drive off. In Spanish, German and Arabic only Gemini works, not Groq. Clear the box in Setup and choose **Update** to remove the voices. Your key and settings stay.
+Your voice and details of the scene are sent to Google. The conversation text is kept in `mods/LeonidaVoices.log` on your PC. Free keys have a limit, so people may stop answering for a while. Someone FFR is handling can talk, but the voices cannot make them walk away, fight or drive off. They use the name, age and address on their FFR ID, and on duty they know the call or traffic stop from their own side. They may still lie about it. In Spanish, German and Arabic only Gemini works, not Groq. Clear the box in Setup and choose **Update** to remove the voices. Your key and settings stay.
 
 ## Travel and settings
 

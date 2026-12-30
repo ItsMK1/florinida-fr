@@ -2274,6 +2274,7 @@ Left turn signal (driver)	Seta esquerda (motorista)
 Right turn signal (driver)	Seta direita (motorista)
 Hazard lights, hold (driver)	Pisca-alerta, segure (motorista)
 High beams (driver)	Farol alto (motorista)
+Headlights (driver)	Faróis (motorista)
 Dispatch | Y Accept / N Decline	Central | Y Aceitar / N Recusar
 Escort subject	Conduzir indivíduo
 Search subject	Revistar indivíduo

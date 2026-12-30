@@ -2229,6 +2229,7 @@ Left turn signal (driver)	إشارة الانعطاف اليسرى (للسائق
 Right turn signal (driver)	إشارة الانعطاف اليمنى (للسائق)
 Hazard lights, hold (driver)	أضواء التحذير، ضغط مستمر (للسائق)
 High beams (driver)	الضوء العالي (للسائق)
+Headlights (driver)	المصابيح الأمامية (للسائق)
 Dispatch | Y Accept / N Decline	غرفة العمليات | Y قبول / N رفض
 Escort subject	اقتياد الموقوف
 Search subject	تفتيش الشخص

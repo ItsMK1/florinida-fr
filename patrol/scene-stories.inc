@@ -101,9 +101,27 @@ void roadsideSetup(Ped me,Vector3 here,Vector3 anchor){
     auto& stopped=vehicle;
     if(!exists(stopped)){
         alignas(16) Vector3 road{};alignas(16) float heading=0;
-        if(!clearRoad(anchor,here,road,heading,true)){instruction=L"No clear lane yet. Searching nearby roads.";return;}
+        const bool lane=clearRoad(anchor,here,road,heading,true);
+        if(!lane){
+            // On a farm track the game gave no usable lane in 181 searches (30 Dec). The call's own point was driven on: use that.
+            if(site){road={site->point.x,site->point.y,site->z,0};heading=site->heading;}
+            if(!site || distance(here,road)<(crash?8.f:14.f) || !clearForBuffalo(road,3.5f)){instruction=L"No clear lane yet. Searching nearby roads.";return;}
+        }
         // At the right edge of the lane, a wreck across it.
-        const auto spot=beside(road,heading,crash?.8f:2.2f,0.f);
+        auto spot=beside(road,heading,crash?.8f:2.2f,0.f);
+        if(!lane){
+            // No road data vouches for this ground: it has to be there, level with the recording. Else the point itself, without the offset.
+            float ground=-999.f;
+            const auto level=[&](Vector3 p){return standFloor({p.x,p.y,p.z+2.f},ground) && std::abs(ground-p.z)<=2.f;};
+            const bool found=level(spot) || level(spot=road);
+            if(found || buffaloAttempts%10==1){
+                char line[144];
+                sprintf_s(line,"Story call / no usable lane / recorded point %s / height %.2f / ground %.2f",found?"used":"has no ground yet",road.z,ground);
+                fleetSample(line);
+            }
+            if(!found){instruction=L"No clear lane yet. Searching nearby roads.";return;}
+            spot.z=ground;
+        }
         stopped=sceneCar(stolen::cars[carIndex].model,spot,crash?heading+.7f:heading);
         if(!exists(stopped)){instruction=L"Vehicle still loading. Dispatch will retry.";return;}
         incidentVehicle=stopped;
@@ -236,6 +254,8 @@ static const wchar_t* promptOf(Step s){
 }
 void driverOut(){
     leavingCar=true;
+    // The officer on the stop draws before the driver steps out. SceneOfficer (partner.inc) shoots back with it.
+    if(const auto cop=incidentCivilians[0];call->incident==Incident::Assist && exists(cop) && !IS_PED_ARMED(cop,4))gps::queueWeapon(cop,0x5875b5dcu,24);
     if(vh::runtime.exists(handbrake))vh::invoke<void>(handbrake,vehicle,TRUE);
     TASK_LEAVE_VEHICLE(incidentPeds[0],vehicle,0,{},0,0);
     storyAt=GetTickCount64()+4000;

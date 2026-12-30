@@ -1,4 +1,4 @@
-# Florinida FR 1.1.0 test 6 (1.1.0.6)
+# Florinida FR 1.1.0 test 7 (1.1.0.7)
 
 This is a test build, not a public release. Nobody has played these features yet. Only VODKA has been played with earlier 1.1.0 tests.
 
@@ -24,10 +24,18 @@ This is a test build, not a public release. Nobody has played these features yet
 - **AI partner.** Call one from **Request assistance** or the wheel. They follow you, ride in front, watch people you hold and shoot back.
 - **Backup** watches held suspects or takes a post at the scene instead of standing beside you.
 
+**Fixed after test 6**
+
+- **Headlights.** **H** switches them on and off in any road vehicle while you are on duty.
+- **Calls with nobody there.** Where the game gives no usable lane, such as a farm track, crash and assist calls never appeared. They now use the call's own road point.
+- **Assist calls.** The officer you help shoots back when the driver opens fire.
+- **Traffic offenders** show up much more often. FFR picks cars going your way and tries another one soon if you did not see it.
+
 **Languages and voices**
 
 - **English, French, Spanish, German, Portuguese and Arabic.** Choose in Setup or on the radio under **Police services**. Setup is translated too. Dispatch speaks your language if Windows has a voice for it, and English if not. Map labels and place names stay English.
 - **AI voices (optional).** Setup can add an FFR edition of Leonida Voices, with Arabic, Spanish and German added. Off unless you tick it. It needs your own free Gemini key. What you say and details of the scene are sent to Google, and the conversation text is kept in a log on your PC.
+- People you talk to with AI voices have the same name, age and address as on their ID, and know what the call or traffic stop is about from their own side.
 
 **From tests 1 to 3**
 

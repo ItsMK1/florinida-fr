@@ -2247,6 +2247,7 @@ Left turn signal (driver)	Blinker links (Fahrer)
 Right turn signal (driver)	Blinker rechts (Fahrer)
 Hazard lights, hold (driver)	Warnblinker, halten (Fahrer)
 High beams (driver)	Fernlicht (Fahrer)
+Headlights (driver)	Scheinwerfer (Fahrer)
 Dispatch | Y Accept / N Decline	Zentrale | Y Annehmen / N Ablehnen
 Escort subject	Person abführen
 Search subject	Person durchsuchen

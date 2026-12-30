@@ -3553,6 +3553,7 @@ const char* focusPressRefusal(Ped me,const FieldHint& press,bool fromKey,const F
     return nullptr;
 }
 #include "patrol/claims.inc"
+#include "patrol/voice-facts.inc"
 void run() {
     activeScene=nullptr;
     { std::lock_guard<std::mutex> lock(gate); online=true; }
@@ -3603,6 +3604,11 @@ void run() {
             gearVisual.update(me,now.duty && !shiftChanged,GetTickCount64());
             patrolStep="custody";
             monitor(me);
+            static ULONGLONG nextSides=0;
+            if(now.duty && GetTickCount64()>=nextSides){
+                nextSides=GetTickCount64()+1000;
+                try{rememberSide(suspect,now);rememberSide(trafficStop.driver,now);}catch(const vh::Missing&){}
+            }
             if(now.duty && stage==Custody::Arresting)custodyClips.guardMovement(me,GetTickCount64(),arrestPreparing(me));
             if(now.duty)tackle.guard(me);
 
@@ -3734,6 +3740,7 @@ void run() {
             if(lastMissing!=missing.id)reportUnit(L"Partner unavailable on this build.");
             lastMissing=missing.id;
         }
+        try{sceneOfficer.tick(PLAYER_PED_ID(),GetTickCount64());}catch(const vh::Missing&){}
         if(roadblock.car.valid()){
             try { roadblock.tick(now.duty,generation,priority,GetTickCount64()); }
             catch(const vh::Missing& missing){
@@ -4017,7 +4024,7 @@ void sync(bool duty,const char* incident,gps::Point scene,bool accepted,bool onS
     static ULONGLONG next=0;
     if(!registered && GetTickCount64()>=next) { next=GetTickCount64()+1000; connect(); }
     std::lock_guard<std::mutex> lock(gate);
-    if(duty!=desired.duty) {++shift; observations.clear();radarDriver={};currentLidar.reset();scannedPlate.reset();presentedSubject.reset();resetTalkLocked();sceneNotices.clear();
+    if(duty!=desired.duty) {++shift; observations.clear();for(auto& known:knownPeople)known.past.clear();radarDriver={};currentLidar.reset();scannedPlate.reset();presentedSubject.reset();resetTalkLocked();sceneNotices.clear();
         unitEvents.clear();serviceDispatches.clear();intelQueue.clear();arrowGas.eligible={};
         assistanceQueue.clear();pending.reset();busy=processing.has_value();confirmedTowMark={};
     }
@@ -4128,6 +4135,8 @@ int seenViolation(){return seenByOfficer;}
 int personClaimed(uint64_t a,uint64_t b){
     try{return claimState({a,b});}catch(const vh::Missing&){return 1;}
 }
+mdt::Identity identityOf(Ped who){std::lock_guard<std::mutex> lock(gate);return personLocked(who).id;}
+int personFacts(uint64_t a,uint64_t b,char* text,int size){return writeFacts(a,b,text,size);}
 uint64_t observedCharges(Ped who){
     std::lock_guard<std::mutex> lock(gate);
     for(const auto& entry:observations)if(entry.first==who)return entry.second;

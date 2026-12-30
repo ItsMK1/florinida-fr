@@ -512,15 +512,15 @@ static const wchar_t* detail() {
 
 enum Control { Toggle, Up, Down, Select, Back, Phone, PhoneBack, Freeze, Cuff, ToolsToggle, FleetPickup,
     QuickFreeze, QuickCuff, QuickDrag, QuickSeat, QuickMDT, QuickStop, FieldAction, MarkTowKey, QuickRadar, QuickTackle, QuickReady, QuickLock, Radial,
-    SirenLights, SirenSound, SirenTone, SirenHorn, SirenSecond, SignalLeft, SignalRight, SignalHazards, HighBeams, Count }; // the last nine in sirenBox::Key order
+    SirenLights, SirenSound, SirenTone, SirenHorn, SirenSecond, SignalLeft, SignalRight, SignalHazards, HighBeams, Headlights, Count }; // the last ten in sirenBox::Key order
 static constexpr const wchar_t* controlNames[]{L"Toggle",L"Up",L"Down",L"Select",L"Back",L"PhoneOpen",L"PhoneBack",L"Freeze",L"Cuff",L"ToolsToggle",L"FleetPickup",
     L"QuickFreeze",L"QuickCuff",L"QuickDrag",L"QuickSeat",L"QuickMDT",L"QuickStop",L"FieldAction",L"MarkTow",L"QuickRadar",L"QuickTackle",L"QuickReady",L"QuickLock",L"Radial",
-    L"SirenLights",L"SirenSound",L"SirenTone",L"SirenHorn",L"SirenSecond",L"SignalLeft",L"SignalRight",L"SignalHazards",L"HighBeams"};
+    L"SirenLights",L"SirenSound",L"SirenTone",L"SirenHorn",L"SirenSecond",L"SignalLeft",L"SignalRight",L"SignalHazards",L"HighBeams",L"Headlights"};
 static constexpr const wchar_t* controlLabels[]{L"Open radio",L"Browse up",L"Browse down",L"Select",L"Back",L"Phone open",L"Phone back",L"Context left",L"Context right",L"Coordinate tools",L"Motor pool pickup",
     L"Freeze",L"Cuff",L"Escort",L"Seat / take out",L"Mobile data terminal",L"Pull over",L"Suggested action",L"Mark empty car for tow",L"ALPR and lidar (driver)",L"Tackle",
     L"Ready stance (hand by holster)",L"Lock radar speed (driver)",L"Action wheel",
     L"Emergency lights (driver)",L"Siren on / off (driver)",L"Siren tone, hold: manual (driver)",L"Air horn, hold (driver)",L"Second siren (driver)",
-    L"Left turn signal (driver)",L"Right turn signal (driver)",L"Hazard lights, hold (driver)",L"High beams (driver)"};
+    L"Left turn signal (driver)",L"Right turn signal (driver)",L"Hazard lights, hold (driver)",L"High beams (driver)",L"Headlights (driver)"};
 static_assert(std::size(controlNames)==Count && std::size(controlLabels)==Count);
 static std::array<UINT,Count> keys,chords,defaultKeys,defaultChords;
 static_assert(Count-SirenLights==sirenBox::keyCount);
@@ -813,7 +813,7 @@ static bool capture(UINT vk,bool down) {
             if(panel)PostMessageW(panel,inputReady,0,0);
             return true;
         }
-        talkMiss=!focus.ped.valid()?"Dialogue / H / not taken / no talkable person in focus":
+        if(patrol::playerOnFoot())talkMiss=!focus.ped.valid()?"Dialogue / H / not taken / no talkable person in focus":
             "Dialogue / H / not taken / off duty, phone, menu hold or H bound to another control";
     }
     bool menuKey=(vk==keys[ToolsToggle] || vk==keys[Toggle]) && gameFocused();
@@ -908,7 +908,7 @@ static ULONGLONG searchReadUntil=0; // a search result stays readable this long
 static void inform(const wchar_t* message) {
     const auto now=GetTickCount64();
     const bool found=wcsstr(message,L"ehicle search: ") || !wcsncmp(message,L"Search found:",13) || !wcsncmp(message,L"Searched ",9) ||
-        !wcsncmp(message,L"Breath test ",12) || !wcsncmp(message,L"Prisoner: ",10);
+        !wcsncmp(message,L"Breath test ",12) || !wcsncmp(message,L"Traffic violation / ",20) || !wcsncmp(message,L"Prisoner: ",10);
     if(!found && now<searchReadUntil && wcsstr(message,L"late scanner / "))return; // passive scans stay in the MDT and log
     const auto until=now+(found?6000:2200);
     searchReadUntil=found?until:0;
@@ -2146,7 +2146,7 @@ static DWORD WINAPI run(void* module) {
     patrol::init((HMODULE)module,directory);
     const UINT defaults[]{'T',VK_UP,VK_DOWN,VK_RIGHT,VK_LEFT,VK_UP,VK_BACK,0,0,VK_OEM_PERIOD,'E',
         VK_NUMPAD1,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD5,VK_ADD,VK_NUMPAD0,'F',VK_NUMPAD9,tackleDefault,readyDefault,VK_NUMPAD7,radialDefault,
-        'Q',VK_LMENU,'R','E',0,VK_OEM_MINUS,VK_OEM_PLUS,VK_BACK,VK_OEM_6};
+        'Q',VK_LMENU,'R','E',0,VK_OEM_MINUS,VK_OEM_PLUS,VK_BACK,VK_OEM_6,'H'};
     const UINT pads[Count]{0xc0,1,2,8,4,1,0x2000,0,0,0x0180,0,
         0,0,0,0,0,0,0,XINPUT_GAMEPAD_RIGHT_SHOULDER|XINPUT_GAMEPAD_RIGHT_THUMB,0,0,0,0,
         XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_LEFT_THUMB}; // the siren box has no controller buttons by default
@@ -2163,6 +2163,7 @@ static DWORD WINAPI run(void* module) {
     refreshControlLabels();
     selectAlt=keyboardBinding(L"SelectAlt",VK_RETURN);
     selectMouse=keyboardBinding(L"SelectMouse",VK_LBUTTON);
+    resolveKeyConflict(Headlights,"Headlights"); // added last: a siren box key already saved on H keeps it
     for(int i=SirenLights;i<Count;++i)resolveKeyConflict(Control(i),"Siren box"); // first: these are the newest keys, so they give way
     resolveTackleConflict();
     resolveReadyConflict();
@@ -2221,7 +2222,7 @@ static DWORD WINAPI run(void* module) {
     if(!radioAudio.speakIn(language::list[language::selected].code,language::tr))record("Dispatch / no Windows voice for this language / English recordings");
     if(binding(L"Audio",L"PocketDispatch",1,1) && radioAudio.loadVoice((HMODULE)module))
         record("Dispatch / Pocket TTS voice bank loaded");
-    record("Florinida FR 1.1.0 test 6 / OFF DUTY / D3D12 menu");
+    record("Florinida FR 1.1.0 test 7 / OFF DUTY / D3D12 menu");
     record(menuInput::isVodka() ? "Input / VODKA / local menu and ViceHook controller"
                                 : "Input / LARP / checking optional controller input");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }
@@ -2248,6 +2249,7 @@ static DWORD WINAPI run(void* module) {
 }
 // Leonida Voices asks this before it orders anyone about. 1: that person or car is FFR's. 2: the player is on duty.
 extern "C" __declspec(dllexport) int FfrPersonClaimedV1(uint64_t a,uint64_t b){return patrol::personClaimed(a,b);}
+extern "C" __declspec(dllexport) int FfrPersonFactsV1(uint64_t a,uint64_t b,char* text,int size){return patrol::personFacts(a,b,text,size);}
 BOOL WINAPI DllMain(HINSTANCE module,DWORD reason,LPVOID) {
     if (reason==DLL_PROCESS_ATTACH) {
         HANDLE worker=CreateThread(nullptr,0,run,module,0,nullptr);

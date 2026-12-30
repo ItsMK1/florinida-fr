@@ -22,7 +22,6 @@ template<class Taken> Ped nearestLeft(Vector3 from,float range,Taken taken){
     return best;
 }
 
-bool (*standFloor)(gps::Position,float&)=gps::collisionFloor; // the tests put their own ground here
 
 struct SceneWatch {
     static constexpr uint64_t goTo=0x14F2E77D95F8EDBAull; // TASK_GO_TO_ENTITY

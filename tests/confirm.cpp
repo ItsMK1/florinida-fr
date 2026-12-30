@@ -450,7 +450,10 @@ static void exerciseLicenseWorkflow() {
         selected=static_cast<size_t>(request-options.begin()); activate();
         patrol::PresentedSubject subject{Ped{fake?92u:91u,4},!fake,fake?22u:21u};
         const auto holder=terminal::identifyContact(subject.ped);
-        auto issued=terminal::db.presentLicense(holder,subject.male,fake?100:0);
+        // The ID shows the name, birth date and address the voice mod is told.
+        const auto known=patrol::identityOf(subject.ped);
+        auto issued=terminal::db.presentLicense(holder,subject.male,fake?100:0,known);
+        require(issued.first==known.first && issued.last==known.last && issued.address==known.address && (issued.dob==known.birth)!=fake);
         subject.portrait=!fake;const auto previousPhotos=photoRequests;
         terminal::receiveLicense(subject);
         require(menu==Page::MDT && terminal::screen()==S::PresentedLicense);

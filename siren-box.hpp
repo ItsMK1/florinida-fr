@@ -5,8 +5,8 @@
 #include <array>
 
 namespace sirenBox {
-enum Key:unsigned { Lights=1,Siren=2,Tone=4,Horn=8,Second=16,Left=32,Right=64,Hazards=128,HighBeam=256 };
-inline constexpr unsigned keyCount=9,soundKeys=Tone|Horn|Second;
+enum Key:unsigned { Lights=1,Siren=2,Tone=4,Horn=8,Second=16,Left=32,Right=64,Hazards=128,HighBeam=256,Headlights=512 };
+inline constexpr unsigned keyCount=10,soundKeys=Tone|Horn|Second;
 enum class Signal:unsigned { Off,Left,Right,Hazards };
 // Tone 0 is the car's own siren, so the game's horn/siren key keeps sounding as it always did.
 inline constexpr const wchar_t* tones[]{L"CAR",L"WAIL",L"SWEEP",L"ALT",L"WARN"};
@@ -18,9 +18,9 @@ struct Box {
     unsigned was=0,used=0,tone=0; // used: held through a menu or already acted on, so its release is no tap
     std::array<ULONGLONG,keyCount> since{};
     ULONGLONG fastSince=0;
-    bool horn=false,manual=false,second=false,highBeam=false;
+    bool horn=false,manual=false,second=false,highBeam=false,lamps=false;
     Signal signal=Signal::Off;
-    struct Press { bool lights=false,siren=false,signal=false,highBeam=false; };
+    struct Press { bool lights=false,siren=false,signal=false,highBeam=false,lamps=false; };
 
     ULONGLONG heldFor(Key key,ULONGLONG now) const {
         unsigned i=0;while((1u<<i)!=unsigned(key))++i;
@@ -44,6 +44,7 @@ struct Box {
         horn=mine && (down&Horn);
         second=mine && lit && (second!=((tap&Second)!=0));
         if(!signals)return out;
+        if((down&~before)&Headlights){lamps=!lamps;out.lamps=true;}
         const auto set=[&](Signal next){signal=signal==next?Signal::Off:next;fastSince=now;out.signal=true;};
         if(tap&Left)set(Signal::Left);
         else if(tap&Right)set(Signal::Right);

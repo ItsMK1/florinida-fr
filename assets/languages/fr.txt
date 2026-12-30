@@ -2245,6 +2245,7 @@ Left turn signal (driver)	Clignotant gauche (conducteur)
 Right turn signal (driver)	Clignotant droit (conducteur)
 Hazard lights, hold (driver)	Feux de détresse, maintenir (conducteur)
 High beams (driver)	Pleins phares (conducteur)
+Headlights (driver)	Phares (conducteur)
 Dispatch | Y Accept / N Decline	Central | Y Accepter / N Refuser
 Escort subject	Escorter l'individu
 Search subject	Fouiller l'individu

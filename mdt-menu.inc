@@ -382,7 +382,8 @@ static Text identifyContact(Ped ped) {
     if(!ped.valid()) return {};
     for(const auto& contact:knownContacts) if(contact.first==ped) return contact.second;
     auto token=db.query("SELECT hex(randomblob(16))").at(0)[0];
-    auto id=db.identify(token,false);
+    const auto known=patrol::identityOf(ped);
+    auto id=db.identify(token,false,known.first+L" "+known.last);
     knownContacts.emplace_back(ped,id);
     return id;
 }
@@ -404,7 +405,7 @@ static void receiveLicense(const patrol::PresentedSubject& subject) {
     try {
         db.open(directory+L"Florinida FR-records.sqlite3");
         auto holder=identifyContact(subject.ped);
-        auto document=db.presentLicense(holder,subject.male);
+        auto document=db.presentLicense(holder,subject.male,10,patrol::identityOf(subject.ped));
         heldLicense=HeldLicense{subject,std::move(holder),std::move(document)};
         record(subject.portrait?"MDT / license presented / portrait acquired":"MDT / license presented / portrait unavailable");
         if(byRadio){runLicense(true);return;}
