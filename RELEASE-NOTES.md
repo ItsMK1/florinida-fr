@@ -1,3 +1,13 @@
+# Florinida FR 1.1.0 test 3 (1.1.0.3)
+
+This is a test build, not a public release. Only VODKA has been played. Please check whether it works on your runner.
+
+- **New:** a siren box with its own keys, taking prisoners out of the car, **My changed keys** and a suspect marker in chases.
+- **Changed:** backup shoots back and drives harder. A stuck helicopter recovers.
+- **Fixed:** missing license plates.
+
+After testing, open Setup, pick your folder and choose **Create bug report**.
+
 # Florinida FR 1.0.0
 
 FFR now covers all of Leonida: 17 departments, calls anywhere on the map, printed tickets, evidence and a court that weighs it. Setup keeps your settings and records. See [installation and downloads](README.md#install-or-update).

@@ -111,9 +111,12 @@ try{
         $runnerReport=Join-Path $qa ([guid]::NewGuid().ToString('N')+'.txt')
         $null=RunSetup @('--report',$folder,$runnerReport)
         Require ([IO.File]::ReadAllText($runnerReport).Contains('Launcher: '+$runners[$marker])) "Setup does not know $folder."
+        $null=RunSetup @('--install',$folder,$runtime)
+        VerifyPackage (Join-Path $folder 'mods')
         if($marker -notlike 'Local/*'){Require (($detected -split '\r?\n') -contains $folder) "$folder was not detected."}
     }
 }finally{$env:LOCALAPPDATA=$realLocal}
+"PASS: installed in $($runners.Count) folders of the other runners."
 Require (($detected -split '\r?\n') -contains (Join-Path $qa 'Local\Suspect')) 'The Suspect data folder was not detected.'
 $null=RunSetup @('--install',(Join-Path $qa 'Darner\native'),$runtime) $false
 $null=RunSetup @('--install',(Join-Path $qa 'Loose'),$runtime) $false
