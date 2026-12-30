@@ -401,7 +401,7 @@
             const auto twWrites=seatWrites;
             expect(custody(Action::Seat,player)==L"Prisoner stepping out." && suspect==unitDriver && stage==Custody::Cuffed);
             officerPosition=followerPosition={1.f,0,0,0}; // now at the other prisoner's door
-            expect(contextFor(player,Entity{}).target==civilian && (contextFor(player,Entity{}).mask&TakeOutPrompt));
+            expect(contextFor(player,Entity{}).target==civilian && contextFor(player,Entity{}).mask==(TakeOutPrompt|BookPrompt));
             expect(custody(Action::Seat,player)==L"Prisoner stepping out." && suspect==civilian && stage==Custody::Cuffed && !transport.valid());
             expect(waitingPrisoners.size()==1 && waitingPrisoners[0].person==unitDriver && !waitingPrisoners[0].car.valid() && seatWrites==twWrites);
             waitingPrisoners.clear();reset();officerPosition=followerPosition={};

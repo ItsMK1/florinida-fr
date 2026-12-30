@@ -730,9 +730,12 @@ Context contextFor(Ped me,std::optional<Entity> sampled={}) {
     // No retained prisoner can be selected during an escort. Keep the escorted prisoner's own choices.
     if(stage==Custody::Dragging && waitingFor(aimed))aimed={};
     c.focus=aimed;
+    // At a seated prisoner's own door: that one, with their own Book at the jail.
+    if(const Ped atDoor=aimed.valid()?Ped{}:prisonerAtDoor(me,{});atDoor.valid() && atDoor!=suspect){
+        c.target=atDoor;c.mask=TakeOutPrompt|(canSelectStop() && atJailIntake(me,atDoor)?BookPrompt:0u);return c;
+    }
     if(!aimed.valid() && stage!=Custody::Dragging && !(inCustody && atJailIntake(me,suspect)))
-        if(const Ped prior=waitingAtIntake(me);prior.valid()){c.target=prior;c.mask=BookPrompt|(prisonerAtDoor(me,{})==prior?TakeOutPrompt:0u);return c;}
-    if(const Ped atDoor=aimed.valid()?Ped{}:prisonerAtDoor(me,{});atDoor.valid() && atDoor!=suspect){c.target=atDoor;c.mask=TakeOutPrompt;return c;}
+        if(const Ped prior=waitingAtIntake(me);prior.valid()){c.target=prior;c.mask=BookPrompt;return c;}
     if(aimed.valid() && aimed!=suspect){
         const auto* order=frozenSubject(aimed);
         c.target=aimed;
