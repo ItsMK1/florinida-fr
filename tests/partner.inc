@@ -101,7 +101,7 @@
     mate.nextFire=apNow+5000;apShooter=apGunman.a;steps(1,10);apShooter=0;mate.nextFire=0;steps(2); // the shot shows for one frame, between two checks
     
     expect(count(fight,apCop)==1 && mate.doing==Partner::Doing::Fighting);
-    steps(40);expect(mate.doing!=Partner::Doing::Fighting && count(fight,apCop)==1); // no shot for 6 s: over
+    steps(85);expect(mate.doing!=Partner::Doing::Fighting && count(fight,apCop)==1); // no shot for 15 s: over
     // Someone frozen is never fired at, whatever they did before.
     otherStops.push_back({apGunman,apMe});apOrders.clear();apShooter=apGunman.a;steps(4);apShooter=0;expect(!count(fight,apCop));
     otherStops.clear();incidentPeds={};apAt.erase(apGunman.a);Responders::shots={};leave();

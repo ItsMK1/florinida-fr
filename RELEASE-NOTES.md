@@ -1,6 +1,6 @@
-# Florinida FR 1.1.0 test 7 (1.1.0.7)
+# Florinida FR 1.1.0 test 8 (1.1.0.8)
 
-This is a test build, not a public release. Nobody has played these features yet. Only VODKA has been played with earlier 1.1.0 tests.
+This is a test build, not a public release. Only VODKA has been played with earlier 1.1.0 tests, and nobody has played this one yet.
 
 **Crash near Hamlet police station**
 
@@ -23,6 +23,14 @@ This is a test build, not a public release. Nobody has played these features yet
 
 - **AI partner.** Call one from **Request assistance** or the wheel. They follow you, ride in front, watch people you hold and shoot back.
 - **Backup** watches held suspects or takes a post at the scene instead of standing beside you.
+
+**Fixed after test 7**
+
+- **Trapped driver.** The driver no longer burns to death before you arrive. The crashed car cannot catch fire from its damaged engine, and the driver stays alive until a medic takes over.
+- **Backup shoots back.** Officers react to shots they hear within 65 m, and go after a shooter who is out of their sight instead of standing still.
+- **Lost suspects.** The marker disappears at the same moment as the **Visual lost** message, five seconds after the last sighting.
+- **Air support** arrives behind the suspect instead of over you, stays with them and flies higher. If it crashes, the radio says so.
+- **Traffic offenders** get a red **!** over the car for five seconds. They come about twice as often, and speeders overtake.
 
 **Fixed after test 6**
 

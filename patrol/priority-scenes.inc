@@ -300,7 +300,8 @@ struct PriorityScene {
     void trackDriver(Ped me,Ped driver,ULONGLONG now) {
         // Looking the other way does not lose a driver close by, and neither does a car passing between.
         const bool inSight=(closeTo(me,driver,60.f) || IS_ENTITY_ON_SCREEN(driver)) && HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,driver,TRUE,FALSE) || unitSees(driver);
-        if(!inSight && hadVisual && now-sightTime<2500)return;
+        // The marker goes at the same moment (PursuitLocator), so the message and the map never disagree.
+        if(!inSight && hadVisual && now-sightTime<PursuitLocator::keep)return;
         if(inSight) {
             lastSeen=position(driver); sightTime=now;buffaloLocator.seen(now);
             if(!hadVisual) {instruction=L"Dispatch: visual regained."; report(instruction);}
@@ -1146,7 +1147,8 @@ struct PriorityScene {
                 else if(IS_ENTITY_DEAD(ped) || IS_PED_DEAD_OR_DYING(ped,FALSE)){
                     result=Result::Down;
                     char note[128];
-                    sprintf_s(note,"Incident / actor %u down / %.1f m / marker retiring",unsigned(i+1),distance(here,position(ped)));
+                    const bool burning=exists(vehicle) && vh::runtime.exists(0x31DA83C1E4283C8Eull) && vh::invoke<bool>(0x31DA83C1E4283C8Eull,vehicle);
+                    sprintf_s(note,"Incident / actor %u down / %.1f m / marker retiring%s",unsigned(i+1),distance(here,position(ped)),burning?" / car on fire":"");
                     fleetSample(note);
                 }
                 else if(hasCustodyRestraint(ped)) result=Result::Cuffed;

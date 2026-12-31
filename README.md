@@ -158,7 +158,7 @@ Open **Police services → Dispatch settings** to replay the previous transmissi
 
 When a scene has a next step, a card shows it. Press **E** (the motor pool key) or use **Next Step** on the wheel.
 
-**Between calls.** Drivers near your police car sometimes break traffic rules, and crimes can start close to you without a call. **Dispatch settings** has **Traffic offenders** (Off, Low, Normal, High) and **Street encounters** (On, Off). The **Tickets** page in the MDC lists what you saw first.
+**Between calls.** Drivers near your police car sometimes break traffic rules. A red **!** floats over the car for five seconds when you see it. Crimes can start close to you without a call. **Dispatch settings** has **Traffic offenders** (Off, Low, Normal, High) and **Street encounters** (On, Off). The **Tickets** page in the MDC lists what you saw first.
 
 Calls appear 200 m to 1.25 km from you, anywhere on the map. In Key Lento, Stolen car, Shots fired and Stabbing each shuffle 17 locations. Elsewhere, calls use 945 street points and 177 businesses, and store alarms play out outside the shop. Most calls begin placement within 100 metres. The radio shows the distance to the scene, outstanding suspects and the outcome. If you accept a call within 100 m of its scene, dispatch moves it to another street and tells you where. When everyone is accounted for, a message says so. Drive 150 m away and the call files and closes itself, or do it on the radio. Follow the latest sighting during a pursuit. The pink marker normally lasts five seconds after flight begins. A driver who is out of sight for 30 seconds and more than 120 m away escapes. Closer than that, you have 90 seconds to find them. A driver may continue on foot or surrender.
 

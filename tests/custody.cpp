@@ -2976,8 +2976,12 @@ evidenceDesk.clear();
         hasSight=false;incident.update(desired,shift,player);
         expect(incident.hadVisual && incident.markers[0].label=="Fleeing driver");
         onCamera=true;
-        actorSpots[0].x=200;incident.sightTime-=3000; incident.update(desired,shift,player);
-        expect(!incidentStatus("KL-PURSUIT").finished && incident.markers[0].label=="Driver last seen");
+        actorSpots[0].x=200;incident.sightTime-=4000;buffaloLocator.until-=4000;incident.update(desired,shift,player);
+        expect(incident.hadVisual && incident.markers[0].label=="Fleeing driver");
+        // Lost: the message and the empty map come at the same moment.
+        const auto lastMark=incident.markers[0].markedAt;
+        incident.sightTime-=1000;buffaloLocator.until-=1000;incident.update(desired,shift,player);
+        expect(!incidentStatus("KL-PURSUIT").finished && !incident.hadVisual && !incident.markers[0].id && lastMark.x!=200.f);
         expect(incident.markers[0].markedAt.x!=200.f);
         hasSight=true;actorSpots[0].x=2; incident.update(desired,shift,player);
         expect(incident.hadVisual && incident.markers[0].label=="Fleeing driver");

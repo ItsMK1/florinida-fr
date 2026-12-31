@@ -6,7 +6,7 @@
     static bool clipsReady=false;static bool red=false,oneSpot=false,twoWay=false,median=false;static int hour=12;
     static std::map<uint64_t,unsigned> calls;
     static float cruiseSet=0,steered=0;
-    static uint64_t left=0,shooter=0,knocked=0;static bool laneless=false,noTasks=false;
+    static uint64_t left=0,shooter=0,knocked=0;static bool laneless=false,noTasks=false,safe=false;static float engineLeft=1.f;
     static const Ped slMe{4001,1};static const Vehicle slCar{4002,1};
     const auto keepCall=vh::runtime.call;const auto keepExists=vh::runtime.exists;
     const auto keepPed=vh::runtime.spawnPed;const auto keepCar=vh::runtime.spawn;const auto keepForced=evidenceDesk.forced;
@@ -64,6 +64,8 @@
             case Responders::pedShooting: ret[0]=args[0]==shooter;break;
             case TrafficStop::cruiseSpeed: cruiseSet=number(2);break;
             case BadDrivers::steerBias: steered=number(2);break;
+            case PriorityScene::invincible: safe=args[2]!=0;break;
+            case BadDrivers::engineHealth: engineLeft=number(2);break;
             default: break;
         }
         return ret;
@@ -144,8 +146,12 @@
     expect(pass().finished);
 
     // Crash: the door takes time, letting go starts over, then the driver needs a medic.
+    calls[PriorityScene::noEngineFire]=calls[PriorityScene::noTankFire]=0;
     one=begin("KL-CRASH",0);const auto crashed=story.vehicle;
+    // Test 7: the driver burned to death before the officer arrived.
+    expect(calls[PriorityScene::noEngineFire]==1 && calls[PriorityScene::noTankFire]==1 && safe && engineLeft>=.5f);
     expect(at(one).in==crashed.a);go(town[crashed.a].at,-1.5f);
+    at(one).dead=true;expect(story.stepHere(slMe)==PriorityScene::Step::None);at(one).dead=false; // nobody dead is "awake and breathing"
     expect(prompt()==L"Check the driver");story.takeStep(slMe);pass();expect(prompt()==L"Pull the door open");
     go(town[crashed.a].at,1.5f);expect(prompt().empty()); // the passenger side
     go(town[crashed.a].at,-1.5f);
@@ -159,7 +165,8 @@
     go(town[crashed.a].at,-1.5f);story.takeStep(slMe);story.doorPull.from=GetTickCount64();pass();expect(story.doorPull.playing);
     story.doorPull.owner=one;pass();expect(!story.storyAt && !story.leavingCar && !story.doorPull.dict); // the player changed character
     story.takeStep(slMe);story.doorPull.from=GetTickCount64();pass();expect(story.doorPull.playing);story.storyAt=1;pass();
-    expect(left==one.a && !story.doorPull.dict && calls[CustodyClips::stop]==3);clipsReady=false;pass();expect(story.patientPhase && medicalScene.patient==one);
+    expect(left==one.a && !story.doorPull.dict && calls[CustodyClips::stop]==3);clipsReady=false;expect(safe);pass();expect(story.patientPhase && medicalScene.patient==one && !safe);
+    one=begin("KL-CRASH",0);expect(safe);story.update({},shift,slMe);expect(!safe); // a cleared call leaves nobody unbreakable
 
     // Assist: an officer and their car, four ways it can go.
     for(const auto& [id,roll]:{std::pair{"KL-ASSIST",0},{"KL-ASSIST",50},{"KL-ASSIST",80},{"KL-ASSIST",95},{"KL-FELONY",10}}){
@@ -302,15 +309,17 @@
     street(BadDrivers::Speeding,false);wait(3000);expect(rule().empty() && cruiseSet>20.f); // told to, not doing it yet
     town[target.a].speed=26.f;wait(800);town[target.a].speed=14.f;wait(800);expect(rule().empty()); // one short burst is nothing
     town[target.a].speed=20.f;wait(2000);expect(rule()==L"S-102" && bad.reported);
+    expect(offenderMark==target && offenderMarkUntil>t+2000 && offenderMarkUntil<=t+5000);
     expect(bad.holds(target) && !bad.holds(slCar));
-    bad.next=0;bad.handOver(target);expect(bad.next>GetTickCount64()+30000 && !bad.car.valid() && !town[target.a].mission && rule()==L"S-102"); // the stop takes a normal car over
+    bad.next=0;bad.handOver(target);expect(bad.next>GetTickCount64()+20000 && !bad.car.valid() && !town[target.a].mission && rule()==L"S-102"); // the stop takes a normal car over
     street(BadDrivers::Speeding,false);bad.flow=5.f;town[target.a].speed=12.f;wait(3000);expect(rule().empty()); // only pulling away
     street(BadDrivers::RedLight,true);wait(3000);expect(bad.ordered && rule().empty());
     red=false;town[target.a].speed=6.f;town[target.a].at.y+=12.f;wait(400);expect(rule()==L"M-201");
     street(BadDrivers::RedLight,true);wait(1000);red=false;wait(400);expect(!bad.car.valid() && rule().empty()); // it turned green
     street(BadDrivers::Slow,false);town[target.a].speed=3.f;wait(6000);expect(rule()==L"S-107");
-    street(BadDrivers::Blocking,false);town[target.a].speed=0.f;red=true;wait(8000);expect(rule().empty()); // only waiting at the lights
-    red=false;wait(8000);expect(rule()==L"M-216");
+    calls[0x61CD95DFD9F4170Full]=calls[TrafficStop::stopHalt]=0;
+    street(BadDrivers::Blocking,false);expect(calls[0x61CD95DFD9F4170Full]==1);town[target.a].speed=0.f;red=true;wait(8000);expect(rule().empty()); // only waiting at the lights
+    red=false;wait(8000);expect(rule()==L"M-216" && !calls[TrafficStop::stopHalt]);bad.release("test");expect(calls[TrafficStop::stopHalt]==1);
     street(BadDrivers::Weaving,false);
     for(int i=0;i<30;++i){town[target.a].heading=i%2?.06f:-.06f;wait(200);}
     expect(rule()==L"M-218");bad.release("test");expect(steered==0.f && !town[target.a].mission);
@@ -339,9 +348,13 @@
     suspect=wheel;bad.release("test");expect(calls[0x62CC82FFB7FEBD6Aull]==sent);suspect={};
     hour=12;expect(!BadDrivers::usable(BadDrivers::NoLights));hour=23;expect(BadDrivers::usable(BadDrivers::NoLights));
     street(BadDrivers::Speeding,false);bad.tick(slMe,true,shift,false,t+=200);expect(!bad.car.valid() && !town[target.a].mission); // a call came in
-    street(BadDrivers::Speeding,false);town[target.a].at.y=140.f;wait(400);expect(!bad.car.valid() && bad.next<=t+6000); // nobody saw it: the next one soon
+    street(BadDrivers::Speeding,false);town[target.a].at.y=200.f;wait(400);expect(!bad.car.valid() && bad.next<=t+3000); // nobody saw it: the next one soon
     street(BadDrivers::Speeding,false);town[target.a].speed=26.f;wait(2000);town[target.a].at.y=140.f;wait(400);expect(bad.car.valid());
-    town[target.a].at.y=300.f;wait(400);expect(!bad.car.valid() && bad.next>=t+40000);
+    town[target.a].at.y=300.f;wait(400);expect(!bad.car.valid() && bad.next>=t+24000);
+    // From a parked car, one far off and driving away is no use. One coming closer is.
+    street(BadDrivers::Speeding,false);bad.release("test");bad.next=t;town[target.a].at.y=60.f;
+    bad.tick(slMe,true,shift,true,t+=3000);expect(!bad.car.valid());
+    town[target.a].heading=3.1416f;bad.tick(slMe,true,shift,true,t+=3000);expect(bad.car==target);bad.release("test");
     bad.next=t;town[target.a].at.y=30.f;town[target.a].heading=3.1f;town[slCar.a].speed=10.f;bad.seen={};bad.tick(slMe,true,shift,true,t);expect(!bad.car.valid()); // oncoming
     bad.next=t;town[slCar.a].speed=0.f;bad.tick(slMe,true,shift,true,t);expect(bad.car==target);bad.release("test"); // parked: any direction
     street(BadDrivers::Speeding,false);bad.tick(slMe,false,shift,true,t+=200);expect(!bad.car.valid() && bad.seenDoing(wheel)<0); // off duty

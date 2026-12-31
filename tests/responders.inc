@@ -1649,14 +1649,41 @@ static void exerciseResponders() {
             hasSight=false;service.tick(unit,spec,player,GetTickCount64()+500);
             expect(unit.visual && unit.focus==civilian);
             unit.lastSighting=GetTickCount64()-2000;service.drawSearchlight(true,shift);expect(lightDraws==1);
-            hasSight=false;service.tick(unit,spec,player,GetTickCount64());
+            unit.lastSighting-=3000;hasSight=false;service.tick(unit,spec,player,GetTickCount64());
             expect(!unit.visual && unit.focus==civilian); // still searching for them
             {
                 const auto airOfficer=officerPosition;officerPosition.x+=900.f;unit.lastSighting=GetTickCount64()-21000;
-                service.tick(unit,spec,player,GetTickCount64());expect(!unit.visual && unit.focus==player);officerPosition=airOfficer;
+                service.tick(unit,spec,player,GetTickCount64());expect(!unit.visual && unit.focus==player);
+                // Test 7: someone on the run, far off and out of sight, is still who it goes after.
+                const auto calmBefore=nativeFlight;nativeFlight=true;service.tick(unit,spec,player,GetTickCount64());
+                expect(!unit.visual && unit.focus==civilian);
+                // Once they have escaped, it comes back to the officer.
+                PriorityScene over;auto* const sceneBefore=std::exchange(activeScene,&over);
+                expect(Responders::activeRunner()==civilian);over.results[0]=PriorityScene::Result::Escaped;
+                unit.lastSighting=GetTickCount64()-21000;service.tick(unit,spec,player,GetTickCount64());
+                expect(!Responders::activeRunner().valid() && unit.focus==player);
+                activeScene=sceneBefore;nativeFlight=calmBefore;officerPosition=airOfficer;
             }
             service.drawSearchlight(true,shift);expect(lightDraws==1);
-            hasSight=true;incidentPeds[0]=originalActor;cuffs=oldCuffs;
+            hasSight=true;
+            {
+                // Test 7: it came in over the officer while the driver was 500 m away. It starts behind who is on the run.
+                static decltype(vh::runtime.call) nearCall;static uint64_t behind;nearCall=vh::runtime.call;behind=0;
+                vh::runtime.call=[]()->uint64_t*{
+                    if(current==0x4F1ED7B7E7660CD7ull && args.size()>3){Vector3 v{};std::memcpy(&v,&args.at(2),sizeof v);if(v.z>=70.f)behind=args[0];}
+                    return nearCall();
+                };
+                Responders late;const auto calmBefore=nativeFlight,dutyBefore=desired.duty;nativeFlight=true;desired.duty=true;
+                const auto counted=std::make_tuple(crewRemovals,carRemovals,carReleases);const auto padBefore=padPosition;const auto modelBefore=spawnedModel;
+                late.request(Action::RequestAir,player,shift,appearanceReady);
+                const auto made=std::find_if(late.units.begin(),late.units.end(),[](const auto& u){return u.car.valid();});
+                expect(made!=late.units.end() && behind==civilian.a && made->focus==civilian);
+                down=unitDriver;late.nextTick=0;late.update(player,true,shift);down={};
+                expect(sceneNotices.back()==L"Air support is down. Request another unit.");
+                nativeFlight=calmBefore;desired.duty=dutyBefore;vh::runtime.call=nearCall;
+                std::tie(crewRemovals,carRemovals,carReleases)=counted;padPosition=padBefore;spawnedModel=modelBefore;
+            }
+            incidentPeds[0]=originalActor;cuffs=oldCuffs;
         } else {
             padPosition=unit.curb;service.nextTick=0;service.update(player,true,shift);
             expect(unit.phase==Responders::Phase::Parking && !aboard);
@@ -2053,8 +2080,7 @@ static void exerciseResponders() {
             for(const auto& quiet:{Quiet{true,false,false,true,false},   // melee
                                    Quiet{true,true,false,true,false},    // in combat, armed, no shot
                                    Quiet{false,true,false,true,true},    // armed runner
-                                   Quiet{false,false,true,true,false},   // no firearm
-                                   Quiet{false,true,true,false,false}}){ // out of sight
+                                   Quiet{false,false,true,true,false}}){ // no firearm
                 auto unit=armedScene(true);
                 hostile=quiet.melee;suspectArmed=quiet.armed;suspectFiring=quiet.firing;
                 hasSight=quiet.sight;nativeFlight=quiet.flight;
@@ -2081,14 +2107,14 @@ static void exerciseResponders() {
                 run(unit,3000,5500);
                 expect(backupCombat==fights+1 && unit.combatTarget==civilian && crewClears==clearsBefore && crewWalks==walks);
                 // No further shot: stop, then cover from a distance.
-                run(unit,6000,6000);
+                run(unit,15000,15000);
                 expect(!unit.combatTarget.valid() && crewClears==clearsBefore+1 && !officerFighting);
                 expect(crewWalks==walks+1 && crewStop==15.f && combatLogged("no recent shot"));
                 medicPosition=Vector3{0,15.f,0,0};
                 service.work(unit,Action::RequestGround,player);
                 expect(crewWalks==walks+1 && !unit.approachTarget.valid());
                 // Recovery: a new shot authorizes again, without another draw.
-                suspectFiring=true;run(unit,6500,6500);
+                suspectFiring=true;run(unit,15500,15500);
                 expect(backupCombat==fights+2 && sidearmSelections==picks+1);
             }
             {
@@ -2109,34 +2135,24 @@ static void exerciseResponders() {
                 expect(backupCombat==fights && !unit.combatTarget.valid() && sidearmSelections==picks+7);
             }
             {
-                // Out of sight: stop firing, hold, reacquire, and never walk up to them.
+                // Test 7: a shot from behind a corner is heard, and losing sight never takes the order back.
                 auto unit=armedScene(true);
-                const auto fights=backupCombat,clearsBefore=crewClears,walks=crewWalks,pauses=heldScene;
-                run(unit,0,0);
-                hasSight=false;run(unit,500,1500);
-                expect(unit.combatTarget==civilian && crewClears==clearsBefore+1 && heldScene==pauses+1 && backupCombat==fights+1);
-                hasSight=true;suspectFiring=false;run(unit,2000,2000);
-                expect(backupCombat==fights+2 && officerFighting);
-                hasSight=false;suspectFiring=true;run(unit,2500,8000);
-                expect(!unit.combatTarget.valid() && !officerFighting && unit.threat==civilian && backupCombat==fights+2);
-                service.work(unit,Action::RequestGround,player);
-                expect(crewWalks==walks && crewClears==clearsBefore+2);
+                const auto fights=backupCombat,clearsBefore=crewClears,pauses=heldScene;
+                hasSight=false;run(unit,0,0);
+                expect(unit.combatTarget==civilian && backupCombat==fights+1);
+                hasSight=true;run(unit,500,500);hasSight=false;run(unit,1000,1500);
+                suspectFiring=false;run(unit,2000,16000);
+                expect(unit.combatTarget==civilian && officerFighting && crewClears==clearsBefore && heldScene==pauses && backupCombat==fights+1);
+                run(unit,16500,16500); // quiet for 15 s
+                expect(!unit.combatTarget.valid() && !officerFighting && crewClears==clearsBefore+1);
             }
             {
-                // A shot fired while no officer was looking still counts for a few seconds, then never again.
-                auto unit=armedScene(true);const auto fights=backupCombat;
-                hasSight=false;run(unit,0,500);suspectFiring=false;
-                expect(backupCombat==fights);
-                hasSight=true;run(unit,2000,2000);expect(backupCombat==fights+1 && unit.combatTarget==civilian);
-                unit=armedScene(true);hasSight=false;run(unit,0,500);suspectFiring=false;hasSight=true;
-                run(unit,5000,5000);expect(backupCombat==fights+1 && !unit.combatTarget.valid());
-            }
-            {
-                // Hidden shot, then the gun goes away and comes back without firing: nobody may shoot them for the old shot.
+                // The gun goes away and comes back without firing: nobody may shoot them for the old shot.
                 auto unit=armedScene(true);const auto fights=backupCombat;
                 hasSight=false;run(unit,0,500);suspectFiring=false;suspectArmed=false;run(unit,1000,1000);
+                expect(!unit.combatTarget.valid());
                 suspectArmed=true;hasSight=true;run(unit,1500,2500);
-                expect(backupCombat==fights && !unit.combatTarget.valid());
+                expect(backupCombat==fights+1 && !unit.combatTarget.valid());
             }
             // Under order, hands up, restrained, down, disarmed, lost and out of range each stop
             // the fight on the next tick, even while the shooting flag lingers.
@@ -2225,13 +2241,12 @@ static void exerciseResponders() {
                 suspectFiring=false;r10Fast.nextTick=t+5000;r10Watch(950);
                 expect(!r10Unit.combatTarget.valid() && backupCombat==r10Fights+1);
                 suspectFiring=true;r10Watch(1010);expect(r10Unit.combatTarget==civilian && backupCombat==r10Fights+2);
-                // Lost sight stops the fire at once. Flickering sight neither re-orders nor repeats the pause.
+                // Flickering sight changes nothing about a running fight.
                 r10Arm();r10Fights=backupCombat;r10Clears=crewClears;const auto r10Pauses=heldScene;
                 r10Watch(10);suspectFiring=false;
                 hasSight=false;r10Watch(60);
-                expect(!officerFighting && crewClears==r10Clears+1 && heldScene==r10Pauses+1);
                 hasSight=true;r10Watch(120);hasSight=false;r10Watch(180);
-                expect(backupCombat==r10Fights+1 && crewClears==r10Clears+1 && heldScene==r10Pauses+1);
+                expect(officerFighting && backupCombat==r10Fights+1 && crewClears==r10Clears && heldScene==r10Pauses);
                 // Off duty, stale shift, expired, seated, leaving and a due 500 ms tick are all left alone.
                 for(int skip=0;skip<6;++skip){
                     r10Arm();r10Fights=backupCombat;
@@ -2243,12 +2258,12 @@ static void exerciseResponders() {
                     expect(backupCombat==r10Fights && !r10Unit.combatTarget.valid());
                 }
                 // A missing native ends the fast watch only.
-                r10Arm();
+                r10Arm();r10Watch(5);
                 const auto r10Exists=vh::runtime.exists;
                 vh::runtime.exists=[](uint64_t id)->BOOL{return id!=0xD2DC5E5303200848ull;};
-                r10Watch(50);vh::runtime.exists=r10Exists;
-                expect(r10Fast.watchMissing && r10Unit.car.valid() && !r10Unit.combatTarget.valid());
-                puts("Ground backup caught a one-frame shot between ticks and held fire on surrender and lost sight.");
+                r10Watch(60);vh::runtime.exists=r10Exists;
+                expect(r10Fast.watchMissing && r10Unit.car.valid());
+                puts("Ground backup caught a one-frame shot between ticks and held fire on surrender.");
             }
             {
                 // In combat by the game's flag, but never firing: one fresh order, then no more.
@@ -2264,7 +2279,7 @@ static void exerciseResponders() {
                 expect(backupCombat==r10Fights+1 && unit.fight.silent && !unit.fight.retried);
             }
             nativeFlight=flightBefore;ragdollActive=ragdollBefore;
-            puts("Ground backup fired only at a confirmed shooter, drew first, held on lost sight and stopped on surrender.");
+            puts("Ground backup fired only at a confirmed shooter, drew first, kept after them out of sight and stopped on surrender.");
         }
         {
             // A dead officer did not clear the scene. Off duty drops every assignment.

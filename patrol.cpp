@@ -77,6 +77,7 @@ std::optional<RideLine> rideLine; // under gate
 std::atomic<bool> witnessGiven{false};    // the reporting party's statement was just taken
 std::atomic<ULONGLONG> photoStamp{0},printerStamp{0};
 BreathView breathView;                    // under gate
+Entity offenderMark{};ULONGLONG offenderMarkUntil=0; // script fiber: the car just seen breaking a traffic rule
 std::vector<Vector3> evidencePoints;      // script fiber: open evidence close enough for an icon
 std::wstring searchPerson(Ped who);       // patrol/evidence.inc
 std::wstring searchVehicle(Ped me,Vehicle car);

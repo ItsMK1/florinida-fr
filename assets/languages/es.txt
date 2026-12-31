@@ -757,6 +757,7 @@ Air support	Apoyo aéreo
 EMS	Ambulancia
 Fire crew	Bomberos
 Patrol backup vehicle white could not be confirmed.	No se pudo confirmar el blanco del vehículo de refuerzo.
+Air support is down. Request another unit.	El apoyo aéreo ha caído. Pide otra unidad.
 Air support could not launch. Request it again.	El apoyo aéreo no pudo despegar. Pídelo otra vez.
 Responding units stood down.	Las unidades de respuesta se retiraron.
 Patrol backup is already leaving.	Los refuerzos ya se están yendo.

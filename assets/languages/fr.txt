@@ -767,6 +767,7 @@ Air support	Appui aérien
 EMS	Secours
 Fire crew	Pompiers
 Patrol backup vehicle white could not be confirmed.	Blanc de la voiture de renfort non confirmé.
+Air support is down. Request another unit.	L'appui aérien est hors service. Demandez une autre unité.
 Air support could not launch. Request it again.	L'appui aérien n'a pas pu décoller. Redemandez-le.
 Responding units stood down.	Unités démobilisées.
 Patrol backup is already leaving.	Les renforts repartent déjà.

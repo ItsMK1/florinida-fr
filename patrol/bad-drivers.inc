@@ -14,8 +14,10 @@ struct BadDrivers {
         beams=0x9408EC238C9C66B2ull,dropWindow=0xEA0D220E8BA0EA5Dull,burstTire=0x7EBEF0D1E7E88C8Dull,
         clockHours=0x3D4E6E6637D30DF7ull,steerTo=0xC3101D11E6A5114Eull;
     static constexpr int ordinary=0x104083,ignoreLights=ordinary&~0x80, // the game's own style, without StopAtLights
+        overtaking=0x104080|FlightDrive::avoidTraffic, // around slower cars, not behind them
         intoOncoming=ignoreLights|0x200; // and with the game's own "drive into oncoming traffic"
-    static constexpr unsigned gaps[][2]{{0,0},{120,200},{45,80},{15,30}};
+    static constexpr unsigned gaps[][2]{{0,0},{60,110},{25,45},{10,20}};
+    static constexpr float sightRange=130.f;
     struct Seen {Ped who{};int rule=-1;};
     std::array<Seen,8> seen{};
     size_t seenNext=0;
@@ -68,6 +70,7 @@ struct BadDrivers {
     // What the driver was made to do ends here. A broken car or dark lamps stay as they were seen.
     void settle()const{
         if(exists(car) && habit==Weaving && vh::runtime.exists(steerBias))vh::invoke<void>(steerBias,car,0.f);
+        if(exists(car) && habit==Blocking && vh::runtime.exists(TrafficStop::stopHalt))vh::invoke<void>(TrafficStop::stopHalt,car);
         if(exists(driver) && (habit==Speeding || habit==Slow || habit==Blocking))limit(12.f);
     }
     void forget(){
@@ -135,7 +138,9 @@ struct BadDrivers {
             const bool stopped=waiting(target);
             if(!stopped && GET_ENTITY_SPEED(target)<5.f)continue; // parked or crawling: nothing to compare with
             // On the move, only cars going the same way: an oncoming one is gone before it can be seen doing anything.
-            if(rolling && std::cos(turned(GET_ENTITY_HEADING(cruiser),GET_ENTITY_HEADING(target)))<.7f)continue;
+            // Parked, one that is far off and driving away is just as quickly gone, as most were in test 7.
+            const float same=std::cos(turned(GET_ENTITY_HEADING(cruiser),GET_ENTITY_HEADING(target)));
+            if(rolling?same<.7f:same>.3f && local.y>40.f)continue;
             best=local.y;choice=target;who=person;red=stopped;
         }
         if(!choice.valid())return;
@@ -157,15 +162,15 @@ struct BadDrivers {
         switch(habit){
             case Speeding:{
                 const float fast=(std::min)(flow+13.f,36.f);
-                TASK_VEHICLE_DRIVE_WANDER(driver,car,fast,ordinary,FALSE);limit(fast);
+                TASK_VEHICLE_DRIVE_WANDER(driver,car,fast,overtaking,FALSE);limit(fast);
                 if(vh::runtime.exists(Responders::aggression))vh::invoke<void>(Responders::aggression,driver,1.f);
                 break;}
             case Slow: limit(4.f);break;
-            case Blocking: limit(0.f);break;
+            case Blocking: limit(0.f);BRING_VEHICLE_TO_HALT(car,12.f,45000,FALSE,FALSE);break;
             case NoLights: vh::invoke<void>(lampMode,car,1);vh::invoke<void>(lamps,car,FALSE);break;
             case HighBeams: vh::invoke<void>(beams,car,TRUE);break;
             case FlatTire: vh::invoke<void>(burstTire,car,0,TRUE,1000.f);break;
-            case Wreck: vh::invoke<void>(engineHealth,car,.35f);vh::invoke<void>(dirt,car,1.f);vh::invoke<void>(dropWindow,car,0);break;
+            case Wreck: PriorityScene::wearEngine(car,.6f);vh::invoke<void>(dirt,car,1.f);vh::invoke<void>(dropWindow,car,0);break;
             case UTurn:{
                 const auto back=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car,{-6.f,-28.f,0,0});
                 vh::invoke<void>(steerTo,driver,car,back,9.f,0x104087,1.5f);break;}
@@ -238,12 +243,12 @@ struct BadDrivers {
         }
         // One nobody saw does not count: try another car soon (30 Dec: two seen of eight, with the full pause after every miss).
         const bool shown=reported;
-        const auto later=[&]{next=now+(shown?1000ull*draw(gaps[level][0],gaps[level][1]):6000ull);};
+        const auto later=[&]{next=now+(shown?1000ull*draw(gaps[level][0],gaps[level][1]):3000ull);};
         if(!freePatrol){later();release("patrol busy");return;}
         if(!exists(car) || !exists(driver) || !exists(me) || GET_PED_IN_VEHICLE_SEAT(car,-1)!=driver || underOrder(driver) ||
            IS_PED_DEAD_OR_DYING(driver,FALSE)){later();release("driver gone",false);return;}
         const float away=distance(position(car),position(me));
-        const float reach=reported?220.f:120.f; // it is only reported within 90 m
+        const float reach=reported?220.f:sightRange+40.f;
         if(now>=until || away>reach){later();release(away>reach?"out of range":"time over");return;}
         if(markUntil){
             if(now>=markUntil){pin.update("",{},"blip_style_mission");markUntil=0;}
@@ -253,8 +258,9 @@ struct BadDrivers {
         look=now+200;
         const bool done=caught(now);
         if(!car.valid()){later();return;}
-        if(!done || reported || away>90.f || !IS_ENTITY_ON_SCREEN(car) || !HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,car,TRUE,FALSE))return;
+        if(!done || reported || away>sightRange || !IS_ENTITY_ON_SCREEN(car) || !HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,car,TRUE,FALSE))return;
         reported=true;until=now+180000;markUntil=now+25000;
+        offenderMark=car;offenderMarkUntil=now+5000; // station-icons.inc draws it over the car
         seen[seenNext++%seen.size()]={driver,int(violations::find(rules[habit].code))};
         const auto look2=describePlate(car,L"");
         reportUnit(L"Traffic violation / "+std::wstring(rules[habit].seen)+L" / "+look2.color+L" "+look2.make+L" "+look2.model);

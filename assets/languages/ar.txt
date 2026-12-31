@@ -758,6 +758,7 @@ Air support	الدعم الجوي
 EMS	الإسعاف
 Fire crew	فرقة الإطفاء
 Patrol backup vehicle white could not be confirmed.	تعذر التأكد من اللون الأبيض لمركبة دورية الدعم.
+Air support is down. Request another unit.	سقطت مروحية الدعم الجوي. اطلب وحدة أخرى.
 Air support could not launch. Request it again.	تعذر إقلاع الدعم الجوي. اطلبه مجددا.
 Responding units stood down.	انصرفت الوحدات القادمة.
 Patrol backup is already leaving.	دورية الدعم تغادر بالفعل.

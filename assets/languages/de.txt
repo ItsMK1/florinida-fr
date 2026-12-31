@@ -766,6 +766,7 @@ Air support	Luftunterstützung
 EMS	Rettungsdienst
 Fire crew	Feuerwehr
 Patrol backup vehicle white could not be confirmed.	Weiß des Verstärkungswagens nicht bestätigt.
+Air support is down. Request another unit.	Luftunterstützung ist ausgefallen. Andere Einheit anfordern.
 Air support could not launch. Request it again.	Luftunterstützung konnte nicht starten. Erneut anfordern.
 Responding units stood down.	Einheiten abgezogen.
 Patrol backup is already leaving.	Streifenverstärkung fährt bereits ab.

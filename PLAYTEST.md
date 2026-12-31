@@ -1,9 +1,10 @@
 # Florinida FR 1.0.0 field guide
 
-## 1.1.0 test 7, not played yet
+## 1.1.0 test 8, not played yet
 
+0. **Fixed after test 7.** Take a crash call: the driver should be alive, get out after the door opens, and need EMS. In a shots fired call, stay in cover: backup should go after the shooter. In a chase, lose the driver: the marker should go with the **Visual lost** message, and air support should appear near the driver, not over you.
 0. **Headlights.** At night press **H** in a patrol car. They should switch on, stay on when you step out, and switch off with a second press after you get back in.
-1. **Traffic offenders.** Patrol in traffic for ten minutes. A message should name what a driver ahead really did. Pull them over and check that the ticket page lists it first.
+1. **Traffic offenders.** Patrol in traffic for ten minutes. A message should name what a driver ahead really did, with a red **!** over the car for five seconds. Pull them over and check that the ticket page lists it first.
 2. **Street encounters.** Stay Available. Something should start near you within about eight minutes. When the game starts one of its own events, dispatch says **Possible … close to you**. Look for it.
 3. **New calls.** Take each one from the dispatch board. Follow the **E** prompt. At the crash with a trapped driver, stand at the driver's door: your character should turn to it and pull until it opens. Check that people stand in sensible places and that the call ends with the right message.
 4. **AI partner.** Call a partner, drive, get out, freeze someone, then dismiss. Repeat with a dog and a prisoner. Request backup at a quiet call.

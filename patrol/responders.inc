@@ -20,6 +20,7 @@ struct Responders {
         return car==&::fleet::montagne?"Montagne":car==&::fleet::marked[0]?"Lowline":car==&::fleet::hamlet[0]?"Hamlet Stanier":"Hamlet Granger";
     }
     static constexpr uint64_t wakePhysics=0x0F1DF8CF8EFCEE52ull,aggression=0x35EFB1C358CE09F7ull;
+    static constexpr Vector3 airOffset{0,-22.f,60.f,0}; // Test 7: a unit flying 48 m up was lost after a minute
     static constexpr uint64_t chase=0xC72F525F537C4E24ull,engine=0x3465D18749B305EBull,
         followVehicle=0xF9D91C4903ABA560ull,groundChase=0xFC9C4CACC3F7571Cull,
         chaseGap=0x5341B1229C649BD0ull,
@@ -49,11 +50,10 @@ struct Responders {
     struct Engagement {
         ULONGLONG armBy=0,nextArm=0,nextOrder=0,fireBy=0;
         unsigned orders=0,followUps=0;
-        bool queued=false,armed=false,tasked=false,holding=false,fired=false;
+        bool queued=false,armed=false,tasked=false,fired=false;
         bool silent=false,retried=false; // no shot 5 s after the order, and the one fresh order for it
-        ULONGLONG pausedUntil=0;
     };
-    enum class CombatNote : size_t { Authorized,Armed,Ordered,Fired,NoFire,Holding,Ended,Shot,Count };
+    enum class CombatNote : size_t { Authorized,Armed,Ordered,Fired,NoFire,Ended,Shot,Count };
     static constexpr uint64_t pedShooting=0x32F80E5ECB9E97D7ull,pedArmed=0xF5C1568E3496F097ull,
         pedOwnsWeapon=0x770BD74372134FD0ull,selectWeapon=0xAB6883F352096D4Dull,pedInCombat=0x9959D871B7A60E03ull;
     static constexpr unsigned serviceSidearm=0x5875b5dcu;
@@ -746,6 +746,8 @@ struct Responders {
     static Ped activeRunner() {
         for(auto p:withIncidentPeds(trafficStop.driver)){
             if(!exists(p) || underOrder(p) || hasCustodyRestraint(p) || IS_PED_DEAD_OR_DYING(p,FALSE))continue;
+            const size_t at=std::find(incidentPeds.begin(),incidentPeds.end(),p)-incidentPeds.begin();
+            if(activeScene && at<incidentPeds.size() && activeScene->results[at]==PriorityScene::Result::Escaped)continue; // got away: no longer chased
             if((p==trafficStop.driver && trafficStop.pursuit) || p==buffaloLocator.driver ||
                FootFlight::active(p))return p;
         }
@@ -794,8 +796,8 @@ struct Responders {
         for(const auto& s:shots)if(s.who==p && s.at && now-s.at<4000)return s.at;
         return 0;
     }
-    // Every tick of a ground officer on foot, and watchFire() between ticks. Only a shot seen from a tracked suspect with
-    // a firearm authorizes combat. A combat flag, flight or a gun in hand never does.
+    // Every tick of a ground officer on foot, and watchFire() between ticks. Only a shot from a tracked suspect with
+    // a firearm authorizes combat, heard or seen. A combat flag, flight or a gun in hand never does.
     // True while the engagement owns the officer's tasks.
     static bool engage(Unit& u,Ped me,ULONGLONG now) {
         if(!vh::runtime.exists(pedShooting) || !vh::runtime.exists(pedArmed))return false;
@@ -808,7 +810,7 @@ struct Responders {
         bool inView=u.combatTarget.valid() && sees(u.combatTarget);
         if(now>=u.combatAfter)for(auto p:withIncidentPeds(trafficStop.driver,suspect)){
             if(!exists(p))continue;
-            // The officer rarely looks at the very instant of a shot. One in the last few seconds counts once they see the shooter.
+            // Test 7: an officer behind a corner did nothing for 46 s while the player was shot at. A shot close by is heard: no view is needed.
             // Giving up, being held or losing the gun clears earlier shots. The shooting flag lingers after that: never a new shot.
             const char* over=combatOver(u.crew,p);
             if(over && closeTo(u.crew,p,65.f))forgetShot(p);
@@ -816,7 +818,7 @@ struct Responders {
             if(!shotLately(p,now))continue;
             // Stay with a shooter in view before turning to another one.
             if(inView && p!=u.combatTarget)continue;
-            if(over || !sees(p))continue;
+            if(over || (p!=u.combatTarget && u.combatTarget.valid() && !sees(p)))continue;
             if(p!=u.combatTarget){
                 if(!IS_PED_ON_FOOT(u.crew) || groundPursuit(me).driver.valid())break;
                 stopCombat(u,"another active shooter",now);
@@ -829,7 +831,7 @@ struct Responders {
         }
         if(!u.combatTarget.valid())return false;
         // Covers the weapon draw and the pause between bursts.
-        if(now-u.shotAt>=6000){stopCombat(u,"no recent shot",now);return false;}
+        if(now-u.shotAt>=15000){stopCombat(u,"no recent shot",now);return false;}
         u.expires=now+120000;
         if(!IS_PED_ON_FOOT(u.crew))return true;
         auto& fight=u.fight;
@@ -860,25 +862,14 @@ struct Responders {
         }else if(now>=fight.armBy){
             u.combatAfter=now+15000;stopCombat(u,"sidearm not confirmed",now);return false;
         }
-        if(!inView){
-            // No blind fire and no walk to a hidden shooter. Wait for them to show again.
-            if(!fight.holding){
-                // Sight can flicker between fast samples. Keep a pause that is already running.
-                const bool paused=!fight.tasked && now<fight.pausedUntil;
-                if(fight.tasked)CLEAR_PED_TASKS(u.crew,TRUE,FALSE);
-                fight.tasked=false;fight.holding=true;fight.fireBy=0;
-                if(!paused){TASK_PAUSE(u.crew,6000);fight.pausedUntil=now+6000;}
-                combatNote(u,CombatNote::Holding,"Backup / shooter out of sight / holding",now);
-            }
-            return true;
-        }
-        fight.holding=false;
+        // A shooter out of sight stays the game's own business: its combat task moves the officer to where they can see them.
+        // Test 7: five orders were each cancelled within a second of lost sight, and the officers just stood there.
         if(!ready)return true;
         const bool idle=fight.tasked && vh::runtime.exists(pedInCombat) &&
             !vh::invoke<bool>(pedInCombat,u.crew,u.combatTarget);
         // The game can report combat while the officer never fires. Allow one fresh order per
         // engagement, only with the shooter in view and seen firing in the last 1.5 s.
-        const bool restart=fight.tasked && !idle && fight.silent && !fight.fired && !fight.retried &&
+        const bool restart=inView && fight.tasked && !idle && fight.silent && !fight.fired && !fight.retried &&
             now>=fight.nextOrder && now-u.shotAt<=1500;
         if(fight.tasked && !idle && !restart){fight.followUps=0;return true;}
         if(now<fight.nextOrder)return true;
@@ -1092,7 +1083,8 @@ struct Responders {
             size_t airborne=0; // Separate multiple requested aircraft.
             for(const auto& active:units)if(active.kind==1 && active.car.valid())++airborne;
             const float angle=float(airborne)*2.4f;
-            start=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(me,{-65.f*std::cos(angle),-85.f*std::cos(angle)+90.f*std::sin(angle),70.f+float(airborne%4)*14.f,0});
+            const auto runner=activeRunner(); // someone on the run: arrive behind them, not over the officer
+            start=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(runner.valid()?runner:me,{-65.f*std::cos(angle),-85.f*std::cos(angle)+90.f*std::sin(angle),70.f+float(airborne%4)*14.f,0});
             if(!gps::validDestination({start.x,start.y,start.z}) || !clearSpawn(start,12.f))
                 return L"No clear air approach at this location.";
         } else if(action==Action::RequestEMS && distance(u.scene,PriorityScene::arrowForecourt)<=35.f) {
@@ -1222,9 +1214,10 @@ struct Responders {
             u.startDistance=u.nearestScene=distance(start,u.scene);
             if(action!=Action::RequestAir && vh::runtime.exists(blockAmbientEvents))vh::invoke<void>(blockAmbientEvents,u.crew,TRUE);
             if(action==Action::RequestAir) {
-                u.focus=me;
+                const auto runner=activeRunner();
+                u.focus=runner.valid()?runner:me;
                 vh::invoke<void>(engine,u.car,TRUE,TRUE,FALSE);
-                vh::invoke<void>(chase,u.crew,u.focus,Vector3{0,-22.f,48.f,0});
+                vh::invoke<void>(chase,u.crew,u.focus,airOffset);
             } else if(parkedMedical){
                 u.phase=Phase::Parking;
                 return L"EMS dispatched. Route 1 approach unavailable. Ambulance parked near Arrow Gas. Crew unloading.";
@@ -2246,12 +2239,12 @@ struct Responders {
                 }
             }
             if(sight)u.lastSighting=now;
-            else if(subject!=me && subject==u.focus && u.visual && now-u.lastSighting<=1500)sight=true;
-            // Keep flying after them for a while: only the marker needs a clear view.
-            const auto target=sight || (subject!=me && ((u.lastSighting && subject==u.focus && now-u.lastSighting<20000) || closeTo(me,subject,250.f)))?subject:me;
+            else if(subject!=me && subject==u.focus && u.visual && now-u.lastSighting<=4000)sight=true;
+            // Someone on the run is followed until they are caught or have escaped: only the marker needs a clear view.
+            const auto target=sight || (subject!=me && (subject==activeRunner() || (u.lastSighting && subject==u.focus && now-u.lastSighting<20000) || closeTo(me,subject,250.f)))?subject:me;
             if(target!=u.focus || now>=u.nextTask) {
                 u.focus=target; u.nextTask=now+8000;
-                vh::invoke<void>(chase,u.crew,target,Vector3{0,-22.f,48.f,0});
+                vh::invoke<void>(chase,u.crew,target,airOffset);
             }
             const bool overhead=std::hypot(point.x-position(target).x,point.y-position(target).y)<85.f && point.z-position(target).z>10.f;
             if(overhead && u.phase==Phase::EnRoute) {u.phase=Phase::Working;u.expires=now+240000; reportUnit(L"Air support overhead.");}
@@ -2467,6 +2460,13 @@ struct Responders {
                             reportUnit(L"Backup officer could not reach you on foot. Unit stood down.");
                         else if(types[i].action==Action::RequestEMS && u.phase==Phase::Working && !u.aided)
                             reportUnit(L"EMS could not confirm patient recovery.");
+                        else if(types[i].action==Action::RequestAir && now<u.expires){
+                            char line[128];
+                            sprintf_s(line,"Air support / lost / aircraft %d wrecked %d / pilot %d down %d",int(exists(u.car)),
+                                int(exists(u.car) && IS_ENTITY_DEAD(u.car)),int(exists(u.crew)),int(exists(u.crew) && IS_PED_DEAD_OR_DYING(u.crew,FALSE)));
+                            fleetSample(line);
+                            reportUnit(L"Air support is down. Request another unit.");
+                        }
                         else reportUnit(std::wstring(types[i].name)+(u.phase==Phase::Working?L" cleared the scene.":L" could not reach the scene. Unit stood down."));
                     }
                     finish(u); continue;

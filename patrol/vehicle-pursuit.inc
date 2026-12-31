@@ -2,9 +2,10 @@
 struct PursuitLocator {
     Ped driver{};
     Vehicle vehicle{};
+    static constexpr ULONGLONG keep=5000; // the marker stays this long after the last sighting
     ULONGLONG until=0;
-    void start(Ped ped,Vehicle car,ULONGLONG now) { driver=ped; vehicle=car; until=now+5000; }
-    void seen(ULONGLONG now) { if(driver.valid())until=now+5000; } // the marker stays 5 s after the last sighting
+    void start(Ped ped,Vehicle car,ULONGLONG now) { driver=ped; vehicle=car; until=now+keep; }
+    void seen(ULONGLONG now) { if(driver.valid())until=now+keep; }
     bool expired(Ped ped,ULONGLONG now) const { return driver.valid() && driver==ped && now>=until; }
 };
 PursuitLocator buffaloLocator,trafficLocator;

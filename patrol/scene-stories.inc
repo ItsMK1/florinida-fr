@@ -1,7 +1,8 @@
 // Included in PriorityScene. 1.1.0 calls that are settled by talking, looking and helping, not only by an arrest.
 // The next step shows as a prompt near the person or the car (Action::SceneStep). What really happened is rolled once.
 enum class Step { None, TalkFirst, TalkSecond, NoArrest, TalkWelfare, TalkCrisis, CheckDriver, FreeDoor, TalkOfficer, OrderOut };
-static constexpr uint64_t openDoor=0x5B98DBEDAAF31C6Dull,wearDown=0x74B9AB107423A466ull,windowOut=0xEA0D220E8BA0EA5Dull,
+static constexpr uint64_t openDoor=0x5B98DBEDAAF31C6Dull,wearDown=0x74B9AB107423A466ull,windowOut=0xEA0D220E8BA0EA5Dull,invincible=0x3BD903475A3C78C9ull,
+    noEngineFire=0xD4F946A12EB911A0ull,noTankFire=0xE64FB50048F67954ull,
     sitScenario=0xEDD6EAB0ADB4ABC9ull,writeVital=0xC3357AF4A6E5DEC9ull;
 static constexpr unsigned curbScenario=0x88755249u; // sits on the ground, crying
 static constexpr unsigned heavyGun=0xF2FB85F4u;     // Goodwin LMG 6, Weapon-definitions.csv
@@ -70,6 +71,7 @@ const char* storyMarker(size_t i)const{
 void storyReset(){
     scenePrompt=nullptr;doorPull.clear();
     if(call && storyCall() && exists(vehicle) && vh::runtime.exists(handbrake))vh::invoke<void>(handbrake,vehicle,FALSE);
+    if(call && call->incident==Incident::Crash)unbreakable(incidentPeds[0],false);
     for(auto& c:sceneCars){if(exists(c))SET_VEHICLE_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&c));c={};}
     truth=calm=told=0;storyAt=storyNote=0;
     storyArmed=storyRunning=patientPhase=leavingCar=false;storyEnd=nullptr;storyFlights={};
@@ -91,8 +93,16 @@ Vehicle sceneCar(uint64_t model,Vector3 spot,float heading)const{
 static Vector3 beside(Vector3 p,float heading,float right,float ahead){
     return {p.x+right*std::cos(heading)-ahead*std::sin(heading),p.y+right*std::sin(heading)+ahead*std::cos(heading),p.z,0};
 }
+static void unbreakable(Ped p,bool on){
+    if(exists(p) && vh::runtime.exists(invincible))vh::invoke<void>(invincible,p,BOOL(on));
+}
+// Test 7: both crash drivers were dead 3 s after they appeared, in a burning car. The game's own switches keep a worn engine from catching fire.
+static void wearEngine(Vehicle c,float health){
+    for(const auto off:{noEngineFire,noTankFire})if(vh::runtime.exists(off))vh::invoke<void>(off,c,TRUE);
+    if(vh::runtime.exists(wearDown) && vh::runtime.exists(noEngineFire))vh::invoke<void>(wearDown,c,health);
+}
 void wreck(Vehicle c,float health)const{
-    if(vh::runtime.exists(wearDown))vh::invoke<void>(wearDown,c,health);
+    wearEngine(c,health);
     if(vh::runtime.exists(windowOut))vh::invoke<void>(windowOut,c,1);
 }
 // Crash and assist: a car with its driver, and for an assist the patrol car and officer behind it.
@@ -126,7 +136,7 @@ void roadsideSetup(Ped me,Vector3 here,Vector3 anchor){
         if(!exists(stopped)){instruction=L"Vehicle still loading. Dispatch will retry.";return;}
         incidentVehicle=stopped;
         if(vh::runtime.exists(handbrake))vh::invoke<void>(handbrake,stopped,TRUE);
-        if(crash)wreck(stopped,.2f);
+        if(crash)wreck(stopped,.5f);
     }
     if(!current())return;
     if(!exists(incidentPeds[0])){
@@ -138,6 +148,7 @@ void roadsideSetup(Ped me,Vector3 here,Vector3 anchor){
         SET_PED_INTO_VEHICLE(incidentPeds[0],stopped,-1);
         if(GET_PED_IN_VEHICLE_SEAT(stopped,-1)!=incidentPeds[0]){instruction=L"Waiting for the driver to take the seat.";return;}
     }
+    if(crash)unbreakable(incidentPeds[0],true); // until a medic takes over
     if(!crash){
         const auto& unit=sceneUnit();
         const float heading=GET_ENTITY_HEADING(stopped);
@@ -196,7 +207,7 @@ void storyStarted(Ped me){
     }else if(isRoadRage(call->id) && clearRoad(position(one),position(me),spot,heading)){
         for(size_t i=0;i<sceneCars.size();++i){
             sceneCars[i]=sceneCar(stolen::cars[(carIndex+i*3+1)%stolen::cars.size()].model,beside(spot,heading,0.f,i?5.6f:0.f),heading+(i?.35f:0.f));
-            if(exists(sceneCars[i])){wreck(sceneCars[i],.4f);if(vh::runtime.exists(handbrake))vh::invoke<void>(handbrake,sceneCars[i],TRUE);}
+            if(exists(sceneCars[i])){wreck(sceneCars[i],.5f);if(vh::runtime.exists(handbrake))vh::invoke<void>(handbrake,sceneCars[i],TRUE);}
         }
     }else if(isFloridaMan(call->id) && vh::runtime.exists(writeVital))vh::invoke<void>(writeVital,one,100.f,1);
 }
@@ -208,6 +219,7 @@ void settle(size_t i,const wchar_t* end=nullptr){
 void say(const wchar_t* text){instruction=text;report(text);}
 // They need a medic: from here the medical call's own rules decide when it is over.
 void handToMedics(const wchar_t* text){
+    unbreakable(incidentPeds[0],false);
     medicalScene.patient=std::exchange(incidentPeds[0],Ped{});
     results[0]=Result::Cleared;
     if(medicalScene.prepare(assignment,generation)){patientPhase=true;say(text);}
@@ -231,7 +243,7 @@ Step stepHere(Ped me)const{
         case Incident::Welfare: return !beside_(one,2.8f)?Step::None:!told?Step::TalkWelfare:truth==2 && !storyRunning?Step::NoArrest:Step::None;
         case Incident::Crisis: return beside_(one,5.f) && now>=storyAt?Step::TalkCrisis:Step::None;
         case Incident::Crash:
-            if(!exists(vehicle) || !closeTo(me,one,3.2f) || storyAt || leavingCar)return Step::None;
+            if(!exists(vehicle) || !exists(one) || IS_PED_DEAD_OR_DYING(one,FALSE) || !closeTo(me,one,3.2f) || storyAt || leavingCar)return Step::None;
             return !told?Step::CheckDriver:atDriverDoor(me)?Step::FreeDoor:Step::None;
         case Incident::Assist:
             if(!told)return exists(incidentCivilians[0]) && closeTo(me,incidentCivilians[0],3.f)?Step::TalkOfficer:Step::None;
