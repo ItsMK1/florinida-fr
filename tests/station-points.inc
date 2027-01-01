@@ -51,7 +51,8 @@
     icons.tick(spMe,true);expect(spIcons.size()==1 && spIcons[0].icon==FlorinidaPointShirt); // the armory is upstairs
     const auto& bay=sites.rows[agency::hamlet][Workshop].p;
     spAt={bay.x,bay.y,bay.z,0};
-    icons.tick(spMe,true);expect(spIcons.size()==2 && spIcons[0].icon==FlorinidaPointCar && spIcons[1].icon==FlorinidaPointWrench && spIcons[0].size<spIcons[1].size);
+    offenderMark={77,1};offenderMarkUntil=GetTickCount64()+60000;icons.tick(spMe,true);expect(spIcons.size()==3 && spIcons[2].icon==FlorinidaPointAlert);
+    offenderMarkUntil=1;icons.tick(spMe,true);expect(spIcons.size()==2 && spIcons[0].icon==FlorinidaPointCar && spIcons[1].icon==FlorinidaPointWrench && spIcons[0].size<spIcons[1].size);
     const auto& gun=sites.rows[agency::hamlet][Armory].p;
     spAt={gun.x,gun.y,gun.z,0};icons.tick(spMe,true);expect(spIcons.size()==1 && spIcons[0].icon==FlorinidaPointPistol);
     spAt.z-=4.3f;icons.tick(spMe,true);expect(spIcons.empty()); // the room below it

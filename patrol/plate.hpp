@@ -1,3 +1,4 @@
+#include "game-image.hpp"
 // Read the title's existing eight-character plate field on the script fiber.
 // Scarlett 1.0.2.1 layout documented in Geckomacabre/VIMenu, vi_addr.hpp.
 static bool plateLayout(const BYTE* base) {
@@ -7,7 +8,7 @@ static bool plateLayout(const BYTE* base) {
            !memcmp(base+0x4e681d0,recordCode,sizeof(recordCode));
 }
 static bool readPlateBytes(Vehicle car,char (&out)[8]) {
-    auto base=reinterpret_cast<const BYTE*>(GetModuleHandleW(L"larp-image-b99f876b74d4a77f.dll"));
+    auto base=reinterpret_cast<const BYTE*>(gameImage());
     if(!car.valid()) return false;
     __try {
         if(!plateLayout(base)) return false;

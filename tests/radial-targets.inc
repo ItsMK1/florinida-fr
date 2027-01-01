@@ -6,32 +6,32 @@
         static XINPUT_GAMEPAD whFake{};
         static BOOL whPadUp=TRUE;
         static unsigned whBlocks=0;
+        menuInput::Page whPage{};
         menuInput::Adapter whPad{};
         whPad.read=[](XINPUT_GAMEPAD* out)->BOOL{if(whPadUp)*out=whFake;return whPadUp;};
         whPad.block=[](uint32_t mask){expect(mask==2);++whBlocks;};
         whFake.wButtons=XINPUT_GAMEPAD_A;whFake.sThumbLX=-20000;whFake.sThumbRY=12000;whFake.bLeftTrigger=200;
         menuInput::wheelHold(0);
-        whPad.pump(5000);
+        whPad.poll(whPage,5000);
         auto whSample=menuInput::sample(5100);
         expect(whSample.connected && whSample.pad.wButtons==XINPUT_GAMEPAD_A && whSample.pad.sThumbLX==-20000 &&
                whSample.pad.sThumbRY==12000 && whSample.pad.bLeftTrigger==200);
         expect(menuInput::sample(4990).connected);   // a reader tick trailing the script's is fresh
         expect(!menuInput::sample(5500).connected);  // stale after 500 ms
-        expect(whBlocks==0);                         // LARP without a wheel: nothing blocked
-        whPadUp=FALSE;whPad.pump(5600);
+        expect(whBlocks==0);                         // without a wheel: nothing blocked
+        whPadUp=FALSE;whPad.poll(whPage,5600);
         whSample=menuInput::sample(5600);
         expect(!whSample.connected && whSample.pad.wButtons==0 && whSample.pad.sThumbLX==0);
-        menuInput::Adapter whMissing{};whMissing.pump(5700);
+        menuInput::Adapter whMissing{};whMissing.poll(whPage,5700);
         expect(!menuInput::sample(5700).connected && whBlocks==0);
         // The wheel hold blocks pad navigation per renewal and lapses 500 ms after the last one.
         whPadUp=TRUE;
-        menuInput::wheelHold(6000);whPad.pump(6010);expect(whBlocks==1);
-        whPad.pump(6499);expect(whBlocks==2);
-        whPad.pump(6500);expect(whBlocks==2);
-        menuInput::wheelHold(6600);whPad.pump(6600);expect(whBlocks==3);
-        menuInput::wheelHold(0);whPad.pump(6610);expect(whBlocks==3);
-        // VODKA page: the same button bits as before, closed menu unblocked, plus the wheel hold.
-        menuInput::Page whPage{};
+        menuInput::wheelHold(6000);whPad.poll(whPage,6010);expect(whBlocks==1);
+        whPad.poll(whPage,6499);expect(whBlocks==2);
+        whPad.poll(whPage,6500);expect(whBlocks==2);
+        menuInput::wheelHold(6600);whPad.poll(whPage,6600);expect(whBlocks==3);
+        menuInput::wheelHold(0);whPad.poll(whPage,6610);expect(whBlocks==3);
+        // The local page: the same button bits as before, closed menu unblocked, plus the wheel hold.
         whPad.poll(whPage,7000);
         expect(whPage.buttons==(1L<<2) && whBlocks==3 && menuInput::sample(7000).connected);
         menuInput::wheelHold(7000);whPad.poll(whPage,7010);expect(whBlocks==4);
@@ -56,7 +56,8 @@
     currentFieldHint={Action::AskID,whPerson,{},L"Ask this person for ID",whOn};
     idShift=whOn;aimOptions=FreezePrompt|CuffPrompt;highlighted=whPerson;highlightedCar={};
     const auto whFoot=wheelContext();
-    expect(whFoot.mode==WheelMode::OnFoot && whFoot.generation==whOn && whFoot.count==9); // Talk is the last one
+    expect(whFoot.mode==WheelMode::OnFoot && whFoot.generation==whOn && whFoot.count==10 && whFoot.slot(Action::Talk)==8 &&
+           whFoot.job==Action::Partner && whFoot.can(Action::Partner) && !whFoot.partner); // away from a car the MDC slot calls the partner
     expect(whFoot.slot(Action::AskID)==0 && whFoot.slot(Action::RequestEMS)==7 && whFoot.slot(Action::TrafficStop)<0);
     expect(whFoot.can(Action::AskID) && whFoot.can(Action::Freeze) && whFoot.can(Action::RequestGround));
     // CuffPrompt alone means no freeze yet: no wheel Cuff.
@@ -159,7 +160,7 @@
     confirmedTowMark=whTow;
     currentFieldHint={Action::AskID,whPerson,whCar,L"Request driver's license",whOn,true};
     const auto whStop=wheelContext();
-    expect(whStop.mode==WheelMode::TrafficStop && whStop.count==8 && (whStop.enabled&0x7Fu)==0x7Fu && whStop.plate==whCar);
+    expect(whStop.mode==WheelMode::TrafficStop && whStop.count==9 && whStop.slot(Action::Partner)==8 && (whStop.enabled&0x7Fu)==0x7Fu && whStop.plate==whCar);
     expect(sendWheel(Action::AskID,whStop) && pending->doorCar==whCar && pending->target==whPerson && pending->fromField);
     // Execution: AskID for a stop that is not the one running now.
     expect(trafficStop.vehicle!=whCar && act(*pending,player)==L"Traffic stop changed. Open the wheel again.");

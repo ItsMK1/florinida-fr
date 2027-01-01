@@ -120,7 +120,11 @@ inline constexpr Rule rules[]{
     {9,bit(Gun)|bit(Knife),false,7300,14600},{10,0,false,15,365},{11,0,false,180,1825},{12,bit(Tools)|bit(Stolen),false,365,1825},
     {13,bit(Stolen),false,15,365},{14,bit(Tools),false,10,180},
     {27,bit(Drugs),true,30,1095},{28,bit(Drugs)|bit(Cash),true,1095,5475},{29,bit(Gun),true,365,1825},
-    {30,bit(Stolen),true,90,1095},{31,bit(Forged),true,90,1095},{32,bit(Breath)|bit(Alcohol),true,10,270}
+    {30,bit(Stolen),true,90,1095},{31,bit(Forged),true,90,1095},{32,bit(Breath)|bit(Alcohol),true,10,270},
+    {33,0,false,30,365},{34,0,false,15,365},{35,bit(Gun)|bit(Knife),false,1825,7300},{36,bit(Gun)|bit(Knife)|bit(Stolen),false,1095,5475},
+    {37,0,false,30,365},{38,bit(Gun)|bit(Knife),false,180,1825},{39,0,false,5,60},{40,bit(Gun)|bit(Knife),false,30,365},
+    {41,bit(Tools),false,5,60},{42,bit(Alcohol),false,1,60},{43,bit(Drugs)|bit(Alcohol),false,90,1825},{44,0,false,10,180},
+    {45,0,false,15,365},{46,bit(Gun),false,30,365}
 };
 inline const Rule* ruleFor(size_t offense){
     for(const auto& rule:rules)if(rule.offense==offense)return &rule;

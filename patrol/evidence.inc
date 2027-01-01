@@ -117,7 +117,8 @@ struct EvidenceDesk {
             bad.push_back(gun.label);
             keep({{},gun.label,evidence::Gun,evidence::Person,who,{},who});
         }
-        const unsigned chance=who==reportedPerson?70u:who==jumpy?50u:IS_PED_CUFFED(who)?35u:20u;
+        const bool dealing=activeScene && activeScene->call && activeScene->call->incident==Incident::Drugs && isIncidentPed(who);
+        const unsigned chance=dealing?85u:who==reportedPerson?70u:who==jumpy?50u:IS_PED_CUFFED(who)?35u:20u;
         for(const auto i:evidence::pack(evidence::Person,chance,[&](unsigned n){return draw(n);})){
             const auto& item=evidence::items[i];
             (item.kind?bad:legal).push_back(item.label);
@@ -401,8 +402,9 @@ struct EvidenceDesk {
         for(auto& b:breaths)if(b.who==who)return b;
         if(breaths.size()>=maxSearched)breaths.erase(breaths.begin());
         const bool bottle=std::any_of(open.begin(),open.end(),[&](const Item& i){return i.person==who && i.kind==evidence::Alcohol;});
+        const bool likely=bottle || offenderWeaving(who);
         const unsigned roll=draw(100);
-        const int bac=roll<(bottle?60u:12u)?8+int(draw(12)):roll<(bottle?80u:25u)?1+int(draw(7)):0;
+        const int bac=roll<(likely?60u:12u)?8+int(draw(12)):roll<(likely?80u:25u)?1+int(draw(7)):0;
         breaths.push_back({who,bac,nextToken()});
         return breaths.back();
     }
@@ -507,6 +509,7 @@ bool caughtWith(Ped who){
         std::any_of(desk.searched.begin(),desk.searched.end(),[&](const EvidenceDesk::Searched& s){return s.who==who && s.text.find(L"Illegal:")!=std::wstring::npos;});
 }
 bool stolenRisk(Vehicle car){return EvidenceDesk::stolen(car) && evidenceDesk.draw(100)<45;}
+void sceneClue(const wchar_t* what,Vector3 at,Ped who){evidenceDesk.keep({{},what,evidence::Tools,0,{},at,who});}
 std::wstring searchPerson(Ped who){return evidenceDesk.searchPerson(who);}
 std::wstring searchVehicle(Ped me,Vehicle car){return evidenceDesk.searchCar(me,car);}
-Action fieldJob(Ped me){return ticketDesk.within(me)?Action::ServeTicket:evidenceDesk.job(me);}
+Action fieldJob(Ped me){return scenePrompt.load()?Action::SceneStep:ticketDesk.within(me)?Action::ServeTicket:evidenceDesk.job(me);}

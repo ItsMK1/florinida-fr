@@ -8,7 +8,7 @@ static void exerciseRadioRequests() {
     const std::pair<const wchar_t*,A> orders[]{
         {L"Patrol backup",A::RequestGround},{L"Airship",A::RequestAir},{L"EMS",A::RequestEMS},
         {L"Fire department",A::RequestFire},{L"Tow truck (hook)",A::Tow},{L"Load onto flatbed",A::Flatbed},{L"Coroner",A::Coroner},
-        {L"Roadblock with spikes",A::Roadblock}
+        {L"Roadblock with spikes",A::Roadblock},{L"Partner, call or dismiss",A::Partner}
     };
     const auto previousCall=followUpStop;
     state=State::Available;gpsStatus=gps::Result::Idle;menu=Page::Radio;opened=true;
@@ -65,6 +65,13 @@ static void exerciseRadioRequests() {
             tick();
             require(!patrol::bookingForTest && shiftIntakes==intakesBefore+1 && state==State::Available && menu==on);
         };
+        // One suspect is booked while another got away: the call stays open. With nobody on the run it closes.
+        for(bool away:{true,false}){
+            state=State::Scene;menu=Page::Requests;selected=4;patrol::bookingForTest=true;
+            patrol::statusForTest=patrol::IncidentStatus{L"One robber in custody. One escaped.",true,true,1,0,-1,-1,away};
+            tick();require(state==(away?State::Scene:State::Available));
+        }
+        patrol::statusForTest.reset();
         for(State from:{State::Available,State::Busy,State::Reported}) {
             const bool forCall=from==State::Reported;
             for(Page on:{Page::Requests,Page::K9}) {finishIntake(from,on,4,forCall);require(selected==4);}

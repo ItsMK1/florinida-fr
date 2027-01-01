@@ -238,6 +238,7 @@ struct K9Ride {
         for(int j=3;j<capacity && m<32;++j)sequence[m++]=j;
         for(int k=0;k<m;++k){
             const int i=sequence[k];
+            if(i==0 && partnerFront())continue; // kept for the AI partner
             if(i<capacity && IS_VEHICLE_SEAT_FREE(v,i) && !exists(GET_PED_IN_VEHICLE_SEAT(v,i)) && !k9PrisonerSeat(v,i))spare[n++]=i;
         }
         if(!n){

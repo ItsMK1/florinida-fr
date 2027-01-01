@@ -17,7 +17,7 @@ using StartHud = const HudApi* (*)(const wchar_t*);
 // 0.8.2 optional export "FlorinidaPoints": icons floating over places in the world. The script sends the whole
 // list every frame (at most 8); they disappear 150 ms after the last call.
 enum FlorinidaPointIcon : uint32_t { FlorinidaPointClock, FlorinidaPointPistol, FlorinidaPointShirt, FlorinidaPointCar, FlorinidaPointWrench,
-    FlorinidaPointEvidence };
+    FlorinidaPointEvidence, FlorinidaPointAlert };
 struct FlorinidaPoint {
     float x, y;                        // normalized screen position of the centre
     float size;                        // diameter as a fraction of the screen height

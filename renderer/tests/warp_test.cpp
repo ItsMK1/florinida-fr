@@ -787,8 +787,8 @@ int ExtraMode(const std::string& mode) {
         g_list->Publish();  // an empty HUD
         const FlorinidaPoint icons[] = {{.15f, .5f, .3f, 1.f, FlorinidaPointClock}, {.33f, .5f, .3f, 1.f, FlorinidaPointPistol},
             {.5f, .5f, .3f, 1.f, FlorinidaPointShirt}, {.5f, .15f, .2f, 1.f, FlorinidaPointEvidence}, {.67f, .5f, .3f, 1.f, FlorinidaPointCar}, {.85f, .5f, .3f, 1.f, FlorinidaPointWrench},
-            {NAN, .5f, .3f, 1.f, FlorinidaPointClock}};
-        ov::ProjectPoints(icons, 7);
+            {NAN, .5f, .3f, 1.f, FlorinidaPointClock}, {.8f, .15f, .2f, 1.f, FlorinidaPointAlert}};
+        ov::ProjectPoints(icons, 8);
         if (int rc = Frames(1)) return rc;
         if (g_bmp) CHECK(SaveBmp(g_bmp));
         CHECK(IsColor(ReadPixel(320, 190), 244, 242, 236, 255));  // the shirt

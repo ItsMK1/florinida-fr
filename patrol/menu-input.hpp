@@ -9,7 +9,12 @@ namespace menuInput {
 // Both launchers load the same game image and can export the same ViceHook API.
 // Check the running host, independent of launcher configuration or hook load order.
 inline bool isVodka() {
-    static const bool result=GetModuleHandleW(nullptr)==GetModuleHandleW(L"vodka.exe");
+    static const bool result=[]{
+        // VODKA Continued ships the same launcher under its own name.
+        for(auto name:{L"vodka.exe",L"vodka-continued.exe"})
+            if(GetModuleHandleW(nullptr)==GetModuleHandleW(name))return true;
+        return false;
+    }();
     return result;
 }
 
@@ -79,12 +84,7 @@ struct Adapter {
         storePad(s,now);
         return s;
     }
-    // LARP: never writes a page. Only an open wheel blocks pad navigation.
-    void pump(ULONGLONG now) {
-        publish(now);
-        if(block && wheelHeld(now)) block(2);
-    }
-    // VODKA. Run only on the ViceHook script callback. Release navigation immediately
+    // Run only on the ViceHook script callback. Release navigation immediately
     // when the menu closes, or after 500 ms if the UI stops responding.
     void poll(Page& state,ULONGLONG now) {
         const PadSample s=publish(now);

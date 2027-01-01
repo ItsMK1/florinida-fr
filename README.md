@@ -1,6 +1,6 @@
-# Florinida FR 1.0.0
+# Florinida FR 1.1.0
 
-**This guide describes 1.0.0.** Check the version next to the download links. Older versions have different controls. Some workflows still need in-game confirmation. See [known issues](RELEASE-NOTES.md#known-issues-and-open-checks).
+Check the version next to the download links. Older versions have different controls. Some workflows still need in-game confirmation. See [known issues](RELEASE-NOTES.md#known-issues-and-open-checks).
 
 ![Florinida FR white Key Lento Police SUV on a coastal causeway](https://raw.githubusercontent.com/ItsMK1/florinida-fr/cdfb4a3d1e08cb885b78b76312fa372124e2bbd7/assets/branding/florinida-fr-banner.png)
 
@@ -8,26 +8,35 @@ Patrol Leonida in GTA VI single-player for any of 17 police, sheriff and highway
 
 FFR adapts [CopHolster 0.7.8](https://github.com/dutchxarms/GTA6-Copholster) and K9 Patrol 0.8.20 with permission from **DutchxArms** and uses [VIbrant 0.15.5](https://github.com/properrrr/VIbrant) by **Proper** for emergency lighting. [Full credits](CREDITS.md)
 
-**LARP + LARP Frontier + VODKA** · [Release notes and known issues](RELEASE-NOTES.md) · [Public releases](https://github.com/ItsMK1/florinida-fr/releases)
+**LARP + LARP Frontier + VODKA + Vodka Continued + Suspect + Darner + VIctory Bogdy + Mandy + Clancy + Tequila** · [Release notes and known issues](RELEASE-NOTES.md) · [Public releases](https://github.com/ItsMK1/florinida-fr/releases)
 
 [First shift](#your-first-shift) · [Controls](#controls) · [Dispatch](#dispatch) · [Traffic stops](#traffic-stops) · [Evidence](#searches-and-evidence) · [Custody](#custody-and-booking) · [MDT](#mobile-data-terminal) · [Support](#troubleshooting)
 
 ## Install or update
 
-**[Windows Setup 1.0.0](https://github.com/ItsMK1/florinida-fr/releases/download/v1.0.0/FlorinidaFR-Setup-1.0.0.exe)** · [Full ZIP](https://github.com/ItsMK1/florinida-fr/releases/download/v1.0.0/Florinida-FR-1.0.0.zip)
+**[Windows Setup 1.1.0](https://github.com/ItsMK1/florinida-fr/releases/download/v1.1.0/FlorinidaFR-Setup-1.1.0.exe)** · [Full ZIP](https://github.com/ItsMK1/florinida-fr/releases/download/v1.1.0/Florinida-FR-1.1.0.zip)
 
 Use Windows x64 with Scarlett **1.0.2.1**. Both downloads include VIbrant FR and the integrated holster controls. Disable standalone CopHolster, VIbrant and Lightbar to avoid duplicate controls. Frontier still needs in-game verification.
 
 1. Close the game and launcher. Move any old `TKFR.dll` out of the active mods folders.
 2. Run Setup. Choose your launcher folder and confirm the launcher name shown. Use **Browse** if it isn't listed.
 3. Select **Install** or **Update**. Setup keeps your settings, stations, MDT records and working ViceHook. Confirm **Repair** only if Setup reports a ViceMenu conflict.
+   Setup also lets you choose the **language** (English, French, Spanish, German, Portuguese or Arabic) and add optional **AI voices**. See [Languages and AI voices](#languages-and-ai-voices).
 4. Launch your usual profile, load free roam, put the phone away and press **T**. The mod starts off duty.
 
 | Launcher | Folder to select | Fresh ViceHook without ViceMenu | Before starting |
 | --- | --- | --- | --- |
-| LARP | Folder containing `series-x.cmd` or `series-s.cmd` | 0.15.0 | Use your usual profile. |
+| LARP | Folder containing `series-x.cmd` or `series-s.cmd`, or `larp.exe` with `larp_runtime.dll` | 0.15.0 | Use your usual profile. |
 | LARP Frontier | Active installation with `launcher.cmd` and the `bin` folder | 0.15.0 | Select the game installation if you have several tracks. |
-| VODKA | Folder containing `vodka.exe` | 0.15.0 | Enable native mods. Check the extra mods folder for an older copy of the plugin. |
+| VODKA or VODKA Continued | Folder containing `vodka.exe` or `vodka-continued.exe` | 0.15.0 | Enable native mods. Check the extra mods folder for an older copy of the plugin. |
+| Suspect | `%LOCALAPPDATA%\Suspect`, or the data folder you chose | 0.15.0 | Not the folder with its launcher: Suspect only reads mods from its data folder. |
+| Darner | Folder containing `darner.exe` | 0.15.0 | Not its inner `native` folder. |
+| VIctory Bogdy | The version folder with `victory-amd.exe` or `victory-nvidia.exe` | 0.15.0 | A new Bogdy version has its own folder. Run Setup again for it. |
+| Mandy | Folder containing `leonida.exe` | 0.15.0 | |
+| Clancy | Folder that contains `bin\clancy.exe` | 0.15.0 | |
+| Tequila | Folder containing `tequila.exe` | 0.15.0 | Not inside the game's own folder. |
+
+Only VODKA has been played with this version. The other runners are detected by Setup, and their players still need to confirm the mod in game.
 
 **Upgrading from 0.6.0?** Setup preserves your existing ViceHook. If F2 patterns are unavailable, check for an older runtime. VIbrant FR needs a VISE host. Use one compatible [ViceHook](https://github.com/0x000NULL/vicehook/releases/tag/v0.15.0) installation and check compatibility with your other mods before changing it.
 
@@ -54,7 +63,7 @@ Press **T** to open the radio. Use **Up/Down** to highlight a row, **Enter** to 
 
 Choose **T → Dispatch board → Medical assist → Accept call**. Close the radio and follow the route to Arrow Gas. Arrival registers automatically once the patient is placed and you are within 40 metres.
 
-Approach the marked patient. Use the displayed **Call EMS** action or **T → Request assistance → EMS**. Wait for treatment and the radio update. Choose **File call outcome → Clear scene**. Check **Shift notebook** for the report. If a scene cannot start, **Request relief and stand down** lets you continue patrol.
+Approach the marked patient. Use the displayed **Call EMS** action or **T → Request assistance → EMS**. Wait for treatment and the radio update. Drive away to close the call, or choose **File call outcome → Clear scene**. Check **Shift notebook** for the report. If a scene cannot start, **Request relief and stand down** lets you continue patrol.
 
 ### 3. Stop a driver and issue a ticket
 
@@ -64,7 +73,7 @@ Once the vehicle is stationary, walk to the driver's window. Use the displayed l
 
 ### 4. Book a suspect or request pickup
 
-For a suspect you intend to arrest, use the person prompts or **Numpad 1** to freeze and **Numpad 2** to cuff. Stand close behind them and wait for **Handcuffs confirmed**. Use **Numpad 3** to escort them to a free passenger door and **Numpad 4** to seat them.
+For a suspect you intend to arrest, use the person prompts or **Numpad 1** to freeze and **Numpad 2** to cuff. Stand close behind them and wait for **Handcuffs confirmed**. Use **Numpad 3** to escort them to a free passenger door and **Numpad 4** to seat them. Stand at their door and press **Numpad 4** again to take them out.
 
 Drive to **Jail intake**. Open **T → Police services → Custody and transport → Book at jail intake**. Choose the charges, read how strong each case is and confirm. For a roadside transfer, choose **Request prisoner pickup** instead and wait for **Prisoner aboard**. If another suspect remains, return to the call before filing its outcome.
 
@@ -74,7 +83,7 @@ Choose **Go off duty**. The notebook records your time on duty, cleared calls, c
 
 ## Controls
 
-These are fresh-install defaults. With Num Lock on, the numeric keypad provides field shortcuts. Use **Police services → Hotkeys** to check your own bindings after an upgrade.
+These are fresh-install defaults. With Num Lock on, the numeric keypad provides field shortcuts. Use **Police services → Hotkeys** to check your own bindings after an upgrade, or **My changed keys** for only the ones you changed.
 
 | Input | Action |
 | --- | --- |
@@ -88,12 +97,19 @@ These are fresh-install defaults. With Num Lock on, the numeric keypad provides 
 | Hold Y / hold LB + left-stick click | Action wheel. Choices change on foot, on patrol, in a pursuit, at a traffic stop and with a prisoner. At jail intake, choose **Book at Jail** to open the charge form. Aim with the mouse or arrow keys (right stick or D-pad) and release to confirm. A tap or no direction does nothing; Esc (B) cancels. Movement still works while it is open. |
 | F2 while driving with radio closed and emergency lights active | Cycle supported VIbrant FR patterns on the issued unit |
 | Game siren button | Cycle lights only, lights with siren and off |
+| Q / Left Alt, tapped while driving a police car | Emergency lights / siren on or off |
+| R while driving a police car | Next siren tone while the siren is on. With the siren off, hold for a manual siren. |
+| Hold E while driving a police car | Air horn |
+| Minus / Equals while driving | Left / right turn signal |
+| Hold Backspace for 0.75 seconds while driving | Hazard lights on or off |
+| ] while driving a police car | High beams |
+| H while driving any road vehicle on duty | Headlights on / off. They stay on when you step out. |
 | E at the motor pool | Choose a patrol vehicle |
 | E at Arrow Gas | Stop in the service area as the driver to repair and refuel |
 | Hold End for 1.2 seconds | Request emergency assistance |
 | RMB or LT/L2 | Focus a person for context actions |
 | Space / F / R at the focus prompts | Freeze or Cuff / Request ID / Talk. The game draws these prompts, so follow the key shown. |
-| H | Also starts Talk with a person who can answer, unless you have bound H to something else |
+| H on foot | Also starts Talk with a person who can answer, unless you have bound H to something else |
 | Numpad 0 | Take the displayed field action |
 | Numpad 1 / 2 / 3 / 4 | Freeze or release, cuff or uncuff, toggle walking escort, seat |
 | Numpad 5 / Tab in MDT | Toggle the mobile data terminal from the front seat of a police car, or on or near your motorcycle / switch desks |
@@ -119,16 +135,32 @@ Open **Police services → Dispatch settings** to replay the previous transmissi
 
 | Call | What to expect |
 | --- | --- |
-| Stolen car | The briefing names one of 16 equally likely cars. Streaming begins at 225 m and placement starts at 150 m. If the assigned spot stays occupied, dispatch searches nearby lanes. Once the driver is seated, FR checks for an installed alarm and lets the game run it for its normal duration. Approach within 80 m of the car to start the pursuit. |
+| Stolen car | The briefing names one of 16 equally likely cars. Streaming begins at 225 m and placement starts at 150 m. If the assigned spot stays occupied, dispatch searches nearby lanes with room to drive off. Once the driver is seated, FR checks for an installed alarm and lets the game run it for its normal duration. Approach within 80 m of the car to start the pursuit. |
 | Hit and run | Works like Stolen car, but the driver left a crash and the car is their own. The charge is Hit and run. There is no crash scene or injured person to visit. |
-| Shots fired | Streaming starts at 300 m. Placement starts at 200 m and the encounter activates at 150 m. Dispatch requests 1–5 suspects. The radio tracks the people actually placed. Limited space can reduce the count. The scene rechecks a fleeing suspect who dropped out of the encounter. Resolve each marked suspect. |
+| Shots fired | Streaming starts at 300 m. Placement starts at 200 m and the encounter activates at 150 m. Dispatch requests 1–5 suspects. The radio tracks the people actually placed. In tight places they stand close together. The count only drops when the game cannot place someone. The scene rechecks a fleeing suspect who dropped out of the encounter. Resolve each marked suspect. |
 | Stabbing | Placement begins within 100 metres, with arrival at 40 metres. Look for one suspect and up to two civilians. Check the civilians for injuries. Only the suspect counts toward resolution. |
 | Street fight | Same placement as Stabbing, but nobody is armed. Stop the attacker and check the civilians. |
 | Suspicious person | One marked person who waits for you or runs. Freeze them, then talk or search. Letting them go also ends the call. |
 | Store alarm | In Key Lento, offers rotate between the 24/7 interior, the Arrow Gas forecourt and the roadside outside Flip Flop House. The two exterior scenes start during the getaway on foot. One, two and three robbers are equally likely. In 90% of 24/7 calls, the game starts loading the scene at 325 m, tries to place a car and driver in one of three bays at 250 m and places the crew inside at 175 m. The crew heads for the car at 110 m, even if you’re still driving. Loading or blocked spaces can delay the getaway. The other 10% start as standoffs. A blocked getaway can also turn into a standoff. Pink suspect markers disappear after 10 seconds. The shop can still stay closed. |
 | Medical assist | Meet the patient at Arrow Gas and request EMS. |
+| Officer down | Two to four shooters, some with heavy weapons, and a hurt officer. Two backup units answer by themselves. |
+| Man with a machine gun | One heavily armed person who shoots at people until you get close. |
+| Assist on a pursuit | A driver is running from another unit. One backup unit joins by itself. |
+| Assist on a traffic stop | Park behind the patrol car and talk to the officer. The driver may wait, run, give up or pull a gun. On a felony stop, you order them out. |
+| Drug deal | Two people. Each may run or stop for you. Search them. |
+| Domestic disturbance | Ask both people what happened and look for evidence on the ground. Arrest the right person, or leave with no arrest. |
+| Welfare check | Ask if they are okay. They may be fine, need a medic or be hiding something. |
+| Person in crisis | Keep your weapon away, walk up slowly and keep talking. |
+| Crash with a trapped driver | Check the driver, stay beside the car while you pull the door open, then request EMS. |
+| Road rage | Two crashed cars and a fight in the road. |
+| Street robbery | An armed robber and two victims. They may run or shoot. |
+| Carjacking | Works like Stolen car, with a carjacking charge. |
 
-Calls appear 200 m to 1.25 km from you, anywhere on the map. In Key Lento, Stolen car, Shots fired and Stabbing each shuffle 17 locations. Elsewhere, calls use 945 street points and 177 businesses, and store alarms play out outside the shop. Most calls begin placement within 100 metres. The radio shows the distance to the scene, outstanding suspects and the outcome. Follow the latest sighting during a pursuit. The pink marker normally lasts five seconds after flight begins. Losing sight for 30 seconds can end the pursuit. A driver may continue on foot or surrender.
+When a scene has a next step, a card shows it. Press **E** (the motor pool key) or use **Next Step** on the wheel.
+
+**Between calls.** Drivers near your police car sometimes break traffic rules. A red **!** floats over the car for five seconds when you see it. Crimes can start close to you without a call. **Dispatch settings** has **Traffic offenders** (Off, Low, Normal, High) and **Street encounters** (On, Off). The **Tickets** page in the MDC lists what you saw first.
+
+Calls appear at least 200 m away and up to 1.25 km by road, anywhere on the map. If no street is that close, you get the shortest drive FFR found. In Key Lento, Stolen car, Shots fired and Stabbing each shuffle 17 locations. Elsewhere, calls use 945 street points and 177 businesses, and store alarms play out outside the shop. Most calls begin placement within 100 metres. The radio shows the distance to the scene, outstanding suspects and the outcome. If you accept a call within 100 m of its scene, dispatch moves it to another street and tells you where. When everyone is accounted for, a message says so. Drive 150 m away and the call files and closes itself, or do it on the radio. Follow the latest sighting during a pursuit. The pink marker normally lasts five seconds after flight begins. A driver who is out of sight for 30 seconds and more than 120 m away escapes. Closer than that, you have 90 seconds to find them. A driver may continue on foot or surrender.
 
 ## Traffic stops
 
@@ -157,7 +189,7 @@ Use a free rear door on a four-seater or the front passenger door on a two-seate
 - **On the laptop** — In a parked patrol car the camera leans in and the records show on the car's own laptop. A motorcycle and cars without a laptop use a tablet.
 - **People** — **Look up driver of vehicle ahead** opens the record of the person driving in front of you. Request a photo ID and verify it against the fictional registry. A mismatch stays consistent on repeat checks. The person page shows registered vehicles, prior convictions, citations, pending charges and warrant history.
 - **Plates** — Scan the vehicle ahead or type a plate. Check the model, colour, registration, tags, insurance, BOLO and owner. Verify the driver separately. A filing opened through registration includes the plate.
-- **Cases** — Choose from **18 criminal charges and 39 violations**. The court weighs the evidence you collected: bagged items, photos, a witness statement and what you saw. Open a pending criminal case to request a warrant. Reopen the docket after the hearing to see the verdict. The default hearing delay is five real minutes, including time outside the game. Change `HearingDelayMinutes` under `[MDT]` for future cases.
+- **Cases** — Choose from **32 criminal charges and 152 violations**. The court weighs the evidence you collected: bagged items, photos, a witness statement and what you saw. Open a pending criminal case to request a warrant. Reopen the docket after the hearing to see the verdict. The default hearing delay is five real minutes, including time outside the game. Change `HearingDelayMinutes` under `[MDT]` for future cases.
 
 ## Assistance, fleet and lighting
 
@@ -173,6 +205,22 @@ Switch on the issued unit's lights, then press **F2** to cycle through compatibl
 
 FFR uses **VIbrantFR.asi** beside **ViceHook.dll** in the hook's mods folder. It was built for ViceHook 0.14.0's VISE host. Use a fresh game launch. Keep standalone VIbrant and Lightbar disabled to avoid competing controls. See the [lighting build notes](vibrant/README.txt).
 
+**AI partner.** Choose **Partner, call or dismiss** under **Request assistance**, or **Call Partner** on the wheel. They follow you on foot, take the front seat, watch people you hold and shoot back at someone who fires. A police dog then rides in the back.
+
+## Languages and AI voices
+
+Choose the language in Setup, or on the radio under **Police services → Language**. Setup, menus, notices and records follow it. Map labels and place names stay English.
+
+**Spoken dispatch** uses a Windows voice for the language you chose. If Windows has none, dispatch stays English. Add the language with **speech** in the Windows language settings, then restart the game. English keeps its recorded dispatchers.
+
+**AI voices** are an optional extra, an FFR edition of [Leonida Voices](https://github.com/ssyst3mfr/leonida-voices) by ssyst3m. Setup adds them only if you tick the box.
+
+1. Get your own free Gemini key from Google. Never share it.
+2. In the game, press **F1** (or the `menu_key` in your `LeonidaVoices.ini`) and paste the key. It is stored encrypted for your Windows account.
+3. Look at someone, hold **B** and talk.
+
+Your voice and details of the scene are sent to Google. The conversation text is kept in `mods/LeonidaVoices.log` on your PC. Free keys have a limit, so people may stop answering for a while. Someone FFR is handling can talk, but the voices cannot make them walk away, fight or drive off. They use the name, age and address on their FFR ID, and on duty they know the call or traffic stop from their own side. They may still lie about it. In Spanish, German and Arabic only Gemini works, not Groq. Clear the box in Setup and choose **Update** to remove the voices. Your key and settings stay.
+
 ## Travel and settings
 
 Open **Tools** with the period key to show, copy or log XYZ, copy XYZH with heading in radians, teleport to a waypoint or enter coordinates. Use Ctrl+V to paste coordinates or **Type with D-pad**. Tools moves the occupied vehicle if you are seated. It leaves duty status unchanged.
@@ -182,7 +230,7 @@ The installer includes dispatcher and civilian voice clips and a street table. U
 ## Troubleshooting
 
 - **`getPatterns` missing in `ViceMenu.asi`** — Close the game and run Setup again. If Repair is unavailable, check VODKA’s extra mods folder for duplicate loaders. Reinstall a matching ViceHook and ViceMenu pair or temporarily move the original `ViceMenu.asi` out of the active mods folder. The copy under `Temp` is recreated. A custom DLL stays untouched. Keep ZombieMode and its required runtime separate from ViceMenu.
-- **Radio won't open** — Put the game phone away, tap its back binding and try T again in free roam. Check the latest lines in `mods/Florinida FR.log` for **Florinida FR 1.0.0** and `Input / VODKA` or `Input / LARP`. Check `mods/ViceHook.log` for runtime errors.
+- **Radio won't open** — Put the game phone away, tap its back binding and try T again in free roam. Check the latest lines in `mods/Florinida FR.log` for **Florinida FR 1.1.0** and `Input / VODKA` or `Input / LARP`. Check `mods/ViceHook.log` for runtime errors.
 - **LARP trainer message on VODKA** — Check that Setup updated the folder containing the `vodka.exe` you actually run. In **Mods**, check the optional extra folder for duplicate plugins. Keep a single copy of the updated DLL and matching renderer. Restart the game.
 - **Stalled call** — If all nearby lanes are occupied, leave room for dispatch to retry. You can also stand down and request another call. The 24/7 can remain locked. See [known issues and next fixes](RELEASE-NOTES.md).
 - **Update or uninstall** — Use the same Setup executable. Uninstall keeps your records, settings, logs and the shared ViceHook runtime. The [developer guide](TESTING.md) covers package checks and building from source.

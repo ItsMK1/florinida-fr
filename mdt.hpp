@@ -18,6 +18,25 @@ using Rows = std::vector<Row>;
 struct License {
     Text number,first,last,address,dob,expires,issued,sex,height,licenseClass,restrictions,endorsements;
 };
+// Drawn once per person, so the ID, the MDT and the voice mod agree.
+struct Identity {
+    Text first,last,birth,address; // birth: YYYY-MM-DD
+    int age=0;
+};
+inline Identity drawIdentity(time_t now) {
+    static constexpr const wchar_t* first[]{L"Alex",L"Robin",L"Marisol",L"Casey",L"Drew",L"Jordan",
+        L"Riley",L"Quinn",L"Reese",L"Taylor",L"Avery",L"Jamie",L"Morgan",L"Sam",L"Noel",L"Blair"};
+    static constexpr const wchar_t* last[]{L"Mercer",L"Alvarez",L"Brooks",L"Vega",L"Navarro",L"Banks",
+        L"Cruz",L"Delaney",L"Reed",L"Ward",L"Tran",L"Velez",L"Park",L"Price",L"Rivera",L"Cole"};
+    static constexpr const wchar_t* streets[]{L"Marina Lane",L"Bay Road",L"Causeway Drive",L"Pelican Street"};
+    static thread_local std::mt19937 random(std::random_device{}());
+    tm today{};localtime_s(&today,&now);
+    const int age=25+int(random()%42),month=1+int(random()%12),day=1+int(random()%28);
+    const bool later=month>today.tm_mon+1 || (month==today.tm_mon+1 && day>today.tm_mday); // birthday still to come this year
+    wchar_t birth[24];swprintf_s(birth,L"%04d-%02d-%02d",today.tm_year+1900-age-int(later),month,day);
+    return {first[random()%std::size(first)],last[random()%std::size(last)],birth,
+        std::to_wstring(10+random()%990)+L" "+streets[random()%std::size(streets)]+L", Key Lento",age};
+}
 struct Offense {
     const wchar_t* label;
     int fine;
@@ -57,7 +76,21 @@ inline constexpr Offense offenses[]{
     {L"Illegal gun possession",0},
     {L"Possession of stolen property",0},
     {L"Forged documents",0},
-    {L"Driving under the influence",0}
+    {L"Driving under the influence",0},
+    {L"Street racing",0,L"Saw the driver race"},
+    {L"Reckless driving",0,L"Saw the driver endanger others"},
+    {L"Carjacking",0,L"Saw the driver taken from the car"},
+    {L"Street robbery",0,L"Saw the robbery"},
+    {L"Domestic battery",0},
+    {L"Assault on an officer",0,L"Attacked an officer"},
+    {L"Disorderly conduct",0,L"Saw the disturbance"},
+    {L"Criminal threats",0},
+    {L"Trespassing",0},
+    {L"Public intoxication",0},
+    {L"Child endangerment",0},
+    {L"Driving on a suspended license",0},
+    {L"Obstructing an officer",0},
+    {L"Discharging a firearm in public",0,L"Saw the shots fired"}
 };
 inline constexpr uint64_t criminalCharges() {
     static_assert(std::size(offenses)<=64);
@@ -151,19 +184,14 @@ public:
         }
     }
     // A plate and its simulated registered owner are created together, even across two clients.
-    Text identify(const Text& key,bool plate) {
+    Text identify(const Text& key,bool plate,Text name={}) {
         query("BEGIN IMMEDIATE");
         try {
             Rows rows=plate?query("SELECT owner FROM plates WHERE plate=?",{key})
                            :query("SELECT id FROM people WHERE contact=?",{key});
             Text id;
             if(rows.empty()) {
-                static constexpr const wchar_t* first[]{L"Alex",L"Robin",L"Marisol",L"Casey",L"Drew",L"Jordan",
-                    L"Riley",L"Quinn",L"Reese",L"Taylor",L"Avery",L"Jamie",L"Morgan",L"Sam",L"Noel",L"Blair"};
-                static constexpr const wchar_t* last[]{L"Mercer",L"Alvarez",L"Brooks",L"Vega",L"Navarro",L"Banks",
-                    L"Cruz",L"Delaney",L"Reed",L"Ward",L"Tran",L"Velez",L"Park",L"Price",L"Rivera",L"Cole"};
-                static thread_local std::mt19937 random(std::random_device{}());
-                auto name=Text(first[random()%std::size(first)])+L" "+last[random()%std::size(last)];
+                if(name.empty()) {const auto drawn=drawIdentity(time(nullptr));name=drawn.first+L" "+drawn.last;}
                 query("INSERT INTO people(name,contact) VALUES(?,nullif(?,''))",{name,plate?L"":key});
                 id=std::to_wstring(sqlite3_last_insert_rowid(db));
                 if(plate) query("INSERT INTO plates VALUES(?,?)",{key,id});
@@ -172,7 +200,7 @@ public:
             return id;
         } catch(...) { sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr); throw; }
     }
-    License presentLicense(const Text& person,bool male,unsigned fakePercent=10) {
+    License presentLicense(const Text& person,bool male,unsigned fakePercent=10,const Identity& known=drawIdentity(time(nullptr))) {
         if(fakePercent>100) throw std::invalid_argument("Invalid license probability");
         query("BEGIN IMMEDIATE");
         try {
@@ -188,18 +216,14 @@ public:
                 const auto last=space==Text::npos?Text{}:name.substr(space+1);
                 // Dates and all optional fields are drawn once. Keep the document snapshot
                 // independent of the registry so later corrections can be detected.
-                query("WITH dates AS (SELECT date('now',printf('-%d years',25+abs(random()%42)),"
-                      "printf('-%d days',abs(random()%365))) AS birth,"
+                query("WITH dates AS (SELECT ? AS birth,"
                       "date('now',printf('-%d days',30+abs(random()%2150))) AS issue) "
                       "INSERT INTO license_registry SELECT ?, 'FR-'||upper(hex(randomblob(5))), ?, ?, "
-                      "printf('%d %s, Key Lento',10+abs(random()%990),"
-                      "CASE abs(random()%4) WHEN 0 THEN 'Marina Lane' WHEN 1 THEN 'Bay Road' "
-                      "WHEN 2 THEN 'Causeway Drive' ELSE 'Pelican Street' END),"
-                      "birth,date(issue,'+8 years'),issue,?,printf('%d cm',151+abs(random()%47)),"
+                      "?,birth,date(issue,'+8 years'),issue,?,printf('%d cm',151+abs(random()%47)),"
                       "'D',CASE WHEN abs(random()%5)=0 THEN 'Corrective lenses' ELSE 'None' END,"
                       "CASE WHEN abs(random()%6)=0 THEN 'Motorcycle' ELSE 'None' END FROM dates "
                       "WHERE NOT EXISTS (SELECT 1 FROM license_registry WHERE person=?)",
-                      {person,first,last,male?L"M":L"F",person});
+                      {known.birth,person,first,last,known.address,male?L"M":L"F",person});
                 query("INSERT INTO license_cards SELECT person,number,first,last,address,"
                       "CASE WHEN abs(random()%100)<CAST(? AS INTEGER) THEN date(dob,'-1 year') ELSE dob END,"
                       "expires,issued,sex,height,class,restrictions,endorsements FROM license_registry WHERE person=?",
@@ -220,7 +244,7 @@ public:
                        shown.issued,shown.sex,shown.height,shown.licenseClass,shown.restrictions,shown.endorsements}).empty();
     }
     // Everything not yet used in an earlier arrest of this person. seen: observation bits, by offense index.
-    evidence::Proof proofFor(const Text& person,size_t offense,unsigned seen) {
+    evidence::Proof proofFor(const Text& person,size_t offense,uint64_t seen) {
         evidence::Proof proof;
         for(const auto& r:query("SELECT kind,collected,photo,lawful,witness FROM evidence WHERE person=? AND used IS NULL",{person})) {
             const auto kind=evidence::bit(static_cast<unsigned>(std::stoul(r[0])));
@@ -229,15 +253,15 @@ public:
             if(lawful && r[2]==L"1")proof.photo|=kind;
             proof.witness|=r[4]==L"1";
         }
-        proof.seen=offense<32 && (seen&(1u<<offense));
+        proof.seen=offense<64 && (seen&(1ull<<offense));
         proof.priors=std::stoi(historyCounts(person)[0]);
         return proof;
     }
-    evidence::Finding weigh(const Text& person,size_t offense,unsigned seen) {
+    evidence::Finding weigh(const Text& person,size_t offense,uint64_t seen) {
         return evidence::weigh(offense,proofFor(person,offense,seen));
     }
     // One criminal charge. The strength, and the sentence if guilty, are settled when it is filed.
-    Text file(const Text& person,const Text& plate,size_t offense,unsigned seen,time_t now,unsigned minutes) {
+    Text file(const Text& person,const Text& plate,size_t offense,uint64_t seen,time_t now,unsigned minutes) {
         if(offense>=std::size(offenses) || offenses[offense].fine)throw std::invalid_argument("Unknown criminal charge");
         const auto proof=proofFor(person,offense,seen);
         const auto finding=evidence::weigh(offense,proof);
@@ -254,7 +278,9 @@ public:
     // Everything this officer ever filed: only the player writes cases and citations.
     Text career() {
         const auto r=query("SELECT (SELECT COUNT(*) FROM cases WHERE fine=0),(SELECT COUNT(*) FROM cases WHERE fine=0 AND verdict='Guilty'),"
-                           "(SELECT COUNT(*) FROM citations WHERE warning=0),(SELECT COUNT(*) FROM citations WHERE warning=1)").at(0);
+                           // 0.8.1 filed a ticket as a case only.
+                           "(SELECT COUNT(*) FROM citations WHERE warning=0)+(SELECT COUNT(*) FROM cases WHERE fine>0 AND "
+                           "NOT EXISTS(SELECT 1 FROM citations WHERE case_id=cases.id)),(SELECT COUNT(*) FROM citations WHERE warning=1)").at(0);
         return L"Your totals: "+r[0]+L" charges filed, "+r[1]+L" convictions, "+r[2]+L" tickets, "+r[3]+L" warnings.";
     }
     void addEvidence(const EvidenceEntry& e,time_t now) {
@@ -314,7 +340,7 @@ public:
               {std::to_wstring(now),person,caseId,std::to_wstring(now)});
         return sqlite3_changes(db)==1;
     }
-    void fileBooking(const Text& person,uint64_t charges,unsigned seen,time_t now,unsigned minutes) {
+    void fileBooking(const Text& person,uint64_t charges,uint64_t seen,time_t now,unsigned minutes) {
         if(!charges || (charges&~criminalCharges())) throw std::invalid_argument("Invalid booking charges");
         query("BEGIN IMMEDIATE");
         try {

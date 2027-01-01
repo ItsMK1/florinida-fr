@@ -20,7 +20,7 @@ static void exerciseLightingMenu(){
     while(std::wstring_view(choices(state)[selected].label)!=L"Emergency lighting"){require(selected>0);tap(VK_UP);}
     tap(VK_RETURN);
     // 2026-12-18: two reflected-light settings rows follow the presets.
-    require(menu==Page::Lighting && selected==0 && choices(state).size()==presetCount36+2 && presetCount36==patrol::lightPresetCount);
+    require(menu==Page::Lighting && selected==0 && choices(state).size()==presetCount36+4 && presetCount36==patrol::lightPresetCount);
     // Same names, same order as the companion's preset pack.
     for(unsigned i=0;i<presetCount36;++i){
         const std::string name(presets36[i].name);
@@ -64,7 +64,7 @@ static void exerciseLightingMenu(){
         const Choice* rowsBefore=choices(state).data();
         const wchar_t* offLabel=choices(state)[presetCount36].label;
         for(int i=0;i<3;++i)require(choices(state).data()==rowsBefore && choices(state)[presetCount36].label==offLabel &&
-                                    choices(state).size()==presetCount36+2);
+                                    choices(state).size()==presetCount36+4);
         require(std::wstring_view(offLabel)==L"Reflections: Off" && std::wstring_view(choices(state)[presetCount36+1].label)==L"Light reach: Medium");
         require(GetPrivateProfileIntW(L"Lighting",L"ReflectedBrightness",9,file)==9 && GetPrivateProfileIntW(L"Lighting",L"ReflectedRange",9,file)==9);
         tap(VK_DOWN);

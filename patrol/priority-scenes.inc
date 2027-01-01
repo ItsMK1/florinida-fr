@@ -4,6 +4,7 @@
 #include "shop-bag.inc"
 // Keep the mod-created car identifiable during recovery after tracking ends.
 Vehicle incidentVehicle{};
+bool (*standFloor)(gps::Position,float&)=gps::collisionFloor; // the tests put their own ground here
 struct PriorityScene {
     const TownCall* call=nullptr;
     unsigned generation=0;
@@ -297,9 +298,12 @@ struct PriorityScene {
         return closeTo(me,driver,145.f) && IS_ENTITY_ON_SCREEN(driver) && HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,driver,TRUE,FALSE);
     }
     void trackDriver(Ped me,Ped driver,ULONGLONG now) {
-        bool inSight=IS_ENTITY_ON_SCREEN(driver) && HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,driver,TRUE,FALSE);
+        // Looking the other way does not lose a driver close by, and neither does a car passing between.
+        const bool inSight=(closeTo(me,driver,60.f) || IS_ENTITY_ON_SCREEN(driver)) && HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,driver,TRUE,FALSE) || unitSees(driver);
+        // The marker goes at the same moment (PursuitLocator), so the message and the map never disagree.
+        if(!inSight && hadVisual && now-sightTime<PursuitLocator::keep)return;
         if(inSight) {
-            lastSeen=position(driver); sightTime=now;
+            lastSeen=position(driver); sightTime=now;buffaloLocator.seen(now);
             if(!hadVisual) {instruction=L"Dispatch: visual regained."; report(instruction);}
             // PatrolIntel owns timed road and direction reports for all pursuits.
         } else if(hadVisual) {instruction=L"Visual lost. Search the last known street."; report(instruction);}
@@ -320,11 +324,12 @@ struct PriorityScene {
             for(size_t i=0;i<count;++i) {
                 activeStatus.detained+=results[i]==Result::Cuffed;
                 activeStatus.outstanding+=results[i]==Result::Pending;
+                activeStatus.escaped|=results[i]==Result::Escaped;
             }
         }
     }
     void finish() {
-        medicalScene.finish();
+        medicalScene.finish();storyReset();
         releaseModels();
         exteriorEscape=exteriorBlocked=false;
         insideCrew=2;marketCrew=false;shopMarkerUntil=boardingUntil=0;boardingMask=0;carTries=0;crewCheck={};exitOrders={};
@@ -491,6 +496,12 @@ struct PriorityScene {
         return vh::runtime.exists(occupied) &&
                !vh::invoke<bool>(occupied,point,radius,FALSE,TRUE,TRUE,FALSE,FALSE,Entity{},FALSE);
     }
+    // Room to pull away. A car parked a few metres ahead pins the driver before the chase begins.
+    static bool clearAhead(Vector3 point,float heading){
+        for(float step:{7.f,13.f})
+            if(!clearForBuffalo({point.x-std::sin(heading)*step,point.y+std::cos(heading)*step,point.z,0},2.5f))return false;
+        return true;
+    }
     bool clearRoad(Vector3 anchor,Vector3 here,Vector3& road,float& heading,bool requireRoad=false) {
         constexpr Vector3 probes[]{{},{12.f,0,0,0},{-12.f,0,0,0},{0,12.f,0,0},{0,-12.f,0,0},
                                    {24.f,0,0,0},{-24.f,0,0,0},{0,24.f,0,0},{0,-24.f,0,0},
@@ -501,7 +512,7 @@ struct PriorityScene {
         if(requireRoad)++buffaloAttempts;
         const size_t count=requireRoad?std::size(probes):9;
         // Search inside the arrival radius first. Expand only when those lanes stay full.
-        const float roadLimit=site && buffaloAttempts<=4 ? 40.f : 75.f;
+        const float roadLimit=site && buffaloAttempts<=4 ? 40.f : call->incident==Incident::Pursuit?75.f:60.f;
         // On a failed creation or bad placement, don't keep picking exactly
         // the same node. Prefer the closest probes on the first attempt.
         const auto start=requireRoad?(buffaloAttempts-1)%count:0;
@@ -518,7 +529,9 @@ struct PriorityScene {
                std::hypot(anchor.x-candidate.x,anchor.y-candidate.y)>(requireRoad?roadLimit:45.f) ||
                (requireRoad && std::abs(candidate.z-anchor.z)>5.f)){++invalid;continue;}
             if(distance(here,candidate)<(requireRoad?8.f:4.f)){++tooClose;continue;}
-            if(requireRoad?!clearForBuffalo(candidate,3.5f):vehicleAtPoint(candidate,3.5f)){++blocked;continue;}
+            // On a full street a car with little room is still better than an empty call.
+            if(requireRoad?!clearForBuffalo(candidate,3.5f) || (buffaloAttempts<=8 && !clearAhead(candidate,direction[0])):
+                           vehicleAtPoint(candidate,3.5f)){++blocked;continue;}
             road=candidate;heading=direction[0];return true;
         }
         if(requireRoad && buffaloAttempts%10==1){
@@ -823,7 +836,7 @@ struct PriorityScene {
                 if(site){
                     road={site->point.x,site->point.y,site->z,0};
                     heading=site->heading;
-                    if(distance(here,road)<5.f || !clearForBuffalo(road,3.5f)){
+                    if(distance(here,road)<5.f || !clearForBuffalo(road,3.5f) || !clearAhead(road,heading)){
                         if(++blockedSiteChecks<=2) {
                             if(blockedSiteChecks==1) fleetSample("Stolen car / surveyed point occupied / rechecking");
                             instruction=L"Stolen car location occupied. Checking nearby lanes."; return;
@@ -898,6 +911,7 @@ struct PriorityScene {
             report(instruction);
             return;
         }
+        if(call->incident==Incident::Crash || call->incident==Incident::Assist){roadsideSetup(me,here,anchor);return;}
         actorSetup(me,here,anchor);
     }
     // Someone a caller reported. They wait for the officer or run, once per call. What they carry is up to the search.
@@ -922,6 +936,7 @@ struct PriorityScene {
     }
     // One person attacking civilians: with a knife, or with bare hands in a fight.
     bool attack()const{return call->incident==Incident::Stabbing || call->incident==Incident::Fight;}
+    #include "scene-stories.inc"
     #include "incident-actors.inc"
     void shopWait() {
         if(lastShopWait!=instruction) { reportShop(instruction); lastShopWait=instruction; }
@@ -933,9 +948,11 @@ struct PriorityScene {
             finish(); call=next; generation=shiftId; assignment=job.assignment;
             // Reset these only on reassignment. A seat timeout rebuilds the same car and site.
             carIndex=0;site=nullptr;
-            if(call && (call->incident==Incident::Pursuit || call->incident==Incident::Shooting || call->incident==Incident::Suspicious || attack()))
+            if(call && onStreet(call->incident))
                 site=dispatchSites::find(job.point);
             if(call && call->incident==Incident::Pursuit && job.carIndex<stolen::cars.size())carIndex=job.carIndex;
+            else if(call)carIndex=evidenceDraw(unsigned(stolen::cars.size()));
+            if(call && (call->incident==Incident::Drugs || call->incident==Incident::Domestic)){actorCount=2;nextModel[1]=1;}
             if(call && call->incident==Incident::Shooting){
                 actorCount=std::clamp(job.actorCount,1u,dispatchSites::maxShooters);
                 for(size_t i=0;i<actorCount;++i)nextModel[i]=i%std::size(models);
@@ -987,10 +1004,11 @@ struct PriorityScene {
                     shopPlacementReached=true;
                 }
             }
-            const bool stolenCall=call->incident==Incident::Pursuit;
+            const bool stolenCall=call->incident==Incident::Pursuit || call->incident==Incident::Crash || call->incident==Incident::Assist;
             const bool shots=call->incident==Incident::Shooting;
             const float loadRadius=shots?shotsStreamRadius:stolenCall?stolenStreamRadius:shopStreamRadius();
-            const float spawnRadius=shots?shotsSpawnRadius:stolenCall?stolenSpawnRadius:shopPlacementRadius();
+            // A crash or a stopped car placed on the far side must stay inside the 165 m the officer may be away.
+            const float spawnRadius=shots?shotsSpawnRadius:call->incident==Incident::Pursuit?stolenSpawnRadius:shopPlacementRadius();
             const bool stream=range<=loadRadius && now>=nextStream;
             // Scene placement is independent of the radio's 40 m arrival check.
             const bool place=range<=spawnRadius && now>=retry;
@@ -1094,6 +1112,7 @@ struct PriorityScene {
             } else markers[0].update("",{},"blip_style_objective");
             publish(instruction,complete);return;
         }
+        if(storyCall() && storyTick(me))return;
         const size_t count=actorCount;
         // Stage the group beyond the normal escape radius. Once approached,
         // backing away must not put the encounter back into staging.
@@ -1116,19 +1135,20 @@ struct PriorityScene {
                 if(call->incident==Incident::StoreAlarm)shopPoses[i].release();
                 releasedFromStop[i]=false; result=Result::Pending; runnerMask&=~(1u<<i);surrenderMask&=~(1u<<i);armedMask&=~(1u<<i);
                 if(marketCrew)boardingMask&=~(1u<<i);
-                if(call->incident==Incident::Suspicious && !brokeFree[i] && exists(ped) && !IS_PED_DEAD_OR_DYING(ped,FALSE))result=Result::Cleared;
-                if(call->incident==Incident::Shooting || call->incident==Incident::Fight) {encounterChecks[i]={};encounterChecks[i].released=true;}
+                if(freeToLetGo() && !brokeFree[i] && exists(ped) && !IS_PED_DEAD_OR_DYING(ped,FALSE))result=Result::Cleared;
+                if(call->incident==Incident::Shooting || call->incident==Incident::Fight || storyArmed) {encounterChecks[i]={};encounterChecks[i].released=true;}
             }
             // A wounded actor may recover, be cuffed and enter transport after first being reported down.
-            // A Shots Fired suspect can also be caught after passing the escape boundary.
-            if((result==Result::Down || result==Result::Cleared || (result==Result::Escaped && call->incident==Incident::Shooting)) &&
+            // Anyone can also be caught after passing the escape boundary.
+            if((result==Result::Down || result==Result::Cleared || result==Result::Escaped) &&
                underOrder(ped) && hasCustodyRestraint(ped)) result=Result::Cuffed;
             if(result==Result::Pending) {
                 if(!exists(ped)) result=Result::Escaped;
                 else if(IS_ENTITY_DEAD(ped) || IS_PED_DEAD_OR_DYING(ped,FALSE)){
                     result=Result::Down;
                     char note[128];
-                    sprintf_s(note,"Incident / actor %u down / %.1f m / marker retiring",unsigned(i+1),distance(here,position(ped)));
+                    const bool burning=exists(vehicle) && vh::runtime.exists(0x31DA83C1E4283C8Eull) && vh::invoke<bool>(0x31DA83C1E4283C8Eull,vehicle);
+                    sprintf_s(note,"Incident / actor %u down / %.1f m / marker retiring%s",unsigned(i+1),distance(here,position(ped)),burning?" / car on fire":"");
                     fleetSample(note);
                 }
                 else if(hasCustodyRestraint(ped)) result=Result::Cuffed;
@@ -1136,7 +1156,7 @@ struct PriorityScene {
                     if(driverWaiting) { lastSeen=position(ped); sightTime=GetTickCount64(); }
                     else {
                         trackDriver(me,ped,GetTickCount64());
-                        if(!hadVisual && GetTickCount64()-sightTime>=30000) result=Result::Escaped;
+                        if(!hadVisual && GetTickCount64()-sightTime>=escapeAfter(me,ped)) result=Result::Escaped;
                     }
                 } else {
                     // The crew can now appear outside the usual escape radius.
@@ -1169,7 +1189,7 @@ struct PriorityScene {
             if((call->incident==Incident::StoreAlarm && shopMarkerExpired(GetTickCount64())) ||
                (call->incident==Incident::Pursuit && buffaloLocator.expired(ped,GetTickCount64())))
                 markers[i].update("",{},"blip_style_objective");
-            else markers[i].update(call->incident==Incident::Shooting?"Armed suspect":call->incident==Incident::Stabbing?"Stabbing suspect":call->incident==Incident::Fight?"Attacker":call->incident==Incident::Suspicious?"Reported person":
+            else markers[i].update(storyCall()?storyMarker(i):call->incident==Incident::Shooting?"Armed suspect":call->incident==Incident::Stabbing?"Stabbing suspect":call->incident==Incident::Fight?"Attacker":call->incident==Incident::Suspicious?"Reported person":
                               call->incident==Incident::Pursuit?(driverWaiting?isHitAndRun(call->id)?"Hit and run car":"Stolen car":hadVisual?"Fleeing driver":"Driver last seen"):
                               i==insideCrew?"Getaway driver":i==2?"Store suspect 3":i?"Store suspect 2":"Store suspect 1",
                               trackedPoint,"blip_style_objective",false,nullptr,true);
@@ -1179,7 +1199,7 @@ struct PriorityScene {
                     sceneCompliance[i].confirmed=false;
                     if(i==runnerSlot())loot.drop();
                 }
-                if(call->incident==Incident::Suspicious)brokeFree[i]=false; // caught again: letting them go ends the call
+                if(freeToLetGo())brokeFree[i]=false; // caught again: letting them go ends the call
                 continue;
             }
             // Broke out of an arrest: running on its own flee task. No scene
@@ -1195,7 +1215,7 @@ struct PriorityScene {
             }
             const bool stabbing=attack();
             const auto target=stabbing?actorTarget:me;
-            if(!(documentedCombat&(1u<<i)) && (stabbing || call->incident==Incident::StoreAlarm || call->incident==Incident::Shooting) &&
+            if(!(documentedCombat&(1u<<i)) && (stabbing || storyArmed || call->incident==Incident::StoreAlarm || call->incident==Incident::Shooting) &&
                (stabbing?exists(target):IS_PED_ARMED(ped,4)!=0) && vh::runtime.exists(0x9959D871B7A60E03ull) &&
                vh::invoke<bool>(0x9959D871B7A60E03ull,ped,target) && visual(me,ped)){
                 witnessed(ped,(1u<<6)|(call->incident==Incident::StoreAlarm?(1u<<5):0u));
@@ -1237,7 +1257,7 @@ struct PriorityScene {
                 driverWaiting=false; driveIssued=true; buffaloLocator.start(ped,vehicle,GetTickCount64());
                 if(seated) {
                     const bool crash=isHitAndRun(call->id);
-                    flight.start(ped,vehicle,me,GetTickCount64(),(1u<<(crash?11:3))|(1u<<4));
+                    flight.start(ped,vehicle,me,GetTickCount64(),(1ull<<(crash?11:isCarjacking(call->id)?35:3))|(1u<<4));
                     instruction=crash?L"The driver is fleeing! Keep them in sight.":L"Stolen car fleeing! Keep the driver in sight.";
                     report(instruction);
                 } else if(exists(vehicle) && vh::runtime.exists(handbrake)) vh::invoke<void>(handbrake,vehicle,FALSE);
@@ -1260,7 +1280,7 @@ struct PriorityScene {
             }
             if(call->incident==Incident::Pursuit && !driveIssued && !driverWaiting && !driverSurrenders)
                 flight.foot.update(ped,me,GetTickCount64());
-            if(shotsContact || attack())actorTick(i,me,ped);
+            if(shotsContact || attack() || storyArmed)actorTick(i,me,ped);
             if(call->incident==Incident::Suspicious)personTick(me,ped);
         }
         if(!finished) {
@@ -1271,7 +1291,15 @@ struct PriorityScene {
         if(call->incident==Incident::StoreAlarm)shopAlarm.stop();
         bool down=false,escaped=false;
         for(size_t i=0;i<count;++i) { down|=results[i]==Result::Down; escaped|=results[i]==Result::Escaped; }
-        if(count==1 && results[0]==Result::Cleared) publish(L"No arrest made. The person was let go.",true);
+        // Nobody fled: the officer drove off. A lookout would keep the call open.
+        if(escaped && waitsForOfficer()){
+            for(auto& r:results)if(r==Result::Escaped)r=Result::Cleared;
+            if(!storyEnd)storyEnd=L"You left the scene. Another unit took the call.";
+        }
+        if(storyEnd)publish(storyEnd,true);
+        else if(count==2 && results[0]==Result::Cleared && results[1]==Result::Cleared)publish(L"No arrests made. Both people were let go.",true);
+        else if(count==2 && call->incident==Incident::Drugs)publish(escaped?L"Drug call closed. One or more people got away.":L"Drug call closed. Everyone is accounted for.",true);
+        else if(count==1 && results[0]==Result::Cleared) publish(L"No arrest made. The person was let go.",true);
         else if(count==1) publish(escaped?L"Suspect escaped. Dispatch issued a lookout.":down?L"Suspect down. Dispatch notified.":L"Suspect in custody.",true);
         else if(call->incident==Incident::Shooting || count>2)
             publish(escaped?L"Scene cleared. Lookout issued for escaped suspects.":down?L"Suspects accounted for. Check for injuries.":L"All suspects in custody.",true);

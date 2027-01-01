@@ -106,9 +106,11 @@ static void checkBank() {
     render(Script{{{"unit-alpha",75},{"letter-1",75},{"unit-arrival"}}},"out/patrol-test/arrival.wav");
     render(Script{{{"intel-move",75},{"intel-n",75},{"intel-gas",75},{"intel-Black"}}},"out/patrol-test/update.wav");
     puts("All three callsigns rendered welcome, five acceptances, pursuit, custody, Code 4, sign-off, five service replies, on scene, traffic stop, four alternates and three status lines; eight chatter lines rendered.");
+    // Calls added since 0.8.2 have one line for every place, without a near-street clip.
+    const auto laterCall=[](const TownCall& c){return c.incident>=Incident::Fight || isHitAndRun(c.id) || isOfficerDown(c.id) || isFloridaMan(c.id) || isPursuitAssist(c.id) || isCarjacking(c.id);};
     unsigned active=0;
     for(auto call:keyLentoCalls) {
-        if(call.incident==Incident::Report || call.incident>=Incident::Fight || isHitAndRun(call.id))continue; // the newer calls have no recorded line
+        if(call.incident==Incident::Report || laterCall(call))continue; // the newer calls have no recorded line
         ++active;
         for(auto site:{L"Arrow Gas / Route 1",L"Key Lento"}) {
             call.location=site;
@@ -125,7 +127,7 @@ static void checkBank() {
     unsigned awayOffers=0;
     for(auto call:keyLentoCalls) {
         if(call.incident==Incident::Report)continue;
-        if(call.incident>=Incident::Fight || isHitAndRun(call.id)){call.location=L"Key Lento";render(callScript(call));}
+        if(laterCall(call)){call.location=L"Key Lento";render(callScript(call));}
         if(call.incident==Incident::Medical)continue;
         if(call.incident==Incident::StoreAlarm)
             for(const auto& shop:dispatchSites::stateShops){call.destination=shop.site.point;call.location=shop.name;render(callScript(call));++awayOffers;}
@@ -138,7 +140,7 @@ static void checkBank() {
     // 0.7.0: offers at every surveyed point end with the near-street clip; the gas site names its own road.
     unsigned nearOffers=0;
     for(auto call:keyLentoCalls) {
-        if(call.incident==Incident::Report || call.incident>=Incident::Fight || isHitAndRun(call.id))continue; // the newer calls have no recorded line
+        if(call.incident==Incident::Report || laterCall(call))continue; // the newer calls have no recorded line
         call.location=L"Key Lento";
         for(const auto& site:dispatchSites::sites) {
             call.destination=site.point;

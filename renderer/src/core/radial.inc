@@ -130,7 +130,12 @@ void DrawRadial(Chain& c, ImDrawList* dl, const draw::Radial& w, float W, float 
         const auto& slot = w.slots[i];
         const ImU32 ink = slot.enabled ? kInk : kInkOff;
         const ImVec2 mid = at(i * kStep, (rIn + R) * .5f);
-        const Fit fit = Wrap(bold, slot.label, R * .064f, R * .05f, maxW);
+        Fit fit = Wrap(bold, slot.label, R * .064f, R * .05f, maxW);
+        // Arabic arrives in screen order (letters U+FE70 to U+FEFF, so EF B9 to EF BB): its first words end the text.
+        bool arabic = false;
+        for (size_t k = 0; k + 1 < slot.label.size(); ++k)
+            arabic |= slot.label[k] == '\xEF' && slot.label[k + 1] >= '\xB9' && slot.label[k + 1] <= '\xBB';
+        if (arabic && fit.lines == 2) { std::swap(fit.b[0], fit.b[1]); std::swap(fit.e[0], fit.e[1]); }
         const float lineH = fit.size * 1.05f;
         const bool glyph = slot.icon != FlorinidaIconNone && slot.icon < FlorinidaIconCount;
         const float blockH = (glyph ? 2 * s + gapI : 0) + fit.lines * lineH;

@@ -73,7 +73,7 @@ void resetActors() {
 }
 
 void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
-    const bool stabbing=attack();
+    const bool stabbing=withBystanders();
     const size_t total=stabbing?1+incidentCivilians.size():actorCount;
     if(std::hypot(anchor.x-arrowForecourt.x,anchor.y-arrowForecourt.y)<25.f)
         anchor=arrowForecourt;
@@ -105,12 +105,13 @@ void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
     if(nearby)++nearbyPasses;
     const bool onScene=exteriorEscape && std::hypot(here.x-anchor.x,here.y-anchor.y)<=exteriorCheckRadius;
     if(!onScene)modelDeadline=0;
+    const bool pair=stabbing || call->incident==Incident::Drugs || call->incident==Incident::Domestic; // both have a part
     // Settle for the actors already standing when slot can't be filled.
     auto startWithPlaced=[&](size_t slot,const char* why) {
         // Never advertise missing actors or start a stabbing without a civilian.
         size_t standing=filled;
         if(!stabbing) for(size_t j=slot+1;j<total;++j) if(exists(incidentPeds[j])) ++standing;
-        if(standing<(stabbing?2u:1u)) return false;
+        if(standing<(pair?2u:1u)) return false;
         char note[100];
         sprintf_s(note,"Incident / %s / placed %u of %u characters",why,unsigned(standing),unsigned(total));
         fleetSample(note);
@@ -155,8 +156,10 @@ void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
             if(!found && distance(here,spot)>=3.f) walked=here;
         }
         // The map can offer a single landing. Stand the others beside someone already there: spawn() checks the ground.
-        // Without this a fight or stabbing waited forever for its second person, and the call looked empty.
-        for(unsigned n=0;!found && stabbing && filled && n<8;++n) {
+        // Without this a fight or stabbing waited forever for its second person, and the call looked empty. Shots fired
+        // began with one suspect of three. It stops trying after 6 s and starts with the people it has.
+        const bool besideOthers=pair || (nearby && !exteriorEscape && nearbyPasses<=12);
+        for(unsigned n=0;!found && besideOthers && filled && n<8;++n) {
             const auto& beside=placed[n%filled];
             const float angle=.7853982f*float(n)+.39f*float(placementPass-1);
             spot={beside.x+2.3f*std::cos(angle),beside.y+2.3f*std::sin(angle),beside.z,0};
@@ -205,6 +208,8 @@ void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
     started=true;
     if(call->incident==Incident::Suspicious)reportedPerson=incidentPeds[0];
     if(exteriorEscape)return; // Exterior roles use the robbery reaction and custody path.
+    storyStarted(me);
+    if(storyCall()){report(instruction);return;}
     instruction=call->incident==Incident::Suspicious?L"Reported person located.":call->incident==Incident::Fight?L"Fight located. Stop the attacker.":stabbing?L"Knife incident located. Protect the civilians.":
         actorCount>1?L"Multiple suspects located. Account for each suspect.":L"Shots fired suspect located.";
     report(instruction);
@@ -212,7 +217,7 @@ void actorSetup(Ped me,Vector3 here,Vector3 anchor) {
 
 void actorTick(size_t i,Ped me,Ped ped) {
     const bool stabbing=attack(),fists=call->incident==Incident::Fight;
-    if(!stabbing && call->incident!=Incident::Shooting)return;
+    if(!stabbing && call->incident!=Incident::Shooting && !storyArmed)return;
     const unsigned bit=1u<<i;
     if((surrenderMask&bit) || ped==pickupPassenger || !exists(ped) || IS_PED_DEAD_OR_DYING(ped,FALSE) ||
        hasCustodyRestraint(ped) || underOrder(ped)){fightRoles[i].restore();return;}
@@ -230,7 +235,8 @@ void actorTick(size_t i,Ped me,Ped ped) {
         if(vh::invoke<bool>(inCombat,ped,me)){check.officer=me;return;}
         // The player's character changed. The old order targets someone else,
         // so reissue it once against the current officer.
-        const bool newOfficer=check.officer!=me;
+        const bool newOfficer=check.officer!=me && !(isFloridaMan(call->id) && exists(check.officer) && !IS_PED_DEAD_OR_DYING(check.officer,FALSE) && !closeTo(me,ped,30.f));
+        if(!newOfficer && check.officer!=me)return; // still busy with a bystander
         if(!newOfficer && (!vh::runtime.exists(FootFlight::fleeing) || !vh::invoke<bool>(FootFlight::fleeing,ped)))return;
         // The flight flag can outlast a surrender, a native arrest or a fall.
         if(taskRunning(ped,97) || taskRunning(ped,106) || detained(ped) || Escort::downed(ped))return;
@@ -259,6 +265,9 @@ void actorTick(size_t i,Ped me,Ped ped) {
         instruction=L"Suspect surrendering. Approach to cuff.";
     };
     Ped target=me;
+    // The machine gunner fires at bystanders until the officer is close or nobody is left.
+    if(isFloridaMan(call->id) && !closeTo(me,ped,30.f))
+        for(auto person:incidentCivilians)if(exists(person) && !IS_PED_DEAD_OR_DYING(person,FALSE) && closeTo(ped,person,40.f)){target=person;break;}
     if(stabbing) {
         // Never direct a task at an unrelated ambient NPC, the officer or a
         // prisoner. Stop once the scene's own civilians are no longer available.
@@ -283,10 +292,11 @@ void actorTick(size_t i,Ped me,Ped ped) {
     if(!inventory.deadline) {
         static std::mt19937 rng(std::random_device{}());
         inventory.item=stabbing?knifePreset:shotPresets[std::uniform_int_distribution<size_t>(0,std::size(shotPresets)-1)(rng)];
+        if(isFloridaMan(call->id) || (isOfficerDown(call->id) && !i && rng()%3==0))inventory.item=heavyGun;
         inventory.deadline=now+3000;
         if(!IS_WEAPON_VALID(inventory.item)) inventory.item=0;
         if(!inventory.item || (!owns(inventory.item) &&
-           !gps::queueWeapon(ped,inventory.item,stabbing?0u:24u))) inventory.deadline=now;
+           !gps::queueWeapon(ped,inventory.item,stabbing?0u:inventory.item==heavyGun?200u:24u))) inventory.deadline=now;
     }
     if(!owns(inventory.item) && !stabbing && !inventory.fallback && now>=inventory.deadline) {
         // Preserve the working collection path for installations where the
@@ -309,7 +319,7 @@ void actorTick(size_t i,Ped me,Ped ped) {
     if(!stabbing)fightRoles[i].take(ped,i);
     TASK_COMBAT_PED(ped,target,0,0,0,0);
     if(stabbing)actorTarget=target;
-    else {encounterChecks[i].next=now+1500;encounterChecks[i].officer=me;}
+    else {encounterChecks[i].next=now+1500;encounterChecks[i].officer=target;}
     if(!combatIssued) {
         instruction=stabbing?L"Knife attack in progress. Protect the civilians.":L"Shots fired. Resolve the encounter.";
         report(instruction);

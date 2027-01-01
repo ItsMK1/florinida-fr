@@ -1,4 +1,6 @@
 // Operates on the patrol script fiber. Only a civilian driving in front of the officer is eligible.
+bool offenderHolds(Entity e);    // bad-drivers.inc: claimed by us, free to pull over
+void offenderHandOver(Entity e);
 struct TrafficStop {
     Vehicle vehicle{};
     Ped driver{},owner{},contact{};
@@ -92,7 +94,7 @@ struct TrafficStop {
         float best=36.f,nearestAt=36.f;
         for(auto car:transportCandidates(me,position(me),refresh)) {
             if(car==cruiser || !exists(car) || IS_ENTITY_DEAD(car)) continue;
-            const bool barred=forStop && (car==reservedTransportCar() || IS_ENTITY_A_MISSION_ENTITY(car));
+            const bool barred=forStop && (car==reservedTransportCar() || (IS_ENTITY_A_MISSION_ENTITY(car) && !offenderHolds(car)));
             if(barred && !plate) continue;
             const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(cruiser,position(car));
             if(!ahead(local)) continue;
@@ -104,7 +106,7 @@ struct TrafficStop {
             }
             auto ped=GET_PED_IN_VEHICLE_SEAT(car,-1);
             if(forStop && (!exists(ped) || IS_PED_A_PLAYER(ped) || !IS_PED_HUMAN(ped) || IS_PED_DEAD_OR_DYING(ped,FALSE) ||
-               IS_ENTITY_A_MISSION_ENTITY(ped) || underOrder(ped) || isIncidentPed(ped))) continue;
+               (IS_ENTITY_A_MISSION_ENTITY(ped) && !offenderHolds(ped)) || underOrder(ped) || isIncidentPed(ped))) continue;
             target={car,ped}; best=local.y;
         }
         if(plate) *plate=nearest;
@@ -1037,7 +1039,9 @@ struct TrafficStop {
             }
             kerbedWide=wide;mountsKerb=astride;
             wide=wide || openStrip;
-            if(wide){
+            // A low kerb is the edge itself: further out, all four wheels stood on the pavement. Before a junction the
+            // lane beside it may be an unmapped turn lane, so there the full step out stays.
+            if(wide && (!astride || junctionNear(edge,course))){
                 // Too steep already at the least placement: no need to measure further right.
                 const auto least=mergeLocal(target,at);
                 if(least.y<slope*least.x){problemDetail[0]=0;stripWhy=stripMerge;return -1;}
@@ -1089,7 +1093,7 @@ struct TrafficStop {
                     fleetSample(no);closed[closedNext++%closed.size()]={pick.at,tickAt+4000};pick={};
                 }
             }
-            else if(pick.valid){
+            else if(pick.valid && (!planned || planningMove)){ // choosePlanned() measured its own way in
                 const auto from=position(target);
                 const auto skip=GET_VEHICLE_PED_IS_USING(owner,FALSE);
                 const float speed=GET_ENTITY_SPEED(target);
@@ -1797,6 +1801,7 @@ struct TrafficStop {
             const auto details=describePlate(target,plate);
             reportUnit(L"Traffic stop / "+plate+L" / "+details.color+L" "+details.make+L" "+details.model);
         }
+        offenderHandOver(target);
         vehicle=target; driver=closest; owner=me; generation=shiftId; pursuit=flee; startAt=position(target);
         {std::lock_guard<std::mutex> lock(gate); activeTrafficStop=true;}
         lastProgress=GetTickCount64();deadline=lastProgress+searchLimit;nextCheck=0;parked=false;crept=false;creepUntil=0;
@@ -1921,9 +1926,9 @@ struct TrafficStop {
                 flight.foot.begin(driver,me,now); leftVehicle=true;trafficLocator.vehicle={};
             }
             if(leftVehicle)flight.foot.update(driver,me,now);
-            const bool seen=HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,driver,TRUE,FALSE);
-            if(seen){lastPoint=position(driver); lastSeen=now;}
-            else if(now-lastSeen>=30000){report(end(L"Traffic pursuit ended. Driver escaped."));return;}
+            const bool seen=HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,driver,TRUE,FALSE) || unitSees(driver);
+            if(seen){lastPoint=position(driver); lastSeen=now;trafficLocator.seen(now);}
+            else if(now-lastSeen>=escapeAfter(me,driver)){report(end(L"Traffic pursuit ended. Driver escaped."));return;}
             if(trafficLocator.expired(driver,now)) pursuitMarker.update("",{},"blip_style_objective");
             else pursuitMarker.update(seen?"Traffic stop runner":"Driver last seen",lastPoint,"blip_style_objective",false,nullptr,true);
             return;
@@ -2096,6 +2101,9 @@ struct TrafficStop {
                             char what[96];
                             sprintf_s(what,"target lost / merge %.1f m right in %.1f m, no new point",merge.x,merge.y);
                             stopLine(what,at);
+                            // Its order still led to the lost place: follow traffic meanwhile, as rejectStop() does.
+                            cruise=(std::max)(cruise,5.f);
+                            TASK_VEHICLE_DRIVE_WANDER(driver,vehicle,cruise,driveFlags(),FALSE);
                         }
                     }
                     if(hasShoulder)approachCurb(driver,vehicle);
@@ -2174,7 +2182,7 @@ struct TrafficStop {
                         }
                         yieldSince=0;
                         vh::invoke<void>(park,driver,vehicle,curb,roadHeading,1,parkAngle,TRUE);
-                        parking=true;indicateRight(true);
+                        parking=true;laneHold=false;indicateRight(true); // held or not before, the way in is watched from here
                         if(!directSpent){directSpent=true;directPark=now;} // once per command
                         char what[96];sprintf_s(what,"park issued / %.1f m/s, due at %.1f m",speed,commitAt);
                         stopLine(what,at);

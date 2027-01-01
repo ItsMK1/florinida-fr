@@ -1,0 +1,70 @@
+Florinida FR Setup {0}	إعداد Florinida FR {0}
+Folder of your runner	مجلد مشغل اللعبة
+Release notes for {0}	ملاحظات الإصدار {0}
+Release notes	ملاحظات الإصدار
+Browse…	استعراض…
+Language	اللغة
+Add AI voices (optional). You talk to people with your microphone. Needs your own free Gemini key. What you say is sent to Google.	إضافة أصوات الذكاء الاصطناعي (اختياري). تتحدث مع الناس عبر الميكروفون. تحتاج إلى مفتاح Gemini مجاني خاص بك. يتم إرسال ما تقوله إلى Google.
+Install	تثبيت
+Update	تحديث
+Uninstall	إلغاء التثبيت
+Repair	إصلاح
+Confirm	تأكيد
+Cancel	إلغاء الأمر
+Close	إغلاق
+Create bug report…	إنشاء تقرير خطأ…
+Remove Florinida FR from the selected folder? Confirm to remove the plugin, HUD, VIbrant FR companion and the AI voices added by Setup. Your settings, MDT records and shared runtime will be kept.	هل تريد إزالة Florinida FR من المجلد المحدد؟ اضغط على "تأكيد" لإزالة الإضافة وواجهة العرض وملحق VIbrant FR وأصوات الذكاء الاصطناعي التي أضافها برنامج الإعداد. سيتم الاحتفاظ بإعداداتك وسجلات حاسوب الدورية ومكون ViceHook المشترك.
+Multiple installations found. Select the one you want.	تم العثور على أكثر من نسخة مثبتة. حدد النسخة التي تريدها.
+Choose the folder of your runner: LARP, LARP Frontier, VODKA, Vodka Continued, Suspect, Darner, VIctory Bogdy, Mandy, Clancy or Tequila.	اختر مجلد مشغل اللعبة: LARP أو LARP Frontier أو VODKA أو Vodka Continued أو Suspect أو Darner أو VIctory Bogdy أو Mandy أو Clancy أو Tequila.
+ViceMenu detected. Setup will check ViceHook and ask before replacing a shared DLL.	تم العثور على ViceMenu. سيفحص برنامج الإعداد ViceHook ويسألك قبل استبدال أي ملف DLL مشترك.
+Setup will keep your existing ViceHook.	سيحتفظ برنامج الإعداد بنسخة ViceHook الموجودة لديك.
+Setup will download and verify ViceHook 0.15.0 (VISE, for VIbrant FR), unless the extra mods folder already has it.	سيقوم برنامج الإعداد بتنزيل ViceHook 0.15.0 مع VISE من أجل VIbrant FR والتحقق منه، إلا إذا كان موجودا في مجلد المودات الإضافي.
+Setup will download and verify ViceHook {0}.	سيقوم برنامج الإعداد بتنزيل ViceHook {0} والتحقق منه.
+{0} detected. Close the game and launcher before installing.	تم العثور على {0}. أغلق اللعبة والمشغل قبل التثبيت.
+{0} detected. Close the game and launcher before updating or uninstalling.	تم العثور على {0}. أغلق اللعبة والمشغل قبل التحديث أو إلغاء التثبيت.
+Setup enables trainer input in env.ini unless you already set a preference.	يقوم برنامج الإعداد بتفعيل مفاتيح أداة Trainer في env.ini إلا إذا كنت قد حددت اختيارك من قبل.
+Install in progress…	جار التثبيت…
+Update in progress…	جار التحديث…
+Uninstall in progress…	جار إلغاء التثبيت…
+Install failed. {0}	فشل التثبيت. {0}
+Update failed. {0}	فشل التحديث. {0}
+Uninstall failed. {0}	فشل إلغاء التثبيت. {0}
+Uninstalled. Settings, records and shared runtime kept.	تم إلغاء التثبيت. تم الاحتفاظ بالإعدادات والسجلات ومكون ViceHook المشترك.
+Installed {0}.	تم تثبيت الإصدار {0}.
+Updated to {0}.	تم التحديث إلى الإصدار {0}.
+ViceHook 0.9.1 installed. The old DLL is in mods as a .bak file.	تم تثبيت ViceHook 0.9.1. ملف DLL القديم محفوظ في مجلد mods بامتداد bak.
+Enable native mods in VODKA. Check the extra mods folder for duplicate copies before launching.	قم بتفعيل المودات الأصلية (native mods) في VODKA. قبل تشغيل اللعبة، تأكد من عدم وجود نسخ مكررة في مجلد المودات الإضافي.
+Start LARP Frontier and press T in free roam.	شغل LARP Frontier واضغط على T في وضع التجوال الحر.
+Start the game the way you usually do.	شغل اللعبة بالطريقة المعتادة.
+Voices: press F1 in the game to add your Gemini key, then hold B to talk.	الأصوات: اضغط على F1 داخل اللعبة لإضافة مفتاح Gemini، ثم اضغط مطولا على B للتحدث.
+No game folder is selected, so the report will have no log and will be hard to act on. Select your game folder first.	لم يتم تحديد مجلد اللعبة، لذلك لن يحتوي التقرير على سجل وستصعب الاستفادة منه. حدد مجلد اللعبة أولا.
+Create it without a log anyway?	هل تريد إنشاءه بدون سجل على أي حال؟
+Review bug report	مراجعة تقرير الخطأ
+Report	التقرير
+GitHub issue title	عنوان البلاغ على GitHub
+Save report…	حفظ التقرير…
+Copy	نسخ
+Submit to GitHub	إرسال إلى GitHub
+Save full diagnostics…	حفظ التشخيص الكامل…
+Review the title and report. Submit to GitHub opens them in your browser for final review and posting.	راجع العنوان والتقرير. يفتح زر "إرسال إلى GitHub" الاثنين في المتصفح للمراجعة الأخيرة قبل النشر.
+Recent log lines are shown; full diagnostics can be saved.	تظهر هنا آخر أسطر السجل فقط، ويمكنك حفظ التشخيص الكامل.
+Enter a title and report that fit in a browser link. Shorten long text or save the report to attach on GitHub.	يجب أن يتسع رابط المتصفح للعنوان والتقرير. اختصر النص أو احفظ التقرير لإرفاقه على GitHub.
+Could not open the browser. {0}	تعذر فتح المتصفح. {0}
+Text report	تقرير نصي
+The language could not be saved. Choose it in the radio instead.	تعذر حفظ اللغة. اخترها من اللاسلكي داخل اللعبة.
+Close the game in the selected installation and try again.	أغلق اللعبة في النسخة المحددة ثم حاول مجددا.
+Select a launcher folder with a regular mods directory.	حدد مجلد مشغل يكون مجلد mods فيه مجلدا عاديا وليس رابطا.
+Move the old TKFR.dll out of mods, then run the installer again.	انقل ملف TKFR.dll القديم خارج مجلد mods، ثم شغل برنامج الإعداد مجددا.
+This package has no voices.	لا تحتوي هذه الحزمة على الأصوات.
+Florinida FR is already installed. Choose Update.	تم تثبيت Florinida FR من قبل. اختر "تحديث".
+Florinida FR is not installed in this folder.	لم يتم تثبيت Florinida FR في هذا المجلد.
+VODKA loads ViceHook from the extra mods folder first. Check both mods folders and keep one matching ViceHook and ViceMenu pair together.	يحمل VODKA نسخة ViceHook من مجلد المودات الإضافي أولا. افحص مجلدي المودات واحتفظ بنسختين متوافقتين من ViceHook وViceMenu معا في مجلد واحد.
+ViceHook is disabled. Enable it in the launcher before installing Florinida FR.	تم تعطيل ViceHook. قم بتفعيله في المشغل قبل تثبيت Florinida FR.
+Unrecognized ViceMenu.asi. Install a matching ViceHook and ViceMenu pair or temporarily move ViceMenu.asi out of mods.	لم يتم التعرف على ViceMenu.asi. ثبت إصدارين متوافقين من ViceHook وViceMenu أو انقل ViceMenu.asi مؤقتا خارج مجلد mods.
+Setup cannot verify this ViceHook.dll with ViceMenu.asi. Reinstall a matching pair from ViceHook or temporarily move ViceMenu.asi out of mods.	يتعذر على برنامج الإعداد التحقق من توافق ViceHook.dll مع ViceMenu.asi. أعد تثبيت الملفين من إصدار ViceHook نفسه أو انقل ViceMenu.asi مؤقتا خارج مجلد mods.
+ZombieMode.asi needs its own ViceHook. Keep it in a separate installation from ViceMenu. Setup left the runtime unchanged.	يحتاج ZombieMode.asi إلى نسخة ViceHook خاصة به. ضعه في نسخة لعبة منفصلة عن ViceMenu. لم يغير برنامج الإعداد ViceHook.
+ViceHook repair available. ViceMenu requires a newer ViceHook. Choose Repair to back up the old DLL in mods, install verified ViceHook 0.9.1 and continue. Other mods also share this DLL.	يمكن إصلاح ViceHook. يتطلب ViceMenu إصدارا أحدث من ViceHook. اختر "إصلاح" لحفظ نسخة احتياطية من ملف DLL القديم في مجلد mods وتثبيت ViceHook 0.9.1 الموثوق ثم المتابعة. تستخدم مودات أخرى هذا الملف أيضا.
+Offline ViceHook runtime checksum mismatch.	ملف ViceHook المحدد ليس الملف المتوقع. المجموع الاختباري غير مطابق.
+Release checksum mismatch.	الملف الذي تم تنزيله ليس الملف المتوقع. المجموع الاختباري غير مطابق.
+Runtime checksum mismatch.	ملف ViceHook الذي تم تنزيله ليس الملف المتوقع. المجموع الاختباري غير مطابق.
+ViceHook changed during setup. Check the mods folder and try again.	تغير ViceHook أثناء الإعداد. افحص مجلد mods وحاول مجددا.

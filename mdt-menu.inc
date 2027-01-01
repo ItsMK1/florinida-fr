@@ -73,11 +73,11 @@ static bool onFootScreen() {
 static bool editing(){return !pages.empty() && (screen()==Screen::Name || screen()==Screen::Plate);}
 static void add(Text label,Command cmd,Text value={}){items.push_back({std::move(label),cmd,std::move(value)});}
 static void go(Screen next,Text value={}){pages.push_back({next,std::move(value)});}
-static unsigned observedFor(const Text& holder){
+static uint64_t observedFor(const Text& holder){
     for(const auto& contact:knownContacts)if(contact.second==holder)return patrol::observedCharges(contact.first);
     return 0;
 }
-static Text strengthOf(const Text& holder,size_t index,unsigned seen) {
+static Text strengthOf(const Text& holder,size_t index,uint64_t seen) {
     const auto finding=db.weigh(holder,index,seen);
     return finding.strength()+(finding.missing.empty() || finding.score>=70?Text{}:L". Missing: "+finding.missing);
 }
@@ -249,6 +249,9 @@ static void build() {
         case Screen::Tickets:
             heading=draft.warning?L"WRITTEN WARNING":L"TRAFFIC CITATION";
             summary=draft.warning?L"Minor violations only. No fine and no court.":L"Choose the kind of violation.";
+            if(const int seen=patrol::seenViolation();seen>=0 && (violations::list[seen].warn || !draft.warning))
+                add(Text(L"You saw: ")+violations::list[seen].label+(draft.warning?Text{}:L"  $"+std::to_wstring(violations::list[seen].fine)),
+                    Command::Violation,std::to_wstring(seen));
             for(size_t g=0;g<std::size(violations::groups);++g)add(violations::groups[g],Command::ScreenLink,
                 std::to_wstring(int(Screen::Violations))+L" "+std::to_wstring(g));
             break;
@@ -379,7 +382,8 @@ static Text identifyContact(Ped ped) {
     if(!ped.valid()) return {};
     for(const auto& contact:knownContacts) if(contact.first==ped) return contact.second;
     auto token=db.query("SELECT hex(randomblob(16))").at(0)[0];
-    auto id=db.identify(token,false);
+    const auto known=patrol::identityOf(ped);
+    auto id=db.identify(token,false,known.first+L" "+known.last);
     knownContacts.emplace_back(ped,id);
     return id;
 }
@@ -401,7 +405,7 @@ static void receiveLicense(const patrol::PresentedSubject& subject) {
     try {
         db.open(directory+L"Florinida FR-records.sqlite3");
         auto holder=identifyContact(subject.ped);
-        auto document=db.presentLicense(holder,subject.male);
+        auto document=db.presentLicense(holder,subject.male,10,patrol::identityOf(subject.ped));
         heldLicense=HeldLicense{subject,std::move(holder),std::move(document)};
         record(subject.portrait?"MDT / license presented / portrait acquired":"MDT / license presented / portrait unavailable");
         if(byRadio){runLicense(true);return;}
@@ -474,7 +478,11 @@ static void checkPlate(const Text& key,const patrol::PlateScan& scan={}) {
     reply+=warrants==L"0"?L"No warrants on the registered owner.":L"Registered owner has an active warrant.";
     if(!license.empty())reply+=license.front().front()==L"1"?L" License valid.":L" License expired.";
     logTransmission(L"Plate "+key+L". "+reply);
-    const auto spoken=patrolAudio::phoneticPlate(key);
+    auto spoken=patrolAudio::phoneticPlate(key);
+    if(!spoken.empty() && language::selected){ // "Adam, Boy" is English: letter by letter in other languages
+        spoken.clear();
+        for(auto c:key)if(iswalnum(c))spoken+=(spoken.empty()?L"":L", ")+std::wstring(1,c);
+    }
     if(!spoken.empty()) {
         using patrolAudio::LicenseState;
         const auto status=license.empty()?LicenseState::Unknown:

@@ -30,6 +30,15 @@ static bool radarSeat=false;
 static bool testRadarSeat(){return radarSeat;}
 static bool simulatedDriver=false;
 static bool testIssuedDriver(){return simulatedDriver;}
+static bool roadsWorkForTest=false; // the route planner: what it was asked, and its answer
+static std::vector<gps::Position> askedRoads;
+static std::optional<std::vector<float>> roadsForTest;
+static int routeForTest=-1;
+static bool testSurveyRoads(gps::Position,std::vector<gps::Position> to){if(roadsWorkForTest)askedRoads=std::move(to);return roadsWorkForTest;}
+static std::optional<std::vector<float>> testTakeRoads(){return std::exchange(roadsForTest,std::nullopt);}
+static int testShownRoute(){return routeForTest;}
+static bool simulatedRide=false; // a prisoner in the car beside the officer
+static bool testPrisonerRiding(){return simulatedRide;}
 static bool simulatedOnFoot=true; // the script tick's on-foot gate
 static bool testPlayerOnFoot(){return simulatedOnFoot;}
 static bool simulatedReady=false; // the script tick's on-foot duty-outfit gate for the ready stance
@@ -45,6 +54,8 @@ static std::optional<bool> bookingForTest; // one confirmed intake, taken like t
 static std::optional<bool> mockTakeBooking(){
     return bookingForTest?std::exchange(bookingForTest,std::nullopt):takeBooking();
 }
+static std::optional<IncidentStatus> statusForTest;
+static IncidentStatus testIncidentStatus(const char* id){return statusForTest?*statusForTest:incidentStatus(id);}
 static unsigned lastHandheld=99;
 static void captureHandheld(unsigned wanted){lastHandheld=wanted;setHandheld(wanted);}
 static bool lastMdc=false;
@@ -53,6 +64,8 @@ static bool testMdcInReach(){return simulatedMdcSeat;}
 static std::optional<TicketOrder> printedOrder;
 static std::wstring mockPrintTicket(TicketOrder order){printedOrder=order;return {};}
 static void captureMdc(bool open){lastMdc=open;wantMdc(open);}
+static unsigned lastSirenKeys=0;static bool lastSirenBlocked=false;
+static void captureSirenKeys(unsigned held,bool blocked){lastSirenKeys=held;lastSirenBlocked=blocked;sirenKeys(held,blocked);}
 }
 
 // Drive the radio callbacks with foreground focus and physical keys initially up.
@@ -68,6 +81,11 @@ static RECT testClient{0,0,2560,1440};
 static BOOL testClientRect(HWND,RECT* rect){*rect=testClient;return TRUE;}
 namespace gps {
 static std::optional<Position> stationRequest;
+static std::optional<Position> positionForTest;
+static bool testPlayerPosition(Position& out,std::optional<float>* heading=nullptr) {
+    if(!positionForTest) return playerPosition(out,heading);
+    out=*positionForTest;return true;
+}
 static Result requestFromRadio(HWND window,Point destination,Action action,float z=0) {
     if(action==Action::ToCoords) stationRequest=Position{destination.x,destination.y,z};
     return request(window,destination,action,z);
@@ -81,23 +99,32 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #define send sendFromRadio
 #define conversation readRadioConversation
 #define request requestFromRadio
+#define playerPosition testPlayerPosition
 #define canToggleRadar testRadarSeat
 #define issuedDriver testIssuedDriver
+#define prisonerRiding testPrisonerRiding
+#define surveyRoads testSurveyRoads
+#define takeRoads testTakeRoads
+#define shownRoute testShownRoute
 #define playerOnFoot testPlayerOnFoot
 #define readyStanceAvailable testReadyStance
 #define talkFocus mockTalkFocus
 #define takeNativeTalk mockTakeNativeTalk
 #define setHandheld captureHandheld
 #define wantMdc captureMdc
+#define sirenKeys captureSirenKeys
 #define mdcInReach testMdcInReach
 #define printTicket mockPrintTicket
 #define k9Status mockK9Status
 #define sendK9 mockSendK9
 #define takeBooking mockTakeBooking
+#define incidentStatus testIncidentStatus
 #include "../radio.cpp"
 #undef takeBooking
+#undef incidentStatus
 #undef setHandheld
 #undef wantMdc
+#undef sirenKeys
 #undef mdcInReach
 #undef printTicket
 #undef sendK9
@@ -106,6 +133,7 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #undef talkFocus
 #undef canToggleRadar
 #undef issuedDriver
+#undef prisonerRiding
 #undef playerOnFoot
 #undef readyStanceAvailable
 #undef request
@@ -165,6 +193,7 @@ static void expectRow(const wchar_t* label) {
 #include "radial-input.inc"
 #include "k9-radio.inc"
 #include "field-cards.inc"
+#include "street-radio.inc"
 #include "mdt-catalog.inc"
 static void exerciseHandheld() {
     // The radio publishes only its real open state; the script tick owns props.
@@ -437,7 +466,10 @@ static void exerciseLicenseWorkflow() {
         selected=static_cast<size_t>(request-options.begin()); activate();
         patrol::PresentedSubject subject{Ped{fake?92u:91u,4},!fake,fake?22u:21u};
         const auto holder=terminal::identifyContact(subject.ped);
-        auto issued=terminal::db.presentLicense(holder,subject.male,fake?100:0);
+        // The ID shows the name, birth date and address the voice mod is told.
+        const auto known=patrol::identityOf(subject.ped);
+        auto issued=terminal::db.presentLicense(holder,subject.male,fake?100:0,known);
+        require(issued.first==known.first && issued.last==known.last && issued.address==known.address && (issued.dob==known.birth)!=fake);
         subject.portrait=!fake;const auto previousPhotos=photoRequests;
         terminal::receiveLicense(subject);
         require(menu==Page::MDT && terminal::screen()==S::PresentedLicense);
@@ -554,7 +586,9 @@ static void exerciseCalls() {
     for(int round=0; round<8; ++round) {
         // One draw of each active call per dispatch rotation.
         std::array<bool,std::size(keyLentoCalls)> seen{};
-        for(int offer=0; offer<8; ++offer) {
+        const auto active=std::count_if(std::begin(keyLentoCalls),std::end(keyLentoCalls),[](const TownCall& c){return c.incident!=Incident::Report;});
+        require(active==21);
+        for(int offer=0; offer<active; ++offer) {
             const auto& next=rotation.offer();
             const auto* definition=townStopById(next.id);
             require(definition);
@@ -562,17 +596,16 @@ static void exerciseCalls() {
             require(next.incident!=Incident::Report && !seen[index]);
             seen[index]=true;
         }
-        require(seen[2] && seen[13] && seen[14] && seen[15] && seen[16]);
     }
     {
         // 0.6.0 callout preferences: random offers skip disabled types, a full rotation
         // still visits every enabled type once, board choices are never filtered, and
         // all-off is a safe manual-only state.
         TownDispatch prefs(7);
-        prefs.setEnabled(Incident::Pursuit,false);prefs.setEnabled(Incident::Medical,false);prefs.setEnabled(Incident::Fight,false);prefs.setEnabled(Incident::Suspicious,false);
+        for(size_t type=1;type<size_t(Incident::Count);++type)prefs.setEnabled(Incident(type),type==size_t(Incident::Shooting) || type==size_t(Incident::StoreAlarm) || type==size_t(Incident::Stabbing));
         for(int round=0;round<6;++round){
             std::array<bool,std::size(keyLentoCalls)> seen{};
-            for(int offer=0;offer<3;++offer){
+            for(int offer=0;offer<5;++offer){ // three kinds of shooting, a stabbing and a robbery
                 const auto& next=prefs.offer();
                 require(next.incident!=Incident::Pursuit && next.incident!=Incident::Medical && next.incident!=Incident::Report);
                 const auto index=size_t(townStopById(next.id)-keyLentoCalls);
@@ -666,15 +699,61 @@ static void exerciseCalls() {
         // Nor is it offered from the forecourt itself, or from the far end of town.
         for(auto at:{ds::shopExits[0].point,ds::sites.back().point})
             for(int n=0;n<40;++n) require(wide.offer(at).incident!=Incident::Medical && ds::inRange(wide.active().destination,at));
-        // Back in town the next few offers include the types that waited, whatever was left of the old deck.
+        // Back in town the next full rotation includes the types that waited, whatever was left of the old deck.
         for(int n=0;n<40;++n){
             wide.offer(hamlet);
             bool medical=false;
-            for(int i=0;i<8;++i) medical|=wide.offer(ds::sites[3].point).incident==Incident::Medical;
+            for(int i=0;i<21;++i) medical|=wide.offer(ds::sites[3].point).incident==Incident::Medical;
             require(medical);
         }
-        for(auto type:{Incident::Shooting,Incident::Pursuit,Incident::StoreAlarm,Incident::Stabbing,Incident::Fight,Incident::Suspicious}) wide.setEnabled(type,false);
-        require(wide.offer(hamlet).incident==Incident::Medical);
+        // Answered late, with the officer now at the scene: the same call moves to another street. A fixed place stays.
+        for(auto here:{hamlet,ds::sites[3].point})for(size_t index:{size_t(0),size_t(1),size_t(13)}){
+            require(wide.choose(index,here));
+            const auto before=wide.active();
+            require(!wide.moveAway(here) && ds::same(wide.active().destination,before.destination));
+            const gps::Point close{before.destination.x+27.f,before.destination.y};
+            require(wide.moveAway(close) && wide.active().id==before.id && ds::metres(wide.active().destination,close)>=200.f);
+            require(wide.active().carIndex==before.carIndex && wide.active().report==before.report && wide.active().actorCount==before.actorCount);
+        }
+        require(wide.choose(shop,hamlet) && !wide.moveAway(wide.active().destination));
+        // By road: a point close by on the map can be a long way round. Only what was measured short enough is drawn.
+        {
+            std::vector<gps::Point> in;
+            for(const auto& r:ds::stateRoads)if(r.busy && ds::inRange(r.site.point,hamlet))in.push_back(r.site.point);
+            require(in.size()>4 && callPoints(hamlet).size()>in.size());
+            for(const auto& q:callPoints(hamlet))ds::drives.push_back({{q.x,q.y},5460.f});
+            const auto set=[&](gps::Point q,float m){for(auto& d:ds::drives)if(ds::same(d.first,q))d.second=m;};
+            set(in[0],900.f);set(in[1],1250.f);set(in[2],1251.f);set(in[3],-1.f);
+            bool first=false,second=false;
+            for(int i=0;i<300;++i){
+                require(wide.choose(0,hamlet));
+                first|=ds::same(wide.active().destination,in[0]);second|=ds::same(wide.active().destination,in[1]);
+                require(ds::same(wide.active().destination,in[0]) || ds::same(wide.active().destination,in[1]));
+            }
+            require(first && second);
+            set(in[0],3000.f);set(in[1],2000.f);set(in[2],4000.f);
+            require(wide.choose(0,hamlet) && ds::same(wide.active().destination,in[1])); // nothing short enough: the shortest drive there is
+            for(int i=0;i<50;++i)require(!wide.encounter(hamlet)); // met on the street means close by road too
+            require(wide.offer(hamlet).incident!=Incident::StoreAlarm); // no shop within reach
+            ds::drives.clear();
+            // In town with every town point a long way round: another street instead.
+            const auto town=ds::sites[3].point;
+            for(const auto& q:callPoints(town))ds::drives.push_back({{q.x,q.y},600.f});
+            for(const auto& s:ds::sites)set(s.point,4000.f);
+            for(int i=0;i<50;++i)require(wide.choose(0,town) && ds::away(wide.active()) && ds::drive(wide.active().destination,town)<=1250.f);
+            ds::drives.clear();
+        }
+        // Street encounters are near, but never on top of the officer, and name their area.
+        int met=0;
+        for(int i=0;i<200;++i)if(wide.encounter(hamlet)){
+            ++met;
+            const auto m=ds::metres(wide.active().destination,hamlet);
+            require(m>=90.f && m<=320.f && onStreet(wide.active().incident) && wide.active().location && *wide.active().location);
+        }
+        require(met>0 && !wide.encounter({90000.f,90000.f}));
+        for(size_t type=1;type<size_t(Incident::Count);++type)wide.setEnabled(Incident(type),Incident(type)==Incident::Medical);
+        require(wide.offer(hamlet).incident==Incident::Medical && !wide.encounter(hamlet)); // a call type switched off is not met on the street either
+        wide.setEnabled(Incident::Drugs,true);for(int i=0;i<20;++i)if(wide.encounter(hamlet))require(wide.active().incident==Incident::Drugs);
         printf("Statewide calls: %zu road points and %zu businesses, all offers within 200 m to 1.25 km.\n",std::size(ds::stateRoads),std::size(ds::stateShops));
     }
     dispatch()=TownDispatch{};
@@ -718,7 +797,7 @@ static void exerciseCalls() {
         const auto& assistRows=choices(state);
         const wchar_t* assistLabels[]{L"Patrol backup",L"Airship",L"EMS",L"Fire department",L"Mark vehicle for tow",
             L"Tow truck (hook)",L"Load onto flatbed",L"Coroner",L"Radio traffic",L"Dismiss responding units",L"Cancel recovery",
-            L"Motorcycle backup",L"Roadblock with spikes"};
+            L"Motorcycle backup",L"Roadblock with spikes",L"Partner, call or dismiss"};
         require(assistRows.size()==std::size(assistLabels));
         for(size_t rbIndex=0;rbIndex<std::size(assistLabels);++rbIndex)
             require(std::wstring_view(assistRows[rbIndex].label)==assistLabels[rbIndex]);
@@ -824,7 +903,8 @@ static void exerciseCalls() {
     opened=true; checkIncoming(nextOffer,true); require(state==State::Available);
     opened=false; phoneRequested=true; checkIncoming(nextOffer,true); require(state==State::Available);
     phoneRequested=false; state=State::Busy; checkIncoming(nextOffer,true); require(state==State::Busy);
-    state=State::Available; checkIncoming(nextOffer,true); require(state==State::Offer && !opened);
+    state=State::Available; patrol::simulatedRide=true; checkIncoming(nextOffer,true); require(state==State::Available);
+    patrol::simulatedRide=false; checkIncoming(nextOffer,true); require(state==State::Offer && !opened);
     selected=1; activate(); require(state==State::Available && nextOffer);
     offerSeconds=0; scheduleOffer(1); checkIncoming(999999,true); require(state==State::Available);
     offerSeconds=90;
@@ -834,7 +914,7 @@ static void exerciseCalls() {
         for(size_t index=0;index<std::size(keyLentoCalls);++index) {
             changePage(Page::Board);
             auto row=std::find_if(boardRows.begin(),boardRows.end(),[&](const Choice& c){return size_t(c.arg)==index;});
-            require(boardRows.size()==8);
+            require(boardRows.size()==21);
             if(keyLentoCalls[index].incident==Incident::Report) {
                 require(row==boardRows.end() && !dispatch().choose(index));
                 continue;
@@ -849,6 +929,7 @@ static void exerciseCalls() {
             activate(); require(state==State::EnRoute);
             const auto acceptedLine=radioTraffic.front();
             if(index==16)require(acceptedLine.find(L"stolen")==std::wstring::npos && patrolAudio::callScript(stop()).at(0).at(0).key=="hitrun");
+            else if(isPursuitAssist(stop().id))require(acceptedLine.find(L"stolen")==std::wstring::npos && patrolAudio::callScript(stop()).at(0).at(0).key=="chase");
             else require(acceptedLine.find(patrolAudio::accepted(stop().incident).text(unit->label))!=std::wstring::npos);
             completeDispatchGps(gps::Result::Set);
             const auto logBefore=radioTraffic;
@@ -936,6 +1017,48 @@ static void exerciseCalls() {
     completeDispatchGps(gps::Result::Unconfirmed);
     require(state==State::Available && notebook.size()==1 && !assignedWaypoint && !clearingBookedCall);
     require(radioTraffic.front().find(L"17S1. Code four.")!=std::wstring::npos);
+    {
+        // Accepting while already at the scene: the call moves and dispatch says where to.
+        const size_t hitrun=size_t(townStopById("KL-HITRUN")-keyLentoCalls);
+        opened=false;menu=Page::Radio;state=State::Available;
+        require(dispatch().choose(hitrun));state=State::Offer;selected=0;
+        const auto offered=stop().destination;
+        officerLocation={offered.x+27.f,offered.y,3.8f};
+        activate(survey);
+        require(state==State::EnRoute && std::hypot(stop().destination.x-officerLocation.x,stop().destination.y-officerLocation.y)>=200.f);
+        require(std::any_of(radioTraffic.begin(),radioTraffic.end(),[](const std::wstring& line){return line.find(L"New location")!=line.npos;}));
+        require(closedNotice().rfind(L"New location: ",0)==0 && noticeUntil>GetTickCount64()+4000);
+        // A finished call says so once and closes when the officer leaves, without the radio.
+        for(bool filed:{false,true}){
+            require(dispatch().choose(0));state=State::Scene;gpsStatus=gps::Result::Idle;assignedWaypoint.reset();
+            notice.clear();noticeUntil=0;finishedAt.reset();finishTold=false;
+            const auto before=notebook.size();const auto cleared=shiftCleared;
+            auto running=[](const char*){return patrol::IncidentStatus{L"Shots fired. Resolve the encounter.",true,false,0,1,12};};
+            auto done=[](const char*){return patrol::IncidentStatus{L"Suspect down. Dispatch notified.",true,true};};
+            updateFinishedCall({900.f,0,0},running);
+            require(state==State::Scene && notice.empty());
+            updateFinishedCall({0,0,0},done);
+            require(notice.find(L"Suspect down. Dispatch notified.")==0 && notice.find(L"Drive away")!=notice.npos);
+            notice.clear();
+            updateFinishedCall({0,0,0},done);require(notice.empty() && state==State::Scene);
+            if(filed){fileReport(L"Suspect down. Dispatch notified.");require(state==State::Reported);}
+            updateFinishedCall({140.f,0,0},done);require(state==(filed?State::Reported:State::Scene));
+            opened=true;updateFinishedCall({160.f,0,0},done);require(state==(filed?State::Reported:State::Scene));
+            opened=false;updateFinishedCall({160.f,0,0},done);
+            require(state==State::Available && shiftCleared==cleared+1 && notebook.size()==(std::min)(size_t(8),before+1));
+            require(notebook.front().outcome==L"Suspect down. Dispatch notified.");
+        }
+        // Someone got away: the call stays open however far the search goes, until it is filed.
+        auto lookout=[](const char*){return patrol::IncidentStatus{L"Suspect escaped. Dispatch issued a lookout.",true,true,0,0,-1,-1,true};};
+        require(dispatch().choose(0));state=State::Scene;finishedAt.reset();finishTold=false;notice.clear();
+        updateFinishedCall({0,0,0},lookout);
+        require(notice.find(L"File call outcome")!=notice.npos && notice.find(L"Drive away")==notice.npos);
+        updateFinishedCall({900.f,0,0},lookout);require(state==State::Scene);
+        // Caught far from where it ended: the distance starts again from here.
+        updateFinishedCall({1000.f,0,0},[](const char*){return patrol::IncidentStatus{L"Suspect in custody.",true,true};});require(state==State::Scene);
+        fileReport(L"Suspect escaped. Dispatch issued a lookout.");updateFinishedCall({1200.f,0,0},lookout);require(state==State::Available);
+        notice.clear();noticeUntil=0;
+    }
     puts("Five active calls, suspended investigations, distance gating, dispatch timing and shift notebook passed.");
 }
 
@@ -1428,6 +1551,7 @@ int main(int argc,char** argv) {
         exerciseK9Radio();
         exerciseRadialInput();
         exerciseFieldCards();
+        exerciseStreetRadio();
         puts("Passed Tools navigation, coordinate entry, confirmation, F7/F8 pass-through and acceptance with no GPS manager.");
     } catch (const std::exception& e) {puts(e.what());return 1;}
 }

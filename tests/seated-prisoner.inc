@@ -25,6 +25,25 @@
     }
     custody(Action::Seat,player);
     expect(stage==Custody::Seated && !seatReclaims && !seatIssued && !seatDriver.valid());
+    {
+        // 1.1.0: the same key takes them out again. Not while driving, and they stand still once out.
+        const auto tkMe=officerPosition;const auto tkExits=passengerExits;const auto tkWrites=seatWrites;
+        static decltype(vh::runtime.call) tkCall;static float tkSpeed;tkCall=vh::runtime.call;tkSpeed=0;
+        vh::runtime.call=[]()->uint64_t*{
+            static uint64_t out[4]{};
+            if(current==0x5ACC207E04945AEFull && args[0]==car.a){std::memcpy(out,&tkSpeed,sizeof tkSpeed);return out;}
+            return tkCall();
+        };
+        expect(contextFor(player,Entity{civilian}).mask&TakeOutPrompt);
+        officerPosition.x+=40.f;expect(!(contextFor(player).mask&TakeOutPrompt) && custody(Action::Seat,player).find(L"Stand beside")==0);
+        officerPosition=tkMe;tkSpeed=9.f;expect(custody(Action::Seat,player).find(L"Stop the car")==0 && stage==Custody::Seated);
+        tkSpeed=0;
+        expect(custody(Action::Seat,player)==L"Prisoner stepping out." && passengerExits==tkExits+1);
+        expect(stage==Custody::Cuffed && !transport.valid() && suspect==civilian && cuffedHold.check && seatWrites==tkWrites);
+        monitor(player);expect(stage==Custody::Cuffed && seatWrites==tkWrites); // never put back
+        seated={};occupied=-2;vh::runtime.call=tkCall;stage=Custody::Cuffed;cuffedHold={};
+        custody(Action::Seat,player);expect(stage==Custody::Seated);
+    }
     const auto spHolds=passengerHolds;
     monitor(player); expect(passengerHolds==spHolds);
     officerDriving=true; monitor(player); expect(passengerHolds==spHolds+1 && seatDriver==player);
@@ -374,6 +393,19 @@
         alive=true;booked=false;cuffs=true;intakeAccepts=true;otherCarrier={};
         officerPosition=followerPosition={};officerCar=car;occupied=1;seated=unitDriver;
         reset();
+        {
+            // Two seated: the key takes out one, then the other, and never puts the first one back in.
+            suspect=unitDriver;officer=player;stage=Custody::Seated;transport=car;prisonerSeat=1;
+            WaitingPrisoner twIn{};twIn.person=civilian;twIn.owner=player;twIn.car=car;twIn.seat=2;
+            waitingPrisoners.push_back(twIn);
+            const auto twWrites=seatWrites;
+            expect(custody(Action::Seat,player)==L"Prisoner stepping out." && suspect==unitDriver && stage==Custody::Cuffed);
+            officerPosition=followerPosition={1.f,0,0,0}; // now at the other prisoner's door
+            expect(contextFor(player,Entity{}).target==civilian && contextFor(player,Entity{}).mask==(TakeOutPrompt|BookPrompt));
+            expect(custody(Action::Seat,player)==L"Prisoner stepping out." && suspect==civilian && stage==Custody::Cuffed && !transport.valid());
+            expect(waitingPrisoners.size()==1 && waitingPrisoners[0].person==unitDriver && !waitingPrisoners[0].car.valid() && seatWrites==twWrites);
+            waitingPrisoners.clear();reset();officerPosition=followerPosition={};
+        }
         suspect=unitDriver;officer=player;stage=Custody::Seated;transport=car;prisonerSeat=1;
         WaitingPrisoner jiKept{};
         jiKept.person=civilian;jiKept.owner=player;jiKept.car=car;jiKept.seat=2;
@@ -381,7 +413,7 @@
         wheelState={shift,true};
         auto jiFocus=[&](Ped who){refreshChoices(player,std::optional<Entity>(who),shift,true);};
         jiFocus(civilian);
-        expect(highlighted==civilian && bookingSubject()==civilian && aimOptions==BookPrompt);
+        expect(highlighted==civilian && bookingSubject()==civilian && aimOptions==(BookPrompt|TakeOutPrompt));
         const auto jiShown=wheelContext();
         expect(jiShown.mode==WheelMode::Custody && jiShown.can(Action::Book) && jiShown.person.ped==civilian);
         // Focus elsewhere names the active prisoner, never the one shown before.
@@ -425,7 +457,7 @@
         // Switching prisoners keeps the filed record with its own person. The retry files nothing more.
         expect(selectPrisoner(unitDriver,player) && !currentIntake.filed && waitingFor(civilian)->intake.filed);
         jiFocus(civilian);
-        expect(aimOptions==BookPrompt && bookingSubject()==civilian);
+        expect(aimOptions==(BookPrompt|TakeOutPrompt) && bookingSubject()==civilian);
         intakeAccepts=true;
         expect(jiBook(form)==L"Prisoner booked. Charges and hearing dates are in the MDT.");
         expect(booked && jiCount()==jiCases+2 && takeBooking().has_value() && !takeBooking());
@@ -438,6 +470,24 @@
         jiFocus({});
         expect(!submitBooking(Action::Book,civilian,form).empty() && !pending && bookingSubject()==unitDriver);
 
+        // One prisoner was left cuffed at the scene, the other rode along: at the jail nobody has to be aimed at to book them.
+        reset();waitingPrisoners.clear();
+        alive=true;booked=false;
+        const auto jiClips=testClips;const auto jiFar=bystanderAt;
+        testClips=true;bystanderAt={500.f,0,0,0};
+        suspect=unitDriver;officer=player;stage=Custody::Cuffed;
+        jiKept.person=civilian;jiKept.owner=player;jiKept.car=car;jiKept.seat=2;
+        waitingPrisoners.push_back(jiKept);
+        officerPosition=followerPosition={};
+        jiFocus({});
+        expect(highlighted==civilian && bookingSubject()==civilian && aimOptions==BookPrompt);
+        expect(prisonerInCar);
+        officerPosition={40.f,0,0,0};followerPosition={44.f,0,0,0};
+        jiFocus({});
+        expect(highlighted==unitDriver && !aimOptions);
+        officerPosition=followerPosition={};
+        waitingPrisoners.clear();testClips=jiClips;bystanderAt=jiFar;
+        jiFocus({});expect(!prisonerInCar); // the one cuffed at the scene is not riding
         // The active prisoner: officer 5 m from the point, prisoner 13 m from it. custody() refuses that, so no form.
         reset();
         alive=true;booked=false;
@@ -445,6 +495,9 @@
         officerPosition={5.f,0,0,0};followerPosition={13.f,0,0,0};
         jiFocus({});
         expect(highlighted==civilian && !(aimOptions&BookPrompt));
+        expect(prisonerInCar);
+        officerPosition={60.f,0,0,0};jiFocus({});expect(!prisonerInCar); // left in a parked car
+        officerPosition={5.f,0,0,0};
         followerPosition={11.f,0,0,0};
         jiFocus({});
         expect(highlighted==civilian && (aimOptions&BookPrompt));

@@ -116,6 +116,10 @@ static void exerciseRadioRadial() {
         require(wheelTestOpen(jobCase,5) && wheelTestSlot(5,label,icon,true));
         jobCase.mdc=true;require(wheelTestOpen(jobCase,5) && wheelTestSlot(5,L"Open MDT",FlorinidaIconTablet,true));
     }
+    for(const bool out:{false,true}){
+        auto partnerCase=wheelTestContext(M::OnFoot,{A::Partner},1u);partnerCase.mdc=false;partnerCase.job=A::Partner;partnerCase.partner=out;
+        require(wheelTestOpen(partnerCase,5) && wheelTestSlot(5,out?L"Dismiss Partner":L"Call Partner",out?FlorinidaIconPersonOut:FlorinidaIconEscort,true));
+    }
     footCase.enabled=0x40u; // only Backup: Freeze muted, EMS muted
     require(wheelTestOpen(footCase,7) && wheelTestSlot(1,L"Freeze",FlorinidaIconFreeze,false) && wheelTestSlot(7,L"EMS",FlorinidaIconMedical,false));
     require(!actionWheel::release() && wheelTestSends==3);
@@ -174,6 +178,16 @@ static void exerciseRadioRadial() {
     actionWheel::draw=wheelTestDraw; wheelTestDrawResult=0;
     require(!wheelTestOpen(stopCase,1) && !actionWheel::active() && !actionWheel::paint() && !actionWheel::release() && wheelTestSends==5);
     wheelTestDrawResult=1;
+    // Long translations are shortened to the payload, never written past it.
+    language::load("Scene\tEINSATZORT\nRelease to select\tLoslassen, um zu w\xc3\xa4hlen\nto cancel\tzum Abbrechen\n");language::selected=1;
+    actionWheel::switchHint=L"K";
+    require(wheelTestOpen(stopCase,1) && actionWheel::nextPage() && actionWheel::paint());
+    require(std::wstring_view(wheelTestShown.footer).find(L"EINSATZORT")!=std::wstring_view::npos && wheelTestShown.footer[46]==L'\u2026');
+    language::load("Scene\tEINSATZORT\nRelease to select\tWahl\nto cancel\tEnde\n");
+    require(actionWheel::paint() && wcscmp(wheelTestShown.footer,L"Wahl   K EINSATZORT   Esc Ende")==0); // translated whole, then cut
+    actionWheel::cancel();language::select(0,nullptr);
+    require(wheelTestOpen(stopCase,1) && actionWheel::nextPage() && actionWheel::paint() && wcscmp(wheelTestShown.footer,L"Release to select   K Scene   Esc to cancel")==0);
+    actionWheel::cancel();
 
     actionWheel::draw=savedDraw; actionWheel::snapshot=savedSnapshot; actionWheel::dispatch=savedDispatch;
     actionWheel::directionBegin=savedBegin; actionWheel::directionEnd=savedEnd; actionWheel::directionPoll=savedPoll;

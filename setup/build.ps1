@@ -12,7 +12,7 @@ $payload=[IO.Compression.ZipFile]::OpenRead($zip)
 try {
     foreach($name in 'README.md','RELEASE-NOTES.md','Florinida FR.dll','FlorinidaHud.renderer',
         'Florinida FR.ini','Florinida FR-station.ini','Florinida FR-streets.ini','Install-FlorinidaFR.ps1','Install-patrol-runtime.ps1',
-        'setup/Setup.cs','setup/SetupWindow.cs','setup/build.ps1','patrol/menu-input.hpp','renderer/handset.rc','renderer/handset.png','renderer/key-lento-seal.png'){
+        'setup/Setup.cs','setup/SetupWindow.cs','setup/build.ps1','assets/languages/setup/fr.txt','assets/languages/setup/es.txt','assets/languages/setup/de.txt','assets/languages/setup/pt.txt','assets/languages/setup/ar.txt','patrol/menu-input.hpp','renderer/handset.rc','renderer/handset.png','renderer/key-lento-seal.png'){
         $entry=$payload.GetEntry($name)
         if(!$entry){throw "Missing $name in the installer payload. Run the full build.ps1."}
         $source=if($name -in 'Florinida FR.dll','FlorinidaHud.renderer'){Join-Path $out $name}else{Join-Path $root $name}
@@ -65,7 +65,8 @@ try {
 } finally {$source.Dispose()}
 $meta=Join-Path $out 'SetupVersion.cs'
 [IO.File]::WriteAllText($meta,'[assembly:System.Reflection.AssemblyVersion("'+$version+'")]')
+$texts=foreach($code in 'fr','es','de','pt','ar'){"/resource:$(Join-Path $root "assets/languages/setup/$code.txt"),$code.txt"}
 $exe=Join-Path $out "FlorinidaFR-Setup-$version.exe"
-& $csc /nologo /target:winexe /platform:x64 /optimize+ /warnaserror+ "/win32icon:$icon" "/out:$exe" "/resource:$zip,release.zip" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll (Join-Path $PSScriptRoot 'Setup.cs') (Join-Path $PSScriptRoot 'SetupWindow.cs') $meta
+& $csc /nologo /target:winexe /platform:x64 /optimize+ /warnaserror+ "/win32icon:$icon" "/out:$exe" "/resource:$zip,release.zip" $texts /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll (Join-Path $PSScriptRoot 'Setup.cs') (Join-Path $PSScriptRoot 'SetupWindow.cs') $meta
 if($LASTEXITCODE){throw 'Windows installer compilation failed.'}
 Get-FileHash -LiteralPath $exe

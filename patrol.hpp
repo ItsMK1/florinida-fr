@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+namespace mdt {struct Identity;}
 namespace patrol {
 inline constexpr uint64_t MotorcycleBackup=1; // Request::key with RequestGround
 enum class Action { Freeze, Cuff, Drag, Seat, Release, Book, Spawn, Issue, Wear, Livery, LightBar, NextLivery, Search, Pickup, TrafficStop, EndTrafficStop, SearchVehicle, SearchOccupants, DriverOut, PassengersOut, ReadPlate,
@@ -34,7 +35,11 @@ enum class Action { Freeze, Cuff, Drag, Seat, Release, Book, Spawn, Issue, Wear,
     // 0.8.2: breath test for the stopped driver, without going through Talk. Appended likewise.
     BreathTest,
     // 0.8.2: hold the fastest car on the radar, with its plate. Appended likewise.
-    LockRadar };
+    LockRadar,
+    // 1.1.0: the next step of a call that is settled by talking or helping. Appended likewise.
+    SceneStep,
+    // 1.1.0: call or dismiss the AI partner. Appended likewise.
+    Partner };
 // 0.7.0 Test #5: VIbrant FR presets, key n = presets36[n-1] in vibrant/preset_pack.hpp.
 inline constexpr const wchar_t* lightPresets[]{L"W Split",L"Crossfire",L"W Double",L"W SigAlert",L"W Comet",L"W Action",
     L"FS Double 80",L"FS Double120",L"FS Triple90",L"FS Quad75",L"FS Legend",L"Amber Sweep",L"DVI Sync",L"DVI Ultra 12",L"DVI Ultra"};
@@ -68,7 +73,7 @@ const std::vector<Entry>& uniforms();
 enum Prompt : unsigned { FreezePrompt=1, CuffPrompt=2, EscortPrompt=4, StopEscortPrompt=8, SearchPrompt=16,
     RearLeftPrompt=32, RearRightPrompt=64, FrontPrompt=128, BookPrompt=256, MarkTowPrompt=512,
     // Set only with CuffPrompt, when this exact person is under a freeze order (or the stopped suspect).
-    FrozenPrompt=1024 };
+    FrozenPrompt=1024, TakeOutPrompt=2048 };
 struct TargetPrompt { unsigned mask=0; Ped ped{}; Vehicle car{}; };
 TargetPrompt targetOptions();
 TargetPrompt towMarkOption();
@@ -100,7 +105,13 @@ uint64_t photoTaken(); // tick of the last evidence photo
 struct BreathView { uint64_t since=0,done=0; int bac=0; };
 inline constexpr unsigned breathRaiseMs=5000,breathBlowMs=5000,breathReadMs=4000,printMs=3000;
 BreathView breathTester();
-unsigned observedCharges(Ped subject);
+uint64_t observedCharges(Ped subject);
+mdt::Identity identityOf(Ped who); // the same person on every screen and in the voice mod
+int personFacts(uint64_t a,uint64_t b,char* text,int size); // patrol/voice-facts.inc
+int personClaimed(uint64_t a,uint64_t b); // for other mods, see patrol/claims.inc
+extern std::atomic<const wchar_t*> scenePrompt; // what SceneStep would do now, or null
+extern std::atomic<unsigned> badDriverLevel; // 0 off to 3 high
+int seenViolation(); // what the officer saw the stopped driver do, an index of violations::list, or -1
 Ped bookingSubject();
 std::wstring submitBooking(Action action,Ped subject,BookingForm form);
 // Present only on confirmed intake. True identifies the currently accepted assignment's prisoner.
@@ -110,6 +121,12 @@ std::optional<UnitEvent> takeUnitEvent();
 std::optional<Action> takeServiceDispatch();
 bool trafficPursuit();
 bool trafficStopActive();
+// Road metres from the officer to each point, from the game's own route planner. False: this build can't measure.
+// The answers come once, in the same order. -1: no road was found in time.
+bool surveyRoads(gps::Position from,std::vector<gps::Position> to);
+std::optional<std::vector<float>> takeRoads();
+int shownRoute(); // metres of the route on the minimap, or -1
+bool prisonerRiding(); // seated and beside the officer: on the way to jail
 std::optional<std::string> takePursuitSample();
 std::optional<std::string> takeFleetSample();
   std::optional<std::wstring> takeTrafficOutcome();
@@ -126,6 +143,12 @@ struct RadarLock { bool rear=false; RadarTarget target; };
 struct LidarReading { RadarTarget front,rear; std::optional<int> patrolMph; std::optional<RadarLock> lock; int limit=0; };
 void setRadarLimit(int mph); // the first car above it is locked by itself; 0 is off
 bool canToggleRadar();
+// Siren box: the held keys as sirenBox::Key bits, every tick. blocked: a menu is open or the game is not in front.
+void sirenKeys(unsigned held,bool blocked);
+void setSirenVolume(unsigned percent);
+// 0 while not driving a police car. Bits: 1 shown, 2 lights, 4 siren, 8 horn, 16 second siren, 32 high beams,
+// 64 manual siren, 128 extra tones work, 8-9 turn signal, 10-12 tone.
+unsigned sirenView();
 std::optional<LidarReading> lidarReading();
 std::optional<PlateScan> takePlate();
 struct PresentedSubject {Ped ped{}; bool male=false; uint64_t token=0; bool fromWorld=false; bool portrait=false;};
@@ -144,7 +167,7 @@ bool printerShown(); // the camera is on the ticket printer and its paper is pro
 // In the front seat of a police car or near the officer's own motorcycle, on duty: the only places the MDC opens.
 bool mdcInReach();
 std::optional<PresentedSubject> takePresentedSubject();
-struct IncidentStatus { const wchar_t* detail=L"Approach the assigned location."; bool started=false,finished=false; unsigned detained=0,outstanding=0; int nearestMetres=-1,spawnMetres=-1; };
+struct IncidentStatus { const wchar_t* detail=L"Approach the assigned location."; bool started=false,finished=false; unsigned detained=0,outstanding=0; int nearestMetres=-1,spawnMetres=-1; bool escaped=false; };
 IncidentStatus incidentStatus(const char* id);
 struct TowInspection { float metres; bool onFoot; };
 std::optional<TowInspection> roadsideVehicle();
@@ -171,6 +194,7 @@ struct WheelContext {
     bool mdc=true;                      // the MDC is in reach: front seat of a police car
     Action job=Action::Release;         // on foot, the paperwork or evidence step to take here; Release: none
     bool inCar=false;                   // TrafficStop: the officer is in a driver's seat
+    bool partner=false;                 // the AI partner is on duty: job Partner dismisses them
     int slot(Action a) const { for(unsigned i=0;i<count && i<sectors.size();++i) if(sectors[i]==a) return int(i); return -1; }
     bool can(Action a) const { const int i=slot(a); return i>=0 && ((enabled>>i)&1u)!=0; }
 };

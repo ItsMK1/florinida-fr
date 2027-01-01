@@ -1,4 +1,18 @@
-# Florinida FR 1.0.0 field guide
+# Florinida FR 1.1.0 field guide
+
+## New in 1.1.0
+
+0. **Call distance and broken cars.** Take five calls and compare the radio with the route on the minimap: they should agree, and be 1.25 km or less where there are streets nearby. On patrol, cars with a flat tire or damage should already be like that when you find them.
+0. **Crash calls, backup and chases.** Take a crash call: the driver should be alive, get out after the door opens, and need EMS. In a shots fired call, stay in cover: backup should go after the shooter. In a chase, lose the driver: the marker should go with the **Visual lost** message, and air support should appear near the driver, not over you.
+0. **Headlights.** At night press **H** in a patrol car. They should switch on, stay on when you step out, and switch off with a second press after you get back in.
+1. **Traffic offenders.** Patrol in traffic for ten minutes. A message should name what a driver ahead really did, with a red **!** over the car for five seconds. Pull them over and check that the ticket page lists it first.
+2. **Street encounters.** Stay Available. Something should start near you within about eight minutes. When the game starts one of its own events, dispatch says **Possible … close to you**. Look for it.
+3. **New calls.** Take each one from the dispatch board. Follow the **E** prompt. At the crash with a trapped driver, stand at the driver's door: your character should turn to it and pull until it opens. Check that people stand in sensible places and that the call ends with the right message.
+4. **AI partner.** Call a partner, drive, get out, freeze someone, then dismiss. Repeat with a dog and a prisoner. Request backup at a quiet call.
+5. **Languages.** Switch through all six on the radio, then open the MDC, the ticket form and the wheel. Look for cut-off or untranslated text. Have a native speaker read Arabic. With a Windows voice installed for the language, dispatch should speak it. Without one it stays English.
+6. **Traffic stops.** Stop five cars, at least one beside a low kerb. They should pull over fully, two wheels over the kerb at most, and wait if someone walks in front of them.
+7. **Setup.** Change the language in its window. Every button and message should follow, and Arabic should read right to left.
+8. **AI voices.** Install with the box ticked, add your own key and talk to a driver you stopped. They must not walk or drive off. Then ask for ID: the first name above their answers matches the card, and they know why you stopped them. Take a domestic call and ask both people what happened. Then clear the box and update.
 
 ## Priority checks
 
@@ -12,6 +26,7 @@ Do these first if time is short.
 - **Lights on Hamlet cars** — In the Stanier, then the Granger, press the siren key. Pass: Code 2 (lights only) comes before Code 3, as on the Lowline.
 - **Police and you** — Enter the station and drive past officers, on and off duty. Pass: no stars, no blue detection arc, and no officer shouts or follows you. Story missions that need a wanted level may not progress.
 - **Laptop** — Press **Numpad 5** in the front of a parked Lowline, Montagne, Buffalo, Gauntlet, Landstalker and white or black Bison. Pass: the camera leans in and the MDC fits the laptop screen. The Watson Bay Bison has no laptop and shows the tablet.
+- **Jail intake** — Cuff and seat someone at Port Gellhorn, at Capri and at one more department, then drive back to that station. Pass: the map shows the closest jail, and **Book at Jail** works there. Leave one prisoner cuffed at a scene and bring another in. Pass: the one you brought can be booked without aiming.
 - **State prison** — Drive a prisoner to **Leonida State Prison** in Kelly County, on the map for every department. Pass: **Book at Jail** works there, and prisoner transport goes to whichever jail is closer.
 - **Department workshop** — In a Vice City Stanier, choose **Next livery**. Pass: it goes through that department's own markings only. Save a wheel choice. Pass: other departments' cars keep theirs.
 - **Alt-tab** — Open the radio during a call and switch to another window. Pass: the radio, notices and voices carry on, and nothing you type there reaches the radio. Minimise the game. Pass: they stop.
@@ -20,6 +35,9 @@ Do these first if time is short.
 - **Court** — Book someone with evidence and someone without. Pass: the review shows a strong and a weak case, and the results match after the hearing.
 - **Breath test** — Stand beside a stopped driver and choose **Breath Test** on the wheel's Scene page, or ask about drinking under Talk first. Pass: your officer turns to the driver and holds the tester out to them, then 5 seconds of blowing with sound, then the reading shows. It stays the same if you repeat it. A failed test lists as evidence for driving under the influence.
 - **New calls** — Take one **Street fight** and one **Suspicious person** from the dispatch board. Pass: both can be finished, and nobody in the fight has a weapon.
+- **Calls that move** — Wait for a Stolen car, Hit and run or Shots fired offer, drive to within 100 m of it, then accept. Pass: dispatch gives a new location, and nobody appears beside you.
+- **Calls that close** — Finish a call, then drive 150 m away with the radio closed. Pass: a message says it is over, the call closes, and new offers come again.
+- **Losing a driver** — In a car chase, look away for a second, then hide behind a building close to the driver. Pass: no "Visual lost" for the glance, and no escape while you are near them.
 - **Backup on serious calls** — Switch it on in the Dispatch settings, then take Shots fired. Pass: one unit is sent when you arrive.
 - **Cones and barriers** — On foot, place a cone and a barrier from the wheel's Scene page or from Police services, **Scene and evidence**. Pass: they stand on the ground in front of you, 12 at most, and **Remove cones and barriers** clears them.
 - **Backup in a line** — In a car chase, request backup two or three times. Pass: one car chases, the others follow it in a line, and another takes over if the first drops out.
@@ -28,6 +46,7 @@ Do these first if time is short.
 - **Prisoner on the ride** — Drive a seated prisoner for two minutes with the radio closed. Pass: they speak after about 20 seconds and again about a minute later, with the words on screen. They never talk over dispatch.
 - **Radio chatter** — Go on duty at any department other than Key Lento and patrol. Pass: other units are heard now and then. The setting is in **Dispatch settings**.
 - **Your totals** — Open the MDC. Pass: the first page shows your charges, convictions, tickets and warnings.
+- **Stuck backup** — Request patrol backup where traffic or a dead end holds the car up, and look away from it. Pass: about ten seconds after it stops, it carries on from a clear lane nearer to you. Keep looking at a stopped car within about 95 m. Pass: it never jumps, and the officer comes on foot.
 - **Two bookings** — Seat two prisoners, drive to intake and book them one after the other. Pass: only the booked prisoner leaves and one case is filed per charge.
 - **Input** — Complete one full shift on a controller.
 - **Tackle and store alarm** — Note any tackle that is refused, the ground and nearby objects. If a robbery is cancelled with **No clear landing outside the shop**, note the shop and what was outside it.
@@ -44,6 +63,8 @@ Played on VODKA with keyboard and mouse. Repeat them on another launcher or with
 - **MDC on a motorcycle** — Take out a motorcycle and press **Numpad 5** on it, then step off and press it again. Pass: the tablet opens both times, and closes about 40 m from the bike.
 - **Capri Coquette** — Go on duty at Capri and take out the Coquette. Pass: it is white without stripes. If the game allows it, it also has the lettering of the car on show at the station.
 - **Driver lookup** — With a car up to about 35 m ahead of you in traffic, open the MDC, go to **Persons** and choose **Look up driver of vehicle ahead**. Pass: the driver's record opens. Pull them over and ask for ID: it is the same person.
+- **Siren box** — Drive a police car. Tap **Q** for the lights and **Left Alt** for the siren, tap **R** to step through CAR, WAIL, SWEEP, ALT and WARN, and hold **E** for the air horn. Pass: the box at the bottom right shows each one, only one main siren sounds at a time, and holding **Q** is still the handbrake. Step out with the siren on: it goes back to the car's own siren. Pause the game: the added sounds stop.
+- **Turn signals** — In any car, tap **-** or **=**, then drive on. Pass: the signal starts and ends about 3 seconds after you speed up. Hold **Backspace** for hazards. Pass: they stay on when you step out.
 - **Radar auto lock** — In **Traffic stop** on the radio, choose **Radar auto lock** until it shows a limit. Turn on the radar. Pass: the radar shows the limit, beeps and locks the first car above it with its plate. **Num 7** releases it, and that car is not locked again.
 - **Tickets** — Stop a car, write a ticket from the driver's record in your car and choose **Print**. Pass: the form fills in as you choose. In a parked car with a free passenger seat, the camera then shows a printer on that seat with the ticket coming out of it, and your normal view returns. Walk to the window and choose **Serve**. Pass: your officer keeps the notepad in hand, walking and standing, until it is served or you draw a weapon, the ticket shows on screen, the driver signs or refuses, and only then is it on their record. Try one written warning too.
 - **Searches** — Search a driver, the cabin, then stand behind the car and search again. Pass: the trunk opens, the items named are the ones you see in it, and searching twice gives the same items. If the driver says no, a second search goes ahead but the court ignores what you find.
@@ -93,7 +114,7 @@ Do steps 1–16 in order in one shift. Do steps 17–21 during the earlier step 
 
 ## Combined shift
 
-Use a separate profile with a single FFR install. Check for **Florinida FR 1.0.0** in the log. Leave the standalone K9 and CopHolster scripts disabled.
+Use a separate profile with a single FFR install. Check for **Florinida FR 1.1.0** in the log. Leave the standalone K9 and CopHolster scripts disabled.
 
 1. **At the station** — Check the coloured department blip and nearby service icons. Go on duty and check holster draw, Ready and put-away while walking and sprinting. Try a second pistol and repeated car trips. Check Jason, Lucia and a police ped where available.
 2. **Controls** — Hold Y or LB + L3, aim, cancel once, then release to confirm. Try F3 or controller Y rebinding, switching devices and a controller disconnect. Check the phone, MDT and radio for conflicts. Verify N in the car and on foot, F2 patterns and Z Ready.
@@ -119,7 +140,7 @@ Do each one when you reach that part of the shift.
 
 **First shift in Key Lento** · [Controls](#controls) · [Calls](#the-eight-calls) · [Known issues](#what-to-expect) · [Report a problem](#report-a-problem)
 
-One installer covers **LARP, LARP Frontier and VODKA**. A player on VODKA 0.7.3 confirmed radio access, duty and an active Stabbing call after manually reinstalling ViceHook. Frontier still needs a live test. See [Testing](TESTING.md) for test coverage.
+One installer covers **LARP, LARP Frontier, VODKA, Vodka Continued, Suspect, Darner, VIctory Bogdy, Mandy, Clancy and Tequila**. Only VODKA is confirmed for this build. A player on VODKA 0.7.3 confirmed radio access, duty and an active Stabbing call after manually reinstalling ViceHook. Frontier still needs a live test. See [Testing](TESTING.md) for test coverage.
 
 ## Install or update
 
@@ -154,7 +175,7 @@ Compare cuffing as **Jason** and as a regular Key Lento officer on level ground.
 2. Choose **Set busy** while getting ready. Use **Teleport to Station** if you need a ride. At the station, open **Police services → Station services**. Visit the **Locker** for a uniform, the **Armory** for equipment and the **Vehicle motor pool** for a patrol car.
 3. Try a marked Lowline or Montagne. Check its paint, markings and roof equipment outside. The **Vehicle workshop** offers liveries, paint, roof bar, scanner hardware and wheel options, including a choice to use the current wheels on new units.
 4. Choose **Set available**. Open **Dispatch board** to pick a call or **Request dispatch** for an offer. Choose **Accept call**, close the radio and follow the marker. Use **Set call waypoint again** if you lose the route.
-5. Read the on-scene objective. Check suspect or patient status from the radio. When the objective is complete, choose **File call outcome**, then **Clear scene**. If the scene is stuck, use **Request relief and stand down**.
+5. Read the on-scene objective. Check suspect or patient status from the radio. When the objective is complete, a message says so. Drive 150 m away and the call closes itself, or choose **File call outcome**, then **Clear scene**. If the scene is stuck, use **Request relief and stand down**.
 6. Choose **Go off duty** for your shift summary. **Shift notebook** keeps up to eight recent call and pursuit reports, plus the end-of-shift summary, until you go on duty again. The **Locker** also offers **Restore story character**.
 
 ## Controls
@@ -189,9 +210,9 @@ These are fresh-install defaults. Updates preserve custom bindings. Turn on Num 
 
 | Call | What to look for | What to check |
 | --- | --- | --- |
-| **Stolen car** | Dispatch names one of 16 equally likely vehicles. Check streaming at 225 m and placement at 150 m. Follow the vehicle marker if the car appears on a nearby road. Approach within 80 m of the car to start the pursuit. | If the original spot stays blocked for two checks, dispatch searches for a clear lane within 40 m. After four unsuccessful searches the range expands to 75 m. If every lane is blocked, dispatch waits and retries. |
+| **Stolen car** | Dispatch names one of 16 equally likely vehicles. Check streaming at 225 m and placement at 150 m. Follow the vehicle marker if the car appears on a nearby road. Approach within 80 m of the car to start the pursuit. | If the original spot stays blocked for two checks, dispatch searches within 40 m for a clear lane with room to drive off. After four unsuccessful searches the range expands to 75 m. If every lane is blocked, dispatch waits and retries. |
 | **Hit and run** | The same scene as Stolen car, with a driver who left a crash. The offer uses the Windows voice. | The plate must not read as stolen. After an arrest, the booking should list Hit and run as seen by you. |
-| **Shots fired** | Watch for loading at 300 m, placement at 200 m and contact at 150 m. The call requests 1–5 suspects. Tight locations can fit fewer. Check the individual markers and request EMS for injuries. | If the game reports a suspect fleeing after leaving the encounter, the mod backs off repeated retries for that armed suspect. Surrender, custody and release take priority. Report anyone who still disappears from the scene. |
+| **Shots fired** | Watch for loading at 300 m, placement at 200 m and contact at 150 m. The call requests 1–5 suspects. In tight locations they stand close together. Check the individual markers and request EMS for injuries. | If the game reports a suspect fleeing after leaving the encounter, the mod backs off repeated retries for that armed suspect. Surrender, custody and release take priority. Report anyone who still disappears from the scene. |
 | **Stabbing** | One suspect and up to two civilians. Track the suspect separately from the injured civilians and call EMS. | Placement can begin at **100 m**. The radio still registers arrival at **40 m**. Record how close you were when the first people appeared. |
 | **Street fight** | One attacker with bare hands and up to two civilians. | The attacker never gets a weapon. The offer uses the Windows voice, because there is no recorded line. |
 | **Suspicious person** | One marked person. They wait for you or run when you are within 12 m. | Freeze and search them. Then try one call where you let them go: the call should end without an arrest. |
@@ -204,7 +225,7 @@ These are fresh-install defaults. Updates preserve custom bindings. Turn on Num 
 - **Ask for ID** and **Talk to person** open the roadside interaction. Under **Driver and vehicle**, order the driver and passengers out separately, search occupants or check the vehicle's cabin and trunk. Cabin and trunk contents are simulated. Use **End traffic stop** when finished and check that the driver leaves.
 - **Num 9** shows the automatic plate reader and front, rear and patrol speeds in mph. Passive reads are quiet. Request a radio plate check for a spoken response. **Request assistance → Radio traffic** keeps the most recent 24 transmissions.
 - In the **MDT**, use **Tab** to switch desks. Compare the presented ID with the person record. Some IDs are false. Check registration, insurance, alerts, warrants and history. The registered owner can be someone other than the driver. Use the top-row **5** when typing to avoid toggling the terminal.
-- Choose from **39 violations** and **18 jail charges**. For booking, select the charges, check how strong each case is and confirm intake. Check the court docket and return after the hearing to review the verdict and history. Records are local to the installation.
+- Choose from **152 violations** and **32 jail charges**. For booking, select the charges, check how strong each case is and confirm intake. Check the court docket and return after the hearing to review the verdict and history. Records are local to the installation.
 
 ## Custody and responding units
 
@@ -233,6 +254,7 @@ With the game closed, edit `Florinida FR.ini` in the mods folder to adjust these
 | `[Dispatch]` | `OfferIntervalSeconds=90` controls automatic offers. Use `0` for manual dispatch only. |
 | `[Audio]` | `Volume` and `StoreAlarmVolume` accept 0–100. `DispatchChime`, `DispatchVoice` and `DialogueVoice` switch individual sounds on or off. The public release includes prerecorded synthetic speech with Windows speech as a fallback. The public build uses a generated alarm unless you supply a compatible recording via `BusinessAlarmWav`. |
 | `[MDT]` | `HearingDelayMinutes=5` uses real minutes, including time between sessions. |
+| `[SirenBox]` | `Show` (0 or 1) shows the box while you drive. `Volume` (0 to 3) is 25, 50, 75 or 100%. Change both under **Emergency lighting**. |
 | `[Lighting]` | `ReflectedBrightness` and `ReflectedRange` store the reflected light choices. An old `EmergencySpill` value is ignored and left in place. |
 
 ## What to expect
@@ -251,9 +273,9 @@ Rebind **Ready stance** in the radio hotkeys. If another action already uses Z, 
 
 ## If the radio will not open
 
-Put the game phone away. Check `mods/Florinida FR.log` for **Florinida FR 1.0.0** and the latest **Input** line.
+Put the game phone away. Check `mods/Florinida FR.log` for **Florinida FR 1.1.0** and the latest **Input** line.
 
-- On **VODKA**, expect `Input / VODKA`. If you see the LARP trainer warning, check for an older plugin in the extra mods folder and confirm you updated the folder containing the active `vodka.exe`. VODKA does not need `LARP_TRAINER`.
+- On **VODKA** and **VODKA Continued**, expect `Input / VODKA`. If you see the LARP trainer warning, check for an older plugin in the extra mods folder and confirm you updated the folder containing the active `vodka.exe`. VODKA does not need `LARP_TRAINER`.
 - On **LARP and Frontier**, expect `Input / LARP`. The keyboard works when the optional controller page is absent. Close any competing trainer menu first. Controller navigation requires `LARP_TRAINER=1`.
 
 ## Report a problem

@@ -88,6 +88,12 @@ inline std::string areaKey(std::wstring_view location) {
 inline Script incidentScript(const TownCall& call) {
     const auto car="car-"+std::to_string(call.carIndex);
     if(isHitAndRun(call.id))return {{{"hitrun",185},{car}}};
+    // 1.1.0 calls. The two chases name the car after the line.
+    static constexpr std::pair<std::string_view,const char*> newer[]{{"KL-OFFICER","officer"},{"KL-FLORIDA","florida"},{"KL-RAGE","rage"},
+        {"KL-DRUGS","drugs"},{"KL-DOMESTIC","domestic"},{"KL-WELFARE","welfare"},{"KL-CRISIS","crisis"},{"KL-CRASH","crash"},
+        {"KL-ASSIST","assist"},{"KL-FELONY","felony"},{"KL-MUG","mug"}};
+    for(const auto& [id,clip]:newer)if(id==call.id)return {{{clip}}};
+    if(isPursuitAssist(call.id) || isCarjacking(call.id))return {{{isPursuitAssist(call.id)?"chase":"jack",185},{car}}};
     if(call.incident==Incident::Fight)return {{{"fight"}}};
     if(call.incident==Incident::Suspicious)return {{{"susp"}}};
     // The older lines name Key Lento places. These name none.

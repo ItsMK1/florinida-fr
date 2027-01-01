@@ -3,7 +3,7 @@ void DrawPoint(ImDrawList* dl, const FlorinidaPoint& p, float W, float H) {
     const int first = dl->VtxBuffer.Size;
     const float r = p.size * H * .5f, g = r * .56f;
     const ImVec2 c(p.x * W, p.y * H);
-    const ImU32 navy = IM_COL32(16,29,54,255), blue = IM_COL32(77,163,255,255), white = IM_COL32(244,242,236,255);
+    const ImU32 navy = IM_COL32(16,29,54,255), blue = p.icon == FlorinidaPointAlert ? IM_COL32(255,78,56,255) : IM_COL32(77,163,255,255), white = IM_COL32(244,242,236,255);
     auto at = [&](float u, float v) { return ImVec2(c.x + u * g, c.y + v * g); };
     dl->AddTriangleFilled({c.x + r * .34f, c.y + r * .9f}, {c.x, c.y + r * 1.4f}, {c.x - r * .34f, c.y + r * .9f}, blue);
     dl->AddCircleFilled(c, r, blue, 40);
@@ -29,6 +29,10 @@ void DrawPoint(ImDrawList* dl, const FlorinidaPoint& p, float W, float H) {
         }
         case FlorinidaPointCar:
             radial::Icon(dl, FlorinidaIconPatrolCar, c, r * .72f, true);
+            break;
+        case FlorinidaPointAlert:  // red ring, exclamation mark
+            dl->AddRectFilled(at(-.17f,-.95f), at(.17f,.3f), white, g * .1f);
+            dl->AddCircleFilled(at(0,.74f), g * .21f, white, 16);
             break;
         case FlorinidaPointEvidence:
             radial::Icon(dl, FlorinidaIconEvidence, c, r * .64f, true);

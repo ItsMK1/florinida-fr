@@ -33,6 +33,12 @@ struct StationIcons {
                    !std::isfinite(x[0]) || !std::isfinite(y[0]))continue;
                 icons[count++]={x[0],y[0],.04f,.95f,FlorinidaPointEvidence};
             }
+            if(GetTickCount64()<offenderMarkUntil && exists(offenderMark) && count<int(std::size(icons))){
+                auto p=position(offenderMark);p.z+=2.3f; // clear of the roof
+                alignas(16) float x[4]{},y[4]{};
+                if(vh::invoke<bool>(MdcScreen::toScreen,p,x,y) && std::isfinite(x[0]) && std::isfinite(y[0]))
+                    icons[count++]={x[0],y[0],.05f,1.f,FlorinidaPointAlert};
+            }
         }
         if(count || shown)draw(icons,count);
         shown=count>0;

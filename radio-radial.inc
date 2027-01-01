@@ -44,10 +44,13 @@ inline Slots layout(const patrol::WheelContext& c) {
     if(c.mode==patrol::WheelMode::None) return s;
     s[5]=Slot{Kind::Mdt,A{},c.mdc,L"Open MDT",FlorinidaIconTablet,L"Records and reports"};
     // On foot the MDC is out of reach: its direction takes the step at hand.
+    if(!c.mdc && c.job==A::SceneStep)s[5]=command(c.job,L"Next Step",FlorinidaIconTalk,L"At this scene");
     if(!c.mdc && c.job==A::ServeTicket)s[5]=command(c.job,L"Serve",FlorinidaIconTicket,L"Hand over the ticket");
     if(!c.mdc && c.job==A::Photograph)s[5]=command(c.job,L"Photo",FlorinidaIconCamera,L"Photograph the evidence");
     if(!c.mdc && c.job==A::CollectEvidence)s[5]=command(c.job,L"Collect",FlorinidaIconEvidence,L"Bag the evidence");
     if(!c.mdc && c.job==A::TakeBags)s[5]=command(c.job,L"Bags",FlorinidaIconEvidence,L"Store or take bags");
+    if(!c.mdc && c.job==A::Partner)s[5]=c.partner?command(c.job,L"Dismiss Partner",FlorinidaIconPersonOut,L"Your partner leaves")
+        :command(c.job,L"Call Partner",FlorinidaIconEscort,L"An officer joins you");
     s[6]=command(A::RequestGround,L"Backup",FlorinidaIconPatrolCar,L"Ground unit");
     switch(c.mode) {
         case patrol::WheelMode::Custody:
@@ -57,7 +60,7 @@ inline Slots layout(const patrol::WheelContext& c) {
             if(c.can(A::Talk))s[1]=talk;
             if(c.can(A::Search))s[2]=command(A::Search,L"Search",FlorinidaIconSearchPerson,L"Prisoner");
             if(c.can(A::Drag))s[3]=command(A::Drag,(c.person.mask&patrol::StopEscortPrompt)?L"Stop Escort":L"Escort",FlorinidaIconEscort,L"Prisoner");
-            if(c.can(A::Seat))s[4]=command(A::Seat,L"Seat",FlorinidaIconSeat,L"Prisoner");
+            if(c.can(A::Seat))s[4]=command(A::Seat,(c.person.mask&patrol::TakeOutPrompt)?L"Take Out":L"Seat",FlorinidaIconSeat,L"Prisoner");
             if(c.can(A::RequestEMS))s[7]=command(A::RequestEMS,L"EMS",FlorinidaIconMedical,L"Injured person");
             break;
         case patrol::WheelMode::TrafficStop:
@@ -262,8 +265,18 @@ inline bool paint() {
     if(!isOpen) return false;
     FlorinidaRadialPayload p=wheelPage==WheelPage::K9?composeK9(k9Shown,slots,selected,padMode):
         wheelPage==WheelPage::Scene?composeScene(slots,selected,padMode):compose(shown,slots,selected,padMode);
-    if(switchHint) swprintf_s(p.footer,L"Release to select   %ls %ls   %ls to cancel",switchHint,
-        wheelPage==WheelPage::Main?L"K9":wheelPage==WheelPage::K9?L"Scene":L"Back",padMode?L"B":L"Esc");
+    wchar_t footer[128];wcscpy_s(footer,p.footer); // translated names are longer than the payload's 48
+    if(switchHint) _snwprintf_s(footer,_TRUNCATE,L"Release to select   %ls %ls   %ls to cancel",switchHint,
+        wheelPage==WheelPage::Main?L"K9":language::tr(wheelPage==WheelPage::K9?L"Scene":L"Back").c_str(),padMode?L"B":L"Esc");
+    wcsncpy_s(p.footer,footer,_TRUNCATE);
+    auto local=[](auto& text,const wchar_t* from){
+        auto t=language::tr(from);
+        for(size_t gap;t.size()>=std::size(text) && (gap=t.find(L"   "))!=std::wstring::npos;)t.erase(gap,1);
+        if(t.size()>=std::size(text))t=t.substr(0,std::size(text)-2)+L"\u2026"; // before the order changes, or Arabic loses its first words
+        wcsncpy_s(text,language::visual(t).c_str(),_TRUNCATE);
+    };
+    if(language::selected){local(p.context,p.context);CharUpperW(p.context); // the renderer only knows A to Z
+        local(p.title,p.title);local(p.target,p.target);local(p.footer,footer);for(auto& slot:p.slots)local(slot.label,slot.label);}
     if(!draw || !draw(&p)) { cancel(); return false; }
     visible=true; painted=selected;
     return true;

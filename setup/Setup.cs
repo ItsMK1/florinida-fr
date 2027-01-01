@@ -6,6 +6,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -28,6 +29,47 @@ internal static class Setup
     internal const string Companion = "VIbrantFR.asi";
     internal static Stream Payload() { return typeof(Setup).Assembly.GetManifestResourceStream("release.zip"); }
     internal static readonly bool HasCompanion = CompanionShipped();
+    // Leonida Voices, FFR edition: an optional extra, copied only when the player ticks it.
+    static readonly string[] VoiceFiles = {"LeonidaVoices.asi","LeonidaVoices.ini","anims.tsv","scenarios.tsv","districts.tsv","SOURCE.txt","LICENSE","THIRD-PARTY.md","LICENSES.txt","FFR-CHANGES.md"};
+    internal static readonly bool HasVoices = Shipped("voices/LeonidaVoices.asi");
+    internal static bool VoicesInstalled(string root)
+    {
+        return Valid(root) && File.Exists(Path.Combine(root,"mods","LeonidaVoices","FFR-CHANGES.md"));
+    }
+    static bool Shipped(string entry) { using (var zip = new ZipArchive(Payload(), ZipArchiveMode.Read)) return zip.GetEntry(entry) != null; }
+    // The mod's language: what it shows on screen and what the voices speak. Same codes as language.hpp.
+    internal static readonly string[] LanguageCodes = {"en","fr","es","de","pt","ar"};
+    internal static readonly string[] LanguageNames = {"English","Fran\u00e7ais","Espa\u00f1ol","Deutsch","Portugu\u00eas","\u0627\u0644\u0639\u0631\u0628\u064a\u0629"};
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern uint GetPrivateProfileString(string section,string key,string otherwise,StringBuilder text,uint size,string file);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool WritePrivateProfileString(string section,string key,string value,string file);
+    static string SettingsFile(string root) { return Path.Combine(Path.GetFullPath(root),"mods","Florinida FR.ini"); }
+    // The installed choice, or the Windows language on a first install.
+    internal static int CurrentLanguage(string root)
+    {
+        int windows=Math.Max(0,Array.IndexOf(LanguageCodes,System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName));
+        if(!Installed(root) || !File.Exists(SettingsFile(root))) return windows;
+        var code=new StringBuilder(16);
+        GetPrivateProfileString("General","Language","en",code,16,SettingsFile(root));
+        return Math.Max(0,Array.IndexOf(LanguageCodes,code.ToString().ToLowerInvariant()));
+    }
+    internal static void SetLanguage(string root,string code)
+    {
+        if(!LanguageCodes.Contains(code)) throw new ArgumentException("Unknown language. Use "+string.Join(", ",LanguageCodes)+".");
+        if(Installed(root) && File.Exists(SettingsFile(root)) && LanguageCodes[CurrentLanguage(root)]==code) return; // also when the file is read-only
+        if(!WritePrivateProfileString("General","Language",code,SettingsFile(root))) throw new IOException("The language could not be saved. Choose it in the radio instead.");
+    }
+    // Setup's own texts: English in the code, looked up only when shown, so reports and checks never change with the language.
+    static readonly Dictionary<string,string> texts=new Dictionary<string,string>();
+    internal static void ShowIn(int language)
+    {
+        texts.Clear();
+        if(language==0) return;
+        using(var source=new StreamReader(typeof(Setup).Assembly.GetManifestResourceStream(LanguageCodes[language]+".txt"),Encoding.UTF8)) {
+            string line;
+            while((line=source.ReadLine())!=null) { int tab=line.IndexOf('\t'); if(tab>0) texts[line.Substring(0,tab)]=line.Substring(tab+1); }
+        }
+    }
+    internal static string T(string english) { string found; return texts.TryGetValue(english,out found) ? found : english; }
     static bool CompanionShipped()
     {
         using (var zip = new ZipArchive(Payload(), ZipArchiveMode.Read)) return zip.GetEntry(Companion) != null;
@@ -44,7 +86,7 @@ internal static class Setup
         using (var source = zip.GetEntry("assets/branding/florinida-fr-" + file + ".png").Open())
         using (var image = Image.FromStream(source)) return new Bitmap(image);
     }
-    internal const string ChooseLauncher = "Choose a LARP (series-x.cmd or series-s.cmd), LARP Frontier (launcher.cmd and bin) or VODKA (vodka.exe) folder.";
+    internal const string ChooseLauncher = "Choose the folder of your runner: LARP, LARP Frontier, VODKA, Vodka Continued, Suspect, Darner, VIctory Bogdy, Mandy, Clancy or Tequila.";
     static bool Frontier(string root)
     {
         // A Frontier installation may also include both regular Series scripts.
@@ -52,12 +94,32 @@ internal static class Setup
         return File.Exists(Path.Combine(root, "launcher.cmd")) &&
             new[]{"larp.exe","launch.ps1","launcher.ps1","tracks.ps1"}.All(f => File.Exists(Path.Combine(root,"bin",f)));
     }
+    static string Local(string name) { return Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? "", name); }
+    // Suspect reads mods from its data folder, never from beside its launcher. home.txt names the folder if it was moved.
+    static List<string> SuspectData()
+    {
+        var data = new List<string>{ Local("Suspect"), Local("VIctorySuspect") };
+        try {
+            string moved = Path.Combine(data[0], "home.txt");
+            if (File.Exists(moved)) data.Add((File.ReadLines(moved).FirstOrDefault() ?? "").Trim());
+        } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        return data.Where(p => Regex.IsMatch(p, @"^[a-zA-Z]:[\\/]")).Select(p => p.TrimEnd('\\','/')).ToList();
+    }
+    // Same rules as Get-FlorinidaLauncher in Install-patrol-runtime.ps1.
+    static readonly string[,] Runners = {
+        {"larp_runtime.dll","LARP"},{"darner.exe","Darner"},{"victory-amd.exe","VIctory Bogdy"},{"victory-nvidia.exe","VIctory Bogdy"},
+        {@"native\victory-amd.exe","VIctory Bogdy"},{@"native\victory-nvidia.exe","VIctory Bogdy"},{"leonida.exe","Mandy"},{@"bin\clancy.exe","Clancy"},{"tequila.exe","Tequila"} };
     internal static string Launcher(string root)
     {
         if (!Directory.Exists(root)) return null;
-        if (File.Exists(Path.Combine(root, "vodka.exe"))) return "VODKA";
+        if (new[]{"vodka.exe","vodka-continued.exe"}.Any(f => File.Exists(Path.Combine(root, f)))) return "VODKA";
         if (Frontier(root)) return "LARP Frontier";
         if (File.Exists(Path.Combine(root, "series-x.cmd")) || File.Exists(Path.Combine(root, "series-s.cmd"))) return "LARP";
+        string folder = Path.GetFullPath(root).TrimEnd('\\','/');
+        if (SuspectData().Contains(folder, StringComparer.OrdinalIgnoreCase)) return "Suspect";
+        // The inner native folder holds a second copy of the program. Mods go beside the outer one.
+        if (Path.GetFileName(folder).Equals("native", StringComparison.OrdinalIgnoreCase)) return null;
+        for (int i = 0; i < Runners.GetLength(0); ++i) if (File.Exists(Path.Combine(root, Runners[i,0]))) return Runners[i,1];
         return null;
     }
     internal static bool Valid(string root) { return Launcher(root) != null; }
@@ -91,7 +153,11 @@ internal static class Setup
                 if (Regex.IsMatch(active, @"^[a-zA-Z]:[\\/]") && Frontier(active)) add(active);
             }
         } catch (IOException) { } catch (UnauthorizedAccessException) { } catch (ArgumentException) { }
-        foreach (var name in new[]{"larp","larp-znver5","larp-bench","larp-diag","vodka","vodka-launcher"})
+        foreach (var folder in SuspectData()) add(folder);
+        try { foreach (var version in Directory.EnumerateDirectories(Local(@"VIctoryBogdy\launcher\versions"))) add(version); }
+        catch (IOException) { } catch (UnauthorizedAccessException) { }
+        foreach (var name in new[]{"larp","larp-znver5","larp-bench","larp-diag","vodka","vodka-continued","vodka-launcher",
+            "darner","victory-amd","victory-nvidia","leonida","mandy-launcher","clancy","tequila","tequila-launcher"})
         foreach (var process in Process.GetProcessesByName(name))
         using (process) {
             try {
@@ -114,7 +180,7 @@ internal static class Setup
         return found;
     }
     static string Quote(string path) { return "\"" + path + "\""; }
-    internal static string Change(string operation, string folder, string runtime, bool repairViceHook=false)
+    internal static string Change(string operation, string folder, string runtime, bool repairViceHook=false, bool? voices=null)
     {
         if (!Valid(folder)) throw new IOException(ChooseLauncher);
         if (!new[]{"Install","Update","Uninstall"}.Contains(operation)) throw new ArgumentException("Unknown operation.");
@@ -128,6 +194,10 @@ internal static class Setup
                     zip.GetEntry(name).ExtractToFile(Path.Combine(temp, name));
                 var companion = zip.GetEntry(Companion);
                 if (companion != null) companion.ExtractToFile(Path.Combine(temp, Companion));
+                if (HasVoices) {
+                    Directory.CreateDirectory(Path.Combine(temp,"voices"));
+                    foreach (var name in VoiceFiles) zip.GetEntry("voices/"+name).ExtractToFile(Path.Combine(temp,"voices",name));
+                }
             }
             var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"));
             info.UseShellExecute = false; info.CreateNoWindow = true;
@@ -140,6 +210,7 @@ internal static class Setup
             info.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command " +
                 Quote("$ErrorActionPreference='Stop'; try { & './Install-FlorinidaFR.ps1' -LauncherFolder $env:FR_SETUP_ROOT " +
                 "-RuntimeFile $env:FR_SETUP_RUNTIME -Operation " + operation + (repairViceHook ? " -RepairViceHook" : "") +
+                (voices.HasValue && operation != "Uninstall" ? voices.Value ? " -Voices Add" : " -Voices Remove" : "") +
                 " } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }");
             using (var process = Process.Start(info)) {
                 var errors = process.StandardError.ReadToEndAsync();
@@ -151,6 +222,10 @@ internal static class Setup
             // Remove only files extracted by this invocation.
             foreach (string name in InstallFiles) File.Delete(Path.Combine(temp, name));
             File.Delete(Path.Combine(temp, Companion));
+            if (Directory.Exists(Path.Combine(temp,"voices"))) {
+                foreach (string name in VoiceFiles) File.Delete(Path.Combine(temp,"voices",name));
+                Directory.Delete(Path.Combine(temp,"voices"));
+            }
             Directory.Delete(temp);
         }
     }
@@ -256,6 +331,13 @@ internal static class Setup
                 Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new SetupWindow()); return 0;
             }
+            string code = null; bool? voices = null;
+            foreach (var option in args.Where(a => a.StartsWith("--language=") || a=="--voices" || a=="--no-voices").ToArray()) {
+                if (option=="--voices" || option=="--no-voices") voices = option=="--voices"; else code = option.Substring(11);
+            }
+            if (code != null && !LanguageCodes.Contains(code)) throw new ArgumentException("Unknown language. Use "+string.Join(", ",LanguageCodes)+".");
+            args = args.Where(a => !a.StartsWith("--language=") && a!="--voices" && a!="--no-voices").ToArray();
+            if (args.Length == 0) throw new ArgumentException("Use --language and --voices with --install or --update.");
             bool repair = args[0]=="--repair-vicehook";
             if (repair) {
                 args=args.Skip(1).ToArray();
@@ -270,7 +352,8 @@ internal static class Setup
             } else if ((args.Length == 2 || args.Length == 3) &&
                 new[]{"--install","--update","--uninstall"}.Contains(args[0])) {
                 string op = args[0].Substring(2);
-                Console.WriteLine(Change(Char.ToUpperInvariant(op[0])+op.Substring(1), args[1], args.Length==3 ? args[2] : null, repair));
+                Console.WriteLine(Change(Char.ToUpperInvariant(op[0])+op.Substring(1), args[1], args.Length==3 ? args[2] : null, repair, voices));
+                if (code != null && op != "uninstall") SetLanguage(args[1], code);
             } else throw new ArgumentException("Expected --install, --update, --uninstall, --discover or --report.");
             return 0;
         } catch (Exception e) {

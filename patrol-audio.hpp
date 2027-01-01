@@ -19,13 +19,21 @@
 #pragma comment(lib,"advapi32.lib")
 
 namespace patrolAudio {
-// Enumerate installed English desktop and OneCore tokens without copying
+// Enumerate installed desktop and OneCore tokens of one language without copying
 // registry entries. Keep civilian playback separate from dispatch fallback.
 struct CivilianVoices {
     using Token=Microsoft::WRL::ComPtr<ISpObjectToken>;
     std::vector<Token> groups[3];
     Microsoft::WRL::ComPtr<ISpVoice> speaker;
     bool scanned=false;
+    WORD wanted=LANG_ENGLISH;
+    void use(WORD primary){if(primary!=wanted){silence();*this={};wanted=primary;}}
+    // Any voice of the language, a woman's first: some languages come with only one.
+    ISpObjectToken* first(){
+        load();
+        for(int group:{2,1,0})if(!groups[group].empty())return groups[group].front().Get();
+        return nullptr;
+    }
     void load(){
         if(scanned)return;
         scanned=true;
@@ -47,10 +55,10 @@ struct CivilianVoices {
                 wchar_t *language=nullptr,*gender=nullptr;
                 attrs->GetStringValue(L"Language",&language);
                 attrs->GetStringValue(L"Gender",&gender);
-                const bool english=language && (wcstoul(language,nullptr,16)&1023u)==9;
+                const bool ours=language && (wcstoul(language,nullptr,16)&1023u)==wanted;
                 const int group=gender && !_wcsicmp(gender,L"Male")?1:gender && !_wcsicmp(gender,L"Female")?2:0;
                 CoTaskMemFree(language);CoTaskMemFree(gender);
-                if(english && group)groups[group].push_back(token);
+                if(ours)groups[group].push_back(token);
             }
             RegCloseKey(category);
         }
@@ -58,6 +66,7 @@ struct CivilianVoices {
     bool select(int group,unsigned seed){
         load();
         if(!speaker || group<1 || group>2)return false;
+        if(wanted!=LANG_ENGLISH && groups[group].empty())group=!groups[3-group].empty()?3-group:0;
         auto& pool=groups[group];
         for(size_t i=0;i<pool.size();++i){
             if(SUCCEEDED(speaker->SetVoice(pool[(seed+i)%pool.size()].Get()))){
@@ -161,8 +170,9 @@ class DispatchRenderer {
     Microsoft::WRL::ComPtr<ISpVoice> speaker;
     Microsoft::WRL::ComPtr<IStream> memory;
 public:
-    bool start() {
+    bool start(ISpObjectToken* local=nullptr) { // local: a voice for the player's language
         if(FAILED(CoCreateInstance(CLSID_SpVoice,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&speaker))))return false;
+        if(local && SUCCEEDED(speaker->SetVoice(local)))return true;
         Microsoft::WRL::ComPtr<ISpObjectTokenCategory> voices;
         Microsoft::WRL::ComPtr<IEnumSpObjectTokens> choices;
         Microsoft::WRL::ComPtr<ISpObjectToken> token;
@@ -210,6 +220,10 @@ enum class Traffic { Dispatch, Chatter, Replay };
 class Radio {
     ISpVoice* voice=nullptr;
     CivilianVoices civilian;
+    WORD primary=LANG_ENGLISH;
+    std::wstring (*translate)(const std::wstring&)=nullptr;
+    bool looked=false,local=false; // local: a Windows voice speaks the player's language. Without one everything stays recorded English.
+    std::wstring spoken(const std::wstring& line)const{return local && translate?translate(line):line;}
     bool com=false, dispatchVoice=false, dialogueVoice=false, dispatchEnabled=false, tones=false;
     DispatchRenderer renderer;
     DispatchBank bank;
@@ -239,7 +253,14 @@ class Radio {
             if(FAILED(CoCreateInstance(CLSID_SpVoice,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&voice))))return false;
             voice->SetVolume(static_cast<USHORT>(level));
         }
-        if(dispatchVoice && !rendererReady)rendererReady=renderer.start();
+        if(!looked){
+            looked=true;
+            civilian.use(primary);
+            local=primary!=LANG_ENGLISH && civilian.first();
+            if(!local)civilian.use(LANG_ENGLISH);
+            voice->SetVoice(local?civilian.first():nullptr); // the fallback speaks the same language
+        }
+        if(dispatchVoice && !rendererReady)rendererReady=renderer.start(local?civilian.first():nullptr);
         return true;
     }
     // One SAPI voice serves both channels. Set the channel's level before each line.
@@ -280,6 +301,13 @@ public:
         dialogueVoice=dialogue && level;
         if(!dispatchVoice && !dialogueVoice)return true;
         return ensureSpeech();
+    }
+    // The language of the mod's own text. False when Windows has no voice for it.
+    bool speakIn(const wchar_t* code,std::wstring (*translator)(const std::wstring&)) {
+        primary=PRIMARYLANGID(LANGIDFROMLCID(LocaleNameToLCID(code,0)));translate=translator;
+        renderer.stop();rendering=rendererReady=looked=local=false;
+        if(dispatchVoice || dialogueVoice)ensureSpeech();
+        return local || primary==LANG_ENGLISH || !(dispatchVoice || dialogueVoice);
     }
     unsigned dispatchVolume() const {return dispatchLevel;}
     // Live change from the settings page. Civilian speech keeps its own level.
@@ -323,7 +351,7 @@ public:
                 if(play())return;
             }
         }
-        if(dispatchVoice && !rendering && (!voice || voice->WaitUntilDone(0)!=S_FALSE)
+        if(dispatchVoice && !local && !rendering && (!voice || voice->WaitUntilDone(0)!=S_FALSE)
             && bank.render(next.script,dispatchLevel,!chime.empty(),buffer) && play()) {
             remember(next);
             messages.pop_front();
@@ -332,12 +360,12 @@ public:
         if(dispatchVoice && voice) {
             if(!rendering) {
                 if(voice->WaitUntilDone(0)==S_FALSE)return;
-                rendering=renderer.begin(next.text);
+                rendering=renderer.begin(spoken(next.text));
                 renderDeadline=now+8000;
             }
             if(rendering && now>=renderDeadline){renderer.cancel();rendering=false;}
             if(rendering && !renderer.finish(buffer,dispatchLevel,!chime.empty()))return;
-            if(!rendering || !play())speakAt(next.text,dispatchLevel);
+            if(!rendering || !play())speakAt(spoken(next.text),dispatchLevel);
             rendering=false;
             remember(next);
         }
@@ -346,12 +374,12 @@ public:
     const char* dialogue(const std::wstring& line,int group=0,unsigned seed=0) {
         if(!dialogueVoice || line.empty())return "muted";
         hush();talking=true;
-        if(bank.civilianReply(line,group,seed,level,buffer) && play())return "local recording";
+        if(!local && bank.civilianReply(line,group,seed,level,buffer) && play())return "local recording";
         if(group && civilian.select(group,seed)){
             civilian.speaker->SetVolume(USHORT(level));
-            if(SUCCEEDED(civilian.speaker->Speak(line.c_str(),SPF_ASYNC|SPF_IS_NOT_XML,nullptr)))return "Windows fallback";
+            if(SUCCEEDED(civilian.speaker->Speak(spoken(line).c_str(),SPF_ASYNC|SPF_IS_NOT_XML,nullptr)))return local?"Windows voice":"Windows fallback";
         }
-        speakAt(line,level);
+        speakAt(spoken(line),level);
         return voice?"default fallback":"unavailable";
     }
     // Stops what is heard now. Queued dispatch messages still follow.

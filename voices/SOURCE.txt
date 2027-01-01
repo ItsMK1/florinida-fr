@@ -1,0 +1,8 @@
+scenarios.tsv, districts.tsv
+  Game scenario names and Leonida district points, read from the running game ("GTA VI runtime data dump"), from
+  AvixWinner/ai-npcs (GPL-3.0-or-later), https://github.com/AvixWinner/ai-npcs (folder helper/data). These two data
+  files stay under GPL-3.0-or-later (../third_party/LICENSE-GPL-3.0.txt). No other file of that project is used.
+
+anims.tsv
+  Scenario hashes and labels from Kerosene (MIT), https://github.com/ACDevkit/Kerosene, src/animations_data.inc
+  (../third_party/LICENSE-Kerosene).

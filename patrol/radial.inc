@@ -62,7 +62,7 @@ WheelContext wheelContextLocked(){
     if(idShift==shift && w.onFoot && !w.stopCar.valid() && w.held.valid() && highlighted==w.held &&
        !(custodyMask&StopEscortPrompt))custodyMask|=EscortPrompt|SearchPrompt;
     const bool atIntake=(custodyMask&BookPrompt) && highlighted==intakeSubject;
-    const bool handling=w.onFoot && (custodyMask&(EscortPrompt|StopEscortPrompt|RearLeftPrompt|RearRightPrompt|FrontPrompt));
+    const bool handling=w.onFoot && (custodyMask&(EscortPrompt|StopEscortPrompt|RearLeftPrompt|RearRightPrompt|FrontPrompt|TakeOutPrompt));
     if(atIntake || (handling && !w.stopPursuit && !w.chaseCar.valid())){
         // The same subject and mask as the field prompt. Never select a different passenger by proximity.
         c.mode=WheelMode::Custody;
@@ -124,6 +124,7 @@ WheelContext wheelContextLocked(){
         addTalk();
     }
     if(c.mode!=WheelMode::None && w.onFoot && w.job!=Action::Release){c.job=w.job;c.mdc=false;add(w.job,idle);} // beside a motorcycle too: the step at hand first
+    else if((c.mode==WheelMode::OnFoot || c.mode==WheelMode::TrafficStop) && w.onFoot && !c.mdc){c.job=Action::Partner;c.partner=partnerOut;add(Action::Partner,idle);}
     return c;
 }
 

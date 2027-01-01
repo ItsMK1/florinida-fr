@@ -2,6 +2,8 @@
 // starts either launcher. Only the LARP fixture supplies a trainer mapping.
 static void checkHostMenu(bool vodka) {
     require(menuInput::isVodka()==vodka);
+    require(isGameImage(L"C:\\x\\suspect-image-b99f876b74d4a77f.dll") && isGameImage(L"larp-image-B99F876B74D4A77F.dll") &&
+            !isGameImage(L"C:\\x\\suspect-image-0000000000000000.dll") && !isGameImage(L"x.dll"));
     require(keys[Toggle]=='T');
     auto tap=[](UINT key) {require(capture(key,true) && capture(key,false)); tick();};
     auto signOn=[&](size_t index) {
@@ -28,11 +30,11 @@ static void checkHostMenu(bool vodka) {
         require(signIn==SignIn::Departments && std::wstring_view(title())==L"SELECT DEPARTMENT" && choices(state).size()==12);
         // Hamlet: duty, armory, locker and motor pool are places, not radio rows.
         tap(VK_DOWN);tap(VK_RETURN);
-        require(agency::selected==agency::hamlet && signIn==SignIn::Station && choices(state).size()==3 && choices(state)[0].tool==Tool::Station);
+        require(agency::selected==agency::hamlet && signIn==SignIn::Station && choices(state).size()==4 && choices(state)[0].tool==Tool::Station);
         require(std::wstring(cardHeader(L"DISPATCH")).rfind(L"HPD  /  ",0)==0);
         menu=Page::Patrol;
         for(const auto& row:choices(state))require(!(row.tool==Tool::Navigate && row.arg==int(Page::StationServices)));
-        require(choices(state).size()==11);
+        require(choices(state).size()==13);
         menu=Page::Locker;require(choices(state).size()==7 && std::wstring_view(choices(state)[0].label)==L"Hamlet patrol (M)");
         menu=Page::Fleet;require(choices(state).size()==2 && choices(state)[0].key==0xbf0a70c52349c98full);
         closeRadio();tick(); // the tick after closing gives the game its input back

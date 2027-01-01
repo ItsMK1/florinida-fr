@@ -114,24 +114,31 @@
     down={};sync(false,nullptr,{});incident.update(desired,shift,player);
     expect(!incident.combatIssued && releases==5 && !incident.encounterChecks[0].retries &&
            !incident.encounterChecks[1].next);
-    // When a whole area resolves to one point, finish with the real count.
+    // When a whole area resolves to one point, the others stand beside the first person.
     taskCount={};onePoint=true;createdActors.clear();
     sync(true,"KL-SHOTS",{},true,false,0,15);
-    for(int pass=1;pass<=5;++pass) {
+    incident.update(desired,shift,player);
+    expect(incident.started && createdActors.size()==5 && incidentStatus("KL-SHOTS").outstanding==5);
+    for(size_t j=0;j<5;++j)expect(taskCount[j]==1 && distance(actorFloors[j],snapPoint)<8.f);
+    sync(false,nullptr,{});incident.update(desired,shift,player);
+    // If the game never creates them there either, start with the real count.
+    taskCount={};createdActors.clear();modelLimit=1;
+    sync(true,"KL-SHOTS",{},true,false,0,15);
+    for(int pass=1;pass<=13;++pass) {
         incident.retry=0;incident.update(desired,shift,player);
-        expect(incident.started==(pass==5) && createdActors.size()==1);
+        expect(incident.started==(pass==13) && createdActors.size()==1);
     }
     expect(taskCount[0]==1 && incident.actorCount==1 && incidentStatus("KL-SHOTS").outstanding==1);
+    modelLimit=actorFloors.size();
     sync(false,nullptr,{});incident.update(desired,shift,player);
     // Failed passes at 200 m must not shrink the group on the first miss at 150 m.
     taskCount={};createdActors.clear();officerPosition.x=200.f;
     sync(true,"KL-SHOTS",{},true,false,0,15);
     for(int pass=1;pass<=6;++pass){incident.retry=0;incident.update(desired,shift,player);}
-    officerPosition.x=150.f;incident.retry=0;incident.update(desired,shift,player);
     expect(!incident.started && incident.actorCount==5 && createdActors.size()==1);
-    onePoint=false;incident.retry=0;incident.update(desired,shift,player);
+    officerPosition.x=150.f;incident.retry=0;incident.update(desired,shift,player);
     expect(incident.started && incidentStatus("KL-SHOTS").outstanding==5);
-    sync(false,nullptr,{});incident.update(desired,shift,player);
+    onePoint=false;sync(false,nullptr,{});incident.update(desired,shift,player);
     // Lose the first of three partial placements. Its replacement cannot land on
     // a survivor, and both survivors stay counted when no other floor is found.
     taskCount={};createdActors.clear();officerPosition.x=200.f;floorLimit=3;
@@ -193,10 +200,10 @@
     combatOfficer=player.a;
     // Caught beyond the escape boundary: custody replaces the lookout.
     actorFloors[0]={-200.f,0,0,0};incident.update(desired,shift,relief);
-    expect(incident.results[0]==PriorityScene::Result::Escaped && incidentStatus("KL-SHOTS").outstanding==4);
+    expect(incident.results[0]==PriorityScene::Result::Escaped && incidentStatus("KL-SHOTS").outstanding==4 && incidentStatus("KL-SHOTS").escaped);
     suspect=createdActors[0];officer=relief;stage=Custody::Cuffed;
     incident.update(desired,shift,relief);
-    expect(incident.results[0]==PriorityScene::Result::Cuffed && incidentStatus("KL-SHOTS").detained==1 &&
+    expect(incident.results[0]==PriorityScene::Result::Cuffed && !incidentStatus("KL-SHOTS").escaped && incidentStatus("KL-SHOTS").detained==1 &&
            incidentStatus("KL-SHOTS").outstanding==4);
     suspect={};officer={};stage=Custody::None;
     sync(false,nullptr,{});incident.update(desired,shift,player);
@@ -311,6 +318,11 @@
     pickupPassenger={};
     cuffs=true;incident.update(desired,shift,player);
     expect(incidentStatus("KL-STAB").finished && incidentStatus("KL-STAB").detained==1);
+    // Caught again after getting away: custody replaces the lookout on every call.
+    incident.results[0]=PriorityScene::Result::Escaped;suspect=createdActors[0];officer=player;stage=Custody::Cuffed;
+    incident.update(desired,shift,player);
+    expect(incidentStatus("KL-STAB").detained==1 && !incidentStatus("KL-STAB").escaped);
+    suspect={};officer={};stage=Custody::None;
     sync(false,nullptr,{});incident.update(desired,shift,player);
     expect(releases==3 && !incident.actorTarget.valid() && !incidentCivilians[0].valid() && !incidentCivilians[1].valid());
     down={};cuffs=false;

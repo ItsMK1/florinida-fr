@@ -2,15 +2,18 @@
 struct PursuitLocator {
     Ped driver{};
     Vehicle vehicle{};
+    static constexpr ULONGLONG keep=5000; // the marker stays this long after the last sighting
     ULONGLONG until=0;
-    void start(Ped ped,Vehicle car,ULONGLONG now) { driver=ped; vehicle=car; until=now+5000; }
+    void start(Ped ped,Vehicle car,ULONGLONG now) { driver=ped; vehicle=car; until=now+keep; }
+    void seen(ULONGLONG now) { if(driver.valid())until=now+keep; }
     bool expired(Ped ped,ULONGLONG now) const { return driver.valid() && driver==ped && now>=until; }
 };
 PursuitLocator buffaloLocator,trafficLocator;
-bool chaseMarkerExpired(Ped ped) {
-    const auto now=GetTickCount64();
-    return buffaloLocator.expired(ped,now) || trafficLocator.expired(ped,now);
-}
+bool chaseMarked(Ped ped){return ped.valid() && (buffaloLocator.driver==ped || trafficLocator.driver==ped);}
+bool unitSees(Ped p); // patrol/responders.inc: a backup car or the air unit has them in view
+
+// Out of sight for this long and a driver has escaped. Someone still close by is hiding, not gone.
+ULONGLONG escapeAfter(Ped me,Ped driver){return closeTo(me,driver,120.f)?90000:30000;}
 
 struct FootFlight {
     static constexpr uint64_t fleeing=0xC7E07B7D44331FF4ull;
@@ -77,7 +80,7 @@ struct FlightDrive {
         takingExit=true;
         checkExitAt=now+6000;
     }
-    unsigned pendingObservation=0;
+    uint64_t pendingObservation=0;
     Ped officer{};
     Ped keptDriver{}; // Told to keep the escape task. The owner clears it on release.
     static void keep(Ped ped,bool value) {
@@ -124,7 +127,7 @@ struct FlightDrive {
                  estimated?"vehicle estimate":"script fallback",missionSpeed,missionSpeed*2.23694f);
         fleetSample(order);
     }
-    void start(Ped ped,Vehicle car,Ped pursuer,ULONGLONG now,unsigned evidenceMask) {
+    void start(Ped ped,Vehicle car,Ped pursuer,ULONGLONG now,uint64_t evidenceMask) {
         *this={};
         officer=pursuer;pendingObservation=evidenceMask;
         progressPoint=position(car);progressAt=now;nextSample=now+2000;

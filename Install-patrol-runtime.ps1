@@ -1,8 +1,9 @@
 param([Alias('LarpFolder')][string]$LauncherFolder,[string]$RuntimeFile,
     [switch]$CheckOnly,[switch]$RepairViceHook,[switch]$IdentifyLauncher,[switch]$Companion)
 $ErrorActionPreference='Stop'
+# Same rules as Launcher() in setup/Setup.cs. The folder returned as valid is the one that holds mods.
 function Get-FlorinidaLauncher([string]$Folder) {
-    if([IO.File]::Exists((Join-Path $Folder 'vodka.exe'))){return 'VODKA'}
+    foreach($name in 'vodka.exe','vodka-continued.exe'){if([IO.File]::Exists((Join-Path $Folder $name))){return 'VODKA'}}
     if([IO.File]::Exists((Join-Path $Folder 'launcher.cmd'))){
         $missing=foreach($file in 'larp.exe','launch.ps1','launcher.ps1','tracks.ps1'){
             if(![IO.File]::Exists((Join-Path $Folder "bin/$file"))){$file}
@@ -10,15 +11,28 @@ function Get-FlorinidaLauncher([string]$Folder) {
         if(!$missing){return 'LARP Frontier'}
     }
     if([IO.File]::Exists((Join-Path $Folder 'series-x.cmd')) -or [IO.File]::Exists((Join-Path $Folder 'series-s.cmd'))){return 'LARP'}
+    # Suspect reads mods from its data folder, never from beside its launcher.
+    if($env:LOCALAPPDATA){
+        $data=@('Suspect','VIctorySuspect' | ForEach-Object {Join-Path $env:LOCALAPPDATA $_})
+        $moved=Join-Path $data[0] 'home.txt'
+        if([IO.File]::Exists($moved)){$data+=([string](Get-Content -LiteralPath $moved -TotalCount 1)).Trim()}
+        if([IO.Path]::GetFullPath($Folder).TrimEnd('\','/') -in @($data | ForEach-Object {$_.TrimEnd('\','/')})){return 'Suspect'}
+    }
+    # The inner native folder holds a second copy of the program. Mods go beside the outer one.
+    if((Split-Path $Folder -Leaf) -eq 'native'){return}
+    foreach($entry in @('larp_runtime.dll','LARP'),@('darner.exe','Darner'),@('victory-amd.exe','VIctory Bogdy'),@('victory-nvidia.exe','VIctory Bogdy'),
+        @('native/victory-amd.exe','VIctory Bogdy'),@('native/victory-nvidia.exe','VIctory Bogdy'),@('leonida.exe','Mandy'),@('bin/clancy.exe','Clancy'),@('tequila.exe','Tequila')){
+        if([IO.File]::Exists((Join-Path $Folder $entry[0]))){return $entry[1]}
+    }
 }
 if (!$LauncherFolder) {
     $parent=Split-Path $PSScriptRoot -Parent
     if(Get-FlorinidaLauncher $parent){$LauncherFolder=$parent}
 }
-if (!$LauncherFolder) {$LauncherFolder=Read-Host 'LARP, LARP Frontier or VODKA launcher folder'}
+if (!$LauncherFolder) {$LauncherFolder=Read-Host 'Folder of your runner (LARP, VODKA, Suspect, Darner or another supported one)'}
 $root=(Resolve-Path -LiteralPath $LauncherFolder).Path
 $launcher=Get-FlorinidaLauncher $root
-if(!$launcher){throw 'Choose a LARP, LARP Frontier (launcher.cmd and bin) or VODKA installation.'}
+if(!$launcher){throw 'Choose the folder of your runner: LARP, LARP Frontier, VODKA, Vodka Continued, Suspect, Darner, VIctory Bogdy, Mandy, Clancy or Tequila.'}
 if($IdentifyLauncher){return $launcher}
 $vodka=$launcher -eq 'VODKA'
 if ($vodka) {

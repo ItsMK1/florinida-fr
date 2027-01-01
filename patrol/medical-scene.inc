@@ -3,7 +3,7 @@
 bool recoveryPending(Ped patient); // patrol.cpp, after responders.inc
 struct MedicalScene {
     enum class Outcome { Waiting, Treated, Recovered, Died, Missing };
-    static constexpr uint64_t readHealth=0x158C3F087DC97878ull,readMaximum=0x92E8F3C3EA28A89Full,setHealth=0x742054EA53D89812ull;
+    static constexpr uint64_t readHealth=0x158C3F087DC97878ull,readMaximum=0x92E8F3C3EA28A89Full,setHealth=0x742054EA53D89812ull,invincible=0x3BD903475A3C78C9ull;
     Ped patient{};
     unsigned assignment=0,generation=0;
     Outcome outcome=Outcome::Waiting;
@@ -11,7 +11,7 @@ struct MedicalScene {
 
     unsigned assignmentFor(unsigned shiftId) const {
         std::lock_guard<std::mutex> lock(gate);
-        return desired.duty && desired.accepted && desired.incident=="KL-MED" && shift==shiftId?desired.assignment:0;
+        return desired.duty && desired.accepted && (desired.incident=="KL-MED" || desired.incident=="KL-WELFARE" || desired.incident=="KL-CRASH") && shift==shiftId?desired.assignment:0;
     }
     Ped targetFor(unsigned id,unsigned shiftId) const {
         if(!id || id!=assignment || shiftId!=generation || assignmentFor(shiftId)!=id ||
@@ -56,6 +56,7 @@ struct MedicalScene {
     }
     void finish() {
         if(exists(patient)) {
+            if(vh::runtime.exists(invincible)) vh::invoke<void>(invincible,patient,FALSE); // handToMedics()
             if(patient!=pickupPassenger && !keepSceneSubject(patient)) {
                 if(vh::runtime.exists(blockAmbientEvents)) vh::invoke<void>(blockAmbientEvents,patient,FALSE);
                 if(!IS_ENTITY_DEAD(patient)) CLEAR_PED_TASKS(patient,TRUE,FALSE);

@@ -5,6 +5,7 @@ static std::array<std::optional<RowBinding>,256> rowBindings;
 static std::optional<RowBinding> editingRow;
 static std::optional<Control> editingControl;
 static Page hotkeysOrigin=Page::Radio;
+static bool changedKeysOnly=false; // the Hotkeys page, without the controls still on their defaults
 static bool enteringNumber=false;
 static unsigned rowNumber=0;
 static State numberState=State::Off;
@@ -83,6 +84,7 @@ static std::wstring padConflict(UINT chord,int self,const RowBinding* row){
         // Menu navigation acts only while the radio is open, the phone only while it is closed.
         if((menuNav(self) && (i==Phone || i==PhoneBack)) || (menuNav(i) && (self==Phone || self==PhoneBack))) continue;
         if((self==QuickRadar && i==MarkTowKey) || (self==MarkTowKey && i==QuickRadar)) continue;
+        if(self>=0 && mayShare(self,i)) continue;
         return L"Conflicts with "+std::wstring(controlLabels[i])+L". Choose another.";
     }
     for(const auto& p:padRows) if(!(row && sameRow(p.row,*row)) && chordsOverlap(chord,p.chord))
@@ -104,6 +106,7 @@ static std::optional<RowBinding> parseRow(const wchar_t* value){
     for(const wchar_t* moved:{L"Place cone",L"Place barrier",L"Remove cones and barriers",L"Photograph evidence",L"Collect evidence",L"Take evidence bags"})
         if(row.label==moved) row.page=Page::Scene;
     if(row.page==Page::Workshop && row.label==L"Toggle ALPR and lidar") row.label=L"Toggle scanner hardware";
+    if(row.page==Page::Custody && row.label==L"Put in car") row.label=L"Put in or take out of car";
     // 0.7.0 Test #4 removed the brightness rows and Test #5 the factory pattern rows. Old binds
     // are ignored in memory so none can fire a different preset; the INI is left as is.
     if(row.page==Page::Lighting)
@@ -150,12 +153,13 @@ static const std::vector<Choice>& hotkeyRows(){
         rows.push_back({names.back().c_str(),{},"",Tool::EditBinding,id});
     };
     auto pad=[](UINT chord){return chord?L"  /  "+padLabel(chord):std::wstring();};
-    for(int i=0;i<Count;++i) add(std::wstring(controlLabels[i])+L"  /  "+
+    for(int i=0;i<Count;++i) if(!changedKeysOnly || keys[i]!=defaultKeys[i] || chords[i]!=defaultChords[i]) add(std::wstring(controlLabels[i])+L"  /  "+
         (i==MarkTowKey && keys[i]=='F'?L"F (native)":keyLabel(keys[i]))+pad(chords[i]),i);
     for(UINT k=1;k<rowBindings.size();++k) if(rowBindings[k])
         add(rowBindings[k]->label+L"  /  "+keyLabel(k)+pad(boundChord(*rowBindings[k])),Count+static_cast<int>(k));
     for(size_t i=0;i<padRows.size();++i) if(!boundKey(padRows[i].row))
         add(padRows[i].row.label+L"  /  "+keyLabel(0)+pad(padRows[i].chord),Count+256+static_cast<int>(i));
+    if(rows.empty())rows.push_back({L"Every key is on its default",{},"",Tool::Empty});
     return rows;
 }
 static void clearBindingInput(){
@@ -185,7 +189,7 @@ static void startRowEdit(){
     const auto& row=rows[selected];
     if(row.tool==Tool::EditBinding){startControlEdit(row.arg);return;}
     // Settings labels change with their value, so a label binding could never match again.
-    if(row.tool==Tool::DispatchSetting || row.tool==Tool::LightSetting || row.tool==Tool::RadarLimit){positionNote=L"Settings rows cannot be bound.";return;}
+    if(row.tool==Tool::DispatchSetting || row.tool==Tool::LightSetting || row.tool==Tool::RadarLimit || row.tool==Tool::Language){positionNote=L"Settings rows cannot be bound.";return;}
     if(row.tool==Tool::Empty || row.tool==Tool::Soon || !*row.label) {positionNote=L"Choose an action to bind.";return;}
     clearBindingInput();
     editingRow=RowBinding{menu,row.label};
@@ -197,7 +201,8 @@ static bool saveEditedKey(UINT key) {
        *editingControl==Up || *editingControl==Down)){positionNote=L"Choose a replacement for this navigation key.";return false;}
     const UINT oldKey=editingControl?keys[*editingControl]:boundKey(*editingRow);
     if(!clearing) {
-        if(key<=VK_XBUTTON2 || reservedKey(key) || key==VK_PACKET || key==VK_PROCESSKEY ||
+        if(key==VK_LMENU && editingControl==SirenSound); // its default, so it can be put back
+        else if(key<=VK_XBUTTON2 || reservedKey(key) || key==VK_PACKET || key==VK_PROCESSKEY ||
            key==VK_LWIN || key==VK_RWIN || key==VK_MENU || key==VK_LMENU || key==VK_RMENU ||
            key==VK_CONTROL || key==VK_LCONTROL || key==VK_RCONTROL || key==VK_SHIFT || key==VK_LSHIFT || key==VK_RSHIFT) {
             positionNote=L"That key is unavailable. Choose another.";return false;
@@ -206,6 +211,7 @@ static bool saveEditedKey(UINT key) {
         bool taken=false;
         for(int i=0;i<Count;++i)if(keys[i]==key){
             if((editingControl==QuickRadar && i==MarkTowKey) || (editingControl==MarkTowKey && i==QuickRadar))continue;
+            if(editingControl && mayShare(*editingControl,i))continue;
             // Both default to Up: Browse up acts only while the radio is open, Phone open only while it is closed.
             if((editingControl==Up && i==Phone) || (editingControl==Phone && i==Up))continue;
             taken=true;break;
