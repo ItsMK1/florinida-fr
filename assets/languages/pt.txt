@@ -2308,6 +2308,7 @@ Shift ended. Dispatch route released.	Turno encerrado. Rota do chamado liberada.
 Shift ended. Check the remaining waypoint on the map.	Turno encerrado. Veja o marcador restante no mapa.
 Keep looking, or use File call outcome on the radio.	Continue procurando ou use Registrar desfecho no rádio.
 Drive away to close the call.	Afaste-se de carro para encerrar o chamado.
+Looking for a call near you...	Procurando uma ocorrência perto de você...
 Waiting for a player position. Retry in free roam.	Esperando a posição do jogador. Tente no modo livre.
 last sighting	último avistamento
 m to the	m até o

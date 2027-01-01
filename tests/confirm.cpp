@@ -30,6 +30,13 @@ static bool radarSeat=false;
 static bool testRadarSeat(){return radarSeat;}
 static bool simulatedDriver=false;
 static bool testIssuedDriver(){return simulatedDriver;}
+static bool roadsWorkForTest=false; // the route planner: what it was asked, and its answer
+static std::vector<gps::Position> askedRoads;
+static std::optional<std::vector<float>> roadsForTest;
+static int routeForTest=-1;
+static bool testSurveyRoads(gps::Position,std::vector<gps::Position> to){if(roadsWorkForTest)askedRoads=std::move(to);return roadsWorkForTest;}
+static std::optional<std::vector<float>> testTakeRoads(){return std::exchange(roadsForTest,std::nullopt);}
+static int testShownRoute(){return routeForTest;}
 static bool simulatedRide=false; // a prisoner in the car beside the officer
 static bool testPrisonerRiding(){return simulatedRide;}
 static bool simulatedOnFoot=true; // the script tick's on-foot gate
@@ -74,6 +81,11 @@ static RECT testClient{0,0,2560,1440};
 static BOOL testClientRect(HWND,RECT* rect){*rect=testClient;return TRUE;}
 namespace gps {
 static std::optional<Position> stationRequest;
+static std::optional<Position> positionForTest;
+static bool testPlayerPosition(Position& out,std::optional<float>* heading=nullptr) {
+    if(!positionForTest) return playerPosition(out,heading);
+    out=*positionForTest;return true;
+}
 static Result requestFromRadio(HWND window,Point destination,Action action,float z=0) {
     if(action==Action::ToCoords) stationRequest=Position{destination.x,destination.y,z};
     return request(window,destination,action,z);
@@ -87,9 +99,13 @@ static Result requestFromRadio(HWND window,Point destination,Action action,float
 #define send sendFromRadio
 #define conversation readRadioConversation
 #define request requestFromRadio
+#define playerPosition testPlayerPosition
 #define canToggleRadar testRadarSeat
 #define issuedDriver testIssuedDriver
 #define prisonerRiding testPrisonerRiding
+#define surveyRoads testSurveyRoads
+#define takeRoads testTakeRoads
+#define shownRoute testShownRoute
 #define playerOnFoot testPlayerOnFoot
 #define readyStanceAvailable testReadyStance
 #define talkFocus mockTalkFocus
@@ -700,6 +716,33 @@ static void exerciseCalls() {
             require(wide.active().carIndex==before.carIndex && wide.active().report==before.report && wide.active().actorCount==before.actorCount);
         }
         require(wide.choose(shop,hamlet) && !wide.moveAway(wide.active().destination));
+        // By road: a point close by on the map can be a long way round. Only what was measured short enough is drawn.
+        {
+            std::vector<gps::Point> in;
+            for(const auto& r:ds::stateRoads)if(r.busy && ds::inRange(r.site.point,hamlet))in.push_back(r.site.point);
+            require(in.size()>4 && callPoints(hamlet).size()>in.size());
+            for(const auto& q:callPoints(hamlet))ds::drives.push_back({{q.x,q.y},5460.f});
+            const auto set=[&](gps::Point q,float m){for(auto& d:ds::drives)if(ds::same(d.first,q))d.second=m;};
+            set(in[0],900.f);set(in[1],1250.f);set(in[2],1251.f);set(in[3],-1.f);
+            bool first=false,second=false;
+            for(int i=0;i<300;++i){
+                require(wide.choose(0,hamlet));
+                first|=ds::same(wide.active().destination,in[0]);second|=ds::same(wide.active().destination,in[1]);
+                require(ds::same(wide.active().destination,in[0]) || ds::same(wide.active().destination,in[1]));
+            }
+            require(first && second);
+            set(in[0],3000.f);set(in[1],2000.f);set(in[2],4000.f);
+            require(wide.choose(0,hamlet) && ds::same(wide.active().destination,in[1])); // nothing short enough: the shortest drive there is
+            for(int i=0;i<50;++i)require(!wide.encounter(hamlet)); // met on the street means close by road too
+            require(wide.offer(hamlet).incident!=Incident::StoreAlarm); // no shop within reach
+            ds::drives.clear();
+            // In town with every town point a long way round: another street instead.
+            const auto town=ds::sites[3].point;
+            for(const auto& q:callPoints(town))ds::drives.push_back({{q.x,q.y},600.f});
+            for(const auto& s:ds::sites)set(s.point,4000.f);
+            for(int i=0;i<50;++i)require(wide.choose(0,town) && ds::away(wide.active()) && ds::drive(wide.active().destination,town)<=1250.f);
+            ds::drives.clear();
+        }
         // Street encounters are near, but never on top of the officer, and name their area.
         int met=0;
         for(int i=0;i<200;++i)if(wide.encounter(hamlet)){

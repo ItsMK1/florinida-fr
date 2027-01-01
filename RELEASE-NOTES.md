@@ -1,4 +1,4 @@
-# Florinida FR 1.1.0 test 8 (1.1.0.8)
+# Florinida FR 1.1.0 test 9 (1.1.0.9)
 
 This is a test build, not a public release. Only VODKA has been played with earlier 1.1.0 tests, and nobody has played this one yet.
 
@@ -23,6 +23,12 @@ This is a test build, not a public release. Only VODKA has been played with earl
 
 - **AI partner.** Call one from **Request assistance** or the wheel. They follow you, ride in front, watch people you hold and shoot back.
 - **Backup** watches held suspects or takes a post at the scene instead of standing beside you.
+
+**Fixed after test 8**
+
+- **Broken cars.** A flat tire, a wreck or wrong lights are now on the car before you can see it, instead of happening in front of you. You do not get the same violation twice in a row if there is another choice.
+- **Call distance.** Calls are chosen by how far you have to drive, up to 1.25 km by road, not by the straight line on the map. If no street is that close, you get the shortest drive FFR found. If the game cannot measure the roads in time, FFR uses the straight line and says so in the log. The radio shows the driving distance too.
+- **Patients** you hand over to EMS in a call stay alive until the medic is done.
 
 **Fixed after test 7**
 

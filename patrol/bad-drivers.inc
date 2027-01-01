@@ -12,7 +12,7 @@ struct BadDrivers {
     static constexpr uint64_t atLights=0xA6F8F9EADD35F464ull,topCruise=0x460F48B9BFB5A556ull,steerBias=0x1611B03C7B2551EEull,
         engineHealth=0x74B9AB107423A466ull,dirt=0x116EA2F58A73CB9Full,lampMode=0x6AD351829D60F5F1ull,lamps=0xE2F865451423ED79ull,
         beams=0x9408EC238C9C66B2ull,dropWindow=0xEA0D220E8BA0EA5Dull,burstTire=0x7EBEF0D1E7E88C8Dull,
-        clockHours=0x3D4E6E6637D30DF7ull,steerTo=0xC3101D11E6A5114Eull;
+        tireGone=0x0522993D57192214ull,clockHours=0x3D4E6E6637D30DF7ull,steerTo=0xC3101D11E6A5114Eull;
     static constexpr int ordinary=0x104083,ignoreLights=ordinary&~0x80, // the game's own style, without StopAtLights
         overtaking=0x104080|FlightDrive::avoidTraffic, // around slower cars, not behind them
         intoOncoming=ignoreLights|0x200; // and with the game's own "drive into oncoming traffic"
@@ -34,6 +34,12 @@ struct BadDrivers {
     ULONGLONG legAt=0;
     Marker pin;
     int forced=-1; // tests
+    // A fault that shows on the car is put on cars nobody can see yet: the officer comes across them already like that.
+    struct Fault {Vehicle car{};Habit habit=FlatTire;ULONGLONG since=0;};
+    std::array<Fault,3> faults{};
+    ULONGLONG nextFault=0;
+    Habit last=HabitCount,lastFault=HabitCount; // never the same twice in a row
+    static constexpr bool isFault(Habit h){return h>=NoLights && h<=Wreck;}
     std::mt19937 rng{std::random_device{}()};
 
     unsigned draw(unsigned low,unsigned high){return std::uniform_int_distribution<unsigned>(low,high)(rng);}
@@ -90,6 +96,10 @@ struct BadDrivers {
     }
     // The officer pulls them over: the stop takes the car over exactly as it takes any other.
     void handOver(Entity target){
+        for(auto& f:faults)if(f.car.valid() && f.car==target){ // stopped before a message could point it out
+            const auto found=std::exchange(f,{});
+            if(usable(found.habit) && broken(found))seen[seenNext++%seen.size()]={GET_PED_IN_VEHICLE_SEAT(target,-1),int(violations::find(rules[found.habit].code))};
+        }
         if(!holds(target))return;
         const auto& gap=gaps[(std::min)(badDriverLevel.load(),3u)];
         next=GetTickCount64()+1000ull*draw(gap[0],gap[1]);
@@ -120,21 +130,103 @@ struct BadDrivers {
         if(straight)vh::invoke<void>(steerTo,driver,car,leg,13.f,0x104087,3.f);
         else vh::invoke<void>(0x9A6288581D5D55D0ull,driver,car,leg,13.f,0,vh::invoke<uint64_t>(CuffProp::model,car),intoOncoming,3.f,0.f);
     }
+    // The driver of an ordinary car in traffic that nothing else is using. Empty for any other car.
+    Ped ordinaryDriver(Vehicle target,Vehicle cruiser)const{
+        if(target==cruiser || target==lastFleetCar || target==reservedTransportCar() || target==incidentVehicle ||
+           !exists(target) || IS_ENTITY_DEAD(target) || IS_ENTITY_A_MISSION_ENTITY(target))return {};
+        const auto person=GET_PED_IN_VEHICLE_SEAT(target,-1);
+        if(!exists(person) || IS_PED_A_PLAYER(person) || !IS_PED_HUMAN(person) || IS_PED_DEAD_OR_DYING(person,FALSE) ||
+           IS_ENTITY_A_MISSION_ENTITY(person) || isIncidentPed(person) || underOrder(person) || seenDoing(person)>=0 ||
+           (vh::runtime.exists(PatrolSiren::lawVehicle) && vh::invoke<bool>(PatrolSiren::lawVehicle,target)))return {};
+        return person;
+    }
+    bool claim(Vehicle target,Ped who,ULONGLONG now){
+        keptCar=TrafficStop::retainRunner(target);
+        keptDriver=TrafficStop::retainRunner(who);
+        car=target;driver=who;last=habit;
+        if(!keptCar || !keptDriver){release("could not be claimed",false);return false;}
+        since=now;until=now+45000;look=now;flow=GET_ENTITY_SPEED(car);
+        startedAt=position(car);firstHeading=lastHeading=GET_ENTITY_HEADING(car);
+        return true;
+    }
+    static void spoil(Vehicle v,Habit h){
+        switch(h){
+            case NoLights: vh::invoke<void>(lampMode,v,1);vh::invoke<void>(lamps,v,FALSE);break;
+            case HighBeams: vh::invoke<void>(beams,v,TRUE);break;
+            case FlatTire: vh::invoke<void>(burstTire,v,0,TRUE,1000.f);break;
+            case Wreck: PriorityScene::wearEngine(v,.6f);vh::invoke<void>(dirt,v,1.f);vh::invoke<void>(dropWindow,v,0);break;
+            default: break;
+        }
+    }
+    static bool inView(Ped me,Vehicle v){return IS_ENTITY_ON_SCREEN(v) && HAS_ENTITY_CLEAR_LOS_TO_ENTITY(me,v,TRUE,FALSE);}
+    // One car at a time gets its fault out of sight, and only one the officer is likely to meet.
+    void prepare(Ped me,unsigned level,ULONGLONG now){
+        if(now<nextFault)return;
+        nextFault=now+2000;
+        const auto cruiser=radarCarFor(me);
+        if(!cruiser.valid())return;
+        Fault* room=nullptr;
+        std::vector<Habit> can;
+        for(size_t i=0;i<level && i<faults.size();++i)if(!faults[i].car.valid())room=&faults[i];
+        if(!room)return;
+        for(const auto h:{NoLights,HighBeams,FlatTire,Wreck})
+            if(usable(h) && std::none_of(faults.begin(),faults.end(),[h](const Fault& f){return f.car.valid() && f.habit==h;}))can.push_back(h);
+        if(can.size()>1)can.erase(std::remove(can.begin(),can.end(),lastFault),can.end());
+        if(can.empty())return;
+        const auto pickOne=can[draw(0,unsigned(can.size())-1)];
+        const bool rolling=GET_ENTITY_SPEED(cruiser)>4.f;
+        Vehicle choice{};float best=350.f;
+        for(auto target:transportCandidates(me,position(me))){
+            if(std::any_of(faults.begin(),faults.end(),[&](const Fault& f){return f.car==target;}) || !ordinaryDriver(target,cruiser).valid())continue;
+            const float away=distance(position(target),position(me));
+            if(away<45.f || away>=best || (GET_ENTITY_SPEED(target)<5.f && !waiting(target)))continue;
+            // Lamps switching show from afar. A tire or dirt does not.
+            if(inView(me,target) && (away<130.f || pickOne==NoLights || pickOne==HighBeams))continue;
+            const auto mine=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(target,position(me)),theirs=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(cruiser,position(target));
+            const bool coming=mine.y>0.f && std::abs(mine.x)<mine.y;
+            const bool ahead=rolling && theirs.y>0.f && std::abs(theirs.x)<theirs.y*.5f && std::cos(turned(GET_ENTITY_HEADING(cruiser),GET_ENTITY_HEADING(target)))>.7f;
+            if(!coming && !ahead)continue;
+            best=away;choice=target;
+        }
+        if(!choice.valid())return;
+        spoil(choice,pickOne);
+        *room={choice,pickOne,now};lastFault=pickOne;nextFault=now+8000;
+        char line[96];sprintf_s(line,"Traffic offender / prepared out of sight / %ls / %.0f m away",rules[pickOne].code,best);fleetSample(line);
+    }
+    // One of those cars is now in front of the officer.
+    static bool broken(const Fault& f){return f.habit!=FlatTire || !vh::runtime.exists(tireGone) || vh::invoke<bool>(tireGone,f.car,0,FALSE);}
+    bool meet(Ped me,unsigned level,ULONGLONG now){
+        const auto cruiser=radarCarFor(me);
+        for(auto& f:faults){
+            if(!f.car.valid())continue;
+            const auto who=ordinaryDriver(f.car,cruiser);
+            const float away=who.valid()?distance(position(f.car),position(me)):0.f;
+            if(!who.valid() || away>500.f || now-f.since>240000 || !usable(f.habit)){ // the sun came up: lamps are no fault now
+                f={};continue;}
+            if(!cruiser.valid() || away>60.f || !inView(me,f.car))continue;
+            const auto found=std::exchange(f,{});
+            if(!broken(found)){
+                fleetSample("Traffic offender / prepared tire is whole again");continue;}
+            habit=found.habit;
+            if(!claim(found.car,who,now))return true;
+            if(habit==NoLights || habit==HighBeams)spoil(car,habit); // traffic may have set its lamps again
+            ordered=true;orderedAt=now;nextFault=now+1000ull*draw(gaps[level][0],gaps[level][1]);
+            char line[128];sprintf_s(line,"Traffic offender / met / %ls / %.0f m away / %llu s after it was prepared",rules[habit].code,away,(now-found.since)/1000);fleetSample(line);
+            return true;
+        }
+        return false;
+    }
     void pick(Ped me,ULONGLONG now){
         const auto cruiser=radarCarFor(me);
         if(!cruiser.valid())return;
         Vehicle choice{};Ped who{};float best=80.f;bool red=false;
         const bool rolling=GET_ENTITY_SPEED(cruiser)>4.f;
         for(auto target:transportCandidates(me,position(me))){
-            if(target==cruiser || target==lastFleetCar || target==reservedTransportCar() || target==incidentVehicle ||
-               !exists(target) || IS_ENTITY_DEAD(target) || IS_ENTITY_A_MISSION_ENTITY(target))continue;
+            const auto person=ordinaryDriver(target,cruiser);
+            if(!person.valid() || std::any_of(faults.begin(),faults.end(),[&](const Fault& f){return f.car==target;}))continue;
             const auto local=GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(cruiser,position(target));
             if(!(local.y>=8.f && local.y<=best && std::abs(local.x)<=18.f && std::abs(local.z)<4.f) ||
                !IS_ENTITY_ON_SCREEN(target) || !HAS_ENTITY_CLEAR_LOS_TO_ENTITY(cruiser,target,TRUE,FALSE))continue;
-            const auto person=GET_PED_IN_VEHICLE_SEAT(target,-1);
-            if(!exists(person) || IS_PED_A_PLAYER(person) || !IS_PED_HUMAN(person) || IS_PED_DEAD_OR_DYING(person,FALSE) ||
-               IS_ENTITY_A_MISSION_ENTITY(person) || isIncidentPed(person) || underOrder(person) || seenDoing(person)>=0 ||
-               (vh::runtime.exists(PatrolSiren::lawVehicle) && vh::invoke<bool>(PatrolSiren::lawVehicle,target)))continue;
             const bool stopped=waiting(target);
             if(!stopped && GET_ENTITY_SPEED(target)<5.f)continue; // parked or crawling: nothing to compare with
             // On the move, only cars going the same way: an oncoming one is gone before it can be seen doing anything.
@@ -145,15 +237,11 @@ struct BadDrivers {
         }
         if(!choice.valid())return;
         std::vector<Habit> can;
-        for(unsigned h=0;h<HabitCount;++h)if((h==RedLight)==red && usable(Habit(h)) && (h!=WrongWay || oncomingLane(choice,40.f,false,leg)))can.push_back(Habit(h));
+        for(unsigned h=0;h<HabitCount;++h)if((h==RedLight)==red && !isFault(Habit(h)) && usable(Habit(h)) && (h!=WrongWay || oncomingLane(choice,40.f,false,leg)))can.push_back(Habit(h));
+        if(can.size()>1)can.erase(std::remove(can.begin(),can.end(),last),can.end());
         if(can.empty())return;
         habit=forced>=0?Habit(forced):can[draw(0,unsigned(can.size())-1)];
-        keptCar=TrafficStop::retainRunner(choice);
-        keptDriver=TrafficStop::retainRunner(who);
-        car=choice;driver=who;
-        if(!keptCar || !keptDriver){release("could not be claimed",false);return;}
-        since=now;until=now+45000;look=now;flow=GET_ENTITY_SPEED(car);
-        startedAt=position(car);firstHeading=lastHeading=GET_ENTITY_HEADING(car);
+        if(!claim(choice,who,now))return;
         begin(now);
         char line[128];sprintf_s(line,"Traffic offender / chosen / %ls / %.0f m away / %.1f m/s",rules[habit].code,best,flow);fleetSample(line);
     }
@@ -167,10 +255,6 @@ struct BadDrivers {
                 break;}
             case Slow: limit(4.f);break;
             case Blocking: limit(0.f);BRING_VEHICLE_TO_HALT(car,12.f,45000,FALSE,FALSE);break;
-            case NoLights: vh::invoke<void>(lampMode,car,1);vh::invoke<void>(lamps,car,FALSE);break;
-            case HighBeams: vh::invoke<void>(beams,car,TRUE);break;
-            case FlatTire: vh::invoke<void>(burstTire,car,0,TRUE,1000.f);break;
-            case Wreck: PriorityScene::wearEngine(car,.6f);vh::invoke<void>(dirt,car,1.f);vh::invoke<void>(dropWindow,car,0);break;
             case UTurn:{
                 const auto back=GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(car,{-6.f,-28.f,0,0});
                 vh::invoke<void>(steerTo,driver,car,back,9.f,0x104087,1.5f);break;}
@@ -231,12 +315,15 @@ struct BadDrivers {
         if(!duty || shiftNow!=generation || !level){
             release("off");
             if(shiftNow!=generation || !duty)seen={};
+            faults={};nextFault=now+5000;
             generation=shiftNow;next=now+20000;seenByOfficer=-1;
             return;
         }
         seenByOfficer=seenDoing(trafficStop.driver);
         if(!car.valid()){
             if(!freePatrol){next=(std::max)(next,now+10000);return;}
+            if(meet(me,level,now))return;
+            prepare(me,level,now);
             if(now<next)return;
             next=now+2000;pick(me,now);
             return;

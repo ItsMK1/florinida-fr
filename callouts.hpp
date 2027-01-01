@@ -65,7 +65,17 @@ inline const Site* find(gps::Point point){
 }
 inline float metres(gps::Point a,gps::Point b){return std::hypot(a.x-b.x,a.y-b.y);}
 inline constexpr float callNear=200.f,callFar=1250.f,townRadius=800.f,callClose=100.f;
-inline bool inRange(gps::Point a,gps::Point here){const auto m=metres(a,here);return m>=callNear && m<=callFar;}
+// Measured just before a call is drawn: how far each point is to drive, -1 where no road leads there. Radio thread only.
+// Empty while the game can't measure it. Then the straight line has to do.
+inline std::vector<std::pair<gps::Point,float>> drives;
+inline constexpr float noRoad=1e9f;
+inline float drive(gps::Point a,gps::Point here){
+    if(drives.empty()) return metres(a,here);
+    for(const auto& r:drives) if(same(r.first,a)) return r.second>=0.f?r.second:noRoad;
+    return noRoad;
+}
+// Far enough away not to see the scene appear, and close enough to drive.
+inline bool inRange(gps::Point a,gps::Point here){return metres(a,here)>=callNear && metres(a,here)<=callFar && drive(a,here)<=callFar;}
 inline bool inTown(gps::Point here){
     return std::any_of(sites.begin(),sites.end(),[&](const Site& s){return metres(s.point,here)<townRadius;});
 }
@@ -74,17 +84,18 @@ template<class T,size_t N> bool anyInRange(const T (&list)[N],gps::Point here){
 }
 // Consecutive calls don't share a corner.
 template<class T> bool fresh(const T& entry,const T* last){return !last || metres(entry.site.point,last->site.point)>=150.f;}
-// A random entry 200 m to 1.25 km away, not within 150 m of the last one if there is a choice. With none in
+// A random entry 200 m away to 1.25 km by road, not within 150 m of the last one if there is a choice. With none in
 // range, the closest beyond 200 m, so an offer always has a destination.
 template<class T,size_t N,class Fits> const T& drawNear(const T (&list)[N],gps::Point here,const T*& last,std::mt19937& rng,Fits fits){
     std::array<const T*,N> pool{};
     size_t count=0;
     const T* closest=nullptr;
     for(const auto& entry:list){
-        const auto m=metres(entry.site.point,here);
-        if(m<callNear || !fits(entry)) continue;
-        if(!closest || m<metres(closest->site.point,here)) closest=&entry;
-        if(m<=callFar && fresh(entry,last)) pool[count++]=&entry;
+        const auto& p=entry.site.point;
+        if(metres(p,here)<callNear || !fits(entry)) continue;
+        const auto by=[&](gps::Point q){return std::make_pair(drive(q,here),metres(q,here));};
+        if(!closest || by(p)<by(closest->site.point)) closest=&entry;
+        if(inRange(p,here) && fresh(entry,last)) pool[count++]=&entry;
     }
     last=count?pool[std::uniform_int_distribution<size_t>(0,count-1)(rng)]:closest;
     return *last;
@@ -284,6 +295,18 @@ inline constexpr bool isRoadRage(std::string_view id){return id=="KL-RAGE";}
 inline constexpr bool isCarjacking(std::string_view id){return id=="KL-JACK";}
 inline constexpr bool isFelonyStop(std::string_view id){return id=="KL-FELONY";}
 
+// Every point a call could be drawn at from here, with its height.
+inline std::vector<gps::Position> callPoints(gps::Point here) {
+    std::vector<gps::Position> out;
+    auto add=[&](gps::Point p,float z){const auto m=dispatchSites::metres(p,here);if(m>=90.f && m<=dispatchSites::callFar)out.push_back({p.x,p.y,z});};
+    for(const auto& s:dispatchSites::sites) add(s.point,s.z);
+    for(const auto& s:dispatchSites::shopExits) add(s.point,s.z);
+    for(const auto& r:dispatchSites::stateRoads) add(r.site.point,r.site.z);
+    for(const auto& s:dispatchSites::stateShops) add(s.site.point,s.site.z);
+    for(const auto& call:keyLentoCalls) if(call.incident==Incident::StoreAlarm) add(call.destination,4.f); // Key Lento's 24/7, at street level
+    return out;
+}
+
 inline const TownCall* townStopById(std::string_view id) {
     for(const auto& call:keyLentoCalls) {
         if(id==call.id) return &call;
@@ -346,7 +369,9 @@ public:
         auto sceneInRange=[&](size_t s){return !here || dispatchSites::inRange(scenePoint(s),*here);};
         const bool otherShop=away || (!sceneInRange(0) && !sceneInRange(1) && !sceneInRange(2) &&
             dispatchSites::anyInRange(dispatchSites::stateShops,*here));
-        if(away && onStreet(type)){
+        // At the edge of town every town point can be a long way round.
+        const bool streets=away || (here && std::none_of(dispatchSites::sites.begin(),dispatchSites::sites.end(),[&](const dispatchSites::Site& s){return dispatchSites::inRange(s.point,*here);}));
+        if(streets && onStreet(type)){
             // People gather on busy streets. A car can be on any road.
             const bool busy=type!=Incident::Pursuit && type!=Incident::Crash && type!=Incident::Assist && std::any_of(std::begin(dispatchSites::stateRoads),std::end(dispatchSites::stateRoads),
                 [&](const dispatchSites::Road& r){return r.busy && dispatchSites::inRange(r.site.point,*here) && dispatchSites::fresh(r,lastRoad);});
@@ -411,7 +436,7 @@ public:
         if(on.empty()) return false;
         const size_t index=on[std::uniform_int_distribution<size_t>(0,on.size()-1)(rng)];
         std::vector<std::pair<gps::Point,const wchar_t*>> spots;
-        auto add=[&](gps::Point p,const wchar_t* area){const auto m=dispatchSites::metres(p,here);if(m>=90.f && m<=320.f)spots.push_back({p,area});};
+        auto add=[&](gps::Point p,const wchar_t* area){const auto m=dispatchSites::metres(p,here);if(m>=90.f && m<=320.f && dispatchSites::drive(p,here)<=640.f)spots.push_back({p,area});};
         if(dispatchSites::inTown(here))for(const auto& s:dispatchSites::sites)add(s.point,L"Key Lento");
         else for(const auto& r:dispatchSites::stateRoads)add(r.site.point,dispatchSites::stateAreas[r.area]);
         if(spots.empty() || !choose(index,here)) return false;

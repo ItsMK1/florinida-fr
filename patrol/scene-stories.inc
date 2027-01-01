@@ -1,7 +1,7 @@
 // Included in PriorityScene. 1.1.0 calls that are settled by talking, looking and helping, not only by an arrest.
 // The next step shows as a prompt near the person or the car (Action::SceneStep). What really happened is rolled once.
 enum class Step { None, TalkFirst, TalkSecond, NoArrest, TalkWelfare, TalkCrisis, CheckDriver, FreeDoor, TalkOfficer, OrderOut };
-static constexpr uint64_t openDoor=0x5B98DBEDAAF31C6Dull,wearDown=0x74B9AB107423A466ull,windowOut=0xEA0D220E8BA0EA5Dull,invincible=0x3BD903475A3C78C9ull,
+static constexpr uint64_t openDoor=0x5B98DBEDAAF31C6Dull,wearDown=0x74B9AB107423A466ull,windowOut=0xEA0D220E8BA0EA5Dull,invincible=MedicalScene::invincible,
     noEngineFire=0xD4F946A12EB911A0ull,noTankFire=0xE64FB50048F67954ull,
     sitScenario=0xEDD6EAB0ADB4ABC9ull,writeVital=0xC3357AF4A6E5DEC9ull;
 static constexpr unsigned curbScenario=0x88755249u; // sits on the ground, crying
@@ -222,7 +222,8 @@ void handToMedics(const wchar_t* text){
     unbreakable(incidentPeds[0],false);
     medicalScene.patient=std::exchange(incidentPeds[0],Ped{});
     results[0]=Result::Cleared;
-    if(medicalScene.prepare(assignment,generation)){patientPhase=true;say(text);}
+    // 1 Jan: the crash driver bled out 27 s after the door was open, before any medic could come.
+    if(medicalScene.prepare(assignment,generation)){unbreakable(medicalScene.patient,true);patientPhase=true;say(text);}
     else storyEnd=L"The person is safe. No medic is needed.";
 }
 bool atDriverDoor(Ped me)const{

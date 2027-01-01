@@ -1,6 +1,6 @@
-# Florinida FR 1.1.0.8
+# Florinida FR 1.1.0.9
 
-**This is 1.1.0 test 8, a test build and not a public release.** The links below still go to 1.0.0. Check the version next to the download links. Older versions have different controls. Some workflows still need in-game confirmation. See [known issues](RELEASE-NOTES.md#known-issues-and-open-checks).
+**This is 1.1.0 test 9, a test build and not a public release.** The links below still go to 1.0.0. Check the version next to the download links. Older versions have different controls. Some workflows still need in-game confirmation. See [known issues](RELEASE-NOTES.md#known-issues-and-open-checks).
 
 ![Florinida FR white Key Lento Police SUV on a coastal causeway](https://raw.githubusercontent.com/ItsMK1/florinida-fr/cdfb4a3d1e08cb885b78b76312fa372124e2bbd7/assets/branding/florinida-fr-banner.png)
 
@@ -160,7 +160,7 @@ When a scene has a next step, a card shows it. Press **E** (the motor pool key) 
 
 **Between calls.** Drivers near your police car sometimes break traffic rules. A red **!** floats over the car for five seconds when you see it. Crimes can start close to you without a call. **Dispatch settings** has **Traffic offenders** (Off, Low, Normal, High) and **Street encounters** (On, Off). The **Tickets** page in the MDC lists what you saw first.
 
-Calls appear 200 m to 1.25 km from you, anywhere on the map. In Key Lento, Stolen car, Shots fired and Stabbing each shuffle 17 locations. Elsewhere, calls use 945 street points and 177 businesses, and store alarms play out outside the shop. Most calls begin placement within 100 metres. The radio shows the distance to the scene, outstanding suspects and the outcome. If you accept a call within 100 m of its scene, dispatch moves it to another street and tells you where. When everyone is accounted for, a message says so. Drive 150 m away and the call files and closes itself, or do it on the radio. Follow the latest sighting during a pursuit. The pink marker normally lasts five seconds after flight begins. A driver who is out of sight for 30 seconds and more than 120 m away escapes. Closer than that, you have 90 seconds to find them. A driver may continue on foot or surrender.
+Calls appear at least 200 m away and up to 1.25 km by road, anywhere on the map. If no street is that close, you get the shortest drive FFR found. In Key Lento, Stolen car, Shots fired and Stabbing each shuffle 17 locations. Elsewhere, calls use 945 street points and 177 businesses, and store alarms play out outside the shop. Most calls begin placement within 100 metres. The radio shows the distance to the scene, outstanding suspects and the outcome. If you accept a call within 100 m of its scene, dispatch moves it to another street and tells you where. When everyone is accounted for, a message says so. Drive 150 m away and the call files and closes itself, or do it on the radio. Follow the latest sighting during a pursuit. The pink marker normally lasts five seconds after flight begins. A driver who is out of sight for 30 seconds and more than 120 m away escapes. Closer than that, you have 90 seconds to find them. A driver may continue on foot or surrender.
 
 ## Traffic stops
 

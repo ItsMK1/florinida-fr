@@ -1,7 +1,8 @@
 # Florinida FR 1.0.0 field guide
 
-## 1.1.0 test 8, not played yet
+## 1.1.0 test 9, not played yet
 
+0. **Fixed after test 8.** Take five calls and compare the radio with the route on the minimap: they should agree, and be 1.25 km or less where there are streets nearby. On patrol, cars with a flat tire or damage should already be like that when you find them.
 0. **Fixed after test 7.** Take a crash call: the driver should be alive, get out after the door opens, and need EMS. In a shots fired call, stay in cover: backup should go after the shooter. In a chase, lose the driver: the marker should go with the **Visual lost** message, and air support should appear near the driver, not over you.
 0. **Headlights.** At night press **H** in a patrol car. They should switch on, stay on when you step out, and switch off with a second press after you get back in.
 1. **Traffic offenders.** Patrol in traffic for ten minutes. A message should name what a driver ahead really did, with a red **!** over the car for five seconds. Pull them over and check that the ticket page lists it first.

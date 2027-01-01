@@ -30,6 +30,12 @@
 namespace patrol {
 using namespace api;
 std::atomic<unsigned> badDriverLevel{2};
+// road-survey.inc. The radio asks, the script fiber answers.
+struct RoadAsk {gps::Position from{};std::vector<gps::Position> to;};
+std::optional<RoadAsk> roadAsk;
+std::optional<std::vector<float>> roadAnswer;
+std::atomic<bool> roadsWork{false};
+std::atomic<int> shownRouteMetres{-1};
 std::atomic<const wchar_t*> scenePrompt{nullptr};
 namespace {
 struct Dispatch { bool duty=false; std::string incident; gps::Point point{}; bool accepted=false; unsigned assignment=0; bool onScene=false; unsigned carIndex=0,actorCount=1; };
@@ -2768,6 +2774,7 @@ std::wstring askID(Ped me,Ped pinned,unsigned generation,bool fromWorld=false) {
 }
 #include "patrol/patrol-intel.inc"
 #include "patrol/bad-drivers.inc"
+#include "patrol/road-survey.inc"
 #include "patrol/game-events.inc"
 #include "patrol/roadblock.inc"
 #include "patrol/scene-props.inc"
@@ -3742,6 +3749,7 @@ void run() {
             lastMissing=missing.id;
         }
         try{sceneOfficer.tick(PLAYER_PED_ID(),GetTickCount64());}catch(const vh::Missing&){}
+        try{roadSurvey.tick(GetTickCount64());}catch(const vh::Missing&){} // tick() checked every native first
         if(roadblock.car.valid()){
             try { roadblock.tick(now.duty,generation,priority,GetTickCount64()); }
             catch(const vh::Missing& missing){
@@ -4061,6 +4069,14 @@ std::optional<std::string> takeInterviewStatement() {std::lock_guard<std::mutex>
 void endConversation() { std::lock_guard<std::mutex> lock(gate);resetTalkLocked(); }
 std::optional<std::wstring> takeDialogueSpeech() { std::lock_guard<std::mutex> lock(gate);return std::exchange(talkSpeech,{}); }
 bool trafficStopActive() { std::lock_guard<std::mutex> lock(gate); return desired.duty && activeTrafficStop; }
+bool surveyRoads(gps::Position from,std::vector<gps::Position> to){
+    if(!roadsWork)return false;
+    std::lock_guard<std::mutex> lock(gate);
+    roadAnswer.reset();roadAsk=RoadAsk{from,std::move(to)};
+    return true;
+}
+std::optional<std::vector<float>> takeRoads(){std::lock_guard<std::mutex> lock(gate);return std::exchange(roadAnswer,std::nullopt);}
+int shownRoute(){return shownRouteMetres;}
 bool prisonerRiding() { std::lock_guard<std::mutex> lock(gate); return desired.duty && prisonerInCar; }
 std::optional<std::string> takeFleetSample(){
     std::lock_guard<std::mutex> lock(gate);

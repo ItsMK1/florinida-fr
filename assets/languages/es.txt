@@ -2268,6 +2268,7 @@ Shift ended. Dispatch route released.	Turno terminado. Ruta de la central libera
 Shift ended. Check the remaining waypoint on the map.	Turno terminado. Revisa la marca restante en el mapa.
 Keep looking, or use File call outcome on the radio.	Sigue buscando o usa Archivar resultado en la radio.
 Drive away to close the call.	Aléjate en auto para cerrar el aviso.
+Looking for a call near you...	Buscando un aviso cerca de ti...
 Waiting for a player position. Retry in free roam.	Esperando la posición del jugador. Reintenta en modo libre.
 last sighting	último avistamiento
 m to the	m al

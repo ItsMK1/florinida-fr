@@ -2279,6 +2279,7 @@ Shift ended. Dispatch route released.	Fin de service. Itinéraire du central lib
 Shift ended. Check the remaining waypoint on the map.	Fin de service. Vérifiez le repère restant sur la carte.
 Keep looking, or use File call outcome on the radio.	Continuez à chercher, ou utilisez Clore l'intervention à la radio.
 Drive away to close the call.	Éloignez-vous pour clore l'appel.
+Looking for a call near you...	Recherche d'un appel près de vous...
 Waiting for a player position. Retry in free roam.	Attente de la position du joueur. Réessayez en monde libre.
 last sighting	dernière observation
 m to the	m jusqu'à

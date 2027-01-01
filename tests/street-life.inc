@@ -6,7 +6,7 @@
     static bool clipsReady=false;static bool red=false,oneSpot=false,twoWay=false,median=false;static int hour=12;
     static std::map<uint64_t,unsigned> calls;
     static float cruiseSet=0,steered=0;
-    static uint64_t left=0,shooter=0,knocked=0;static bool laneless=false,noTasks=false,safe=false;static float engineLeft=1.f;
+    static uint64_t left=0,shooter=0,knocked=0;static bool unseen=false,tireWhole=false;static bool laneless=false,noTasks=false,safe=false;static float engineLeft=1.f;
     static const Ped slMe{4001,1};static const Vehicle slCar{4002,1};
     const auto keepCall=vh::runtime.call;const auto keepExists=vh::runtime.exists;
     const auto keepPed=vh::runtime.spawnPed;const auto keepCar=vh::runtime.spawn;const auto keepForced=evidenceDesk.forced;
@@ -24,7 +24,8 @@
         switch(current){
             case 0x75BE663549E37178ull:*reinterpret_cast<Vector3*>(args[3])=oneSpot?Vector3{3.f,0,0,0}:vec(0);ret[0]=1;return ret;
             case 0x34DBCCABDC3002B3ull:if(laneless)return ret;*reinterpret_cast<Vector3*>(args[2])=vec(0);*reinterpret_cast<float*>(args[3])=twoWay && vec(0).x<-2.f?3.1416f:0.f;ret[0]=1;return ret;
-            case 0x292E82253C0F6216ull: case 0x272487E09EC3EA2Aull: case 0xD2DC5E5303200848ull: case 0x566D8862467FF9E2ull:
+            case 0x272487E09EC3EA2Aull: ret[0]=!unseen;return ret;
+            case 0x292E82253C0F6216ull: case 0xD2DC5E5303200848ull: case 0x566D8862467FF9E2ull:
                 ret[0]=1;return ret;
             case 0x03AC94F6EDA40B54ull: ret[0]=!(median && vec(0).x<0.f && vec(0).x>-1.5f);return ret;
             case CustodyClips::valid: ret[0]=1;return ret;
@@ -63,6 +64,7 @@
             case custodyTaskStatus: ret[0]=noTasks && args[0]!=knocked?7:0;break;
             case Responders::pedShooting: ret[0]=args[0]==shooter;break;
             case TrafficStop::cruiseSpeed: cruiseSet=number(2);break;
+            case BadDrivers::tireGone: ret[0]=!tireWhole;break;
             case BadDrivers::steerBias: steered=number(2);break;
             case PriorityScene::invincible: safe=args[2]!=0;break;
             case BadDrivers::engineHealth: engineLeft=number(2);break;
@@ -165,7 +167,8 @@
     go(town[crashed.a].at,-1.5f);story.takeStep(slMe);story.doorPull.from=GetTickCount64();pass();expect(story.doorPull.playing);
     story.doorPull.owner=one;pass();expect(!story.storyAt && !story.leavingCar && !story.doorPull.dict); // the player changed character
     story.takeStep(slMe);story.doorPull.from=GetTickCount64();pass();expect(story.doorPull.playing);story.storyAt=1;pass();
-    expect(left==one.a && !story.doorPull.dict && calls[CustodyClips::stop]==3);clipsReady=false;expect(safe);pass();expect(story.patientPhase && medicalScene.patient==one && !safe);
+    expect(left==one.a && !story.doorPull.dict && calls[CustodyClips::stop]==3);clipsReady=false;expect(safe);pass();expect(story.patientPhase && medicalScene.patient==one && safe); // a patient waits for the medic, however long that takes
+    story.update({},shift,slMe);expect(!safe && !medicalScene.patient.valid());
     one=begin("KL-CRASH",0);expect(safe);story.update({},shift,slMe);expect(!safe); // a cleared call leaves nobody unbreakable
 
     // Assist: an officer and their car, four ways it can go.
@@ -292,6 +295,46 @@
         fleetSamples.clear();vh::runtime.call=before;
     }
 
+    // The route planner: four at a time, every one given back, and no answer where no road was found.
+    {
+        struct Planned {float metres=0;int polls=0;};
+        static std::map<int,Planned> live;static int lastId,most;static size_t starts;static bool full;
+        live.clear();lastId=most=0;starts=0;full=false;
+        const auto before=vh::runtime.call;const auto beforeExists=vh::runtime.exists;
+        vh::runtime.exists=[](uint64_t)->BOOL{return TRUE;};
+        vh::runtime.call=[]()->uint64_t*{
+            std::fill(std::begin(ret),std::end(ret),0);
+            const auto put=[](const auto& v){std::memcpy(ret,&v,sizeof v);};
+            if(current==RoadSurvey::start){
+                ++starts;Vector3 to{};std::memcpy(&to,&args.at(2),sizeof to);
+                if(full || to.x==3.f){put(int(-1));return ret;}
+                live[++lastId]={to.x*100.f,to.x==5.f?1000000:2};most=(std::max)(most,int(live.size()));put(lastId);
+            }else if(current==RoadSurvey::ready)ret[0]=--live.at(int(args.at(0))).polls<=0;
+            else if(current==RoadSurvey::length)put(live.at(int(args.at(0))).metres);
+            else if(current==RoadSurvey::remove)expect(live.erase(int(args.at(0)))==1);
+            else if(current==RoadSurvey::mapRoute)ret[0]=1;
+            else if(current==RoadSurvey::mapLength)put(int(5460));
+            return ret;
+        };
+        RoadSurvey planner;ULONGLONG s=5000;roadsWork=false;
+        expect(!surveyRoads({},{{1,0,0}}) && !takeRoads()); // nothing promised before the natives were found
+        planner.tick(s);expect(roadsWork && shownRoute()==5460);
+        const std::vector<gps::Position> seven{{1,0,0},{2,0,0},{3,0,0},{4,0,0},{5,0,0},{6,0,0},{7,0,0}};
+        expect(surveyRoads({9,9,9},seven));
+        std::optional<std::vector<float>> got;
+        for(int i=0;i<100 && !got;++i){planner.tick(s+=16);got=takeRoads();}
+        expect(got && *got==(std::vector<float>{100.f,200.f,-1.f,400.f,-1.f,600.f,700.f}) && most==4 && live.empty() && !takeRoads());
+        expect(surveyRoads({},seven));planner.tick(s+=16);expect(live.size()>1);
+        expect(surveyRoads({},{{8,0,0}}));planner.tick(s+=16);expect(live.size()==1); // asked again from somewhere else
+        for(got.reset();!got;got=takeRoads())planner.tick(s+=16);
+        expect(got->size()==1 && got->front()==800.f && live.empty());
+        full=true;starts=0;expect(surveyRoads({},seven));for(got.reset();!got;got=takeRoads())planner.tick(s+=16);
+        expect(starts==7 && *got==std::vector<float>(7,-1.f));full=false;
+        expect(surveyRoads({},{{5,0,0},{5,0,0},{5,0,0},{5,0,0},{1,0,0}}));planner.tick(s+=16);planner.tick(s+=2600);
+        got=takeRoads();expect(got && *got==std::vector<float>(5,-1.f) && live.empty()); // out of time
+        roadsWork=false;shownRouteMetres=-1;vh::runtime.call=before;vh::runtime.exists=beforeExists;
+    }
+
     // Bad drivers. One car ahead on free patrol; seen only once it really does it.
     const Vehicle target{4100,1};const Ped wheel{4101,1};
     BadDrivers bad;ULONGLONG t=1000;
@@ -358,6 +401,42 @@
     bad.next=t;town[target.a].at.y=30.f;town[target.a].heading=3.1f;town[slCar.a].speed=10.f;bad.seen={};bad.tick(slMe,true,shift,true,t);expect(!bad.car.valid()); // oncoming
     bad.next=t;town[slCar.a].speed=0.f;bad.tick(slMe,true,shift,true,t);expect(bad.car==target);bad.release("test"); // parked: any direction
     street(BadDrivers::Speeding,false);bad.tick(slMe,false,shift,true,t+=200);expect(!bad.car.valid() && bad.seenDoing(wheel)<0); // off duty
+    // A flat tire or a wreck is never made in front of the officer. It is put on a car out of sight and met later.
+    {
+        const auto traffic=[&](float y,float mySpeed){
+            bad.release("test");town.clear();town[slCar.a]={};town[slCar.a].speed=mySpeed;town[slMe.a]={};town[slMe.a].in=slCar.a;
+            town[target.a]={{2.f,y,0,0}};town[target.a].speed=14.f;town[wheel.a]={};town[wheel.a].in=target.a;
+            red=false;bad.seen={};bad.faults={};bad.nextFault=0;bad.forced=-1;bad.lastFault=BadDrivers::Wreck;bad.next=t+1000000000;
+            calls[BadDrivers::burstTire]=calls[PriorityScene::wearDown]=0;lastFleetCar=slCar;lastDrivenCar=target;
+        };
+        const auto step=[&]{bad.tick(slMe,true,shift,true,t+=2500);};
+        hour=12;badDriverLevel=2;
+        traffic(100.f,10.f);unseen=false;step();expect(!calls[BadDrivers::burstTire]); // the officer would see it pop
+        traffic(30.f,10.f);unseen=true;step();expect(!calls[BadDrivers::burstTire]); // too close
+        traffic(100.f,0.f);step();expect(!calls[BadDrivers::burstTire]); // driving away from a parked officer
+        traffic(-100.f,0.f);step();expect(calls[BadDrivers::burstTire]==1); // on its way to one
+        traffic(100.f,10.f);step();expect(calls[BadDrivers::burstTire]==1 && !bad.car.valid() && !town[target.a].mission && rule().empty());
+        town[target.a].at.y=40.f;step();expect(!bad.car.valid()); // round the corner still
+        town[target.a].at.y=90.f;unseen=false;step();expect(!bad.car.valid());
+        town[target.a].at.y=50.f;step();expect(bad.car==target && town[target.a].mission && rule().empty() && calls[BadDrivers::burstTire]==1);
+        wait(2600);expect(rule()==L"E-305" && offenderMark==target && calls[BadDrivers::burstTire]==1);
+        bad.seen={};bad.release("test");town[target.a].at.y=100.f;unseen=true;bad.nextFault=0;step();
+        expect(calls[BadDrivers::burstTire]==1 && calls[PriorityScene::wearDown]==1); // not two flat tires in a row
+        traffic(100.f,10.f);step();unseen=false;tireWhole=true;town[target.a].at.y=50.f;step();expect(!bad.car.valid() && !bad.faults[0].car.valid() && !bad.faults[1].car.valid());tireWhole=false;
+        // Stopped while another offender has the message: it still counts as seen.
+        traffic(100.f,10.f);unseen=true;step();expect(rule().empty());bad.handOver(target);expect(rule()==L"E-305" && !bad.faults[0].car.valid() && !bad.faults[1].car.valid());
+        traffic(100.f,10.f);unseen=true;step();tireWhole=true;bad.handOver(target);expect(rule().empty());tireWhole=false;
+        // Lamps switched off at night are no fault once it is day.
+        traffic(100.f,10.f);unseen=true;hour=23;bad.faults[0]={target,BadDrivers::NoLights,t};hour=12;unseen=false;town[target.a].at.y=50.f;step();expect(!bad.car.valid() && !bad.faults[0].car.valid());
+        traffic(100.f,10.f);unseen=true;step();town[wheel.a].in=0;unseen=false;town[target.a].at.y=50.f;step();expect(!bad.car.valid()); // the driver left it
+        traffic(100.f,10.f);town[target.a].speed=14.f;unseen=false;hour=23;
+        for(auto before=BadDrivers::HabitCount;t%7777!=0;before=bad.habit){
+            bad.release("test");town[target.a].at.y=30.f;town[target.a].heading=0;bad.seen={};bad.faults={};bad.nextFault=t+1000000;bad.next=t;step();
+            expect(bad.car==target && !BadDrivers::isFault(bad.habit) && bad.habit!=before);
+            if(++calls[1]>=60)break;
+        }
+        bad.release("test");bad.faults={};bad.next=t;hour=12;
+    }
     badDriverLevel=0;bad.next=0;bad.tick(slMe,true,shift,true,t+=100000);expect(!bad.car.valid());badDriverLevel=2;
 
     story.update({},shift,slMe);sync(false,nullptr,{});

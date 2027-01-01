@@ -2263,6 +2263,7 @@ Shift ended. Dispatch route released.	انتهت المناوبة. تم إلغا
 Shift ended. Check the remaining waypoint on the map.	انتهت المناوبة. تحقق من النقطة المتبقية على الخريطة.
 Keep looking, or use File call outcome on the radio.	واصل البحث، أو استخدم تسجيل نتيجة البلاغ في اللاسلكي.
 Drive away to close the call.	ابتعد بالسيارة لإغلاق البلاغ.
+Looking for a call near you...	جار البحث عن بلاغ قريب منك...
 Waiting for a player position. Retry in free roam.	بانتظار تحديد موقع اللاعب. حاول مجددا في وضع التجوال الحر.
 last sighting	آخر مكان رصد
 m to the	م إلى

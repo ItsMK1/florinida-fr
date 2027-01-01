@@ -121,6 +121,11 @@ std::optional<UnitEvent> takeUnitEvent();
 std::optional<Action> takeServiceDispatch();
 bool trafficPursuit();
 bool trafficStopActive();
+// Road metres from the officer to each point, from the game's own route planner. False: this build can't measure.
+// The answers come once, in the same order. -1: no road was found in time.
+bool surveyRoads(gps::Position from,std::vector<gps::Position> to);
+std::optional<std::vector<float>> takeRoads();
+int shownRoute(); // metres of the route on the minimap, or -1
 bool prisonerRiding(); // seated and beside the officer: on the way to jail
 std::optional<std::string> takePursuitSample();
 std::optional<std::string> takeFleetSample();

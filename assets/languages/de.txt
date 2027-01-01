@@ -2281,6 +2281,7 @@ Shift ended. Dispatch route released.	Schicht beendet. Einsatzroute gelöscht.
 Shift ended. Check the remaining waypoint on the map.	Schicht beendet. Prüf den übrigen Wegpunkt auf der Karte.
 Keep looking, or use File call outcome on the radio.	Such weiter oder wähle im Funk „Einsatzergebnis melden“.
 Drive away to close the call.	Fahr weg, um den Einsatz zu schließen.
+Looking for a call near you...	Einsatz in deiner Nähe wird gesucht...
 Waiting for a player position. Retry in free roam.	Warte auf Spielerposition. Im freien Spiel erneut versuchen.
 last sighting	letzte Sichtung
 m to the	m Richtung

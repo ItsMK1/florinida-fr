@@ -158,6 +158,7 @@ static ULONGLONG shiftStarted=0;
 static std::wstring lastReport;
 static std::optional<gps::Point> assignedWaypoint;
 static std::wstring routeDistance;
+static ULONGLONG routeSetAt=0; // the call's waypoint was placed: its route is not in the log yet
 static bool clearingArrivalRoute;
 static bool clearingBookedCall;
 static bool spawnLogged;
@@ -1049,6 +1050,44 @@ static void scheduleOffer(ULONGLONG now) {
 }
 // Where the officer was when the call was over. Leaving from there closes it.
 static std::optional<gps::Position> finishedAt;
+// A call is offered by how far it is to drive. The game's route planner needs a moment for that, so nothing is drawn before it answered.
+static ULONGLONG roadsAt=0,roadsAsked=0,drivesAt=0; // drivesAt: when the table was last filled
+static std::vector<gps::Position> roadPoints;
+static std::optional<std::optional<size_t>> askedCall; // a call requested on the radio, waiting for it
+static bool roadsKnown() {
+    const auto now=GetTickCount64();
+    auto& drives=dispatchSites::drives;
+    gps::Position here{};
+    // Nobody waited for this one any more: it was measured from somewhere else.
+    if(roadsAsked && now-roadsAsked>=6000) {roadsAsked=roadsAt=0;patrol::takeRoads();}
+    if(const auto answer=patrol::takeRoads();answer && roadsAsked && answer->size()==roadPoints.size()) {
+        drives.clear();
+        size_t found=0;
+        const bool placed=gps::playerPosition(here);
+        for(size_t i=0;i<roadPoints.size();++i) {
+            const gps::Point p{roadPoints[i].x,roadPoints[i].y};
+            // A route shorter than the straight line stopped somewhere on the way.
+            const bool whole=(*answer)[i]>=0.f && (!placed || (*answer)[i]>=.8f*dispatchSites::metres(p,{here.x,here.y})-100.f);
+            drives.push_back({p,whole?(*answer)[i]:-1.f});
+            found+=whole;
+        }
+        if(!found) drives.clear();
+        char line[96];sprintf_s(line,"Dispatch / roads measured / %zu of %zu / %llu ms",found,drives.size(),now-roadsAsked);record(line);
+        roadsAt=drivesAt=now;roadsAsked=0;
+        return true;
+    }
+    if(roadsAsked && now-roadsAsked<4000) return false;
+    if(roadsAsked) {roadsAsked=0;drives.clear();roadsAt=now;record("Dispatch / roads not measured in time");return true;}
+    if(roadsAt && now-roadsAt<6000) return true;
+    if(now-drivesAt>10000) drives.clear(); // until then the last answer still serves somebody who accepts a call now
+    roadsAt=now;
+    if(!gps::playerPosition(here)) {drives.clear();return true;}
+    roadPoints=callPoints({here.x,here.y});
+    std::shuffle(roadPoints.begin(),roadPoints.end(),std::mt19937{std::random_device{}()}); // time may not be enough for all
+    if(roadPoints.empty() || !patrol::surveyRoads(here,roadPoints)) {drives.clear();return true;}
+    roadsAt=0;roadsAsked=now;
+    return false;
+}
 static bool finishTold=false;
 static void offerCall(bool automatic,std::optional<size_t> requested={}) {
     gps::Position officer{};
@@ -1059,6 +1098,7 @@ static void offerCall(bool automatic,std::optional<size_t> requested={}) {
         if(!automatic) positionNote=L"All random callout types are off. Choose a call from the board.";
         return;
     }
+    if(!roadsKnown()) {askedCall=requested;positionNote=L"Looking for a call near you...";return;}
     if(requested) {
         if(!dispatch().choose(*requested,here)) {changePage(Page::Board);return;}
     } else dispatch().offer(here);
@@ -1077,6 +1117,11 @@ static void offerCall(bool automatic,std::optional<size_t> requested={}) {
                   call.destination.x,call.destination.y,call.actorCount,
                   call.incident==Incident::Pursuit?stolen::cars[call.carIndex].name:L"none");
         record(log);
+        if(here) {
+            sprintf_s(log,"%s / %.0f m to drive%s / %.0f m straight",call.id,dispatchSites::drive(call.destination,*here),
+                      dispatchSites::drives.empty()?" (not measured)":"",dispatchSites::metres(call.destination,*here));
+            record(log);
+        }
     }
     auto briefing=subjectOf(call)+L". "+call.location+L". "+call.report;
     if(const auto* street=dispatchSites::offerStreet(call)) briefing+=std::wstring(L" ")+street->text+L".";
@@ -1094,9 +1139,9 @@ static void offerCall(bool automatic,std::optional<size_t> requested={}) {
     }
 }
 static void checkIncoming(ULONGLONG now,bool inWorld) {
-    if(state==State::Available && nextOffer && now>=nextOffer && inWorld &&
+    if(state==State::Available && !askedCall && nextOffer && now>=nextOffer && inWorld &&
        !opened && !ownsHold && !phoneRequested && !patrol::trafficStopActive() && !patrol::prisonerRiding() &&
-       gpsStatus!=gps::Result::Waiting)
+       gpsStatus!=gps::Result::Waiting && roadsKnown())
         offerCall(true);
 }
 // Something happening near the officer on free patrol. It starts at once: nobody has to answer the radio first.
@@ -1107,8 +1152,8 @@ static void route(gps::Action action);
 static void updateEncounters(ULONGLONG now,bool inWorld,gps::Position p) {
     if(!encounters || state!=State::Available) {nextEncounter=0;return;}
     if(!nextEncounter) {nextEncounter=now+1000ull*std::uniform_int_distribution<unsigned>(240,480)(encounterRng);return;}
-    if(now<nextEncounter || !inWorld || opened || ownsHold || phoneRequested || patrol::trafficStopActive() || patrol::prisonerRiding() ||
-       gpsStatus==gps::Result::Waiting) return;
+    if(now<nextEncounter || askedCall || !inWorld || opened || ownsHold || phoneRequested || patrol::trafficStopActive() || patrol::prisonerRiding() ||
+       gpsStatus==gps::Result::Waiting || !roadsKnown()) return;
     nextEncounter=now+20000;
     if(!dispatch().encounter({p.x,p.y})) return;
     nextEncounter=0;
@@ -1205,7 +1250,7 @@ static void completeDispatchGps(gps::Result result,float z=0) {
     if(result==gps::Result::Cleared && state==State::Reported) {
         closeReport(true);
     } else if(result==gps::Result::Set && state==State::EnRoute) {
-        assignedWaypoint=stop().destination;
+        assignedWaypoint=stop().destination;routeSetAt=GetTickCount64();
         char event[180];
         sprintf_s(event,"%s / GPS XY confirmed (%.2f, %.2f), sampled ground %.2f",stop().id,stop().destination.x,stop().destination.y,z);
         record(event);
@@ -1510,6 +1555,7 @@ static void activate(PositionReader readPosition=gps::playerPosition,IncidentRea
         gps::Position here{};
         std::wstring line;
         if(state==State::Offer) {
+            if(GetTickCount64()-drivesAt>10000) dispatchSites::drives.clear(); // measured from somewhere else
             if(readPosition(here,nullptr) && dispatch().moveAway({here.x,here.y})) {
                 const auto& moved=stop();
                 char log[160];
@@ -1813,6 +1859,12 @@ static void tick() {
         last=p;
         bool nearby=patrol::ownPoints()?deskReady():inWorld && patrol::atMotorPool(p);
         checkIncoming(GetTickCount64(),inWorld);
+        if(askedCall && (state!=State::Available || roadsKnown())) {
+            const auto which=*std::exchange(askedCall,std::nullopt);
+            if(state==State::Available) offerCall(false,which);
+        }
+        // Accepted from here, the call would have to move: know the roads by then.
+        if(state==State::Offer && inWorld && std::hypot(p.x-stop().destination.x,p.y-stop().destination.y)<2*dispatchSites::callClose) roadsKnown();
         updateChatter(GetTickCount64(),inWorld);
         updateWelfare(GetTickCount64(),inWorld,p);
         // Record changes only. Keep diagnostics out of the radio and voice queue.
@@ -1826,9 +1878,18 @@ static void tick() {
         }else lastSceneState.clear();
         if(state==State::EnRoute && inWorld) {
             const auto status=patrol::incidentStatus(stop().id);
-            const float metres=arrivalDistance(p,status);
+            const bool sighting=stop().incident==Incident::Pursuit && status.nearestMetres>=0;
+            float metres=arrivalDistance(p,status);
+            // The way there, as the minimap shows it. Never less than the straight line: that would be another waypoint's.
+            if(const auto road=float(patrol::shownRoute());assignedWaypoint && !sighting && road>metres) {
+                if(routeSetAt && GetTickCount64()-routeSetAt>3000) {
+                    char line[96];sprintf_s(line,"%s / %.0f m to drive on the map / %.0f m straight",stop().id,road,metres);record(line);
+                    routeSetAt=0;
+                }
+                metres=road;
+            }
             wchar_t distance[64];
-            const auto target=stop().incident==Incident::Pursuit && status.nearestMetres>=0?L"last sighting":L"scene";
+            const auto target=sighting?L"last sighting":L"scene";
             if(metres>=1000.f) swprintf_s(distance,L"%.1f km to %ls",metres/1000.f,target);
             else swprintf_s(distance,L"%.0f m to %ls",metres,target);
             routeDistance=distance;
@@ -2222,7 +2283,7 @@ static DWORD WINAPI run(void* module) {
     if(!radioAudio.speakIn(language::list[language::selected].code,language::tr))record("Dispatch / no Windows voice for this language / English recordings");
     if(binding(L"Audio",L"PocketDispatch",1,1) && radioAudio.loadVoice((HMODULE)module))
         record("Dispatch / Pocket TTS voice bank loaded");
-    record("Florinida FR 1.1.0 test 8 / OFF DUTY / D3D12 menu");
+    record("Florinida FR 1.1.0 test 9 / OFF DUTY / D3D12 menu");
     record(menuInput::isVodka() ? "Input / VODKA / local menu and ViceHook controller"
                                 : "Input / LARP / checking optional controller input");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }
