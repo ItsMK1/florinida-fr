@@ -1,9 +1,9 @@
-# Florinida FR 1.0.0 field guide
+# Florinida FR 1.1.0 field guide
 
-## 1.1.0 test 9, not played yet
+## New in 1.1.0
 
-0. **Fixed after test 8.** Take five calls and compare the radio with the route on the minimap: they should agree, and be 1.25 km or less where there are streets nearby. On patrol, cars with a flat tire or damage should already be like that when you find them.
-0. **Fixed after test 7.** Take a crash call: the driver should be alive, get out after the door opens, and need EMS. In a shots fired call, stay in cover: backup should go after the shooter. In a chase, lose the driver: the marker should go with the **Visual lost** message, and air support should appear near the driver, not over you.
+0. **Call distance and broken cars.** Take five calls and compare the radio with the route on the minimap: they should agree, and be 1.25 km or less where there are streets nearby. On patrol, cars with a flat tire or damage should already be like that when you find them.
+0. **Crash calls, backup and chases.** Take a crash call: the driver should be alive, get out after the door opens, and need EMS. In a shots fired call, stay in cover: backup should go after the shooter. In a chase, lose the driver: the marker should go with the **Visual lost** message, and air support should appear near the driver, not over you.
 0. **Headlights.** At night press **H** in a patrol car. They should switch on, stay on when you step out, and switch off with a second press after you get back in.
 1. **Traffic offenders.** Patrol in traffic for ten minutes. A message should name what a driver ahead really did, with a red **!** over the car for five seconds. Pull them over and check that the ticket page lists it first.
 2. **Street encounters.** Stay Available. Something should start near you within about eight minutes. When the game starts one of its own events, dispatch says **Possible … close to you**. Look for it.
@@ -114,7 +114,7 @@ Do steps 1–16 in order in one shift. Do steps 17–21 during the earlier step 
 
 ## Combined shift
 
-Use a separate profile with a single FFR install. Check for **Florinida FR 1.0.0** in the log. Leave the standalone K9 and CopHolster scripts disabled.
+Use a separate profile with a single FFR install. Check for **Florinida FR 1.1.0** in the log. Leave the standalone K9 and CopHolster scripts disabled.
 
 1. **At the station** — Check the coloured department blip and nearby service icons. Go on duty and check holster draw, Ready and put-away while walking and sprinting. Try a second pistol and repeated car trips. Check Jason, Lucia and a police ped where available.
 2. **Controls** — Hold Y or LB + L3, aim, cancel once, then release to confirm. Try F3 or controller Y rebinding, switching devices and a controller disconnect. Check the phone, MDT and radio for conflicts. Verify N in the car and on foot, F2 patterns and Z Ready.
@@ -273,7 +273,7 @@ Rebind **Ready stance** in the radio hotkeys. If another action already uses Z, 
 
 ## If the radio will not open
 
-Put the game phone away. Check `mods/Florinida FR.log` for **Florinida FR 1.0.0** and the latest **Input** line.
+Put the game phone away. Check `mods/Florinida FR.log` for **Florinida FR 1.1.0** and the latest **Input** line.
 
 - On **VODKA** and **VODKA Continued**, expect `Input / VODKA`. If you see the LARP trainer warning, check for an older plugin in the extra mods folder and confirm you updated the folder containing the active `vodka.exe`. VODKA does not need `LARP_TRAINER`.
 - On **LARP and Frontier**, expect `Input / LARP`. The keyboard works when the optional controller page is absent. Close any competing trainer menu first. Controller navigation requires `LARP_TRAINER=1`.

@@ -6,7 +6,7 @@ Use this file at the repository root beside `build.ps1`. Start with `git status 
 
 Florinida FR (FFR) is a Windows x64 GTA VI single-player police mod. The player goes on duty, responds to dispatch, conducts traffic stops, takes people into custody and manages cases in the mobile data terminal (MDT).
 
-This guide describes **1.0.0**. Check the current branch's [README](README.md) for controls and supported builds, [release notes](RELEASE-NOTES.md) for known limits and [contributing guide](CONTRIBUTING.md) for PR expectations. Keep shared guidance in `AGENTS.md` and `CLAUDE.md` aligned when both exist. Either file works independently.
+This guide describes **1.1.0**. Check the current branch's [README](README.md) for controls and supported builds, [release notes](RELEASE-NOTES.md) for known limits and [contributing guide](CONTRIBUTING.md) for PR expectations. Keep shared guidance in `AGENTS.md` and `CLAUDE.md` aligned when both exist. Either file works independently.
 
 ## Investigate before editing
 
@@ -52,7 +52,7 @@ Coordinate edits to shared enums, key tables and package lists with other develo
 
 ## Runtime and saved data
 
-- 1.0.0 targets Scarlett **1.0.2.1** on LARP, LARP Frontier and VODKA. Frontier gameplay still needs live verification. Fresh installs without ViceMenu use ViceHook **0.15.0**. Upgrades preserve working hooks. Check VISE availability for VIbrant FR and VODKA's extra mods folder for duplicates.
+- 1.1.0 targets Scarlett **1.0.2.1**. Setup recognises LARP, LARP Frontier, VODKA, VODKA Continued, Suspect, Darner, VIctory Bogdy, Mandy, Clancy and Tequila. Only VODKA has been played with 1.1.0; the others still need live verification. Fresh installs without ViceMenu use ViceHook **0.15.0**. Upgrades preserve working hooks. Check VISE availability for VIbrant FR and VODKA's extra mods folder for duplicates.
 - Keep standalone CopHolster, VIbrant and Lightbar out of the integrated test profile. Preserve DutchxArms' CopHolster and Proper's VIbrant attribution in [credits](CREDITS.md). Original contributions use GPL-3.0-only. Check permissions and retain notices for third-party material.
 - Setup preserves user INIs, station settings and MDT records. Supply defaults in code for missing keys. Test fresh and existing configurations with custom bindings. Preserve existing database rows. For shipped files check `New-FlorinidaFRPackage.ps1`, both install scripts and `setup/` together.
 - Normal FFR work needs no RPF edits. Before any archive write, independently copy the untouched on-disk archive to a new `Game-data-backups/RPF/<timestamp>/` retaining relative paths. For nested edits back up the containing archive. Record the original absolute path, size and SHA-256 in a manifest and verify the backup hash before writing. No hard links or overwritten backups. Stop if verification fails. Prefer a working copy.

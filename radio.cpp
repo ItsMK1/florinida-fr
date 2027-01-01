@@ -2283,7 +2283,7 @@ static DWORD WINAPI run(void* module) {
     if(!radioAudio.speakIn(language::list[language::selected].code,language::tr))record("Dispatch / no Windows voice for this language / English recordings");
     if(binding(L"Audio",L"PocketDispatch",1,1) && radioAudio.loadVoice((HMODULE)module))
         record("Dispatch / Pocket TTS voice bank loaded");
-    record("Florinida FR 1.1.0 test 9 / OFF DUTY / D3D12 menu");
+    record("Florinida FR 1.1.0 / OFF DUTY / D3D12 menu");
     record(menuInput::isVodka() ? "Input / VODKA / local menu and ViceHook controller"
                                 : "Input / LARP / checking optional controller input");
     if (!SetTimer(panel,1,16,nullptr)) { record("Input timer failed");radioAudio.stop(); return 1; }

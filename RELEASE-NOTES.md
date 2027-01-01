@@ -1,66 +1,71 @@
-# Florinida FR 1.1.0 test 9 (1.1.0.9)
+# Florinida FR 1.1.0
 
-This is a test build, not a public release. Only VODKA has been played with earlier 1.1.0 tests, and nobody has played this one yet.
+More to do on patrol, 13 new calls, an AI partner, a siren box, six languages and support for more launchers. Setup keeps your settings and records. See [installation and downloads](README.md#install-or-update).
 
-**Crash near Hamlet police station**
-
-- The game itself can crash there while it draws text placed in the world. FFR now skips the one step that fails. A player's own crash file still has to confirm that this is the crash they reported.
+## Changelog since 1.0.0
 
 **On patrol**
 
-- **Traffic offenders.** On free patrol, a driver near your police car may speed, run a red light, weave, crawl, block a lane, drive without lights, with high beams, on a flat tire or in a wrecked car, make an illegal U-turn or drive on the wrong side of the road. You get a message when you see it. Pull them over, or let them go.
+- **Traffic offenders.** On free patrol, a driver near your police car may speed, run a red light, weave, crawl, block a lane, drive without lights, with high beams, on a flat tire or in a wrecked car, make an illegal U-turn or drive on the wrong side of the road. You get a message and a red **!** over the car for five seconds. Pull them over, or let them go.
 - **152 violations** to ticket, up from 39.
 - **Street encounters.** A street robbery, carjacking, road rage, drug deal or fight can happen close to you without a dispatch call. Dispatch also tells you when the game starts one of its own street events near you.
-- **13 new calls.** Officer down, a man with a machine gun, assist on a pursuit, on a traffic stop and on a felony stop, drug deal, domestic disturbance, welfare check, person in crisis, crash with a trapped driver, road rage, street robbery and carjacking. Press **E** for the next step when a prompt shows. At the trapped driver's door, your character pulls it open with the game's own rescue animation.
 
-**Traffic stops**
+**Calls**
 
-- A driver who loses their parking place keeps moving with the traffic while they look for another one.
-- Good places are no longer thrown away because of something beside a straight line to them.
-- Drivers brake for people in the way in one case where they did not, and no longer park with the whole car on the pavement at a low kerb.
+- **13 new calls.** Officer down, a man with a machine gun, assist on a pursuit, on a traffic stop and on a felony stop, drug deal, domestic disturbance, welfare check, person in crisis, crash with a trapped driver, road rage, street robbery and carjacking. Press **E** for the next step when a prompt shows.
+- **Distance.** Calls are chosen by how far you have to drive, up to 1.25 km by road where there are streets that close. The radio shows the driving distance too.
+- A call you accept where you already stand moves to another street. A finished call closes when you drive about 150 m away, and stays open if a suspect escapes.
 
 **Units**
 
 - **AI partner.** Call one from **Request assistance** or the wheel. They follow you, ride in front, watch people you hold and shoot back.
-- **Backup** watches held suspects or takes a post at the scene instead of standing beside you.
+- **Backup** shoots back, goes after a shooter who is hiding, drives harder in a chase, and watches suspects or takes a post at the scene. A unit that gets stuck out of your sight is moved to a clear road.
+- **Air support** arrives behind the suspect, stays with them and recovers if it hangs.
+- **Chases.** Losing sight of a driver for a moment no longer loses them. Their marker shows only while someone can see them.
 
-**Fixed after test 8**
+**Cars, prisoners and controls**
 
-- **Broken cars.** A flat tire, a wreck or wrong lights are now on the car before you can see it, instead of happening in front of you. You do not get the same violation twice in a row if there is another choice.
-- **Call distance.** Calls are chosen by how far you have to drive, up to 1.25 km by road, not by the straight line on the map. If no street is that close, you get the shortest drive FFR found. If the game cannot measure the roads in time, FFR uses the straight line and says so in the log. The radio shows the driving distance too.
-- **Patients** you hand over to EMS in a call stay alive until the medic is done.
-
-**Fixed after test 7**
-
-- **Trapped driver.** The driver no longer burns to death before you arrive. The crashed car cannot catch fire from its damaged engine, and the driver stays alive until a medic takes over.
-- **Backup shoots back.** Officers react to shots they hear within 65 m, and go after a shooter who is out of their sight instead of standing still.
-- **Lost suspects.** The marker disappears at the same moment as the **Visual lost** message, five seconds after the last sighting.
-- **Air support** arrives behind the suspect instead of over you, stays with them and flies higher. If it crashes, the radio says so.
-- **Traffic offenders** get a red **!** over the car for five seconds. They come about twice as often, and speeders overtake.
-
-**Fixed after test 6**
-
+- **Siren box.** Its own keys for lights, siren, extra tones, a manual siren, an air horn, turn signals, hazards and high beams. See [Controls](README.md#controls).
 - **Headlights.** **H** switches them on and off in any road vehicle while you are on duty.
-- **Calls with nobody there.** Where the game gives no usable lane, such as a farm track, crash and assist calls never appeared. They now use the call's own road point.
-- **Assist calls.** The officer you help shoots back when the driver opens fire.
-- **Traffic offenders** show up much more often. FFR picks cars going your way and tries another one soon if you did not see it.
+- **Prisoners.** **Numpad 4** also takes a prisoner out of the car. Every station has a jail.
+- **My changed keys** in Police services lists the keys you changed.
+- Police cars have their license plates again.
+- **Traffic stops.** Drivers find a parking place more reliably, brake for people in the way and no longer park with the whole car on the pavement at a low kerb.
+- Tickets from 0.8.1 count in your totals again.
 
 **Languages and voices**
 
-- **English, French, Spanish, German, Portuguese and Arabic.** Choose in Setup or on the radio under **Police services**. Setup is translated too. Dispatch speaks your language if Windows has a voice for it, and English if not. Map labels and place names stay English.
-- **AI voices (optional).** Setup can add an FFR edition of Leonida Voices, with Arabic, Spanish and German added. Off unless you tick it. It needs your own free Gemini key. What you say and details of the scene are sent to Google, and the conversation text is kept in a log on your PC.
-- People you talk to with AI voices have the same name, age and address as on their ID, and know what the call or traffic stop is about from their own side.
+- **English, French, Spanish, German, Portuguese and Arabic.** Choose in Setup or on the radio under **Police services**. Dispatch speaks your language if Windows has a voice for it, and English if not. Map labels and place names stay English.
+- **AI voices (optional).** Setup can add an FFR edition of Leonida Voices, so you can talk to people with your microphone. Off unless you tick it. It needs your own free Gemini key. What you say and details of the scene are sent to Google, and the conversation text is kept in a log on your PC. People have the same name, age and address as on their ID, and know what the call or stop is about.
 
-**From tests 1 to 3**
+**Launchers**
 
-- A siren box with its own keys, taking prisoners out of the car, **My changed keys**, a suspect marker in chases, backup that shoots back, booking at any jail, calls that close by themselves and support for more runners.
+- Setup also recognises VODKA Continued, Suspect, Darner, VIctory Bogdy, Mandy, Clancy and Tequila.
 
-**Known limits**
+**Crash near Hamlet police station**
 
-- A traffic light's color cannot be read. A light that turns green just after the car leaves still counts as red.
-- The game's own street events are reported to you, not dispatched as calls. FFR cannot start them or see how they end.
+- The game itself can crash there while it draws text placed in the world. FFR now skips the one step that fails.
 
-After testing, open Setup, pick your folder and choose **Create bug report**.
+Thanks to [j5bak928-a11y](https://github.com/j5bak928-a11y) for the fixes to calls, jails, stuck units and VODKA Continued.
+
+## Known issues and open checks
+
+Test builds of these changes were played on VODKA with keyboard and mouse. The exact release files have not been played yet.
+
+- **Launchers.** Only VODKA has been played with this version. Setup is tested on the other folder layouts, but their players still need to confirm the mod in game.
+- **Call distance.** The game can only measure some of the roads in time. Calls are chosen from the streets it measured. If it measures none, FFR uses the straight line.
+- **Broken cars.** A flat tire, wreck or wrong lights are put on a car before you see it. None turned up in the last ten-minute test, so they may be rare.
+- **Hamlet station.** Officers inside can still react to you, and some staff doors can still show the break-in option. If the game crashes near the station, please send `ViceHook-crash.txt`: no player's file has confirmed the cause yet.
+- **Headlights.** Not yet confirmed in game.
+- **Roadblocks.** One player reported a roadblock car that stayed where it was. Please send your log if you see this.
+- **Traffic lights.** FFR cannot read a light's color. A light that turns green just after the car leaves still counts as red.
+- **The game's own street events** are reported to you, not dispatched as calls. FFR cannot start them or see how they end.
+- **Translations** have not been checked by native speakers.
+- **From 1.0.0.** The open checks listed below for 1.0.0 still apply, apart from the offline test failures, which are fixed.
+
+Follow the [field guide](PLAYTEST.md) to help check these. After a problem, open Setup, pick your game folder and choose **Create bug report**.
+
+Thanks to [DutchxArms](https://github.com/dutchxarms/GTA6-Copholster), [Proper](https://github.com/properrrr/VIbrant), [Infinitedynamo](https://github.com/Infinitedynamo/Inf_Vehcontrol) and [ssyst3m](https://github.com/ssyst3mfr/leonida-voices). See [credits](CREDITS.md) for the contributions and licenses.
 
 # Florinida FR 1.0.0
 

@@ -11,7 +11,7 @@ The language comes from `[General] Language` in `Florinida FR.ini` until the pla
 `FfrPersonClaimedV1`. Those people can talk and move their lips; every other order to them is dropped. While the player is on duty, the mod cannot
 change the wanted level or police relationships, send police, arrest, cuff or uncuff. Without Florinida FR it behaves as the original.
 
-**Names and cases** (`FfrPersonFactsV1`, FFR 1.1.0 test 7 and later). People have the name, age and address on their FFR ID. While the player is on duty, the AI
+**Names and cases** (`FfrPersonFactsV1`, FFR 1.1.0 and later). People have the name, age and address on their FFR ID. While the player is on duty, the AI
 also gets the call or traffic stop from that person's side, what they did, what they hide and whether they are under arrest. Story characters and contacts keep their names.
 
 **Voices.** No reminder to keep Leonida Voices Setup open. If Windows has no voice for the chosen language, subtitles only, never another language's voice.
